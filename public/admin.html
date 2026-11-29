@@ -194,6 +194,17 @@
   .badge.wr-erledigt, .badge.wr-passt { background: #e3f0e3; border-color: #bfd7bf; color: var(--green); }
   .badge.wr-nicht { background: #f6e3e3; border-color: #e5bcbc; color: var(--red); }
   .wr-more { margin-top: 4px; }
+  /* ---------- Galerie-Entwürfe ---------- */
+  .ga-item { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+  .ga-item > img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+  .ga-item.versteckt, .ga-item.abgelehnt { background: #faf7f1; }
+  .badge.ga-wartet { background: #fbe9e0; border-color: #e9b9a3; color: var(--accent-dark); }
+  .badge.ga-frei { background: #e3f0e3; border-color: #bfd7bf; color: var(--green); }
+  .badge.ga-abgelehnt { background: #f6e3e3; border-color: #e5bcbc; color: var(--red); }
+  .ga-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }
+  .ga-form label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; color: var(--ink-soft); }
+  .ga-form .wide { grid-column: 1 / -1; }
+  @media (max-width: 640px) { .ga-item { grid-template-columns: 64px minmax(0, 1fr); } .ga-item > img { width: 64px; height: 64px; } }
   .wr-alert { background: #fbe9e0; border: 1px solid #e9b9a3; border-left: 6px solid var(--accent); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; font-size: .86rem; }
   .wr-alert:last-child { margin-bottom: 0; }
   .wr-alert h3 { margin: 0 0 4px; flex-wrap: wrap; }
@@ -532,6 +543,26 @@
       <section id="pane-anfragen" class="pane" hidden>
         <div class="pane-head"><div><h1>Anfragen</h1><p>„Farbe anfragen“ und „Individuelles Angebot“ aus dem Shop, neueste oben. Jede Anfrage kommt auch als E-Mail – „Antworten“ geht direkt an die Kundin. Erledigte löschen, sobald du sie nicht mehr brauchst; nach 12 Monaten löscht der Shop sie selbst.</p></div><button class="ghost" onclick="loadAnfragen()">↻ Neu laden</button></div>
         <div class="card"><div id="anfragen-list"><p class="empty">Lade …</p></div></div>
+      </section>
+
+      <!-- 🌟 Galerie-Entwürfe („Entwürfe zum Nachbestellen“ im Shop, js/admin/admin.js Abschnitt „Galerie-Entwürfe“) -->
+      <section id="pane-galerie" class="pane" hidden>
+        <div class="pane-head"><div><h1>Galerie-Entwürfe</h1><p>„Entwürfe zum Nachbestellen“ auf der Startseite. Entwürfe aus Kundenkonten erscheinen erst nach deiner Freigabe; Freigabe und Ablehnung (mit Grund) gehen als kurze Mail an die Konto-Adresse. Im Shop stehen hervorgehobene vorn (untereinander nach „Reihenfolge“, kleine Zahl zuerst), danach nach Herzen bzw. „Neu“.</p></div><button class="ghost" onclick="loadGalerieAdmin()">↻ Neu laden</button></div>
+        <div class="card">
+          <div class="chips" id="ga-filter"></div>
+          <div id="ga-list" style="margin-top:12px"><p class="empty">Lade …</p></div>
+        </div>
+        <div class="card">
+          <h2>➕ Entwurf von formsam anlegen</h2>
+          <p class="muted">Vase im Shop gestalten, Design-Code kopieren („↗ Design-Code“) und hier eintragen — der Entwurf steht sofort als „formsam-Entwurf“ in der Galerie. Bild: das Vorschaubild des Codes oder eine Formenkarte bzw. ein Foto aus der Foto-Galerie.</p>
+          <div class="row ga-neu" style="margin-top:10px">
+            <input type="text" id="ga-neu-code" placeholder="Design-Code, z. B. K7P-3QX" maxlength="40" aria-label="Design-Code" style="max-width:190px;text-transform:uppercase">
+            <input type="text" id="ga-neu-titel" placeholder="Titel" maxlength="60" aria-label="Titel" style="max-width:220px">
+            <input type="text" id="ga-neu-beschr" placeholder="Beschreibung (optional)" maxlength="200" aria-label="Beschreibung" style="flex:1 1 220px">
+            <select id="ga-neu-bild" aria-label="Bild"></select>
+            <button onclick="galerieNeu()">Anlegen</button>
+          </div>
+        </div>
       </section>
 
       <!-- 🎨 Farben -->

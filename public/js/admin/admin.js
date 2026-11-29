@@ -243,6 +243,7 @@ const notReady = () => toast('E-Mail-Versand ist noch nicht eingerichtet (Bereic
 // ---------------------------------------------------------------------------
 const NAV = [
   ['dash', '📊', 'Übersicht'], ['orders', '📦', 'Bestellungen'], ['print', '🖨️', 'Druck'], ['customers', '👥', 'Kunden'], ['anfragen', '💬', 'Anfragen'],
+  ['galerie', '🌟', 'Galerie-Entwürfe'],   // Entwürfe-Galerie (Abschnitt „Galerie-Entwürfe“ unten)
   ['colors', '🎨', 'Farben'], ['images', '🖼️', 'Bilder'], ['pricing', '💰', 'Preise & Gutscheine'], ['aktionen', '🔥', 'Aktionen'], ['company', '🏢', 'Firma'],
   ['paypal', '💙', 'PayPal'], ['mail', '✉️', 'E-Mail'], ['system', '⚙️', 'System'],
 ];
@@ -262,6 +263,7 @@ function show(pane) {
   if (pane === 'print') renderPrint();
   if (pane === 'customers') renderCustomers();
   if (pane === 'anfragen') loadAnfragen();   // Anfragen frisch vom Server (kommen jederzeit über den Shop herein)
+  if (pane === 'galerie') loadGalerieAdmin();   // Galerie-Entwürfe frisch vom Server (Einreichungen kommen jederzeit)
   if (pane === 'colors') renderColors();
   if (pane === 'aktionen') aktionen.forEach((_, i) => akRefresh(i));   // Status-Chips/Countdown sofort frisch (Ticker läuft sonst nur sekündlich)
   if (pane === 'mail') loadMailLog();
@@ -1386,6 +1388,139 @@ function widerrufCard(o) {
       </div>`;
   }).join('')}</div>`;
 }
+
+// ---------------------------------------------------------------------------
+// Galerie-Entwürfe („Entwürfe zum Nachbestellen“ im Shop, server.js Abschnitt „Entwürfe-Galerie“)
+//   GET  /api/admin/galerie → { ok, eintraege: [{ id, code, titel, beschreibung, alias, ownerUserId, status, ablehnGrund, hervorgehoben, sort, bild,
+//        bildUrl, ki, likes, bestellt, createdAt, freigegebenAt, konto: { name, email, bestaetigt } | { geloescht } | null, config, teilenUrl }], bilder: [Pfade] }
+//   POST /api/admin/galerie { id, aktion: freigeben | ablehnen (grund) | verstecken | bearbeiten (titel, beschreibung, alias, bild, sort,
+//        hervorgehoben) | loeschen } · POST /api/admin/galerie-neu { code, titel, beschreibung, bild }
+// Texte aus Kundenkonten (Titel, Beschreibung, Anzeigename, Konto) nur maskiert; Aktionen über data-Attribute (eigener Klick-Hörer unten).
+// ---------------------------------------------------------------------------
+let GALERIE = null;       // null = nicht geladen
+let GA_BILDER = [];       // wählbare Bilder (Formenkarten, Fotos der Foto-Galerie)
+let GA_ERR = '';
+let GA_FILTER = 'wartet';
+let GA_OFFEN = { id: '', was: '' };   // geöffnetes Formular: was = 'ablehnen' | 'bearbeiten'
+const GA_STATUS = { wartet: 'Wartet', frei: 'Freigegeben', versteckt: 'Versteckt', abgelehnt: 'Abgelehnt' };
+const gaWartet = () => (GALERIE || []).filter((e) => e.status === 'wartet').length;
+const gaCode = (c) => String(c || '').replace(/(.{3})(?=.)/g, '$1-');
+const gaBildName = (p) => String(p).replace(/^\/img\/(studio|gallery)\//, '').replace(/-700\.webp$/, '');
+async function loadGalerieAdmin() {
+  let r;
+  try { r = await api('/api/admin/galerie'); } catch { return; }   // 401 → Login ist schon offen
+  if (r.notReady) { GALERIE = null; GA_ERR = 'Die Galerie ist auf dem Server noch nicht eingerichtet.'; }
+  else if (!r.ok) GA_ERR = `Galerie-Entwürfe konnten nicht geladen werden: ${r.error || 'Fehler'}`;
+  else { GALERIE = (Array.isArray(r.eintraege) ? r.eintraege : []).filter((e) => e && e.id); GA_BILDER = Array.isArray(r.bilder) ? r.bilder : []; GA_ERR = ''; }
+  if (GALERIE && GA_FILTER === 'wartet' && !gaWartet()) GA_FILTER = 'alle';
+  renderGalerieAdmin();
+}
+const gaBildOptionen = (wahl) => [`<option value=""${!wahl ? ' selected' : ''}>Vorschaubild des Design-Codes</option>`]
+  .concat(GA_BILDER.map((p) => `<option value="${esc(p)}"${p === wahl ? ' selected' : ''}>${p.startsWith('/img/gallery/') ? 'Foto' : 'Formenkarte'}: ${esc(gaBildName(p))}</option>`)).join('');
+function gaItemHTML(e) {
+  const id = esc(e.id), k = e.konto;
+  const wer = !e.ownerUserId ? '<b>formsam-Entwurf</b>' : k?.geloescht ? `<b>${esc(e.alias || '')}</b> <span class="muted">(Konto gelöscht)</span>`
+    : `<b>${esc(e.alias || '')}</b> <span class="muted">· Konto ${esc(k?.name || '')} · </span>${k?.email ? `<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>` : ''}${k && !k.bestaetigt ? ' <span class="muted">(unbestätigt)</span>' : ''}`;
+  const offen = GA_OFFEN.id === e.id ? GA_OFFEN.was : '';
+  const formular = offen === 'ablehnen'
+    ? `<div class="ga-form"><label class="wide">Grund (geht per Mail an die Einreicherin) <input type="text" id="ga-grund-${id}" maxlength="300" placeholder="z. B. Titel enthält einen Markennamen"></label>
+        <div class="row"><button class="mini danger" data-ga-id="${id}" data-ga-akt="ablehnen-senden">✖ Ablehnen und Mail senden</button><button class="mini ghost" data-ga-id="${id}" data-ga-akt="zu">Abbrechen</button></div></div>`
+    : offen === 'bearbeiten'
+      ? `<div class="ga-form">
+          <label>Titel <input type="text" id="ga-t-${id}" maxlength="60" value="${esc(e.titel)}"></label>
+          ${e.ownerUserId ? `<label>Anzeigename <input type="text" id="ga-a-${id}" maxlength="30" value="${esc(e.alias || '')}"></label>` : ''}
+          <label>Reihenfolge <input type="number" id="ga-s-${id}" min="-999" max="999" step="1" value="${Number(e.sort) || 0}"></label>
+          <label>Bild <select id="ga-b-${id}">${gaBildOptionen(e.bild)}</select></label>
+          <label class="wide">Beschreibung <input type="text" id="ga-d-${id}" maxlength="200" value="${esc(e.beschreibung || '')}"></label>
+          <div class="row wide"><button class="mini acc" data-ga-id="${id}" data-ga-akt="speichern">💾 Speichern</button><button class="mini ghost" data-ga-id="${id}" data-ga-akt="zu">Abbrechen</button></div></div>`
+      : '';
+  return `<div class="wr-item ga-item ${esc(e.status)}" id="ga-${id}">
+      <img src="${esc(e.bildUrl)}" alt="" loading="lazy">
+      <div>
+        <div class="wr-head"><span class="badge ga-${esc(e.status)}">${esc(GA_STATUS[e.status] || e.status)}</span>${e.hervorgehoben ? '<span class="badge">★ hervorgehoben</span>' : ''}<b>${esc(e.titel)}</b>
+          <span class="muted">· ♥ ${Number(e.likes) || 0} · ${Number(e.bestellt) || 0}× bestellt · Reihenfolge ${Number(e.sort) || 0}</span><span class="muted ref">${id}</span></div>
+        <div class="wr-who">${wer}<br><span class="muted">Design-Code:</span> <a href="/?d=${encodeURIComponent(e.code)}" target="_blank" rel="noopener">${esc(gaCode(e.code))}</a>
+          · <span class="muted">eingereicht ${fmtDT(e.createdAt)}${e.freigegebenAt ? ` · freigegeben ${fmtDT(e.freigegebenAt)}` : ''}</span>${e.ki ? ' · <span class="muted">Bild: KI-Inszenierung</span>' : ''}
+          ${e.status === 'frei' ? ` · <a href="${esc(e.teilenUrl)}" target="_blank" rel="noopener">Teilen-Seite</a>` : ''}</div>
+        ${e.beschreibung ? `<div class="wr-msg">${esc(e.beschreibung)}</div>` : ''}
+        ${e.status === 'abgelehnt' && e.ablehnGrund ? `<p class="muted" style="margin-top:6px;font-size:.82rem">Abgelehnt: ${esc(e.ablehnGrund)}</p>` : ''}
+        <div class="wr-foot">
+          ${e.status !== 'frei' ? `<button class="mini acc" data-ga-id="${id}" data-ga-akt="freigeben">✓ ${e.status === 'versteckt' ? 'Wieder zeigen' : 'Freigeben'}</button>` : `<button class="mini ghost" data-ga-id="${id}" data-ga-akt="verstecken">🙈 Verstecken</button>`}
+          ${e.ownerUserId && e.status !== 'abgelehnt' ? `<button class="mini ghost" data-ga-id="${id}" data-ga-akt="ablehnen">✖ Ablehnen …</button>` : ''}
+          <button class="mini ghost" data-ga-id="${id}" data-ga-akt="hervorheben">${e.hervorgehoben ? '☆ Nicht mehr hervorheben' : '★ Hervorheben'}</button>
+          <button class="mini ghost" data-ga-id="${id}" data-ga-akt="bearbeiten">✎ Bearbeiten</button>
+          <button class="mini danger" data-ga-id="${id}" data-ga-akt="loeschen">🗑 Löschen</button>
+        </div>
+        ${formular}
+      </div>
+    </div>`;
+}
+function renderGalerieAdmin() {
+  const cnt = $('#nav-cnt-galerie');
+  if (cnt) cnt.textContent = gaWartet() || '';
+  const box = $('#ga-list');
+  if (!box) return;
+  const sel = $('#ga-neu-bild');
+  if (sel && GALERIE) { const w = sel.value; sel.innerHTML = gaBildOptionen(w); }
+  if (GA_ERR) { box.innerHTML = `<p class="empty">${esc(GA_ERR)}</p>`; return; }
+  if (!GALERIE) { box.innerHTML = '<p class="empty">Lade …</p>'; return; }
+  const zahl = (s) => GALERIE.filter((e) => s === 'alle' || e.status === s).length;
+  $('#ga-filter').innerHTML = ['wartet', 'frei', 'versteckt', 'abgelehnt', 'alle'].map((s) =>
+    `<button class="chip${GA_FILTER === s ? ' on' : ''}" data-ga-filter="${s}">${s === 'alle' ? 'Alle' : GA_STATUS[s]} (${zahl(s)})</button>`).join('');
+  const liste = GALERIE.filter((e) => GA_FILTER === 'alle' || e.status === GA_FILTER);
+  box.innerHTML = liste.map(gaItemHTML).join('') || `<p class="empty">${GA_FILTER === 'wartet' ? 'Nichts wartet auf Freigabe.' : 'Keine Einträge.'}</p>`;
+}
+async function gaAktion(id, aktion, extra = {}) {
+  const r = await api('/api/admin/galerie', { method: 'POST', body: JSON.stringify({ id, aktion, ...extra }) });
+  if (!r.ok) { toast(r.error || 'Fehler', 'err'); return false; }
+  if (r.geloescht) GALERIE = GALERIE.filter((x) => x.id !== id);
+  else GALERIE = GALERIE.map((x) => (x.id === id ? r.eintrag : x));
+  GA_OFFEN = { id: '', was: '' };
+  renderGalerieAdmin();
+  return true;
+}
+async function gaKlick(id, akt) {
+  const e = (GALERIE || []).find((x) => x.id === id);
+  if (!e) return;
+  if (akt === 'zu') { GA_OFFEN = { id: '', was: '' }; return renderGalerieAdmin(); }
+  if (akt === 'ablehnen' || akt === 'bearbeiten') { GA_OFFEN = { id, was: akt }; renderGalerieAdmin(); return $(`#${akt === 'ablehnen' ? 'ga-grund' : 'ga-t'}-${CSS.escape(id)}`)?.focus(); }
+  if (akt === 'freigeben') { if (await gaAktion(id, 'freigeben')) toast(`„${e.titel}“ ist in der Galerie${e.ownerUserId && e.status === 'wartet' ? ' – Mail an die Einreicherin ist unterwegs' : ''}`, 'ok'); return; }
+  if (akt === 'verstecken') { if (await gaAktion(id, 'verstecken')) toast(`„${e.titel}“ ist versteckt`, 'ok'); return; }
+  if (akt === 'hervorheben') { if (await gaAktion(id, 'bearbeiten', { hervorgehoben: !e.hervorgehoben })) toast(e.hervorgehoben ? 'Nicht mehr hervorgehoben' : 'Hervorgehoben – steht im Shop vorn', 'ok'); return; }
+  if (akt === 'ablehnen-senden') {
+    const grund = $(`#ga-grund-${CSS.escape(id)}`)?.value.trim() || '';
+    if (grund.length < 3) { toast('Bitte einen Grund angeben (mindestens 3 Zeichen) – er geht per Mail an die Einreicherin.', 'err'); return; }
+    if (await gaAktion(id, 'ablehnen', { grund })) toast(`„${e.titel}“ abgelehnt – Mail ist unterwegs`, 'ok');
+    return;
+  }
+  if (akt === 'speichern') {
+    const v = (k) => $(`#ga-${k}-${CSS.escape(id)}`);
+    const werte = { titel: v('t').value, beschreibung: v('d').value, sort: Number(v('s').value), bild: v('b').value || null, ...(v('a') ? { alias: v('a').value } : {}) };
+    if (await gaAktion(id, 'bearbeiten', werte)) toast('Gespeichert', 'ok');
+    return;
+  }
+  if (akt === 'loeschen') {
+    if (!confirm(`„${e.titel}“ endgültig aus der Galerie löschen? Herzen gehen verloren, Bestellungen bleiben.${e.ownerUserId ? ' Die Einreicherin bekommt keine Mail.' : ''}`)) return;
+    if (await gaAktion(id, 'loeschen')) toast('Gelöscht', 'ok');
+  }
+}
+async function galerieNeu() {
+  const code = $('#ga-neu-code').value.trim(), titel = $('#ga-neu-titel').value.trim();
+  if (!code || titel.length < 2) return toast('Bitte Design-Code und Titel (mindestens 2 Zeichen) eintragen', 'err');
+  const r = await api('/api/admin/galerie-neu', { method: 'POST', body: JSON.stringify({ code, titel, beschreibung: $('#ga-neu-beschr').value.trim(), bild: $('#ga-neu-bild').value || null }) });
+  if (!r.ok) return toast(r.error || 'Fehler', 'err');
+  for (const id of ['#ga-neu-code', '#ga-neu-titel', '#ga-neu-beschr']) $(id).value = '';
+  GALERIE = [r.eintrag, ...(GALERIE || [])];
+  GA_FILTER = 'frei';
+  renderGalerieAdmin();
+  toast(`„${r.eintrag.titel}“ steht jetzt in der Galerie`, 'ok');
+}
+document.addEventListener('click', (ev) => {
+  const f = ev.target.closest?.('[data-ga-filter]');
+  if (f) { GA_FILTER = f.dataset.gaFilter; GA_OFFEN = { id: '', was: '' }; return renderGalerieAdmin(); }
+  const b = ev.target.closest?.('[data-ga-id]');
+  if (b) gaKlick(b.dataset.gaId, b.dataset.gaAkt);
+});
 
 // ---------------------------------------------------------------------------
 // Druckwarteschlange
@@ -2573,6 +2708,7 @@ async function load() {
   show(pane || 'dash');
   if (PANE !== 'dash') loadWiderrufe();   // Übersicht lädt sie selbst (show) — sonst für Zähler und Drawer-Karte
   if (PANE !== 'dash' && PANE !== 'mail') loadMailProbleme();   // Zähler „E-Mail“ (nicht zugestellte Mails)
+  if (PANE !== 'galerie') loadGalerieAdmin();   // Zähler „Galerie-Entwürfe“ (wartende)
   if (id) openOrder(id);
 }
 document.addEventListener('DOMContentLoaded', () => {
