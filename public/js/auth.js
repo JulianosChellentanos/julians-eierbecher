@@ -187,9 +187,23 @@ async function api(path, body, fallback = 'Das hat gerade nicht geklappt – bit
 async function startSession(r) {
   localStorage.setItem('ovju-auth', r.token);
   await refreshMe();
+  const danach = nachAnmeldung;   // Entwürfe-Galerie: Anmeldung für ein Herz bzw. zum Einreichen — danach dort weiter statt ins Konto
+  nachAnmeldung = null;
   $('#auth-modal').close();
+  window.dispatchEvent(new CustomEvent('ovju:angemeldet'));
   if (verifyToken) await confirmEmail();
+  if (danach && !verifyToken) { danach(); return; }
   openAccount();
+}
+
+// --- Entwürfe-Galerie (js/galerie.js): Anmeldung mit Hinweis öffnen (Herz geben, Entwurf einreichen); danach = was nach einer
+//     gelungenen Anmeldung passieren soll (sonst öffnet sich wie immer das Konto). Schließen ohne Anmeldung vergisst es.
+let nachAnmeldung = null;
+export function openLogin(hinweis = '', danach = null) {
+  showAuthTab('login');
+  showInfo(hinweis);
+  nachAnmeldung = typeof danach === 'function' ? danach : null;
+  if (!$('#auth-modal').open) $('#auth-modal').showModal();
 }
 
 // --- E-Mail-Adresse bestätigen: Link ?verify=TOKEN — der Server nimmt ihn nur zusammen mit der Anmeldung in genau diesem Konto
@@ -327,6 +341,8 @@ function renderAccountOrders() {
       ${reklaHtml(o)}
     </div>`).join('')
     : `<p class="tiny" style="text-align:left">${currentUser.emailVerified ? 'Noch keine Bestellungen – dein erstes Unikat wartet im Konfigurator! 🎨' : 'Noch keine Bestellungen mit diesem Konto. Hast du ohne Anmeldung bestellt? Dann bestätige oben deine E-Mail-Adresse.'}</p>`;
+  // Entwürfe-Galerie: js/galerie.js füllt „Meine Entwürfe in der Galerie“ (#acc-galerie)
+  window.dispatchEvent(new CustomEvent('ovju:konto'));
 }
 
 let addrMsgTimer = 0;
@@ -499,6 +515,7 @@ export async function initAuth() {
   // Reset-Ansicht hat keine Tabs — bei ungültigem/abgelaufenem Link direkt zu „Passwort vergessen“
   $('#ap-forgot').addEventListener('click', () => { clearResetParam(); resetToken = ''; showAuthTab('forgot'); });
   $('#auth-modal').addEventListener('close', () => { if (resetToken) clearResetParam(); });
+  $('#auth-modal').addEventListener('close', () => { if (!currentUser) nachAnmeldung = null; });   // Entwürfe-Galerie: abgebrochen
   await refreshMe();
   // Reset-Link aus der E-Mail: ?reset=TOKEN → direkt das Formular für das neue Passwort öffnen
   const token = new URLSearchParams(location.search).get('reset');

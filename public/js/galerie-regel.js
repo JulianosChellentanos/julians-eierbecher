@@ -1,0 +1,61 @@
+// formsam — Entwürfe-Galerie: Regel „Position entspricht unverändert dem Galerie-Entwurf“ — eine Quelle für Browser (js/galerie.js:
+// hängt die galerieId nur an unveränderte Positionen) und Server (server.js galerieZeile: setzt line.galerie verbindlich). Reine Rechnung
+// ohne DOM und ohne Abhängigkeiten, damit server.js die Datei wie public/js/pricing.js mitbenutzen kann.
+//
+// Verglichen wird die Konfiguration wie ein Design-Code (dieselben Felder, Zahlen auf 3 Nachkommastellen, Texte bis 40 Zeichen), aber
+// ohne Angaben, die an der gedruckten Vase nichts ändern: Gravur-Einstellungen ohne sichtbaren Gravurtext, Schriftfarbe ohne Farbschrift,
+// Richtungswechsel ohne Wellenfluss/Zickzack-Verlauf, eigene Silhouette bei einer festen Grundform, Untersetzer bei Vasen. Fehlende Felder
+// gelten mit dem Standardwert des Konfigurators (KONF_STANDARD) — ein Design-Code aus der Formenwelt und derselbe Entwurf nach dem Laden
+// im Konfigurator sind so gleich, eine geänderte Farbe, Form, Größe, Gravur oder ein anderes Muster nicht.
+
+/** Standardwerte des Konfigurators (public/js/geometry.js DEFAULTS, Rand „glatt“), die ein Design-Code weglassen darf */
+export const KONF_STANDARD = Object.freeze({
+  rim: 'glatt', twist: 0, flow: 'spirale', flowWaves: 3, text: '', textSize: 7, textPos: 0.55, textStyle: 'gestanzt', font: 'helvetiker', saucer: false,
+});
+/** Felder eines Design-Codes (server.js DESIGN_KEYS — gleiche Reihenfolge) */
+export const DESIGN_FELDER = ['product', 'preset', 'height', 'width', 'pattern', 'ribs', 'depth', 'twist', 'flow', 'flowWaves',
+  'text', 'textSize', 'textPos', 'font', 'textStyle', 'textColor', 'saucer', 'customPoints', 'color', 'rim'];
+const GRAVUR_FELDER = ['text', 'textSize', 'textPos', 'textStyle', 'font', 'textColor'];
+/** Gravurtext, wie ihn die Druckdatei trägt (wie gravurSichtbar in server.js / gravurText in pricing.js) */
+const gravurSichtbar = (t) => String(t ?? '').slice(0, 200).replace(/\u00ad/g, '-').replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, '').trim();
+const istObjekt = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Konfiguration für den Vergleich: Standardwerte ergänzt, wirkungslose Angaben entfernt. farbe = Farb-ID der Position (Warenkorb-Zeilen
+ * tragen sie in item.color; fehlt sie, gilt config.color).
+ */
+export function vergleichsConfig(cfg, farbe) {
+  const c = { ...KONF_STANDARD, ...(istObjekt(cfg) ? cfg : {}) };
+  if (typeof farbe === 'string' && farbe) c.color = farbe;
+  if (c.preset !== 'eigene') delete c.customPoints;
+  if (!gravurSichtbar(c.text)) for (const k of GRAVUR_FELDER) delete c[k];
+  else if (c.textStyle !== 'farbe') delete c.textColor;
+  if (c.flow !== 'fluss' && c.flow !== 'zick') delete c.flowWaves;
+  if (c.product !== 'eierbecher') delete c.saucer;
+  return c;
+}
+
+/** Vergleichsschlüssel (Text) einer Konfiguration — gleich ⇔ dieselbe Vase. Unsinnige Werte ergeben einen Schlüssel, der zu nichts passt. */
+export function galerieSig(cfg, farbe) {
+  const c = vergleichsConfig(cfg, farbe);
+  const out = [];
+  for (const k of DESIGN_FELDER) {
+    let v = c[k];
+    if (v === undefined || v === null || v === '' || v === false) continue;
+    if (k === 'rim' && v === 'glatt') continue;
+    if (k === 'customPoints') {
+      if (!Array.isArray(v)) continue;
+      v = v.slice(0, 40).map((pt) => {
+        const t = Array.isArray(pt) ? pt[0] : pt?.t, r = Array.isArray(pt) ? pt[1] : pt?.r;
+        return [Math.round((Number(t) || 0) * 1000) / 1000, Math.round((Number(r) || 0) * 1000) / 1000];
+      });
+    } else if (typeof v === 'number') v = Math.round(v * 1000) / 1000;
+    else if (typeof v === 'string') v = v.slice(0, 40);
+    else if (typeof v !== 'boolean') continue;
+    out.push([k, v]);
+  }
+  return JSON.stringify(out);
+}
+
+/** Gleiche Vase? (a = Position, b = Konfiguration des Galerie-Entwurfs) */
+export const gleicherEntwurf = (a, farbeA, b) => galerieSig(a, farbeA) === galerieSig(b);

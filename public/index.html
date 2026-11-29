@@ -324,6 +324,9 @@
       </div>
     </aside>
   </div>
+  <!-- Entwürfe-Galerie: Hinweis im Konfigurator (js/galerie.js zeigt ihn, sobald es Entwürfe gibt). Liegt am Desktop im unteren Innenabstand
+       des Abschnitts (style.css .ew-konfig-hinweis) — Bühne, Panel, Preis und Kaufknopf bleiben unverändert -->
+  <p class="wrap ew-konfig-hinweis" data-ew-nur-mit hidden>💡 Lieber etwas Fertiges? Stöbere in den <a href="/entwuerfe" data-ew-sprung>Entwürfen zum Nachbestellen</a> – direkt bestellen oder hier anpassen.</p>
 </section>
 
 <section class="scene-journal wrap"><div class="collection-heading"><div><p class="eyebrow">Gedruckt. Und genau so gedacht.</p><h2>Viele Formen.<br><em>Ein eigener Charakter.</em></h2></div><p>Matt, glänzend, mit Seidenschimmer.<br>Die feinen Schichten gehören zum Design.</p></div><span class="rail-hint">04 Szenen · wischen →</span><div class="scene-journal-grid"><figure><button class="image-expand" data-view-image="/img/studio/fdm-morning.webp" data-ki aria-label="Ein Platz im Licht. Bild vergrößern"><img src="/img/studio/fdm-morning.webp" width="1448" height="1086" alt="Zwei matte 3D-gedruckte Vasen in Salbei und Elfenbein mit feinen horizontalen Druckschichten auf Eiche" loading="lazy"><span>01 / MORGENLICHT <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><figcaption><h3>Ein Platz im Licht.</h3><p>Salbei und Elfenbein. Mattes Filament, sanfte Formen und Morgenlicht.</p></figcaption></figure><figure><button class="image-expand" data-view-image="/img/studio/fdm-evening.webp" data-ki aria-label="Schicht für Schicht. Schimmer. Bild vergrößern"><img src="/img/studio/fdm-evening.webp" width="1448" height="1086" alt="Gehämmerte Kupfer-Silk-PLA-Vase und gerippte Graphitvase mit sichtbaren Drucklinien im Abendlicht" loading="lazy"><span>02 / FEIERABEND <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><figcaption><h3>Schicht für Schicht. Schimmer.</h3><p>Kupfer-Silk und mattes Graphit. Der Druck bleibt sichtbar, auch im Abendlicht.</p></figcaption></figure><figure><button class="image-expand" data-view-image="/img/studio/fdm-collection.webp" data-ki aria-label="Drei Formen. Deine Auswahl. Bild vergrößern"><img src="/img/studio/fdm-collection.webp" width="1448" height="1086" alt="Drei tatsächlich konfigurierbare 3D-gedruckte Vasen in Salbei, Terrakotta und Elfenbein" loading="lazy"><span>03 / IN GUTER GESELLSCHAFT <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><figcaption><h3>Drei Formen. Deine Auswahl.</h3><p>Kugel, Flasche, Kurve. Unterschiedliche Silhouetten aus demselben Materialgedanken.</p></figcaption></figure><figure><button class="image-expand" data-view-image="/img/studio/fdm-gloss.webp" data-ki aria-label="Mehr Farbe. Mehr Glanz. Bild vergrößern"><img src="/img/studio/fdm-gloss.webp" width="1448" height="1086" alt="Glänzende feuerrote 3D-gedruckte Tropfenvase mit deutlich sichtbaren horizontalen Filamentlinien" loading="lazy"><span>04 / ETWAS MUTIGER <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><figcaption><h3>Mehr Farbe. Mehr Glanz.</h3><p>Feuerrotes, glänzendes PLA. Feine Druckschichten treffen auf gedrehte Rippen.</p></figcaption></figure></div><p class="scene-disclosure">KI-generierte Inszenierungen auf Basis der Konfigurator-Modelle. Die Live-3D-Vorschau zeigt deine konkrete Form; Farben und Bilddetails können abweichen.</p></section>
@@ -339,7 +342,21 @@
   </div>
 </section>
 
-<!-- Über formsam: Geschichte in Julians Worten (Desktop und Handy an derselben Stelle: nach der Galerie, vor den FAQ) -->
+<!-- Entwürfe zum Nachbestellen (js/galerie.js, /api/galerie): freigegebene Entwürfe aus Kundenkonten und vom Shop — Herz, Teilen,
+     direkt bestellen oder im Konfigurator anpassen. Erst sichtbar, wenn es Einträge gibt; /entwuerfe springt hierher -->
+<section id="entwuerfe" class="entwuerfe-band" aria-labelledby="ew-titel" hidden>
+  <div class="wrap">
+    <h2 class="section-title" id="ew-titel">Entwürfe zum Nachbestellen</h2>
+    <p class="section-sub">Im Konfigurator gestaltet – von der Community und von mir. So bestellen oder nach deinem Geschmack anpassen.</p>
+    <div class="seg ew-sort" role="group" aria-label="Entwürfe sortieren"><button type="button" class="pattern-btn active" data-ew-sort="beliebt" aria-pressed="true">Beliebt</button><button type="button" class="pattern-btn" data-ew-sort="neu" aria-pressed="false">Neu</button></div>
+    <div class="ew-grid" id="ew-grid"></div>
+    <p class="ew-fuss"><button type="button" class="btn btn-ghost" id="ew-mehr" hidden>Mehr zeigen</button></p>
+    <p class="tiny ew-hinweis">Dein eigener Entwurf soll hier stehen? Gestalte ihn im <a href="#konfigurator">Konfigurator</a> und wähle unter „↗ Design-Code“ → „In der Galerie zeigen“.</p>
+  </div>
+</section>
+
+
+<!-- Über formsam: Geschichte in Julians Worten (Desktop und Handy an derselben Stelle: nach der Galerie und den Entwürfen, vor den FAQ) -->
 <section id="story" class="story-band" aria-labelledby="story-title">
   <div class="wrap story-grid">
     <div class="story-mark" aria-hidden="true"><svg class="fs-build" viewBox="0 0 78.99 100" focusable="false"><use href="#fs-l5"/><use href="#fs-l4"/><use href="#fs-l3"/><use href="#fs-l2"/><use href="#fs-l1"/><g class="sm-head"><path class="sm-rail" d="M-400-6.5H480"/><rect class="sm-trail" x="-16" y=".25" width="16" height="1.3" rx=".65" fill="url(#sm-trail)"/><g class="sm-nozzle"><circle class="sm-glow" r="6" fill="url(#sm-glow)"/><path class="sm-tip" d="M-1.1-.4h2.2l1.4-3.1h-5z"/><rect class="sm-block" x="-5" y="-9.6" width="10" height="6.2" rx="1.1"/></g></g><defs><radialGradient id="sm-glow"><stop offset="0" stop-color="#fff4ea"/><stop offset=".22" stop-color="#f7b48b" stop-opacity=".95"/><stop offset=".6" stop-color="#e08a5f" stop-opacity=".35"/><stop offset="1" stop-color="#c86f4a" stop-opacity="0"/></radialGradient><linearGradient id="sm-trail"><stop offset="0" stop-color="#f7b48b" stop-opacity="0"/><stop offset="1" stop-color="#fff1e4" stop-opacity=".95"/></linearGradient></defs></svg></div>
@@ -387,6 +404,7 @@
       <h4>Direkt hin</h4>
       <p><a href="#konfigurator">Konfigurator</a></p>
       <p><a href="#galerie">Galerie</a></p>
+      <p data-ew-nur-mit hidden><a href="/entwuerfe" data-ew-sprung>Entwürfe zum Nachbestellen</a></p>
       <p><a href="#faq">Häufige Fragen</a></p>
       <p><a href="#story">Über formsam</a></p>
       <p><a href="#angebot" data-anfrage="angebot">Individuelles Angebot</a></p>
@@ -530,6 +548,8 @@
     <p class="tiny" style="text-align:left" id="acc-email"></p>
     <h3>📦 Meine Bestellungen</h3>
     <div id="acc-orders"></div>
+    <!-- Entwürfe-Galerie: „Meine Entwürfe in der Galerie“ (js/galerie.js füllt es beim Öffnen des Kontos) -->
+    <div id="acc-galerie" class="acc-galerie" hidden></div>
     <h3>📍 Standard-Lieferadresse</h3>
     <div class="co-grid">
       <label class="wide">Straße &amp; Hausnummer <input type="text" id="acc-street" maxlength="120" autocomplete="address-line1" enterkeyhint="next"></label>
@@ -558,7 +578,7 @@
         <button type="button" class="btn btn-ghost" id="acc-del-start">Konto löschen …</button>
       </div>
       <form id="acc-del-form" hidden>
-        <p class="tiny left">Dein Konto und alle Anmeldungen werden gelöscht. Deine Bestellungen und Rechnungen bewahre ich wegen der gesetzlichen Aufbewahrungspflicht weiter auf – ohne Verbindung zu einem Konto.</p>
+        <p class="tiny left">Dein Konto, alle Anmeldungen und deine Entwürfe in der Galerie werden gelöscht. Deine Bestellungen und Rechnungen bewahre ich wegen der gesetzlichen Aufbewahrungspflicht weiter auf – ohne Verbindung zu einem Konto.</p>
         <p class="tiny left warn-msg" id="acc-del-empf" hidden></p><!-- offene Provision im Empfehlungsprogramm (js/empfehlung.js) -->
         <label>Passwort zur Bestätigung <input type="password" id="acc-del-pw" required autocomplete="current-password"></label>
         <button class="btn btn-primary" type="submit">Konto endgültig löschen</button>
@@ -587,6 +607,7 @@
         <button class="btn btn-ghost" id="dc-share">📤 Teilen</button>
       </div>
       <button class="btn btn-ghost dc-tolist" data-add-to-list>📋 Zu einer Liste hinzufügen</button>
+      <button class="btn btn-ghost dc-tolist" data-galerie-einreichen title="Dein Design bei den „Entwürfen zum Nachbestellen“ zeigen – andere können es liken und bestellen">🖼️ In der Galerie zeigen</button>
       <input id="dc-link" class="dc-link" readonly aria-label="Link zum Design">
     </div>
     <div class="dc-enter">
@@ -626,6 +647,41 @@
     <h2>Anfrage gesendet</h2>
     <p id="anf-done-text" role="status"></p>
     <button type="button" class="btn btn-primary" id="anf-done-close">Schließen</button>
+  </div>
+</dialog>
+<!-- Entwürfe-Galerie (js/galerie.js): Entwurf ansehen (Klick aufs Bild, /?entwurf=<id>) und eigenen Entwurf einreichen -->
+<dialog id="ew-modal" aria-labelledby="ew-m-titel">
+  <div class="confirm ew-m">
+    <div class="co-head"><h2 id="ew-m-titel">Entwurf</h2><button type="button" class="btn btn-ghost" id="ew-m-close" aria-label="Schließen">✕</button></div>
+    <div class="ew-m-grid" id="ew-m-body"></div>
+  </div>
+</dialog>
+<dialog id="ew-ein-modal" aria-labelledby="ew-ein-titel">
+  <form id="ew-ein-form" class="co-wrap anf-wrap" novalidate>
+    <div class="cart-head co-head"><h2 id="ew-ein-titel">🖼️ In der Galerie zeigen</h2><button type="button" class="btn btn-ghost" id="ew-ein-close" aria-label="Schließen">✕</button></div>
+    <div class="ew-ein-kopf"><img id="ew-ein-bild" alt="Vorschau deines aktuellen Designs" width="88" height="88" hidden>
+      <p class="dc-lead">Zeig dein aktuelles Design bei den „Entwürfen zum Nachbestellen“: Andere können ihm ein Herz geben und es direkt bestellen. Ich sehe mir jeden Entwurf an, bevor er erscheint.</p></div>
+    <div class="co-grid">
+      <label class="wide">Titel <input type="text" id="ew-ein-t" required minlength="2" maxlength="60" placeholder="z. B. Sommerwiese" autocomplete="off" enterkeyhint="next"></label>
+      <label class="wide">Beschreibung (optional) <textarea id="ew-ein-b" maxlength="200" rows="2" placeholder="Was macht deine Vase besonders?"></textarea></label>
+      <label class="wide">Anzeigename <input type="text" id="ew-ein-a" required minlength="2" maxlength="30" autocomplete="nickname" enterkeyhint="done"></label>
+    </div>
+    <!-- Gravur des Entwurfs (js/galerie.js): wird mit ihm öffentlich — deshalb hier sichtbar und im Häkchen genannt -->
+    <p class="note-box ew-ein-gravur" id="ew-ein-gravur" hidden>✒️ Deine Gravur <b id="ew-ein-gravur-text"></b> ist Teil des Entwurfs und wird in der Galerie öffentlich gezeigt. Bitte keine Namen, Daten oder anderen persönlichen Angaben – entferne sie sonst vorher im Konfigurator.</p>
+    <!-- Wortlaut = lib/galerie.js EINWILLIGUNG_TEXT (Fassung EINWILLIGUNG_FASSUNG wird mit dem Eintrag gespeichert) -->
+    <label class="co-check"><input type="checkbox" id="ew-ein-ok"><span>Ich habe die <a href="/mitmachen" target="_blank" rel="noopener">Teilnahmebedingungen</a> gelesen und bin einverstanden, dass formsam diesen Entwurf mit Titel, Anzeigenamen und allen Merkmalen – auch einer Gravur – öffentlich zeigt und auf Bestellung druckt. Es ist mein eigener Entwurf.</span></label>
+    <p class="co-legal">Provisionen für Bestellungen über deinen Entwurf laufen über „Empfehlen &amp; verdienen“ in deinem Konto. Zurückziehen kannst du ihn dort jederzeit.</p>
+    <p class="tiny warn-msg" id="ew-ein-err" role="alert" style="text-align:left" hidden></p>
+    <div class="modal-btns">
+      <button type="button" class="btn btn-ghost" id="ew-ein-cancel">Abbrechen</button>
+      <button type="submit" class="btn btn-primary" id="ew-ein-submit">Einreichen</button>
+    </div>
+  </form>
+  <div class="confirm" id="ew-ein-done" hidden>
+    <div class="confirm-icon">🖼️</div>
+    <h2>Eingereicht</h2>
+    <p id="ew-ein-done-text" role="status"></p>
+    <button type="button" class="btn btn-primary" id="ew-ein-done-close">Schließen</button>
   </div>
 </dialog>
 <div class="mobile-bar" id="mobile-bar" hidden>
