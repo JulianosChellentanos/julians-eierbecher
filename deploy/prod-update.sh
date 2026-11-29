@@ -45,11 +45,12 @@ syntax_ok() {
 }
 neustart_auf() { als_formsam git reset --quiet --hard "$1"; systemctl restart formsam; }
 
-# Datendateien, die der Shop beim Start liest, müssen lesbares JSON sein: Die neue Fassung bricht sonst den Start ab, eine ältere
+# Datendateien, die der Shop beim Start liest, müssen lesbares JSON sein: Die neue Fassung bricht sonst den Start ab (auch bei
+# admins.json und auszahlungen.json — Admin-Zugänge bzw. Geld; galerie*.json legt sie dagegen beiseite), eine ältere
 # (Rückweg) startete mit Standardwerten (bekanntes Admin-Passwort, Rechnungsnummer 1) und überschriebe settings.json
 daten_pruefen() {
   local f kaputt=""
-  for f in settings users designs lists paypal-captures; do
+  for f in settings users designs lists paypal-captures admins auszahlungen; do
     [ -e "$DATEN/$f.json" ] || continue
     als_formsam node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$DATEN/$f.json" 2>/dev/null || kaputt="$kaputt $f.json"
   done

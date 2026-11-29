@@ -1018,7 +1018,7 @@ const GALERIE_EINREICHEN_ALLE = 60;    // insgesamt je Stunde — eine Flut fül
 const GALERIE_OFFEN_MAX = 20;          // wartende + freigegebene Einträge je Konto
 const GALERIE_LIKE_KONTO = 120, GALERIE_LIKE_IP = 300;   // Herz-Klicks je Konto bzw. Anschluss und Stunde
 const GALERIE_SEITE_MAX = 24;          // Einträge je Abruf der öffentlichen Liste
-const galerieIdAus = (v) => { const s = String(v ?? '').trim().toUpperCase(); return galerieLib.GALERIE_ID_RE.test(s) ? s : null; };
+const galerieIdAus = (v) => { if (typeof v !== 'string') return null; const s = v.trim().toUpperCase(); return galerieLib.GALERIE_ID_RE.test(s) ? s : null; };
 function newGalerieId() {
   for (;;) {
     let c = '';
@@ -1061,9 +1061,32 @@ function loadGalerie() {
   }
   // Eigenes Bild weg (Handarbeit, Sicherung ohne den Ordner) → gilt als ohne Bild
   for (const e of galerie) if (e.bildAt && !existsSync(galerieBildDatei(e.id))) delete e.bildAt;
+  galerieWaisenEntfernen();
   if (leer) galerieStartbestand();
   erstellerKennungenNachholen();
   galerieBilderNachholen().catch((err) => console.error('Galerie: Bilder nicht übernommen:', err?.message || err));
+}
+/**
+ * Einträge und Herzen von Konten, die es nicht mehr gibt, entfernen — wie galerieKontoWeg beim Löschen (der Anzeigename ist ein
+ * personenbezogenes Datum). So entsteht das: Während eines Rückwegs auf eine Fassung ohne Galerie löscht jemand sein Konto; die alte
+ * Fassung kennt galerie.json nicht. Läuft beim Start nach loadUsers; ohne users.json (frische Installation, Handarbeit) bleibt alles.
+ */
+function galerieWaisenEntfernen() {
+  if (!existsSync(USERS_FILE)) return;
+  const konten = new Set(users.map((u) => u.id));
+  const waisen = galerie.filter((e) => e.ownerUserId && !konten.has(e.ownerUserId)).map((e) => e.id);
+  let herzen = 0;
+  for (const [id, l] of Object.entries(galerieLikes)) {
+    const rest = l.filter((x) => konten.has(x));
+    if (rest.length === l.length) continue;
+    herzen += l.length - rest.length;
+    if (rest.length) galerieLikes[id] = rest; else delete galerieLikes[id];
+    const e = galerie.find((x) => x.id === id);
+    if (e) e.likes = rest.length;
+  }
+  for (const id of waisen) galerieEntfernen(id);   // speichert galerie.json und löscht das eigene Bild
+  if (herzen) { saveGalerieLikes().catch(speicherFehler('galerie-likes.json')); saveGalerie().catch(speicherFehler('galerie.json')); }
+  if (waisen.length || herzen) console.log(`🖼️  Galerie: ${waisen.length} Eintrag/Einträge und ${herzen} Herz(en) gelöschter Konten entfernt`);
 }
 /** Bestand ohne jedes Bild (vor den eigenen Bildern eingereicht): einmal das Vorschaubild des Codes als festes eigenes Bild übernehmen */
 async function galerieBilderNachholen() {
@@ -1307,7 +1330,7 @@ async function kleinesJson(req) {
   const roh = (await readBody(req, 1024)).toString('utf8').trim();
   if (!roh) return {};
   let v = null;
-  try { v = JSON.parse(roh); } catch { /* unten */ }
+  try { v = jsonAusAnfrage(roh); } catch { /* unten */ }
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw httpError(400, 'Ungültige Anfrage');
   return v;
 }
@@ -1323,7 +1346,7 @@ async function galerieAdminWerte(b, { mitAlias = false } = {}) {
     else if (typeof b.bild === 'string' && (await galerieBildAuswahl()).includes(b.bild)) werte.bild = b.bild;
     else return { error: 'Dieses Bild gibt es nicht – bitte eines aus der Liste wählen (oder das Vorschaubild des Design-Codes).' };
   }
-  if (b.sort !== undefined) { const n = Number(b.sort); if (!Number.isInteger(n) || n < -999 || n > 999) return { error: 'Reihenfolge: ganze Zahl von −999 bis 999' }; werte.sort = n; }
+  if (b.sort !== undefined) { const n = typeof b.sort === 'number' || typeof b.sort === 'string' ? Number(b.sort) : NaN; if (!Number.isInteger(n) || n < -999 || n > 999) return { error: 'Reihenfolge: ganze Zahl von −999 bis 999' }; werte.sort = n; }
   if (b.hervorgehoben !== undefined) { if (typeof b.hervorgehoben !== 'boolean') return { error: 'hervorgehoben: an oder aus (true/false)' }; werte.hervorgehoben = b.hervorgehoben; }
   return { werte };
 }
@@ -1531,8 +1554,8 @@ async function galerieRoute(req, res, p, url) {
     if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
     if (req.method !== 'POST') return methodeFalsch(res, 'POST');
     const b = await readJson(req, 16 * 1024);
-    const code = normalizeCode(b.code);
-    const d = designs[code];
+    const code = typeof b.code === 'string' ? normalizeCode(b.code) : '';
+    const d = code ? designs[code] : null;
     if (!d) return send(res, 404, { ok: false, feld: 'code', error: 'Diesen Design-Code gibt es nicht – bitte prüfen.' });
     if (!produktAktiv(d.config?.product || 'vase') || d.config?.product !== 'vase') return send(res, 400, { ok: false, feld: 'code', error: 'In der Galerie stehen nur Vasen.' });
     const gleich = galerieGleiche(codeSig(code));
@@ -1699,7 +1722,7 @@ async function kontoLoeschen(u, wer) {
 /** Datenauskunft zu einem Kundenkonto (Admin, Art. 15 DSGVO): Konto ohne Passwort-Hash, Anmeldungen, Bestellungen, Widerrufe, Anfragen
  *  (nur bei bestätigter Adresse) und Einträge im Mail-Protokoll an diese Adresse. Was nur über die E-Mail-Adresse zugeordnet ist (Gastbestellungen, Widerrufe, Mails dazu),
  *  gehört nur bei bestätigter Adresse dazu — wie im Konto; sonst könnte es jemand anderem gehören, der die Adresse wirklich hat. */
-async function kontoExport(u) {
+async function kontoExport(u, { inhaber = true } = {}) {
   const { salt, hash, reset, verify, ...konto } = u;
   const bestaetigt = !!u.emailVerifiedAt;
   const bestellungen = (await listOrders())
@@ -1718,8 +1741,14 @@ async function kontoExport(u) {
     exportiertAm: new Date().toISOString(), anbieter: settings.company?.name || BRAND,
     konto: { ...konto, emailBestaetigt: !!u.emailVerifiedAt },
     anmeldungen: Object.values(sessions).filter((x) => x.userId === u.id).map((x) => ({ seit: new Date(x.createdAt).toISOString() })),
-    // Empfehlungsprogramm: eigene Auszahlungen und Summen der eigenen Provisionen (Teilnahme steht in konto.empfehlung)
-    empfehlungAuszahlungen: auszahlungen.filter((a) => a.userId === u.id),
+    // Empfehlungsprogramm: eigene Auszahlungen und Summen der eigenen Provisionen (Teilnahme steht in konto.empfehlung). IBAN bzw.
+    // PayPal-Adresse und Kontoinhaber nur, wenn der Inhaber die Auskunft holt — die Rolle „admin“ sieht sie auch im Bereich
+    // „Empfehlungen“ nur maskiert (adminEmpfehlung); dann steht ein Hinweis in der Datei
+    empfehlungAuszahlungen: auszahlungen.filter((a) => a.userId === u.id).map((a) => {
+      if (inhaber || (!a.ziel && !a.kontoinhaber)) return a;
+      const { ziel, kontoinhaber, ...rest } = a;
+      return { ...rest, bankdaten: 'nur maskiert – IBAN bzw. PayPal-Adresse und Kontoinhaber stehen in der Auskunft, die der Inhaber herunterlädt' };
+    }),
     ...(u.empfehlung ? { empfehlungSummen: summenFuer(u.id, await listOrders()) } : {}),
     bestellungen, widerrufe, anfragen, mails,
     galerie: galerieKontoExport(u.id),   // Entwürfe-Galerie: eigene Einträge und vergebene Herzen
@@ -2780,11 +2809,17 @@ function readBody(req, limit = MAX_JSON) {
     req.on('error', () => reject(httpError(400, 'Anfrage abgebrochen')));
   });
 }
+/**
+ * JSON aus einer Anfrage. Eigene Schlüssel „toString“/„valueOf“ fallen weg (auf jeder Ebene): Ein Objekt wie {"toString":1} ließe
+ * String(), Number(), Vorlagen-Strings und Vergleiche mit TypeError abbrechen (500 statt 400) — ohne sie wird daraus „[object Object]“
+ * bzw. NaN, und die Prüfung der Route meldet einen Eingabefehler. Nützliche Felder heißen nie so.
+ */
+const jsonAusAnfrage = (buf) => JSON.parse(Buffer.isBuffer(buf) ? buf.toString('utf8') : String(buf), (k, v) => (k === 'toString' || k === 'valueOf' ? undefined : v));
 /** JSON-Body als Objekt lesen — kaputtes JSON, leerer Body, null, Liste oder Zahl → httpError 400 „Ungültige Anfrage“ */
 async function readJson(req, limit = MAX_JSON) {
-  const raw = (await readBody(req, limit)).toString('utf8');
+  const raw = await readBody(req, limit);
   let v = null;
-  try { v = JSON.parse(raw); } catch { /* unten 400 */ }
+  try { v = jsonAusAnfrage(raw); } catch { /* unten 400 */ }
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw httpError(400, 'Ungültige Anfrage');
   return v;
 }
@@ -5657,7 +5692,7 @@ function kassenAufraeumenKnapp() {
 
 async function handleCheckout(req, res) {
   let data;
-  try { data = JSON.parse((await readBody(req)).toString('utf8')); } catch { data = null; }
+  try { data = jsonAusAnfrage(await readBody(req)); } catch { data = null; }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return send(res, 400, { ok: false, error: 'Ungültige Anfrage' });
   const { payment, paypalOrderId } = data;
   // Bremse: höchstens KASSE_IP_MAX neue Kassen je IP und Stunde (gezählt wird nur, was eine Bestellung anlegt). Eine bezahlte
@@ -6450,7 +6485,7 @@ async function anfrageBearbeiten(req, res) {
     }
     // Passwort vergessen: Link per Mail (Antwort verrät nicht, ob ein Konto existiert)
     if (req.method === 'POST' && p === '/api/auth/forgot') {
-      let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { body = {}; }
+      let body; try { body = jsonAusAnfrage(await readBody(req, 16 * 1024)); } catch { body = {}; }
       const mail = String(body?.email || '').trim().toLowerCase();
       if (mail.length > 254 || !isEmail(mail)) return send(res, 400, { ok: false, error: 'Bitte eine gültige E-Mail-Adresse angeben' });   // 254 = RFC-5321-Maximum
       // IP-Limit zuerst und kurzschließend: eine gesperrte IP legt keine neuen Mail-Schlüssel mehr an. Gebremst: trotzdem 200, aber
@@ -6471,7 +6506,7 @@ async function anfrageBearbeiten(req, res) {
     }
     // Neues Passwort mit Token aus der Mail; meldet alle bisherigen Sitzungen ab und startet eine neue
     if (req.method === 'POST' && p === '/api/auth/reset') {
-      let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { body = {}; }
+      let body; try { body = jsonAusAnfrage(await readBody(req, 16 * 1024)); } catch { body = {}; }
       const u = userByResetToken(body?.token);
       if (!u) return send(res, 400, { ok: false, error: 'Link ungültig oder abgelaufen' });
       const pwFehler = pwRegel(body?.password);
@@ -6490,7 +6525,7 @@ async function anfrageBearbeiten(req, res) {
     }
     // E-Mail bestätigen: Token aus dem Link + Anmeldung in genau diesem Konto (siehe newVerifyToken)
     if (req.method === 'POST' && p === '/api/auth/verify') {
-      let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { body = {}; }
+      let body; try { body = jsonAusAnfrage(await readBody(req, 16 * 1024)); } catch { body = {}; }
       const me = userFromReq(req);
       if (!me) return send(res, 401, { ok: false, error: 'Bitte melde dich an – dann bestätige ich deine E-Mail-Adresse.' });
       if (me.emailVerifiedAt) return send(res, 200, { ok: true, user: publicUser(me), schon: true });
@@ -6796,7 +6831,7 @@ async function anfrageBearbeiten(req, res) {
       }
       if (req.method === 'POST' && p === '/api/admin/empfehlung/auszahlung') {
         const body = await readJson(req, 16 * 1024);
-        const id = String(body.id || '').trim().toUpperCase();
+        const id = typeof body.id === 'string' ? body.id.trim().toUpperCase() : '';
         if (!AUSZAHLUNG_ID_RE.test(id)) return send(res, 400, { ok: false, error: 'Ungültige Auszahlung' });
         const aktion = ['ausgezahlt', 'guthaben', 'ablehnen'].includes(body.aktion) ? body.aktion : null;
         if (!aktion) return send(res, 400, { ok: false, error: 'Unbekannte Aktion (ausgezahlt | guthaben | ablehnen)' });
@@ -6847,7 +6882,7 @@ async function anfrageBearbeiten(req, res) {
 
     // --- Widerruf (elektronische Widerrufsfunktion): speichern, Bestellung zuordnen, bestätigen — Antwort immer gleich
     if (req.method === 'POST' && p === '/api/widerruf') {
-      let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { body = null; }
+      let body; try { body = jsonAusAnfrage(await readBody(req, 16 * 1024)); } catch { body = null; }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { ok: false, error: 'Ungültige Anfrage' });
       const name = oneLine(body.name, 500);
       const email = oneLine(body.email, 500).toLowerCase();
@@ -7112,7 +7147,7 @@ async function anfrageBearbeiten(req, res) {
     // --- PayPal
     if (req.method === 'POST' && p === '/api/paypal/create') {
       if (!paypalEnabled()) return send(res, 400, { ok: false, error: 'PayPal nicht aktiviert' });
-      let data; try { data = JSON.parse((await readBody(req)).toString('utf8')); } catch { data = null; }
+      let data; try { data = jsonAusAnfrage(await readBody(req)); } catch { data = null; }
       if (!data || typeof data !== 'object' || Array.isArray(data)) return send(res, 400, { ok: false, error: 'Ungültige Anfrage' });
       // Vor der Zahlung genau die Prüfungen des Checkouts (Adresse, 1–20 Positionen, Sperren, Vereinbarung, Gutschein, angezeigter
       // Betrag) — sonst wäre bezahlt, die Bestellung aber abgelehnt
@@ -7492,7 +7527,7 @@ async function anfrageBearbeiten(req, res) {
     // Reklamation: anlegen | eingegangen | erledigen | ablehnen | zuruecknehmen — Antwort { ok, order } wie order-update
     if (req.method === 'POST' && p === '/api/admin/reklamation') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
-      let body; try { body = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8')); } catch { body = null; }
+      let body; try { body = jsonAusAnfrage(await readBody(req, 64 * 1024)); } catch { body = null; }
       if (!body || typeof body !== 'object') return send(res, 400, { ok: false, error: 'Ungültige Anfrage' });
       const { orderId, action } = body;
       if (!orderIdOk(orderId)) return send(res, 400, { ok: false, error: 'Ungültige Bestellnummer' });
@@ -7637,7 +7672,7 @@ async function anfrageBearbeiten(req, res) {
     }
     if (req.method === 'POST' && p === '/api/admin/widerruf-status') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
-      let body; try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { body = null; }
+      let body; try { body = jsonAusAnfrage(await readBody(req, 16 * 1024)); } catch { body = null; }
       const ref = String(body?.ref || '').trim().toUpperCase();
       if (!WIDERRUF_REF_RE.test(ref)) return send(res, 400, { ok: false, error: 'Ungültige Referenz' });
       if (!WIDERRUF_STATUS.includes(body.status)) return send(res, 400, { ok: false, error: 'Status muss „offen“ oder „erledigt“ sein' });
@@ -7694,13 +7729,13 @@ async function anfrageBearbeiten(req, res) {
     if ((req.method === 'GET' && p === '/api/admin/user-export') || (req.method === 'POST' && p === '/api/admin/user-delete')) {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
       let id = url.searchParams.get('id');
-      if (req.method === 'POST') { try { id = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8'))?.id; } catch { id = null; } }
+      if (req.method === 'POST') { try { id = jsonAusAnfrage(await readBody(req, 16 * 1024))?.id; } catch { id = null; } }
       const u = typeof id === 'string' ? users.find((x) => x.id === id) : null;
       if (!u) return send(res, 404, { ok: false, error: 'Kundenkonto unbekannt' });
       if (req.method === 'GET') {
         res.setHeader('Content-Disposition', `attachment; filename="formsam-konto-${u.id.slice(0, 8)}.json"`);
         res.setHeader('Cache-Control', 'no-store');
-        return send(res, 200, await kontoExport(u));
+        return send(res, 200, await kontoExport(u, { inhaber: isInhaber(req) }));
       }
       const n = await kontoLoeschen(u, 'im Admin');
       return send(res, 200, { ok: true, bestellungen: n });
