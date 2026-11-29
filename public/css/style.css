@@ -1635,9 +1635,10 @@ body.stl-aus .mobile-bar { grid-template-columns: auto 44px minmax(0, 1fr); }
 .ew-mehr-von:hover, .ew-mehr-von-inline:hover { color: var(--accent-dark); }
 .ew-mehr-von-inline { color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .ew-acc-seite a { overflow-wrap: anywhere; }
+/* wie „Drei Schritte“ (#sogehts): Überschrift, Sätze, Schritte und Hinweis linksbündig */
 .geld-band .section-title { margin-bottom: 12px; }
-.geld-band .section-sub { margin: 0 auto 34px; text-align: center; }
-.geld-band .geld-fuss { margin-top: 28px; text-align: center; color: var(--ink-soft); line-height: 1.6; }
+.geld-band .section-sub { margin: 0 0 34px; max-width: 640px; text-align: left; }
+.geld-band .geld-fuss { margin-top: 28px; text-align: left; color: var(--ink-soft); line-height: 1.6; }
 .geld-band .geld-fuss a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 700px) {
   .ew-filter { margin: 0 0 12px; font-size: 0.82rem; }
