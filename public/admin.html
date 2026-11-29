@@ -534,6 +534,12 @@
         <div class="card"><div id="anfragen-list"><p class="empty">Lade …</p></div></div>
       </section>
 
+      <!-- 🤝 Empfehlungen („Empfehlen & verdienen“, js/admin/empfehlung.js): Einstellungen, Teilnehmer, Auszahlungen — eigener Speichern-Knopf -->
+      <section id="pane-empfehlung" class="pane" hidden>
+        <div class="pane-head"><div><h1>Empfehlungen</h1><p>„Empfehlen &amp; verdienen“: Kundenkonten bekommen einen persönlichen Link und eine Provision auf Bestellungen darüber und auf ihre Galerie-Entwürfe. Teilnahmebedingungen: <a href="/mitmachen" target="_blank" rel="noopener">/mitmachen</a>.</p></div><button class="ghost" onclick="empfLaden()">↻ Neu laden</button></div>
+        <div id="empf-admin"><p class="empty">Lade …</p></div>
+      </section>
+
       <!-- 🎨 Farben -->
       <section id="pane-colors" class="pane" data-settings hidden>
         <div class="pane-head"><div><h1>Filament-Farben</h1><p>Was hier aktiv ist, können Kunden im Konfigurator wählen. Rolle leer? Haken raus — die Farbe verschwindet sofort aus dem Shop.</p></div><button class="ghost" onclick="addColor()">+ Farbe hinzufügen</button></div>
@@ -778,6 +784,9 @@
             <h2>🏺 Produkte</h2>
             <label class="inline"><span class="switch"><input type="checkbox" id="s-prod-eierbecher" onchange="applyProduktSchalter()"><span></span></span> Eierbecher als Produkt anbieten</label>
             <p class="muted" id="s-prod-eierbecher-hint" style="margin-top:8px">Derzeit deaktiviert. Bestehende Bestellungen und Design-Codes bleiben erhalten; das Produkt kann jederzeit wieder eingeschaltet werden.</p>
+            <!-- Druckdatei-Download (settings.shop.stlDownload): aus → keine Download-Knöpfe im Shop, /orders/…/*.stl|3mf nur noch mit Admin-Anmeldung -->
+            <label class="inline" style="margin-top:14px"><span class="switch"><input type="checkbox" id="s-stl-download"><span></span></span> Druckdatei-Download für Kunden erlauben</label>
+            <p class="muted" style="margin-top:8px">Aus: Im Konfigurator gibt es keinen „⬇ STL“-Knopf mehr, AGB und Datenschutzerklärung nennen den Download nicht, und Druckdateien von Bestellungen lädt nur noch der Admin. Für die Kasse berechnet der Browser das Modell weiterhin selbst – ganz verhindern lässt sich eine Kopie technisch nicht.</p>
           </div>
           <div class="card">
             <h2>🖨️ Druck-Schätzwerte <small>je Stück bei Normalhöhe</small></h2>
@@ -846,5 +855,7 @@
 </dialog>
 
 <script src="/js/admin/admin.js"></script>
+<!-- Empfehlungsprogramm: Bereich „Empfehlungen“ und Provisionen im Bestell-Drawer (nach admin.js, nutzt dessen api/toast/DATA) -->
+<script src="/js/admin/empfehlung.js"></script>
 </body>
 </html>

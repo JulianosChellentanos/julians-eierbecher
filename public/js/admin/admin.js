@@ -389,10 +389,24 @@ const kasseOffenBadge = (o) => (!kasseAbgebrochen(o) ? ''
     ? '<br><span class="badge" title="Die Kasse wurde nie abgeschlossen: keine Rechnung, keine Bestätigungsmail, Druckdateien evtl. unvollständig — am besten stornieren">⚠️ Kasse abgebrochen</span>'
     : '<br><span class="badge" title="Die Kundschaft ist gerade in der Kasse (Druckdateien werden hochgeladen)">⏳ Kasse läuft</span>');
 const docUrl = (o, file) => `/orders/${encodeURIComponent(o.orderId)}/${encodeURIComponent(file)}${o.accessKey ? `?k=${encodeURIComponent(o.accessKey)}` : ''}`;
-// download="<Dateiname>": der Name kommt so nicht aus der Adresse mit ?k=
+// download="<Dateiname>": der Name kommt so nicht aus der Adresse mit ?k=. Geladen wird mit dem Admin-Kopf (adminDatei) — ist der
+// Druckdatei-Download für Kunden abgeschaltet (System), gibt der Server Druckdateien nur noch so heraus
 const fileLink = (o, l) => (l.stlFile
-  ? `<a href="${esc(docUrl(o, l.stlFile))}" download="${esc(l.stlFile)}" onclick="event.stopPropagation()">⬇ ${/\.3mf$/i.test(l.stlFile) ? '3MF (2 Filamente)' : 'STL'}</a>`
+  ? `<a href="${esc(docUrl(o, l.stlFile))}" download="${esc(l.stlFile)}" onclick="return adminDatei(event, this)">⬇ ${/\.3mf$/i.test(l.stlFile) ? '3MF (2 Filamente)' : 'STL'}</a>`
   : '<span class="muted">keine Datei</span>');
+/** Druckdatei mit Admin-Passwort im Kopf laden und als Download speichern (Passwort nie in der Adresse) */
+async function adminDatei(e, a) {
+  e.preventDefault(); e.stopPropagation();
+  try {
+    const r = await fetch(a.getAttribute('href'), { headers: { 'x-admin-key': KEY() } });
+    if (!r.ok) throw new Error(r.status === 404 ? 'Druckdatei nicht gefunden' : `Druckdatei nicht verfügbar (${r.status})`);
+    const url = URL.createObjectURL(await r.blob());
+    const dl = Object.assign(document.createElement('a'), { href: url, download: a.getAttribute('download') || 'modell.stl' });
+    document.body.appendChild(dl); dl.click(); dl.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60e3);
+  } catch (err) { toast('❌ ' + (err instanceof TypeError ? 'Keine Verbindung zum Server – bitte noch einmal versuchen.' : err.message), 'err'); }
+  return false;
+}
 function applyOrder(order) {
   const i = DATA.orders.findIndex((o) => o.orderId === order.orderId);
   if (i >= 0) DATA.orders[i] = order; else DATA.orders.unshift(order);
@@ -787,6 +801,7 @@ function renderDrawer() {
       ${o.shippedAt ? `<p class="muted" style="margin-top:6px">Versendet am ${fmtDT(o.shippedAt)}${o.carrier ? ' mit ' + esc(CARRIERS[o.carrier] || o.carrier) : ''}</p>` : ''}
     </div>
     ${reklaCard(o)}
+    ${typeof empfDrawerHTML === 'function' ? empfDrawerHTML(o) : ''}
     <div class="sect"><h3>Interne Notiz</h3>
       <textarea id="d-note" rows="2" placeholder="Nur für dich sichtbar …">${esc(o.adminNote || '')}</textarea>
       <div class="row" style="margin-top:8px"><button class="ghost mini" onclick="saveNote('${esc(o.orderId)}')">💾 Notiz speichern</button></div>
@@ -2300,6 +2315,7 @@ async function reloadCompany() {
 function fillSettings() {
   const s = DATA.settings;
   $('#s-prod-eierbecher').checked = s.produkte?.eierbecher === true;   // Produktschalter (fehlt → aus), vor renderAktionen (Option „Nur Eierbecher“)
+  if ($('#s-stl-download')) $('#s-stl-download').checked = s.shop?.stlDownload !== false;   // Druckdatei-Download (fehlt → an)
   $('#s-egg-single').value = s.pricing.eierbecher.single;
   $('#s-egg-saucer').value = s.pricing.eierbecher.untersetzer;
   $('#s-vase-single').value = s.pricing.vase.single;
@@ -2428,7 +2444,7 @@ async function saveSettings() {
     },
     company: companyForm(),
     // Shop-Angaben und Rechtstexte als eigene Wurzel-Schlüssel (S1) — leer = Standardwert des Servers
-    shop: { lieferzeit: $('#sh-lieferzeit').value, liefergebiet: $('#sh-liefergebiet').value },
+    shop: { lieferzeit: $('#sh-lieferzeit').value, liefergebiet: $('#sh-liefergebiet').value, ...($('#s-stl-download') ? { stlDownload: $('#s-stl-download').checked } : {}) },
     legal: legalForm(),
     paypal: { enabled: $('#pp-enabled').checked, sandbox: $('#pp-sandbox').checked, clientId: $('#pp-id').value, secret: $('#pp-secret').value },
     mail: mailForm(),
