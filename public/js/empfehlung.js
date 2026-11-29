@@ -72,30 +72,36 @@ function refAusAdresse() {
 /** Code aus einem Link übernehmen (?ref, Teilen-Link eines Galerie-Entwurfs): prüfen, merken, kurz „Empfohlen von …“ zeigen */
 async function codeUebernehmen(roh) {
   const code = String(roh ?? '').toUpperCase().replace(/[\s-]+/g, '').slice(0, 12);
-  if (!CODE_RE.test(code)) return;
+  if (!CODE_RE.test(code)) return false;
+  let erfolg = false;
   const j = await pruefen(code);
   const jetzt = new Date().toISOString();
   if (j?.gueltig) {
     const alias = String(j.alias || '').slice(0, 60);
     merken({ code: CODE_RE.test(String(j.code || '')) ? j.code : code, alias, at: jetzt, geprueft: jetzt });
+    erfolg = true;
     // kurz (auf dem Handy ist der Hinweis einzeilig) — „entfernen“ steht in Warenkorb und Kasse
     setTimeout(() => showToast(`🤝 Empfohlen von ${alias || 'einem Kunden'}`, 3600), 1200);
   } else if (!j) {
     // keine Antwort (Bremse hinter einer gemeinsamen Mobilfunk-IP, Netz weg): vorläufig merken — der nächste Seitenaufruf prüft
     // nach, und die Kasse prüft den Code beim Bestellen ohnehin selbst
     merken({ code, alias: '', at: jetzt, vorlaeufig: true });
+    erfolg = true;   // vorläufig gemerkt (die Kasse prüft ihn) — zählt wie angenommen
   }
+  return erfolg;
 }
 /**
  * Teilen-Link eines Galerie-Entwurfs bzw. einer Ersteller-Seite ohne eigenes ?ref (/?entwurf=<id>, /?von=<Kennung>): js/galerie.js gibt
  * den Empfehlungscode des Erstellers weiter (vom Server nur, wenn er am Programm teilnimmt) — dieselbe Prüfung und Speicherung wie ?ref.
  * Ein ?ref in der Adresse geht vor (start() hat ihn schon übernommen).
  */
-const adresseHatteRef = (() => { try { return new URLSearchParams(location.search).has('ref'); } catch { return false; } })();
+let startFertig = null;    // Promise → true, wenn ein ?ref aus der Adresse gültig war und gemerkt ist (start())
 export async function empfehlungAusLink(code) {
-  if (adresseHatteRef || !code) return;
+  if (!code) return;
   for (let i = 0; i < 600 && !getPricing(); i++) await new Promise((r) => setTimeout(r, 50));
   if (!programmAn()) return;
+  for (let i = 0; i < 100 && !startFertig; i++) await new Promise((r) => setTimeout(r, 50));
+  if (await startFertig) return;   // ein gültiger ?ref in der Adresse geht vor
   const g = gemerkt();
   if (g && g.code === String(code).toUpperCase() && g.geprueft) return;   // schon gemerkt (Seite neu geladen) — kein zweiter Hinweis
   await codeUebernehmen(code);
@@ -105,8 +111,7 @@ async function start() {
   const roh = new URLSearchParams(location.search).get('ref');
   if (roh !== null) {
     refAusAdresse();
-    await codeUebernehmen(roh);
-    return;
+    return codeUebernehmen(roh);
   }
   const r = gemerkt();
   if (!r || (!r.vorlaeufig && Date.now() - Date.parse(r.geprueft || '') < NACHPRUEFEN_MS)) return;
@@ -364,6 +369,7 @@ document.addEventListener('click', (e) => {
   for (let i = 0; i < 600 && !getPricing(); i++) await new Promise((r) => setTimeout(r, 50));
   geldAbschnitt();
   if (!programmAn()) { hinweiseZeigen(); return; }
-  await start();
+  startFertig = start();
+  await startFertig;
   hinweiseZeigen();
 })();

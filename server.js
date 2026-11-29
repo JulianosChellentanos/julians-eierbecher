@@ -1560,9 +1560,13 @@ async function galerieSeite(req, res, p, url) {
     if (!sp) return false;
     return sendeGepackt(req, res, 200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' }, 'startseite', sp.html, { etagBasis: sp.basis });
   }
-  // Empfehlungscode für die Weiterleitung: ein ?ref an der aufgerufenen Adresse (jemand teilt mit seinem eigenen Link) geht vor, sonst der
-  // des Erstellers, falls er am Empfehlungsprogramm teilnimmt — geprüft wird er im Shop wie jeder ?ref-Link (und noch einmal in der Kasse)
-  const refAus = (userId) => (empfehlungAktiv() ? empf.codeNorm(url.searchParams.get('ref')) || erstellerRef(userId) : null);
+  // Empfehlungscode für die Weiterleitung: ein gültiger ?ref an der aufgerufenen Adresse (jemand teilt mit seinem eigenen Link) geht vor,
+  // sonst der des Erstellers, falls er am Empfehlungsprogramm teilnimmt — geprüft wird er im Shop wie jeder ?ref-Link (und in der Kasse)
+  const refAus = (userId) => {
+    if (!empfehlungAktiv()) return null;
+    const t = teilnehmerMitCode(url.searchParams.get('ref'));
+    return (t ? empfehlerVon(t.id)?.code : null) || erstellerRef(userId);
+  };
   const vorschau = (html) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex, follow', 'Content-Length': Buffer.byteLength(html) });
     return res.end(req.method === 'HEAD' ? undefined : html);

@@ -289,6 +289,7 @@ async function main() {
   check(refAus((await req('GET', `/e/${eC.id}`)).text) === `/?entwurf=${eC.id}`, '/e/<id> ohne Teilnahme der Erstellerin: kein ref');
   check(refAus((await req('GET', `/e/${eA.id}?ref=${codeP}`)).text) === `/?entwurf=${eA.id}&ref=${codeP}` && refAus((await req('GET', `/e/${eA.id}?ref=%22%3E`)).text) === `/?entwurf=${eA.id}&ref=${codeA}`,
     '?ref an /e/<id> geht vor (eigener Link einer anderen Person), ungültiger fällt auf den der Erstellerin zurück');
+  check(refAus((await req('GET', `/e/${eA.id}?ref=ZZZZZZZ`)).text) === `/?entwurf=${eA.id}&ref=${codeA}`, 'unbekannter Code an /e/<id> fällt ebenfalls auf den der Erstellerin zurück');
   r = await req('GET', `/von/${kA}`);
   check(r.status === 200 && r.text.includes('<title>Entwürfe von Anna | formsam</title>') && refAus(r.text) === `/?von=${kA}&ref=${codeA}` && r.text.includes(`<link rel="canonical" href="${BASE}/von/${kA}">`)
     && r.text.includes('og:image') && /noindex/.test(r.headers['x-robots-tag'] || '') && !r.text.includes(A.id) && !r.text.includes('anna@'), '/von/<Kennung>: og-Tags, noindex, Weiterleitung mit ref, keine Kontodaten');

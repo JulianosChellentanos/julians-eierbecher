@@ -214,7 +214,7 @@ Zusammenspiel mit Galerie und Admin-Rollen `node tools/test-mitmachen.mjs`.
   teil, gibt der Teilen-Link des Entwurfs ihren Code weiter — `/e/<id>` leitet auf `/?entwurf=<id>&ref=<CODE>`, ebenso die Ersteller-Seite
   `/von/<Kennung>` → `/?von=<Kennung>&ref=<CODE>`; wer `/?entwurf=<id>` bzw. `/?von=…` ohne `?ref` öffnet, bekommt den Code über die
   Galerie-API (`ref`, nur bei Teilnahme) und `js/empfehlung.js empfehlungAusLink` — gleiche Prüfung, Speicherung und „Empfohlen von …“ wie
-  ein `?ref`-Link. Ein `?ref` in der Adresse geht vor (jemand teilt mit seinem eigenen Link). Folge in der Bestellung: Positionen mit dem
+  ein `?ref`-Link. Ein gültiger `?ref` in der Adresse geht vor (jemand teilt mit seinem eigenen Link; ein unbekannter fällt auf den des Erstellers zurück). Folge in der Bestellung: Positionen mit dem
   unveränderten Entwurf → Galerie-Provision (`prozentGalerie`), alle anderen Positionen derselben Bestellung → Link-Provision (`prozent`).
   Ohne Teilnahme enthalten die Links keinen Code. Startseite: Abschnitt **„Mit formsam Geld verdienen“** (`#geld-verdienen`, nach den
   Entwürfen, vor der Story) mit drei Schritten, den Sätzen aus den Einstellungen (`/api/pricing` → `empfehlungSaetze`), Hinweis auf die
@@ -383,7 +383,7 @@ sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
 - **Teilen:** `/e/<id>` ist eine kleine Seite nur für die Vorschau in Messengern und sozialen Netzwerken — `og:title` „<Titel> – Vase von
   <Anzeigename> | formsam“, `og:description`, `og:image` (absolute Adresse des Bildes aus der öffentlichen Shop-Adresse), `twitter:card`
   `summary_large_image`, Canonical, `noindex`, Schutz-Kopfzeilen — und leitet sofort auf `/?entwurf=<id>` weiter (Bereich mit geöffnetem
-  Entwurf), bei teilnehmendem Ersteller mit `&ref=<CODE>` (ein `?ref` an `/e/<id>` selbst geht vor). „Teilen“ nutzt die Web-Share-Funktion des
+  Entwurf), bei teilnehmendem Ersteller mit `&ref=<CODE>` (ein gültiger `?ref` an `/e/<id>` selbst geht vor). „Teilen“ nutzt die Web-Share-Funktion des
   Geräts, sonst wird der Link kopiert. Die Galerie-Provision läuft unabhängig davon über die Bestellposition (unten).
 - **Bestellung:** Warenkorb-Zeilen aus der Galerie tragen `galerieId` (auch nach „Anpassen“, solange das Design unverändert ist). Der
   Server übernimmt sie nie blind: `handleCheckout` setzt `lines[].galerie = { id, ownerUserId }` (`null` = formsam-Entwurf) nur, wenn der

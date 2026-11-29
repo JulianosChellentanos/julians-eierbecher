@@ -143,7 +143,9 @@ function empfTeilnehmerHTML(liste, e) {
   return `<div class="card"><h2>👥 Teilnehmer <small class="muted">${liste.length}</small></h2>
     <div class="tbl-wrap"><table class="tight"><thead><tr><th>Konto</th><th>Code</th><th>Status</th><th>Eigener Satz %</th><th class="num">Bestellungen</th><th class="num">Provisionen</th><th></th></tr></thead>
     <tbody>${liste.map(zeile).join('')}</tbody></table></div>
-    <p class="muted" style="margin-top:8px">Eigener Satz gilt für Link und Galerie (leer = Standard). Gesperrte Teilnehmer bekommen keine neuen Provisionen und können keine Auszahlung selbst anfordern; ihr Link gilt nicht – Provisionen, die nicht auf dem Verstoß beruhen, zahlst du über „💶 Auszahlung …“ aus (Teilbetrag möglich). „Konto gelöscht“: Provisionen bleiben an der Bestellung; auszahlen auf Nachricht hin (Nachweis: Code).</p></div>`;
+    <p class="muted" style="margin-top:8px">${empfInhaber()
+    ? 'Eigener Satz gilt für Link und Galerie (leer = Standard). Gesperrte Teilnehmer bekommen keine neuen Provisionen und können keine Auszahlung selbst anfordern; ihr Link gilt nicht – Provisionen, die nicht auf dem Verstoß beruhen, zahlst du über „💶 Auszahlung …“ aus (Teilbetrag möglich). „Konto gelöscht“: Provisionen bleiben an der Bestellung; auszahlen auf Nachricht hin (Nachweis: Code).'
+    : 'Eigene Sätze, Sperren und Auszahlungen legt der Inhaber fest; einen unpassenden Anzeigenamen kannst du über „ändern“ ersetzen. „Konto gelöscht“: Provisionen bleiben an der Bestellung, ausgezahlt wird auf Nachricht hin (Nachweis: Code).'}</p></div>`;
 }
 function empfZeigen() {
   const box = $('#empf-admin');
