@@ -24,6 +24,8 @@ import { adminGalerieEintrag, galerieEntscheidung } from './lib/mail-templates.j
 import { chmodSync } from 'node:fs';   // Dateirechte der Bestandsordner (unten bei process.umask)
 // Empfehlungsprogramm „Empfehlen & verdienen“: Regeln (Provision, Status, Codes) und Mails — siehe Abschnitt „Empfehlungsprogramm“ unten
 import * as empf from './lib/empfehlung.js';
+// Desktop-Startseite (Neugestaltung ab 701 px): Social-Links, Kontakt, Kundenstimmen, Siegel/Presse, Sets, beworbener Code — settings.startseite
+import * as startseiteLib from './lib/startseite.js';
 import { adminEmpfehlungAuszahlung, empfehlungGuthaben } from './lib/mail-templates.js';
 import { AsyncLocalStorage } from 'node:async_hooks';   // je Anfrage: angemeldeter Admin-Benutzer (Historie „wer“)
 import { registrierungPruefen, anmeldungPruefen, registrierungsOptionen, anmeldeOptionen, WebAuthnFehler } from './lib/webauthn.js';
@@ -555,6 +557,8 @@ function loadSettings() {
   settings.legal = sanitizeLegal(settings.legal, settings.rechtsangaben);
   // Empfehlungsprogramm: fehlt in älteren settings.json → aus, Standardsätze (lib/empfehlung.js EMPFEHLUNG_STANDARD)
   settings.empfehlung = empf.einstellungenLaden(settings.empfehlung);
+  // Desktop-Startseite: fehlt in älteren settings.json → alles leer (Abschnitte ausgeblendet), Sets = Startbestand (lib/startseite.js)
+  settings.startseite = startseiteLib.startseiteLaden(settings.startseite, (m) => console.warn(`⚠️  ${m}`));
   for (const h of settingsHinweise()) console.warn(`⚠️  ${h}`);
   saveSettings().catch((err) => console.error('Einstellungen konnten nicht gespeichert werden:', err?.message || err));
 }
@@ -5388,6 +5392,25 @@ function sitemapXml() {
  * auch, wenn im Admin nur Adresse oder Firmendaten wechseln). Gepackt wird über gepackt() wie die statischen Dateien.
  */
 let startseiteCache = null;   // { key, dateiKey, roh, html, basis }
+/**
+ * GET /api/startseite — öffentliche Teile der Desktop-Startseite aus settings.startseite (lib/startseite.js): Social-Links, Kontakt
+ * (Antwortadresse wie /api/pricing, Telefon nur mit Häkchen), beworbener Gutschein (nur gültig), Kundenstimmen samt Pflichthinweis (nur mit
+ * Hinweis und Einträgen), Siegel, Presse und Sets mit den öffentlichen Feldern ihrer (noch freigegebenen) Galerie-Entwürfe.
+ */
+function startseiteOeffentlich() {
+  const s = settings.startseite || startseiteLib.startseiteVorgabe(), tel = String(settings.company?.phone || '').trim();
+  const kuratiert = galerieLib.galerieSortieren(galerie.filter((e) => galerieSichtbar(e) && !e.ownerUserId), 'beliebt');
+  const eintragVon = (id) => { const e = galerie.find((x) => x.id === id); return e && galerieSichtbar(e) ? galerieFuerAlle(e) : null; };
+  return {
+    ok: true,
+    social: startseiteLib.socialOeffentlich(s.social),
+    kontakt: { email: anfrageAntwortAdresse() || '', telefon: s.kontakt?.telefonZeigen && tel ? tel : '', erreichbarkeit: s.kontakt?.erreichbarkeit || '' },
+    aktionCode: startseiteLib.aktionCodeOeffentlich(s.aktion?.code, settings.coupons),
+    bewertungen: startseiteLib.bewertungenOeffentlich(s.bewertungen),
+    siegel: s.siegel || [], presse: s.presse || [],
+    sets: startseiteLib.setsOeffentlich(s.sets ?? null, { eintragVon, kuratiert }),
+  };
+}
 function startseite() {
   const file = path.join(PUBLIC, 'index.html');
   if (!existsSync(file)) return null;
@@ -6419,6 +6442,11 @@ async function anfrageBearbeiten(req, res) {
         empfehlungSaetze: empfehlungAktiv() ? { galerie: settings.empfehlung.prozentGalerie, link: settings.empfehlung.prozent } : null,
       });
     }
+    // Desktop-Startseite (ab 701 px, js/startseite-daten.js): nur gepflegte, echte Inhalte — fehlt etwas, fehlt der Teil (die Seite blendet ihn aus)
+    if (p === '/api/startseite') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return methodeFalsch(res, 'GET, HEAD');
+      return send(res, 200, startseiteOeffentlich());
+    }
     // --- Kundenkonten
     if (req.method === 'POST' && p === '/api/auth/register') {
       const { name: rohName, email, password } = await readJson(req, 16 * 1024);
@@ -7281,7 +7309,7 @@ async function anfrageBearbeiten(req, res) {
       // Firma, Shop- und Rechtsangaben: nur bekannte Felder, geprüft und gekürzt; fehlende Felder behalten den alten Stand
       let company, shop, legal, invoicePrefix = { prefix: null }, creditPrefix = { prefix: null };
       // Preise, Farben, Gutscheine, Druckwerte, Mail, PayPal: geprüft (preiseAus, farbenAus … mailAus) — null = nicht im Patch
-      let pricingNeu = null, colorsNeu = null, couponsNeu = null, printingNeu = null, mailNeu = null, paypalNeu = null, nextCreditNeu = null;
+      let pricingNeu = null, colorsNeu = null, couponsNeu = null, printingNeu = null, mailNeu = null, paypalNeu = null, nextCreditNeu = null, startseiteNeu = null;
       for (const k of ['company', 'shop', 'legal']) {
         if (patch[k] !== undefined && (!patch[k] || typeof patch[k] !== 'object' || Array.isArray(patch[k]))) {
           return send(res, 400, { ok: false, error: `${{ company: 'Firma', shop: 'Shop-Angaben', legal: 'Rechtsangaben' }[k]}: ungültiges Format` });
@@ -7327,6 +7355,13 @@ async function anfrageBearbeiten(req, res) {
           else if (String(pp.secret ?? '')) next.secret = String(pp.secret);
           paypalNeu = paypalAus(next);
         }
+        // Desktop-Startseite (lib/startseite.js): nur die enthaltenen Teile, jeder ganz geprüft — beide Rollen (Inhalte, keine Zugangsdaten)
+        if (patch.startseite !== undefined) {
+          startseiteNeu = startseiteLib.startseiteAus(patch.startseite, settings.startseite, {
+            galerieIdGibts: (id) => galerie.some((e) => e.id === id),
+            bestellungGibts: (nr) => existsSync(path.join(ORDERS, nr, 'order.json')),
+          });
+        }
       } catch (err) { return send(res, err.httpCode || 400, { ok: false, error: err.message }); }
       // Wartungsmodus: { aktiv, kennwort? } — Kennwort nur als Hash speichern; neues Kennwort = alle Freigaben ungültig
       let wartungNeu = null;
@@ -7367,6 +7402,7 @@ async function anfrageBearbeiten(req, res) {
       if (company) settings.company = company;
       if (shop) settings.shop = shop;
       if (legal) settings.legal = legal;
+      if (startseiteNeu) settings.startseite = startseiteNeu;
       // Rechnungs-Nummernkreis: Präfix als Text (≤ 20 Zeichen) — der Jahreswechsel passiert automatisch beim nächsten Beleg;
       // der Zähler läuft weiter (nextBelegNr überspringt ohnehin jede schon vergebene Nummer)
       if (invoicePrefix.prefix) settings.invoicePrefix = invoicePrefix.prefix;
