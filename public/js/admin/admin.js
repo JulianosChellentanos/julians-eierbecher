@@ -1392,9 +1392,10 @@ function widerrufCard(o) {
 // ---------------------------------------------------------------------------
 // Galerie-Entwürfe („Entwürfe zum Nachbestellen“ im Shop, server.js Abschnitt „Entwürfe-Galerie“)
 //   GET  /api/admin/galerie → { ok, eintraege: [{ id, code, titel, beschreibung, alias, ownerUserId, status, ablehnGrund, hervorgehoben, sort, bild,
-//        bildUrl, ki, likes, bestellt, createdAt, freigegebenAt, konto: { name, email, bestaetigt } | { geloescht } | null, config, teilenUrl }], bilder: [Pfade] }
-//   POST /api/admin/galerie { id, aktion: freigeben | ablehnen (grund) | verstecken | bearbeiten (titel, beschreibung, alias, bild, sort,
-//        hervorgehoben) | loeschen } · POST /api/admin/galerie-neu { code, titel, beschreibung, bild }
+//        bildAt, bildUrl (null = kein Bild → nicht freigebbar), ki, likes, bestellt, createdAt, freigegebenAt, konto: { name, email, bestaetigt }
+//        | { geloescht } | null, config (config.text = Gravur, wird öffentlich), teilenUrl, gleich: [{ id, titel, status, wer }] }], bilder: [Pfade] }
+//   POST /api/admin/galerie { id, aktion: freigeben | ablehnen (grund) | verstecken | bearbeiten (titel, beschreibung, alias, bild: null = eigenes
+//        Bild | '#code' = Vorschaubild des Codes übernehmen | Pfad, sort, hervorgehoben) | loeschen } · POST /api/admin/galerie-neu { code, titel, beschreibung, bild }
 // Texte aus Kundenkonten (Titel, Beschreibung, Anzeigename, Konto) nur maskiert; Aktionen über data-Attribute (eigener Klick-Hörer unten).
 // ---------------------------------------------------------------------------
 let GALERIE = null;       // null = nicht geladen
@@ -1415,7 +1416,10 @@ async function loadGalerieAdmin() {
   if (GALERIE && GA_FILTER === 'wartet' && !gaWartet()) GA_FILTER = 'alle';
   renderGalerieAdmin();
 }
-const gaBildOptionen = (wahl) => [`<option value=""${!wahl ? ' selected' : ''}>Vorschaubild des Design-Codes</option>`]
+/** Bildauswahl: e = Eintrag (Bearbeiten: „Eigenes Bild“ bzw. „kein Bild“ und „Vorschaubild des Codes übernehmen“), ohne e = neuer Shop-Entwurf */
+const gaBildOptionen = (wahl, e = null) => (e
+  ? [`<option value=""${!wahl ? ' selected' : ''}>${e.bildAt ? 'Eigenes Bild des Entwurfs' : '— noch kein Bild —'}</option>`, '<option value="#code">Vorschaubild des Design-Codes übernehmen (Kopie)</option>']
+  : ['<option value="" selected>Vorschaubild des Design-Codes (Kopie)</option>'])
   .concat(GA_BILDER.map((p) => `<option value="${esc(p)}"${p === wahl ? ' selected' : ''}>${p.startsWith('/img/gallery/') ? 'Foto' : 'Formenkarte'}: ${esc(gaBildName(p))}</option>`)).join('');
 function gaItemHTML(e) {
   const id = esc(e.id), k = e.konto;
@@ -1430,12 +1434,15 @@ function gaItemHTML(e) {
           <label>Titel <input type="text" id="ga-t-${id}" maxlength="60" value="${esc(e.titel)}"></label>
           ${e.ownerUserId ? `<label>Anzeigename <input type="text" id="ga-a-${id}" maxlength="30" value="${esc(e.alias || '')}"></label>` : ''}
           <label>Reihenfolge <input type="number" id="ga-s-${id}" min="-999" max="999" step="1" value="${Number(e.sort) || 0}"></label>
-          <label>Bild <select id="ga-b-${id}">${gaBildOptionen(e.bild)}</select></label>
+          <label>Bild <select id="ga-b-${id}">${gaBildOptionen(e.bild, e)}</select></label>
           <label class="wide">Beschreibung <input type="text" id="ga-d-${id}" maxlength="200" value="${esc(e.beschreibung || '')}"></label>
           <div class="row wide"><button class="mini acc" data-ga-id="${id}" data-ga-akt="speichern">💾 Speichern</button><button class="mini ghost" data-ga-id="${id}" data-ga-akt="zu">Abbrechen</button></div></div>`
       : '';
+  // Gravur wird mit dem Entwurf öffentlich (Namen/Daten Dritter → ablehnen); gleiche Vase in einem anderen Eintrag (fremdes Design?)
+  const gravur = String(e.config?.text ?? '').trim();
+  const gleich = (Array.isArray(e.gleich) ? e.gleich : []).map((x) => `„${esc(x.titel)}“ (${esc(x.wer)}, ${esc(GA_STATUS[x.status] || x.status)})`).join(', ');
   return `<div class="wr-item ga-item ${esc(e.status)}" id="ga-${id}">
-      <img src="${esc(e.bildUrl)}" alt="" loading="lazy">
+      ${e.bildUrl ? `<img src="${esc(e.bildUrl)}" alt="" loading="lazy">` : '<div class="ga-ohne-bild">⚠️ kein Bild</div>'}
       <div>
         <div class="wr-head"><span class="badge ga-${esc(e.status)}">${esc(GA_STATUS[e.status] || e.status)}</span>${e.hervorgehoben ? '<span class="badge">★ hervorgehoben</span>' : ''}<b>${esc(e.titel)}</b>
           <span class="muted">· ♥ ${Number(e.likes) || 0} · ${Number(e.bestellt) || 0}× bestellt · Reihenfolge ${Number(e.sort) || 0}</span><span class="muted ref">${id}</span></div>
@@ -1443,9 +1450,12 @@ function gaItemHTML(e) {
           · <span class="muted">eingereicht ${fmtDT(e.createdAt)}${e.freigegebenAt ? ` · freigegeben ${fmtDT(e.freigegebenAt)}` : ''}</span>${e.ki ? ' · <span class="muted">Bild: KI-Inszenierung</span>' : ''}
           ${e.status === 'frei' ? ` · <a href="${esc(e.teilenUrl)}" target="_blank" rel="noopener">Teilen-Seite</a>` : ''}</div>
         ${e.beschreibung ? `<div class="wr-msg">${esc(e.beschreibung)}</div>` : ''}
+        ${gravur ? `<div class="ga-gravur">✒️ Gravur (wird öffentlich gezeigt): <b>„${esc(gravur)}“</b></div>` : ''}
+        ${!e.bildUrl ? '<div class="ga-warn">⚠️ Noch kein Bild – vor der Freigabe unter „Bearbeiten“ eines wählen oder das Vorschaubild des Design-Codes übernehmen.</div>' : ''}
+        ${gleich ? `<div class="ga-warn">⚠️ Gleicher Entwurf wie ${gleich} – ein Design steht nur einmal in der Galerie; ist es ein fremdes Design, ablehnen.</div>` : ''}
         ${e.status === 'abgelehnt' && e.ablehnGrund ? `<p class="muted" style="margin-top:6px;font-size:.82rem">Abgelehnt: ${esc(e.ablehnGrund)}</p>` : ''}
         <div class="wr-foot">
-          ${e.status !== 'frei' ? `<button class="mini acc" data-ga-id="${id}" data-ga-akt="freigeben">✓ ${e.status === 'versteckt' ? 'Wieder zeigen' : 'Freigeben'}</button>` : `<button class="mini ghost" data-ga-id="${id}" data-ga-akt="verstecken">🙈 Verstecken</button>`}
+          ${e.status !== 'frei' ? `<button class="mini acc" data-ga-id="${id}" data-ga-akt="freigeben"${e.bildUrl ? '' : ' disabled title="Erst ein Bild wählen (Bearbeiten)"'}>✓ ${e.status === 'versteckt' ? 'Wieder zeigen' : 'Freigeben'}</button>` : `<button class="mini ghost" data-ga-id="${id}" data-ga-akt="verstecken">🙈 Verstecken</button>`}
           ${e.ownerUserId && e.status !== 'abgelehnt' ? `<button class="mini ghost" data-ga-id="${id}" data-ga-akt="ablehnen">✖ Ablehnen …</button>` : ''}
           <button class="mini ghost" data-ga-id="${id}" data-ga-akt="hervorheben">${e.hervorgehoben ? '☆ Nicht mehr hervorheben' : '★ Hervorheben'}</button>
           <button class="mini ghost" data-ga-id="${id}" data-ga-akt="bearbeiten">✎ Bearbeiten</button>
@@ -1461,7 +1471,7 @@ function renderGalerieAdmin() {
   const box = $('#ga-list');
   if (!box) return;
   const sel = $('#ga-neu-bild');
-  if (sel && GALERIE) { const w = sel.value; sel.innerHTML = gaBildOptionen(w); }
+  if (sel && GALERIE) { const w = sel.value; sel.innerHTML = gaBildOptionen(w); sel.value = w || ''; }
   if (GA_ERR) { box.innerHTML = `<p class="empty">${esc(GA_ERR)}</p>`; return; }
   if (!GALERIE) { box.innerHTML = '<p class="empty">Lade …</p>'; return; }
   const zahl = (s) => GALERIE.filter((e) => s === 'alle' || e.status === s).length;

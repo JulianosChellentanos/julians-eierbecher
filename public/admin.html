@@ -204,7 +204,10 @@
   .ga-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 10px; }
   .ga-form label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; color: var(--ink-soft); }
   .ga-form .wide { grid-column: 1 / -1; }
-  @media (max-width: 640px) { .ga-item { grid-template-columns: 64px minmax(0, 1fr); } .ga-item > img { width: 64px; height: 64px; } }
+  .ga-item > .ga-ohne-bild { width: 96px; height: 96px; border-radius: 10px; border: 1.5px dashed var(--red); background: #fdf3f3; color: var(--red); display: grid; place-items: center; text-align: center; font-size: .72rem; font-weight: 600; line-height: 1.25; padding: 6px; }
+  .ga-warn { margin-top: 6px; font-size: .82rem; color: var(--red); }
+  .ga-gravur { margin-top: 6px; font-size: .82rem; }
+  @media (max-width: 640px) { .ga-item { grid-template-columns: 64px minmax(0, 1fr); } .ga-item > img, .ga-item > .ga-ohne-bild { width: 64px; height: 64px; } }
   .wr-alert { background: #fbe9e0; border: 1px solid #e9b9a3; border-left: 6px solid var(--accent); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; font-size: .86rem; }
   .wr-alert:last-child { margin-bottom: 0; }
   .wr-alert h3 { margin: 0 0 4px; flex-wrap: wrap; }
@@ -554,7 +557,7 @@
         </div>
         <div class="card">
           <h2>➕ Entwurf von formsam anlegen</h2>
-          <p class="muted">Vase im Shop gestalten, Design-Code kopieren („↗ Design-Code“) und hier eintragen — der Entwurf steht sofort als „formsam-Entwurf“ in der Galerie. Bild: das Vorschaubild des Codes oder eine Formenkarte bzw. ein Foto aus der Foto-Galerie.</p>
+          <p class="muted">Vase im Shop gestalten, Design-Code kopieren („↗ Design-Code“) und hier eintragen — der Entwurf steht sofort als „formsam-Entwurf“ in der Galerie. Bild: eine Kopie des Vorschaubilds des Codes (ändert sich danach nicht mehr) oder eine Formenkarte bzw. ein Foto aus der Foto-Galerie. Ein Design steht höchstens einmal in der Galerie.</p>
           <div class="row ga-neu" style="margin-top:10px">
             <input type="text" id="ga-neu-code" placeholder="Design-Code, z. B. K7P-3QX" maxlength="40" aria-label="Design-Code" style="max-width:190px;text-transform:uppercase">
             <input type="text" id="ga-neu-titel" placeholder="Titel" maxlength="60" aria-label="Titel" style="max-width:220px">
