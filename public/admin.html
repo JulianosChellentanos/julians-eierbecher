@@ -428,18 +428,74 @@
     /* Links im Drawer und in der Druckliste (Rechnung, Mail, STL) ebenso antippbar */
     .drawer-body a, .pq-item .a a { display: inline-block; padding: 7px 0; }
   }
+  /* --- Anmeldung, Einrichtung, Benutzer, Mein Zugang (Admin-Benutzer und Passkeys) --- */
+  .login .login-felder { display: grid; gap: 10px; margin-top: 18px; }
+  .login .login-felder input { margin: 0; }
+  .login .pk-btn { margin-top: 18px; }
+  .login .login-oder { display: flex; align-items: center; gap: 10px; margin: 20px 0 2px; color: var(--ink-soft); font-size: .78rem; }
+  .login .login-oder::before, .login .login-oder::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .login .pk-hint { margin-top: 12px; font-size: .8rem; }
+  .login h2 { font-family: var(--serif); font-size: 1.3rem; margin: 18px 0 6px; }
+  .login .login-wer { margin-top: 10px; font-size: .9rem; }
+  #ich-chip { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pk-liste { display: grid; gap: 8px; margin: 12px 0; }
+  .pk-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
+  .pk-item .pk-name { font-weight: 700; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+  .pk-item .pk-aktionen { display: flex; gap: 6px; margin-left: auto; }
+  .pk-item .pk-meta { color: var(--ink-soft); font-size: .78rem; flex: 1 1 100%; }
+  .pk-neu { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .pk-neu input { flex: 1 1 180px; min-width: 0; }
+  .zugang-form { display: grid; gap: 10px; max-width: 360px; }
+  .badge.rolle-inhaber { background: #fbe9e0; border-color: #e9b9a3; color: var(--accent-dark); }
+  .badge.rolle-admin { background: #e3ecf6; border-color: #b8cde6; color: var(--blue); }
+  .badge.bn-aus { background: #e6e6e6; border-color: #cfcfcf; color: var(--ink-soft); }
+  .badge.bn-offen { background: #fff3d6; border-color: #eed9a3; color: #6b5330; }
+  .bn-link { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .bn-link input { flex: 1 1 260px; min-width: 0; font-size: .8rem; }
+  .bn-aktionen { display: flex; gap: 6px; flex-wrap: wrap; }
+  body.rolle-admin [data-nur-inhaber] { display: none !important; }
+  body:not(.rolle-admin) [data-nur-admin] { display: none !important; }
+  input:disabled, select:disabled { opacity: .6; cursor: not-allowed; }
 </style>
 </head>
 <body>
 
 <!-- ===== Login ===== -->
 <div id="login" class="login-wrap" hidden>
-  <div class="login card">
+  <div class="login card" id="login-card">
     <div class="logo"><img class="logo-mark" src="/img/brand/formsam-zeichen.svg" alt="" width="44" height="56">formsam Studio<small>Admin-Bereich</small></div>
-    <p class="muted" id="login-hint" style="margin-top:14px">Bitte mit dem Admin-Passwort anmelden.</p>
-    <input type="password" id="pw" placeholder="Passwort" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
-    <button onclick="login()">Anmelden</button>
-    <p id="login-err" class="err"></p>
+    <p class="muted" id="login-hint" style="margin-top:14px">Bitte anmelden.</p>
+    <button id="pk-login" class="pk-btn" onclick="passkeyLogin()" hidden>🔑 Mit Passkey anmelden</button>
+    <p class="muted pk-hint" id="pk-hint" hidden></p>
+    <div class="login-oder" id="login-oder" hidden>oder mit E-Mail und Passwort</div>
+    <div class="login-felder">
+      <input type="email" id="login-email" placeholder="E-Mail" autocomplete="username" inputmode="email" onkeydown="if(event.key==='Enter')document.getElementById('pw').focus()">
+      <input type="password" id="pw" placeholder="Passwort" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+      <button onclick="login()" id="login-btn">Anmelden</button>
+    </div>
+    <p class="muted pk-hint">Bisheriges Admin-Passwort? E-Mail einfach leer lassen.</p>
+    <p id="login-err" class="err" role="alert"></p>
+  </div>
+  <!-- Einrichtung über den Einladungslink (/admin?einladung=…): Passkey anlegen und/oder Passwort festlegen -->
+  <div class="login card" id="einrichtung" hidden>
+    <div class="logo"><img class="logo-mark" src="/img/brand/formsam-zeichen.svg" alt="" width="44" height="56">formsam Studio<small>Zugang einrichten</small></div>
+    <h2 id="er-titel">Willkommen!</h2>
+    <p class="muted" id="er-text">Einladung wird geprüft …</p>
+    <div id="er-form" hidden>
+      <div id="er-pk-block">
+        <div class="login-felder"><input id="er-pk-name" placeholder="Name des Passkeys, z. B. iPhone" maxlength="60" autocomplete="off" aria-label="Name des Passkeys (Gerät)" title="Name des Passkeys (Gerät)"></div>
+        <button class="pk-btn" id="er-pk" onclick="einrichtungPasskey()">🔑 Passkey anlegen</button>
+        <div class="login-oder">oder ein Passwort festlegen</div>
+      </div>
+      <p class="muted pk-hint" id="er-pk-hint" hidden></p>
+      <div class="login-felder">
+        <input type="password" id="er-pw" placeholder="Neues Passwort (8–200 Zeichen)" autocomplete="new-password">
+        <input type="password" id="er-pw2" placeholder="Passwort wiederholen" autocomplete="new-password" onkeydown="if(event.key==='Enter')einrichtungPasswort()">
+        <button class="ghost" onclick="einrichtungPasswort()" id="er-pw-btn">Passwort festlegen</button>
+      </div>
+    </div>
+    <p id="er-err" class="err" role="alert"></p>
+    <p class="muted pk-hint"><a href="/admin" onclick="einrichtungAbbrechen(event)">Zur normalen Anmeldung</a></p>
   </div>
 </div>
 
@@ -465,8 +521,9 @@
           <kbd>/</kbd>
         </div>
         <div class="top-actions">
-          <button class="ghost mini opt" onclick="downloadCSV()" title="Bestellungen als CSV">⬇ <span class="lbl">CSV</span></button>
-          <button class="ghost mini opt" onclick="downloadBackup()" title="Backup (JSON)">💾 <span class="lbl">Backup</span></button>
+          <button class="ghost mini opt" onclick="downloadCSV()" title="Bestellungen als CSV" data-nur-inhaber>⬇ <span class="lbl">CSV</span></button>
+          <button class="ghost mini opt" onclick="downloadBackup()" title="Backup (JSON)" data-nur-inhaber>💾 <span class="lbl">Backup</span></button>
+          <button class="ghost mini opt" id="ich-chip" onclick="show('zugang')" title="Mein Zugang">👤 <span class="lbl" id="ich-name"></span></button>
           <button class="ghost mini" onclick="logout()" title="Abmelden">⏏ <span class="lbl">Abmelden</span></button>
         </div>
       </div>
@@ -694,13 +751,14 @@
         <div class="pane-head"><div><h1>PayPal</h1><p>REST-App-Zugangsdaten aus dem <a href="https://developer.paypal.com" target="_blank" rel="noopener">PayPal-Developer-Dashboard</a>.</p></div></div>
         <div class="card">
           <div class="grid">
-            <label>Client-ID<input id="pp-id" autocomplete="off"></label>
-            <label>Secret<input type="password" id="pp-secret" autocomplete="new-password"></label>
+            <label>Client-ID<input id="pp-id" autocomplete="off" data-zugang></label>
+            <label>Secret<input type="password" id="pp-secret" autocomplete="new-password" data-zugang></label>
           </div>
           <div class="row" style="margin-top:14px;gap:22px">
             <label class="inline"><input type="checkbox" id="pp-enabled"> PayPal im Checkout anbieten</label>
-            <label class="inline"><input type="checkbox" id="pp-sandbox"> Sandbox-Modus (Testzahlungen)</label>
+            <label class="inline"><input type="checkbox" id="pp-sandbox" data-zugang> Sandbox-Modus (Testzahlungen)</label>
           </div>
+          <p class="hint" style="margin-top:12px" data-nur-admin>Client-ID, Secret und Sandbox-Modus ändert nur der Inhaber.</p>
         </div>
       </section>
 
@@ -711,7 +769,8 @@
         <div id="mail-notready" class="hint info" style="margin-bottom:14px" hidden>Der eigentliche Versand (Testmail, Vorschau, Protokoll) ist noch nicht eingerichtet — die Zugangsdaten kannst du trotzdem schon speichern.</div>
         <div class="card">
           <h2>📮 SMTP-Server</h2>
-          <div class="row" style="margin-bottom:12px">
+          <p class="hint" style="margin-bottom:12px" data-nur-admin>Server, Zugangsdaten und die öffentliche Shop-Adresse ändert nur der Inhaber.</p>
+          <div class="row" style="margin-bottom:12px" data-nur-inhaber>
             <span class="muted">Voreinstellung:</span>
             <button class="ghost mini" onclick="mailPreset('gmail')">Gmail</button>
             <button class="ghost mini" onclick="mailPreset('strato')">Strato</button>
@@ -722,11 +781,11 @@
           </div>
           <div id="m-hint" class="hint" style="margin-bottom:12px" hidden></div>
           <div class="grid">
-            <label>Host<input id="m-host" placeholder="smtp.example.de" autocomplete="off"></label>
-            <label>Port<input type="number" id="m-port" placeholder="465"></label>
-            <label>Verschlüsselung<select id="m-secure"><option value="ssl">SSL/TLS (465)</option><option value="starttls">STARTTLS (587)</option><option value="none">Unverschlüsselt</option></select></label>
-            <label>Benutzername<input id="m-user" autocomplete="off"></label>
-            <label>Passwort<input type="password" id="m-pass" autocomplete="new-password"></label>
+            <label>Host<input id="m-host" placeholder="smtp.example.de" autocomplete="off" data-zugang></label>
+            <label>Port<input type="number" id="m-port" placeholder="465" data-zugang></label>
+            <label>Verschlüsselung<select id="m-secure" data-zugang><option value="ssl">SSL/TLS (465)</option><option value="starttls">STARTTLS (587)</option><option value="none">Unverschlüsselt</option></select></label>
+            <label>Benutzername<input id="m-user" autocomplete="off" data-zugang></label>
+            <label>Passwort<input type="password" id="m-pass" autocomplete="new-password" data-zugang></label>
           </div>
         </div>
         <div class="card">
@@ -736,7 +795,7 @@
             <label>Absender-Name<input id="m-fromname" placeholder="formsam"></label>
             <label>Antwort-Adresse (Reply-To)<input id="m-replyto" placeholder="optional"></label>
             <label>Admin-Adresse (Kopien an mich) <small>mehrere mit Komma trennen</small><input id="m-adminto" placeholder="ich@example.de"></label>
-            <label>Öffentliche Shop-Adresse <small>für Links und Logo in E-Mails</small><input id="m-publicurl" placeholder="https://www.formsam.com"></label>
+            <label>Öffentliche Shop-Adresse <small>für Links und Logo in E-Mails</small><input id="m-publicurl" placeholder="https://www.formsam.com" data-zugang></label>
           </div>
           <p class="muted" style="margin-top:10px">Absender-Adresse: Gmail schreibt fremde Absender auf die Konto-Adresse um (außer verifizierte „Senden als“-Aliase); Strato, IONOS, GMX und WEB.DE lehnen Absender ab, die nicht zum Postfach gehören. Eigene Domain: SPF-Eintrag des Providers setzen und DKIM aktivieren, sonst landen Mails im Spam.</p>
           <div class="row" style="margin-top:14px;gap:22px">
@@ -759,19 +818,78 @@
         </div>
       </section>
 
+      <!-- 🔑 Mein Zugang (jeder Benutzer) -->
+      <section id="pane-zugang" class="pane" hidden>
+        <div class="pane-head"><div><h1>Mein Zugang</h1><p id="zg-sub">Wie du dich am Admin anmeldest: Passkeys und Passwort.</p></div></div>
+        <div class="grid2">
+          <div class="card">
+            <h2>🔑 Passkeys</h2>
+            <p class="muted">Anmelden mit Fingerabdruck, Gesicht oder Geräte-PIN – ohne Passwort. Der Passkey liegt auf deinem Gerät bzw. in deinem Passwort-Manager, der Shop kennt nur den öffentlichen Schlüssel.</p>
+            <div class="pk-liste" id="zg-pk-liste"></div>
+            <div class="pk-neu" id="zg-pk-neu">
+              <label for="zg-pk-name" class="muted" style="flex:1 1 100%">Name des neuen Passkeys (Gerät)</label>
+              <input id="zg-pk-name" placeholder="Name, z. B. iPhone" maxlength="60" autocomplete="off">
+              <button onclick="passkeyHinzufuegen()" id="zg-pk-btn">+ Passkey hinzufügen</button>
+            </div>
+            <p class="hint" id="zg-pk-hint" style="margin-top:10px" hidden></p>
+          </div>
+          <div class="card">
+            <h2>🔐 Mein Passwort</h2>
+            <p class="muted" id="zg-pw-info" style="margin-bottom:12px"></p>
+            <div class="zugang-form">
+              <label id="zg-pw-alt-l">Aktuelles Passwort<input type="password" id="zg-pw-alt" autocomplete="current-password"></label>
+              <label>Neues Passwort <small>8–200 Zeichen</small><input type="password" id="zg-pw-neu" autocomplete="new-password"></label>
+              <label>Neues Passwort wiederholen<input type="password" id="zg-pw-neu2" autocomplete="new-password"></label>
+              <div class="row">
+                <button onclick="passwortAendern(false)" id="zg-pw-btn">Passwort ändern</button>
+                <button class="ghost" onclick="passwortAendern(true)" id="zg-pw-pk">🔑 Mit Passkey bestätigen</button>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <h2>🖥️ Sitzungen</h2>
+            <p class="muted" id="zg-sitz"></p>
+            <button class="ghost" style="margin-top:12px" onclick="sitzungenBeenden()">Alle meine Sitzungen beenden</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 👤 Benutzer (nur Inhaber) -->
+      <section id="pane-benutzer" class="pane" hidden>
+        <div class="pane-head"><div><h1>Benutzer</h1><p>Wer sich am Admin anmelden darf. <b>Inhaber</b> dürfen alles; <b>Admins</b> alles außer Benutzerverwaltung, Zugangsdaten (SMTP, PayPal, Wartungs-Kennwort, öffentliche Shop-Adresse) und Komplett-Export der Kundendaten.</p></div><button class="ghost" onclick="loadBenutzer()">↻ Neu laden</button></div>
+        <div class="card">
+          <h2>✉️ Benutzer einladen</h2>
+          <div class="grid">
+            <label>Name<input id="bn-name" maxlength="60" autocomplete="off"></label>
+            <label>E-Mail<input type="email" id="bn-email" maxlength="254" autocomplete="off"></label>
+            <label>Rolle<select id="bn-rolle"><option value="admin">Admin</option><option value="inhaber">Inhaber</option></select></label>
+          </div>
+          <div class="row" style="margin-top:14px"><button onclick="benutzerEinladen(this)">Einladung senden</button></div>
+          <p class="muted" id="bn-hinweis" style="margin-top:10px"></p>
+          <div id="bn-link" hidden></div>
+        </div>
+        <div class="card">
+          <div class="tbl-wrap"><table id="bn-liste" class="cards"></table></div>
+        </div>
+      </section>
+
       <!-- ⚙️ System -->
       <section id="pane-system" class="pane" data-settings hidden>
         <div class="pane-head"><div><h1>System</h1><p>Zugang, Produkte, Sicherung und Schätzwerte für die Druckplanung.</p></div></div>
         <div class="grid2">
           <div class="card">
-            <h2>🔐 Admin-Passwort</h2>
-            <label>Neues Passwort <small>(leer = unverändert)</small><input type="password" id="s-adminkey" placeholder="••••••" autocomplete="new-password" style="max-width:280px"></label>
-            <label style="margin-top:10px">Neues Passwort wiederholen<input type="password" id="s-adminkey2" placeholder="••••••" autocomplete="new-password" style="max-width:280px"></label>
+            <h2>🔐 Mein Passwort</h2>
+            <p class="muted" id="s-meinpw-text">Jeder Benutzer hat sein eigenes Passwort und eigene Passkeys.</p>
+            <div class="row" style="margin-top:12px">
+              <button class="ghost" onclick="show('zugang'); setTimeout(() => document.getElementById('zg-pw-alt')?.focus(), 50)">Passwort ändern …</button>
+              <button class="ghost" onclick="show('zugang')">🔑 Passkeys</button>
+              <button class="ghost" onclick="show('benutzer')" data-nur-inhaber>👤 Benutzer</button>
+            </div>
           </div>
           <div class="card">
             <h2>🚧 Wartungsmodus</h2>
             <label class="inline"><span class="switch"><input type="checkbox" id="s-wartung" onchange="setDirty(true)"><span></span></span> Shop nur mit Zugangskennwort zeigen</label>
-            <label style="margin-top:10px">Neues Zugangskennwort <small>(leer = unverändert, mind. 6 Zeichen)</small><input type="password" id="s-wartung-kw" placeholder="••••••" autocomplete="new-password" style="max-width:280px" oninput="setDirty(true)"></label>
+            <label style="margin-top:10px">Neues Zugangskennwort <small>(leer = unverändert, mind. 6 Zeichen)</small><input type="password" id="s-wartung-kw" placeholder="••••••" autocomplete="new-password" style="max-width:280px" oninput="setDirty(true)" data-zugang></label>
             <p class="muted" id="s-wartung-hint" style="margin-top:8px">Besucher sehen eine Wartungsseite — Rechtsseiten, „Vertrag widerrufen“ und Rechnungslinks bleiben erreichbar; mit dem Kennwort sieht man den Shop 30 Tage lang normal. Ein neues Kennwort sperrt alle bisherigen Freigaben.</p>
           </div>
           <div class="card">
@@ -789,7 +907,7 @@
             </div>
             <p class="muted" style="margin-top:10px">Skalierung mit der Höhe ≈ (Höhe / Normalhöhe)<sup>1,5</sup> × Breite². Normalhöhe: <span data-produkt="eierbecher">Eierbecher 58 mm, </span>Vase 150 mm.<span data-produkt="eierbecher"> Untersetzer +35 % Zeit / +40 % Material.</span></p>
           </div>
-          <div class="card">
+          <div class="card" data-nur-inhaber>
             <h2>💾 Datensicherung</h2>
             <p class="muted">Backup lädt Einstellungen + alle Bestelldaten als JSON. Die Modell-Dateien liegen auf dem Server unter <code>orders/</code>.</p>
             <div class="row" style="margin-top:12px">
@@ -843,6 +961,26 @@
   <div class="dlg-head"><h2 id="dlg-log-title">Protokoll</h2><button class="ghost mini" onclick="document.getElementById('dlg-log').close()">✕</button></div>
   <div class="dlg-body"><p id="dlg-log-state" style="margin-bottom:8px;font-weight:600"></p><pre id="dlg-log-pre"></pre></div>
   <div class="dlg-foot"><button class="ghost" onclick="document.getElementById('dlg-log').close()">Schließen</button></div>
+</dialog>
+
+<dialog id="dlg-benutzer">
+  <div class="dlg-head"><h2 id="dlg-bn-titel">Benutzer</h2><button class="ghost mini" onclick="document.getElementById('dlg-benutzer').close()">✕</button></div>
+  <div class="dlg-body">
+    <div class="grid">
+      <label>Name<input id="dlg-bn-name" maxlength="60" autocomplete="off"></label>
+      <label>E-Mail<input type="email" id="dlg-bn-email" maxlength="254" autocomplete="off"></label>
+      <label>Rolle<select id="dlg-bn-rolle"><option value="admin">Admin</option><option value="inhaber">Inhaber</option></select></label>
+      <label class="inline" style="align-self:end"><input type="checkbox" id="dlg-bn-aktiv"> Zugang aktiv</label>
+    </div>
+    <p class="muted" id="dlg-bn-hinweis" style="margin-top:10px"></p>
+    <h3 style="margin:16px 0 6px">Passkeys</h3>
+    <div class="pk-liste" id="dlg-bn-pk"></div>
+  </div>
+  <div class="dlg-foot">
+    <button class="ghost del" id="dlg-bn-del" onclick="benutzerLoeschen()">🗑 Löschen</button>
+    <button class="ghost" id="dlg-bn-erneut" onclick="benutzerErneut()">✉️ Neue Einladung</button>
+    <button onclick="benutzerSpeichern()">Speichern</button>
+  </div>
 </dialog>
 
 <script src="/js/admin/admin.js"></script>
