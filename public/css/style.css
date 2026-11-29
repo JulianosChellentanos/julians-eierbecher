@@ -1520,6 +1520,9 @@ section[id] { scroll-margin-top: 72px; }
 
 /* ---------- Druckdatei-Download abgeschaltet (Admin → System, /api/pricing → stlDownload false; app.js applyDownloadSchalter) ---------- */
 body.stl-aus #btn-download, body.stl-aus #mb-download, body.stl-aus .hh-stl { display: none !important; }
+/* Desktop-Preisbereich (≥ 981 px Raster „1fr auto“): ohne „⬇ STL“ füllt der Kaufknopf die ganze Breite — sonst bliebe die leere
+   zweite Spalte samt Abstand (8 px) rechts neben dem Knopf stehen */
+body.stl-aus .cta-btns { grid-template-columns: 1fr; }
 /* Handy-Leiste ohne Download-Knopf: eine Spalte weniger, „In den Warenkorb“ behält seine Breite */
 body.stl-aus .mobile-bar { grid-template-columns: auto 44px minmax(0, 1fr); }
 

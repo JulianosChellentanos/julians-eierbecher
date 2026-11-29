@@ -650,10 +650,10 @@ function updatePrintBadge(stats, info) {
     tip = `Silhouette bis ${sil.toFixed(0)}° Auskragung – druckt mit feinen Schichten sauber.`;
   } else if (state.depth > 2.5 && worst > 65 && frac55 > 0.08) {
     cls = 'p-bad'; txt = '🔶 Tiefe Struktur zu schräg – Drall reduzieren';
-    tip = `Bei ${dez(state.depth)} mm Mustertiefe sind ${worst.toFixed(0)}°-Flanken echte Überhänge.`;
+    tip = `Bei ${dez(state.depth)} mm Tiefe sind ${worst.toFixed(0)}°-Flanken der Oberfläche echte Überhänge.`;
   } else if (worst > 75 && frac55 > 0.15) {
     cls = 'p-warn'; txt = '⚠️ Markante Struktur – druckt mit extra Kühlung';
-    tip = 'Steile Muster-Flanken (selbsttragende Mikro-Struktur) – feine Schichten empfohlen.';
+    tip = 'Steile Flanken der Oberfläche (selbsttragende Mikro-Struktur) – feine Schichten empfohlen.';
   } else {
     cls = 'p-ok'; txt = '✅ Druckbar ohne Stützen';
     tip = `Silhouette max. ${sil.toFixed(0)}° – problemlos.`;
@@ -785,7 +785,7 @@ function applyBuild({ geometry, inlay, saucer, info, stats }, seq) {
     : `${info.height} mm hoch · Ø ${dia} mm · Mulde Ø ${info.cavityDiameter.toFixed(0)} mm`
       + (state.saucer ? ` · Untersetzer Ø ${(saucerInfo.outerRadius * 2).toFixed(0)} mm` : '');
   $('#dim-info').textContent = IS_SMALL ? `${info.height} × Ø ${dia} mm` : dimLong;
-  $('#dim-info').title = `${dimLong} (Ø = größte Breite inkl. Muster)`;
+  $('#dim-info').title = `${dimLong} (Ø = größte Breite inkl. Oberfläche)`;
   // Öffnungs-Hinweis (Vase): eng für Blumen — gelb unter Ø 18 mm, rot unter Ø 10 mm (nicht blockierend)
   const ow = $('#open-warn');
   ow.hidden = !info.openingWarn;
@@ -896,7 +896,7 @@ async function rebuildText() {
     warn.textContent = '⛔ ' + (ti.reason || 'Gravur hier nicht möglich.');
     warn.classList.add('err');
     opts.classList.add('disabled');
-    if (/Mustertiefe/.test(ti.reason || '')) {
+    if (/Tiefe der Oberfläche/.test(ti.reason || '')) {
       const b = document.createElement('button'); b.id = 'text-fix'; b.className = 'linkbtn'; b.textContent = 'Tiefe auf 2,5 mm setzen';
       b.addEventListener('click', () => { state.depth = 2.5; $('#s-depth').value = 2.5; $('#s-depth-val').textContent = '2,5 mm'; sliderFill($('#s-depth')); rebuild(); });
       warn.appendChild(document.createTextNode(' ')); warn.appendChild(b);

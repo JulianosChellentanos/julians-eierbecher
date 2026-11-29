@@ -49,7 +49,7 @@ const posten = (e) => { const c = farbeVon(e); return { product: e.config?.produ
 const kurzMerkmale = (e) => {
   const c = e.config || {};
   const form = c.preset === 'eigene' ? 'Eigene Form' : PRODUCTS[c.product || 'vase']?.presets?.[c.preset]?.label || '';
-  return [form, PATTERNS[c.pattern] || '', c.height ? `${String(Math.round(c.height) / 10).replace('.', ',')} cm` : ''].filter(Boolean).join(' · ');
+  return [form, PATTERNS[c.pattern] || '', c.height ? `${String(Math.round(c.height) / 10).replace('.', ',')}\u00a0cm` : ''].filter(Boolean).join(' · ');   // Zahl und „cm“ nie getrennt
 };
 async function api(pfad, { method = 'GET', body } = {}) {
   try {

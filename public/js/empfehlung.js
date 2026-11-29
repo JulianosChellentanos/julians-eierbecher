@@ -69,6 +69,29 @@ function refAusAdresse() {
     history.replaceState(history.state, '', u.pathname + u.search + u.hash);
   } catch { /* alte Browser */ }
 }
+/** Offener modaler Dialog (z. B. der Entwurf aus dem Teilen-Link): liegt in der obersten Ebene, ein Toast wäre darunter unsichtbar */
+function offenerDialog() {
+  for (const d of document.querySelectorAll('dialog[open]')) {
+    try { if (d.matches(':modal')) return d; } catch { return d; }   // Browser ohne :modal → vorsichtshalber als modal
+  }
+  return null;
+}
+/**
+ * „🤝 Empfohlen von …“ kurz als Toast — aber nicht unter einem offenen Dialog: dann erst nach dem Schließen. Öffnet sich ein Dialog,
+ * während der Hinweis steht (der Entwurf aus dem Teilen-Link lädt erst nach der Prüfung), kommt er danach noch einmal (insgesamt höchstens dreimal).
+ */
+function ankunftHinweis(text, versuche = 3) {
+  const nachSchliessen = (d) => { if (versuche > 1) d.addEventListener('close', () => setTimeout(() => ankunftHinweis(text, versuche - 1), 400), { once: true }); };
+  setTimeout(() => {
+    const d = offenerDialog();
+    if (d) return nachSchliessen(d);
+    showToast(text, 3600);
+    if (typeof MutationObserver !== 'function') return;
+    const mo = new MutationObserver(() => { const m = offenerDialog(); if (m) { mo.disconnect(); clearTimeout(t); nachSchliessen(m); } });
+    mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    const t = setTimeout(() => mo.disconnect(), 3600);
+  }, versuche === 3 ? 1200 : 0);
+}
 /** Code aus einem Link übernehmen (?ref, Teilen-Link eines Galerie-Entwurfs): prüfen, merken, kurz „Empfohlen von …“ zeigen */
 async function codeUebernehmen(roh) {
   const code = String(roh ?? '').toUpperCase().replace(/[\s-]+/g, '').slice(0, 12);
@@ -81,7 +104,7 @@ async function codeUebernehmen(roh) {
     merken({ code: CODE_RE.test(String(j.code || '')) ? j.code : code, alias, at: jetzt, geprueft: jetzt });
     erfolg = true;
     // kurz (auf dem Handy ist der Hinweis einzeilig) — „entfernen“ steht in Warenkorb und Kasse
-    setTimeout(() => showToast(`🤝 Empfohlen von ${alias || 'einem Kunden'}`, 3600), 1200);
+    ankunftHinweis(`🤝 Empfohlen von ${alias || 'einem Kunden'}`);
   } else if (!j) {
     // keine Antwort (Bremse hinter einer gemeinsamen Mobilfunk-IP, Netz weg): vorläufig merken — der nächste Seitenaufruf prüft
     // nach, und die Kasse prüft den Code beim Bestellen ohnehin selbst
@@ -154,6 +177,7 @@ for (const id of ['cart-modal', 'checkout-modal', 'account-modal']) {
 // ---------------------------------------------------------------------------
 let stand = null;          // letzte Antwort von /api/auth/empfehlung
 let meldung = '';          // Rückmeldung unter dem Abschnitt
+let meldungOk = false;     // Rückmeldung ist eine Bestätigung (grün wie „Gutschein eingelöst“), sonst ein Hinweis/Fehler (Warnfarbe)
 let auszahlungOffen = false, endeFragen = false;
 async function kontoApi(pfad, body) {
   try {
@@ -273,15 +297,19 @@ function kontoZeigen() {
       ${endeFragen ? '<p class="tiny left">Wirklich beenden? Dein Link gilt dann sofort nicht mehr. <button type="button" class="linkbtn" id="empf-ende-ja">Ja, beenden</button> · <button type="button" class="linkbtn" id="empf-ende-nein">Nein</button></p>'
         : '<p class="tiny left"><button type="button" class="linkbtn" id="empf-ende">Teilnahme beenden</button></p>'}`;
   }
-  box.innerHTML = `${kopf}${inhalt}<p class="tiny left warn-msg" id="empf-msg" role="status"${meldung ? '' : ' hidden'}>${esc(meldung)}</p>`;
+  box.innerHTML = `${kopf}${inhalt}<p class="tiny left ${meldungOk ? 'ok-msg' : 'warn-msg'}" id="empf-msg" role="status"${meldung ? '' : ' hidden'}>${esc(meldung)}</p>`;
   box.open = auf;
   box.hidden = false;
   verdrahten(box);
 }
-function zeigeMeldung(text) { meldung = text || ''; const el = $('#empf-msg'); if (el) { el.textContent = meldung; el.hidden = !meldung; } }
+function zeigeMeldung(text, ok = false) {
+  meldung = text || ''; meldungOk = ok;
+  const el = $('#empf-msg');
+  if (el) { el.textContent = meldung; el.hidden = !meldung; el.classList.toggle('ok-msg', ok); el.classList.toggle('warn-msg', !ok); }
+}
 async function nachAktion(r, ok = '') {
   if (!r.ok) { zeigeMeldung(`⚠️ ${r.error}`); return false; }
-  stand = r; meldung = ok;
+  stand = r; meldung = ok; meldungOk = true;
   loeschHinweis(r);
   kontoZeigen();
   return true;
@@ -320,7 +348,8 @@ function verdrahten(box) {
       const r = await kontoApi('/api/auth/empfehlung/auszahlung', body);
       btn.disabled = false;
       if (r.ok) auszahlungOffen = false;
-      if (!(await nachAktion(r, r.ok ? '✅ Auszahlung angefordert – ich melde mich, sobald sie erledigt ist.' : '')) && r.feld) form.querySelector(`#empf-${r.feld === 'kontoinhaber' ? 'inhaber' : r.feld}`)?.focus();
+      // angefordert: die Zeile „📨 Deine Auszahlung ist angefordert …“ steht schon im Abschnitt — keine zweite Meldung
+      if (!(await nachAktion(r, '')) && r.feld) form.querySelector(`#empf-${r.feld === 'kontoinhaber' ? 'inhaber' : r.feld}`)?.focus();
     });
   }
   $('#empf-ende', box)?.addEventListener('click', () => { endeFragen = true; meldung = ''; kontoZeigen(); });

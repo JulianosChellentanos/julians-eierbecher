@@ -606,12 +606,12 @@ export function buildModel(params) {
     if (!textInfo.disabled && isVase && p.pattern === 'skelett') {
       textInfo.disabled = true;
       // Ohne Verweis auf den Eierbecher: der ist per Produktschalter aus, der Hinweis erscheint aber bei jeder Vase
-      textInfo.reason = 'Bei offenen Voronoi-Zellen ist keine Gravur möglich – bitte ein anderes Muster wählen.';
+      textInfo.reason = 'Bei offenen Voronoi-Zellen ist keine Gravur möglich – bitte eine andere Oberfläche wählen.';
     }
     const maxAmp = isVase ? 2.5 : 2.0; // Eierbecher: kleiner Radius, tiefe Muster schlucken die Schrift
     if (!textInfo.disabled && a > maxAmp) {
       textInfo.disabled = true;
-      textInfo.reason = `Gravur bei über ${String(maxAmp).replace('.', ',')} mm Mustertiefe nicht möglich – Tiefe auf ${String(maxAmp).replace('.', ',')} mm setzen oder anderes Muster wählen.`;
+      textInfo.reason = `Gravur bei über ${String(maxAmp).replace('.', ',')} mm Tiefe der Oberfläche nicht möglich – Tiefe auf ${String(maxAmp).replace('.', ',')} mm setzen oder eine andere Oberfläche wählen.`;
     }
     if (!textInfo.disabled) {
       // (3) Schriftgröße — Reihenfolge nach Lesbarkeit (monoton: mehr Zeichen machen den Text nie größer):
