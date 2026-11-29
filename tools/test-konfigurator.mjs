@@ -257,7 +257,8 @@ check(/30 Tagen ohne Änderung/.test(lies('lib/legal.js')), 'Datenschutzerkläru
 console.log('F Startseite: Reihenfolge, „ab“-Preise, Kacheln, Begriff „Oberfläche“');
 {
   const main = html.slice(html.indexOf('<main>'), html.indexOf('</main>'));
-  // Abschnitte der obersten Ebene (direkt in <main>, ohne Einrückung) in Seitenreihenfolge
+  // Abschnitte der obersten Ebene (direkt in <main>, ohne Einrückung) in Seitenreihenfolge — das ist die Handy-Startseite; die Container der
+  // Desktop-Startseite ab 701 px stehen eingerückt (.nur-desktop) und haben ihre eigene Reihenfolge-Prüfung in tools/test-startseite.mjs
   const top = [...main.matchAll(/^<(?:section|div)\b[^>]*?(?:id="([^"]+)"|class="([^"]+)")/gm)].map((m) => m[1] || m[2]).slice(0, 4);
   check(top.join(',') === 'hero form-hero,studio-strip,sogehts,shape-collection', '„Drei Schritte“ (#sogehts) direkt nach Hero (+ ausgeblendetem Band), vor #formen', top);
   check(/\.form-hero\+\.studio-strip\{display:none\}/.test(lies('public/css/studio.css')), 'Band bleibt direkter Nachbar des Heros (ausgeblendet, Desktop-Optik unverändert)');
