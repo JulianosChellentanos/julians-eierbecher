@@ -322,7 +322,8 @@ async function ausAdresse() {
   const u = new URL(location.href);
   const id = (u.searchParams.get('entwurf') || '').trim().toUpperCase();
   if (!id) return false;
-  const e = liste.find((x) => x.id === id) || (await api(`/api/galerie/${encodeURIComponent(id)}`)).eintrag;
+  // immer einzeln abrufen: nur der Einzelabruf nennt den Empfehlungscode des Erstellers (ref), die Liste nicht
+  const e = (await api(`/api/galerie/${encodeURIComponent(id)}`)).eintrag || liste.find((x) => x.id === id);
   zumBereich();
   if (!e) {
     showToast('Diesen Entwurf gibt es nicht (mehr) in der Galerie – hier sind andere.', 5000);
