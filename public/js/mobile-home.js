@@ -809,7 +809,8 @@ function initRest() {
     if (wet && all.indexOf(wet) > 1) all[1].before(wet);
     // Der STL-Download (vorher als Fachbegriff in jedem Sheet) lebt jetzt hier und im Konfigurator — als Antwort auf die eigentliche Frage
     const stl = document.createElement('details'); stl.className = 'card m-faq-stl';
-    stl.innerHTML = '<summary>Bekomme ich eine Vase oder eine Datei?</summary><p>Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir. Wer selbst einen 3D-Drucker hat, kann sein Design im Konfigurator zusätzlich als STL-Datei herunterladen – ohne Aufpreis.</p>';
+    // Druckdatei-Download im Admin abgeschaltet (/api/pricing → stlDownload false): ohne den Satz zum Download (app.js applyDownloadSchalter ebenso)
+    stl.innerHTML = `<summary>Bekomme ich eine Vase oder eine Datei?</summary><p>Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir.${getPricing()?.stlDownload === false ? '' : ' Wer selbst einen 3D-Drucker hat, kann sein Design im Konfigurator zusätzlich als STL-Datei herunterladen – ohne Aufpreis.'}</p>`;
     const ds = $$('details', list); if (ds[3]) ds[3].after(stl); else list.appendChild(stl);
     const n = $$('details', list).length - 4;
     let anchor = list;

@@ -1517,3 +1517,25 @@ section[id] { scroll-margin-top: 72px; }
 #anf-done p { color: var(--ink-soft); line-height: 1.5; }
 /* Falle für Bots: aus dem Bild, nicht fokussierbar (tabindex -1), für Bildschirmleser verborgen */
 .anf-falle { position: absolute !important; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+
+/* ---------- Druckdatei-Download abgeschaltet (Admin → System, /api/pricing → stlDownload false; app.js applyDownloadSchalter) ---------- */
+body.stl-aus #btn-download, body.stl-aus #mb-download, body.stl-aus .hh-stl { display: none !important; }
+/* Handy-Leiste ohne Download-Knopf: eine Spalte weniger, „In den Warenkorb“ behält seine Breite */
+body.stl-aus .mobile-bar { grid-template-columns: auto 44px minmax(0, 1fr); }
+
+/* ---------- Empfehlungsprogramm „Empfehlen & verdienen“ (js/empfehlung.js): Hinweis in Warenkorb/Kasse, Abschnitt im Konto ---------- */
+.empf-hinweis { margin: 0; }
+.empf-hinweis .linkbtn { font-size: inherit; }
+.empf-sum { font-family: var(--sans); font-size: 0.8rem; font-weight: 600; color: var(--accent-dark); }
+.auth-wrap .empf .empf-form { padding: 0; gap: 10px; }
+.empf-zahlen { display: flex; flex-direction: column; gap: 5px; font-size: 0.82rem; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.empf-zahlen > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 12px; }
+.empf-zahlen > div > span:nth-child(2) { text-align: right; white-space: nowrap; }
+.empf-zahlen small { flex-basis: 100%; font-size: 0.72rem; color: var(--ink-soft); }
+.empf-link input { font-size: 0.8rem; min-width: 0; }
+.empf-link .btn { flex: 0 0 auto; padding: 10px 12px; }
+.empf-code { font-weight: 700; letter-spacing: 0.05em; user-select: all; }
+.empf-liste p { margin: 2px 0; }
+.empf .empf-ziel { display: flex; flex-direction: column; gap: 10px; }
+#account-modal .empf label.co-check { margin: 0; align-items: flex-start; }
+#account-modal .empf label.co-check input { width: 18px; height: 18px; min-height: 0; padding: 0; flex: 0 0 auto; margin: 2px 0 0; }

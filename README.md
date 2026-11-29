@@ -43,7 +43,8 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
 - **Szenen-Vorschau**: Studio + 4 fotoreale CC0-HDRI-Szenen von Poly Haven (Esstisch mit echter Holztisch-Textur, Fensterbrett mit Ausblick, Café, Abend) — Environment-Beleuchtung, Trockengräser in der Vase
 - **📸 Foto-Shooting**: rendert das aktuelle Design in 4 Szenen als speicherbare PNGs
 - **Design-Codes & Listen**: jedes Design als kurzer Code zum Teilen und Nachbestellen (alte Codes bleiben gültig; ein unbekannter Code im Link `?d=`/`?l=` meldet sich mit „Diesen Design-Code gibt es nicht …“ bzw. „Diese Liste gibt es nicht …“ und verschwindet aus der Adresse, statt still das Standard-Design zu zeigen; bei vorübergehenden Fehlern — Netz weg, Neustart, Fehlerseite von nginx — kommt „… ließ sich gerade nicht laden – bitte versuch es gleich noch einmal“ und der Code bleibt in der Adresse; dasselbe deutsch im Code-Dialog und bei „Original-Design laden“. Ein Listen-Code im Code-Dialog schließt den Dialog erst, wenn die Liste geladen ist — sonst steht der Grund im Dialog), Design-Listen (z. B. für eine Hochzeit) mit Vorschau, Code und Menge — teilbar per Link. Neue Codes nur mit Werten, die der Konfigurator erzeugen kann (siehe „Eingaben & Schutz“), Eierbecher-Codes nur mit eingeschaltetem Produkt. Vorschaubild je Code: nur das erste (echtes JPEG) gilt, spätere Uploads ändern nichts — ein verunglücktes oder vorab fremd belegtes Bild entfernt der Admin unter Produktfotos & Galerie → „Vorschaubild eines Design-Codes“ (`DELETE /api/design/<CODE>/thumb` mit Admin-Passwort); sobald der Code im Shop geöffnet (Link `?d=`, Code eingeben, Listeneintrag) oder das Design gespeichert wird, lädt der Browser ein neues hoch — auch für ältere Codes, deren Konfiguration der heutige Konfigurator anders speichert. Grenzen: Wer nach dem Entfernen zuerst hochlädt, belegt den Platz wieder (dann noch einmal entfernen); frühere Betrachter sehen das alte Bild bis zu 1 Stunde aus ihrem Browser-Cache
-- **STL-Export** direkt im Browser: binär, Millimeter, **wasserdicht/manifold** — slicebar in Bambu Studio, PrusaSlicer & Co.
+- **STL-Export** direkt im Browser: binär, Millimeter, **wasserdicht/manifold** — slicebar in Bambu Studio, PrusaSlicer & Co. Für Kundschaft **abschaltbar** (Admin → System, siehe [Druckdatei-Download abschaltbar](#druckdatei-download-abschaltbar))
+- **Empfehlungsprogramm „Empfehlen & verdienen“**: persönlicher Link je Kundenkonto, Provision auf Bestellungen darüber und auf eigene Galerie-Entwürfe, Auszahlung als Guthaben oder per Überweisung/PayPal (siehe [Empfehlungsprogramm](#empfehlungsprogramm-empfehlen--verdienen))
 - **Shop-System**: Warenkorb mit konfigurierbaren **Mengenrabatten** (gleiches Design mehrfach → z. B. −35 % ab 4 Stück; Hinweis am Preis „ab 2 gleichen Vasen −10 % · ab 3 −15 %“), Checkout mit Lieferadresse, Vorkasse + **PayPal-Anbindung** (REST, Sandbox/Live — nur Zugangsdaten eintragen)
 - **Kasse & Konto (Bedienung)** (`public/js/cart.js`, `auth.js`; Test `node tools/test-kasse-ui.mjs`):
   - **Bestellt wird nur über den Knopf** „Zahlungspflichtig bestellen“ (bzw. bei gewählter Zahlart PayPal nur über den PayPal-Knopf — dann entsteht nie eine Vorkasse-Bestellung). Enter/„Los“ im Gutscheinfeld löst den Gutschein ein, in den übrigen Feldern springt Enter ins nächste Feld (`enterkeyhint`); ein Absenden direkt danach (bis 1 s) zählt nicht — außer der Bestellknopf selbst wurde bedient (Maus, Finger, Enter/Leertaste auf dem Knopf), sonst steht „Zum Bestellen tipp bitte auf „Zahlungspflichtig bestellen““ da. Ein eingetippter, nicht eingelöster Gutschein wird beim Klick erst eingelöst (neuer Gesamtbetrag, dann noch einmal bestellen) bzw. der Grund genannt. „✕ entfernen“ neben der Erfolgsmeldung oder ein geleertes/geändertes Feld nimmt einen Gutschein sofort heraus.
@@ -90,11 +91,11 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
 
 ## Rechtsseiten
 
-`/impressum`, `/datenschutz`, `/agb`, `/widerruf` und `/versand` (jeweils auch mit `/` am Ende) rendert `lib/legal.js` bei jedem Aufruf
+`/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand` und `/mitmachen` (jeweils auch mit `/` am Ende) rendert `lib/legal.js` bei jedem Aufruf
 aus den gespeicherten Einstellungen: Anbieter, Kontakt, USt-IdNr. und Kleinunternehmer-Status (Mein Unternehmen), Lieferzeit und
 Liefergebiet (Shop-Angaben), Hoster, Serverstandort, AV-Vertrag und Mail-Versand (Rechtstexte), Versandkosten (Preise), PayPal,
 sobald es aktiv ist, und die öffentliche Shop-Adresse (✉️ E-Mail). Änderungen im Admin gelten also sofort, ohne Texte von Hand
-anzupassen. Der Storefront-Footer verlinkt alle fünf Seiten. Fehlt `lib/legal.js`, antworten die Routen mit 503 und einer
+anzupassen. Der Storefront-Footer verlinkt alle sechs Seiten. Fehlt `lib/legal.js`, antworten die Routen mit 503 und einer
 Notseite (Anbieter + Kontakt). Mit der Bestellbestätigung gehen AGB und Widerrufsbelehrung als Anhang mit (dauerhafter
 Datenträger) — als PDF aus der Druckfassung (`renderLegalPage(…, { forPdf: true })`), sonst als HTML; dort sind alle Links absolut.
 
@@ -113,6 +114,9 @@ Datenträger) — als PDF aus der Druckfassung (`renderLegalPage(…, { forPdf: 
 - **Datenschutz** nennt das Zugangs-Cookie `fs_zugang` des Wartungsmodus und die täglichen Sicherungen (14 Tage), dazu das
   Anfrageformular (Abschnitt `#anfrage`: Daten, Zweck, Art. 6 Abs. 1 lit. b/f DSGVO, Versand über den eingestellten Mailserver,
   Anfrageliste bis zur Erledigung, höchstens 12 Monate).
+- **Mitmachen** (`/mitmachen`): Teilnahmebedingungen für Galerie und Empfehlungsprogramm, mit Sätzen, Haltefrist und Mindestbetrag aus
+  den Einstellungen (bei ausgeschaltetem Programm mit Hinweis „pausiert“), PDF-fähig wie die übrigen Seiten. Die Datenschutzerklärung hat
+  dazu die Abschnitte `#galerie` und `#empfehlung`. Ist der Druckdatei-Download aus, nennen AGB § 5 und Datenschutz ihn nicht.
 
 Was vor dem Start noch zu erledigen ist (Anschrift, Telefon, AV-Verträge, Verpackungsregister …) und welche Annahmen in den
 Texten stecken: [docs/rechtstexte.md](docs/rechtstexte.md) — keine Rechtsberatung.
@@ -197,6 +201,88 @@ allgemeine Lieferzeit und sind normal bestellbar — es ist nichts nachzutragen.
   Auf Handy und Tablet steht der ganze Satz am Panel-Ende. Dazu ein FAQ-Eintrag und „Individuelles Angebot“ in der Fußzeile mit
   „oder schreib an <Adresse>“; jeder Link auf `#angebot` (z. B. `https://www.formsam.com/#angebot`) öffnet das Formular.
 - Test: `node tools/test-anfrage.mjs`.
+
+## Empfehlungsprogramm „Empfehlen & verdienen“
+
+Kundenkonten mit **bestätigter E-Mail-Adresse** bekommen einen persönlichen Link und eine Provision auf Bestellungen darüber — und auf
+ihre eigenen Entwürfe aus der Galerie. Regeln ohne Server-Zustand in `lib/empfehlung.js`, Server-Teil im Abschnitt „Empfehlungsprogramm“
+von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlung.js`, Bedingungen auf `/mitmachen`. Test: `node tools/test-empfehlung.mjs`.
+
+- **Schalter und Sätze** (Admin → 🤝 Empfehlungen, eigener Speichern-Knopf, `settings.empfehlung`): `aktiv` (Vorgabe **aus**), `prozent`
+  (Empfehlungslink, Vorgabe 10), `prozentGalerie` (Galerie-Entwürfe, Vorgabe 10), `halteTage` (Vorgabe 30), `mindestAuszahlung` (Vorgabe 25 €).
+  Je Teilnehmer überschreibbar (`user.empfehlung.prozent`, 0–50, gilt für Link und Galerie). Bestehende Installationen starten mit „aus“.
+  **Aus:** keine `?ref`-Verarbeitung, kein Hinweis, keine neue Teilnahme, keine neuen Provisionen; gespeicherte Teilnahmen, Provisionen
+  und Auszahlungen bleiben (Admin zeigt sie weiter). Wer schon Provision oder Auszahlungen hat, sieht im Konto einen verkürzten
+  Abschnitt (Beträge, „Auszahlung anfordern“) — verdiente Provisionen bleiben auszahlbar (`/mitmachen` § 5); alle anderen sehen keinen.
+- **Teilnahme** (Konto-Dialog „🤝 Empfehlen & verdienen“): Anzeigename (2–30 Zeichen, wie der Kontoname, ohne Links, Web-/E-Mail-Adressen
+  wie `@`, `www.`, `name.de` und ohne „formsam“ — auch nicht getrennt geschrieben; der Admin kann ihn ändern) und Häkchen
+  „Teilnahmebedingungen gelesen, mindestens 18“ → Code aus 7 Zeichen (Alphabet der Design-Codes, ohne I/L/O/0/1) und Link
+  `<öffentliche Adresse>/?ref=CODE` mit „Kopieren“ und „Teilen“ (Web Share API, sonst Kopieren). `user.empfehlung = { code, aktiv, prozent|null,
+  beigetretenAt, bedingungenFassung, alias, gesperrt, beendetAt?, alteCodes? }`. „Teilnahme beenden“ macht den Code sofort ungültig;
+  wer wieder mitmacht, bekommt einen neuen Code (alte Codes werden nie neu vergeben). Admin kann sperren (Code ungültig, keine Provision,
+  keine eigene Auszahlungsanforderung — Provisionen, die nicht auf dem Verstoß beruhen, zahlt der Admin über „💶 Auszahlung …“ aus).
+- **Zuordnung:** `?ref=CODE` auf jeder Shop-Seite (alles, was `index.html` lädt: `/`, `/?d=…`, `/?l=…`; die serverseitigen Rechtsseiten
+  werten `?ref` nicht aus) → `GET /api/empfehlung/<CODE>` (liefert **nur** gültig + Anzeigename; eigener Code des angemeldeten Kontos
+  zählt nicht) → localStorage `ovju-empfehlung` = `{ code, alias, at, geprueft }` neben dem Warenkorb, höchstens 30 Tage; ein später
+  geöffneter anderer Code ersetzt ihn, `?ref` verschwindet danach aus der Adresse. Antwortet die Prüfroute nicht (Bremse hinter einer
+  gemeinsamen Mobilfunk-IP, Netz weg), merkt sich der Browser den Code **vorläufig** (`vorlaeufig: true`, „🤝 Empfehlungslink gemerkt“)
+  und prüft beim nächsten Seitenaufruf nach; einen geprüften Code prüft er höchstens **einmal am Tag** nach (beendet/gesperrt → weg).
+  Warenkorb und Kasse zeigen „🤝 Empfohlen von <Anzeigename> – am Preis ändert das nichts. entfernen“. Die Kasse schickt
+  `empfehlung: CODE` mit; `/api/checkout` prüft erneut (gültig, aktiv, nicht gesperrt, E-Mail bestätigt, nicht der Besteller selbst —
+  gleiches Konto **oder** dieselbe Mailbox: E-Mail-Adresse ohne `+Zusatz`, bei Gmail ohne Punkte, `mailKern`) und speichert
+  `order.empfehlung = { code, userId }`. Ein ungültiger Code hält nie eine Bestellung auf. Keine Klickzählung, keine weiteren Daten.
+- **Provision** beim **Abschluss** der Kasse (`/complete`, `provisionenFesthalten`), Satz, Grundlage und Haltefrist danach fest:
+  `order.provisionen = [{ zeile, userId, art: 'link'|'galerie', prozent, basis, betrag, halteTage }]`. Grundlage je Position: `line.line` (nach Aktion
+  und Mengenrabatt) minus anteiliger **Rabatt**-Gutschein (Rest des Rundens auf der letzten Position), **ohne Versand, vor Guthaben**
+  (Guthaben ist ein Zahlungsmittel); bei Regelbesteuerung (`order.steuer.kleinunternehmer === false`) netto (÷ 1 + Satz). Je Position
+  höchstens eine Provision: `lines[].galerie.ownerUserId` (vom Galerie-Teil gesetzt, nur für unveränderte, freigegebene Entwürfe) eines
+  aktiven Teilnehmers → „galerie“ (dessen Satz bzw. `prozentGalerie`), sonst „link“ an `order.empfehlung` (dessen Satz bzw. `prozent`).
+  Nie an den Besteller selbst — ist der Ersteller des Entwurfs der Besteller, zählt die Position für den Link. Beträge auf Cent, nie negativ,
+  0 € entfällt. Nie abgeschlossene Kassen bekommen keine Provision.
+- **Status** (nie gespeichert, aus der Bestellung abgeleitet): **vorgemerkt** (abgeschlossen, noch nicht bezahlt oder nicht versendet) →
+  **wartet** (bezahlt und versendet, die festgehaltene Haltefrist `halteTage` ab `shippedAt` bzw. dem ersten Status „versendet/abgeschlossen“
+  der Historie; eine spätere Änderung im Admin wirkt nur auf neue Bestellungen) → **auszahlbar**; **entfällt** bei Storno oder wenn eine
+  erledigte Gutschrift/Erstattung (Reklamation, kein Nachdruck) den Preis der Vasen deckt (nach Gutschein, ohne Versand — derselbe Bezug wie
+  die Grundlage); eine Teilgutschrift mindert im Verhältnis Gutschrift ÷ Preis der Vasen. „Storno aufheben“ macht sie wieder gültig.
+- **Konto:** Code/Link, Sätze, Anzahl zugeordneter Bestellungen und Beträge je Status (nie Daten der Besteller), bisherige Auszahlungen
+  (mit Guthaben-Code). „Auszahlung anfordern“ ab `mindestAuszahlung`, immer der ganze verfügbare Betrag (auszahlbar − angefordert −
+  ausgezahlt), höchstens eine offene Anforderung: als **Guthaben-Code** oder per **Überweisung** (IBAN mit Prüfziffer + Kontoinhaber) bzw.
+  **PayPal** (E-Mail). Das Konto zeigt IBAN/PayPal-Adresse nur maskiert; die Meldung an die Admin-Adresse ebenso. Ist noch Provision
+  offen, weist das Formular „Konto löschen“ darauf hin (vorher anfordern; danach nur auf Nachricht, mit dem eigenen Code als Nachweis).
+- **Auszahlungen** in `data/auszahlungen.json` (atomar, nacheinander; unlesbar → Startabbruch wie `users.json`): `[{ id 'AZ-JJMMTT-XXXX',
+  userId, code, at, betrag, art, ziel?, zielMaskiert, kontoinhaber?, status: offen|ausgezahlt|abgelehnt, ausgezahltAt, ausgezahltArt, notiz,
+  guthabenCode?, zielGeloeschtAt? }]`. Admin: „🎟️ Guthaben-Code erzeugen & senden“ (legt einen Guthaben-Gutschein wie aus einer
+  Reklamation an — Restwert bleibt, gilt auch mit Aktion — und schickt ihn an die Konto-E-Mail), „Ausgezahlt …“ (Überweisung/PayPal,
+  Datum, Notiz), „Ablehnen …“ (Grund Pflicht, Betrag wird wieder verfügbar), CSV-Export. **IBAN, Kontoinhaber und PayPal-Adresse löscht der
+  Shop 30 Tage nach Auszahlung/Ablehnung** (beim Start und täglich); Betrag, Datum und Empfänger bleiben als Beleg.
+  **„💶 Auszahlung …“** je Teilnehmer (`POST /api/admin/empfehlung/anlegen` `{ userId, betrag, art, notiz }`): legt eine offene Auszahlung
+  über höchstens den verfügbaren Betrag an (Teilbetrag möglich, `angelegt: 'admin'`), erledigt wird sie wie eine Anforderung — für gesperrte
+  Teilnehmer, gelöschte Konten (Guthaben-Code dann nicht möglich) oder ein beendetes Programm.
+- **Gelöschte Konten:** Provisionen und Auszahlungen behalten die Konto-ID. Solange noch etwas offen ist (vorgemerkt, Haltefrist, auszahlbar,
+  angefordert), zeigt Admin → Empfehlungen sie als Zeile „Konto gelöscht“ mit dem zuletzt bekannten Code.
+- **Datenauskunft** (`/api/admin/user-export`): Bestellungen der Bestellerin enthalten von der Empfehlung nur `{ code }` — keine Konto-ID
+  der empfehlenden Person, keine `provisionen`, Galerie-Positionen ohne `ownerUserId`. Die Auskunft eines Teilnehmers enthält seine
+  Teilnahme (`konto.empfehlung`), Auszahlungen und die Summen je Status (`empfehlungSummen`).
+- **Bestell-Drawer** im Admin: Abschnitt „🤝 Empfehlung“ mit Code, Empfänger, Satz, Grundlage, Betrag und Status je Position.
+  Rechnung, Kundenmails und das Konto der Bestellenden erwähnen die Empfehlung nicht.
+- **Für den Galerie-Teil:** `empfehlerVon(userId)` → `{ userId, code, alias, prozent, satzLink, satzGalerie }` nur für aktive, nicht gesperrte
+  Teilnehmer mit bestätigter E-Mail-Adresse bei eingeschaltetem Programm, sonst `null` (keine Kontodaten). Eigene Seiten außerhalb von
+  `index.html` (etwa Teilen-Seiten) müssen `?ref` beim Weiterleiten in den Shop mitgeben (`/?…&ref=CODE`), sonst geht die Empfehlung verloren.
+- **Recht:** `/mitmachen` (Teilnahmebedingungen Galerie + Empfehlungsprogramm, mit den Sätzen aus den Einstellungen, PDF-fähig),
+  Datenschutzerklärung Abschnitte `#galerie` und `#empfehlung`, Speicherdauer, Browser-Speicher. Offene Punkte: [docs/rechtstexte.md](docs/rechtstexte.md).
+
+### Druckdatei-Download abschaltbar
+
+Admin → System → „Druckdatei-Download für Kunden erlauben“ (`settings.shop.stlDownload`, Vorgabe an = bisheriges Verhalten; `/api/pricing`
+→ `stlDownload`). **Aus:** „⬇ STL/3MF“ im Konfigurator (`#btn-download`) und der Download-Knopf der Handy-Leiste (`#mb-download`) sind weg
+(`<body class="stl-aus">`), ein Klick löst nichts mehr aus, der Hinweis „STL-Download … inklusive“ verschwindet, der Satz unter dem
+Kaufknopf wird gegen einen gleich langen getauscht (Preis und Kaufknopf bleiben, wo sie sind), ebenso der Satz zur 3MF-Datei unter der
+Schriftfarbe (`.stl-an`/`.stl-aus`), die Handy-FAQ nennt keinen Download,
+AGB § 5 und Datenschutzerklärung ebenso. `/orders/<ID>/*.stl|3mf` liefert Druckdateien dann nur noch mit Admin-Anmeldung (der Admin lädt
+sie mit dem Admin-Kopf); Beleg-Links bleiben. Der Upload der Druckdateien in der Kasse bleibt unverändert.
+**Ehrliche Grenze:** Der Browser berechnet das 3D-Modell (und für die Bestellung die Druckdatei) selbst — wer die Seite technisch
+untersucht, kann es auch ohne Knopf aus dem Browser holen. Eine vollständige Sperre ist deshalb nicht möglich; der Schalter nimmt nur
+die offizielle Funktion weg. Ältere, schon offene Shop-Tabs zeigen den Knopf bis zum Neuladen.
 
 ## Rechnungen und Rechtstexte als PDF
 
@@ -311,6 +397,9 @@ aus einer IP teilen sich die laufende Prüfung (kein zusätzlicher Versuch, kein
 | PayPal-Einzug | nur bei aktivem PayPal und nur für Zahlungen, die der Shop in den letzten 3 Stunden selbst angelegt hat (`/api/paypal/create`, zählt bei der Kasse); Zugriffstoken bis zum Ablauf wiederverwendet, jeder Aufruf mit 30 s Zeitlimit | 400 (aus) bzw. 404 ohne Aufruf bei PayPal |
 | Vorschaubilder / Listen | 600 je IP/Stunde · 30 neue Listen, 600 Änderungen je IP/Stunde | 429 |
 | Anfrageformular | 5 je IP/Stunde · 10 je IPv6-/48 · 50 insgesamt/Stunde (nur gültige Anfragen zählen; gefülltes Fallen-Feld → 200 ohne Mail, ohne Eintrag) | 429 mit Hinweis auf die Kontaktadresse |
+| Empfehlungscode prüfen (`?ref`) | 300 je IP/Stunde (viele Handys teilen sich eine Mobilfunk-IP; der Browser prüft einen gemerkten Code höchstens einmal am Tag nach) | 429 (der Browser behält einen gemerkten Code bzw. merkt einen neuen vorläufig — die Kasse prüft ihn ohnehin) |
+| Empfehlungsprogramm: Teilnahme starten/beenden | 10 je IP/Stunde | 429 |
+| Auszahlung anfordern | 3 je Konto/Tag, 10 je IP/Stunde (gezählt werden Anforderungen mit gültigen Angaben) | 429 |
 
 Normaler Gebrauch bleibt weit darunter (der Konfigurator speichert bei jeder Code-Anzeige ein Design und ein Vorschaubild). Der
 Abrufzähler der Design-Codes wird gebündelt höchstens einmal pro Minute gespeichert. Mails an die Kontoadresse übernehmen nur einen
@@ -335,7 +424,7 @@ Kontonamen, der wie ein Name aussieht (siehe Kundenkonten), sonst „Hallo!“ b
 
 ## Daten, Sicherung und defekte Dateien
 
-`settings.json`, `users.json`, `sessions.json`, `designs.json`, `lists.json` und `paypal-captures.json` werden atomar geschrieben
+`settings.json`, `users.json`, `sessions.json`, `designs.json`, `lists.json`, `paypal-captures.json` und `auszahlungen.json` (Empfehlungsprogramm) werden atomar geschrieben
 (Temp-Datei + Umbenennen) und je Datei nacheinander — ein Absturz oder zwei gleichzeitige Anfragen hinterlassen nie eine halbe Datei.
 
 Ist beim Start eine dieser Dateien vorhanden, aber beschädigt oder nicht lesbar, **startet der Shop nicht** (Meldung „❌ Start
@@ -354,9 +443,9 @@ node server.js          # → http://localhost:4488
 | Route | Zweck |
 |---|---|
 | `/` | Landingpage + Konfigurator; Canonical und Vorschau-Adressen (og:url, og:image, twitter:image) setzt der Server aus der öffentlichen Shop-Adresse ein (leer/lokal → `https://www.formsam.com`), dazu strukturierte Daten (JSON-LD: Organization aus den Firmendaten — Anschrift/Telefon/E-Mail nur, wenn eingetragen und kein Platzhalter —, WebSite und, solange die Startseite den FAQ-Bereich zeigt, FAQPage aus `content.json`; bewusst kein Product/Offer, die Preise hängen von der Gestaltung ab), ETag aus dem Ergebnis |
-| `/robots.txt`, `/sitemap.xml` | vom Server aus der öffentlichen Adresse: gesperrt sind `/admin`, `/orders/`, `/api/admin/`, `/api/auth/` (Preise, Farben, Texte, JS, CSS bleiben frei); Sitemap = Startseite + fünf Rechtsseiten. Im Wartungsmodus `Disallow: /` |
+| `/robots.txt`, `/sitemap.xml` | vom Server aus der öffentlichen Adresse: gesperrt sind `/admin`, `/orders/`, `/api/admin/`, `/api/auth/` (Preise, Farben, Texte, JS, CSS bleiben frei); Sitemap = Startseite + sechs Rechtsseiten (mit `/mitmachen`). Im Wartungsmodus `Disallow: /` |
 | `/admin` | Admin: Bestellungen, Status, Einstellungen (Passwort: siehe [Admin-Passwort](#admin-passwort)) |
-| `/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand` | Rechtsseiten, aus den Einstellungen gerendert (`lib/legal.js`) |
+| `/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand`, `/mitmachen` | Rechtsseiten, aus den Einstellungen gerendert (`lib/legal.js`); `/mitmachen` = Teilnahmebedingungen Galerie + Empfehlungsprogramm |
 | `/api/pricing`, `/api/quote` | Preise, Rabatte, Lieferzeit/Liefergebiet (Server = einzige Preisquelle); `/api/pricing` liefert während einer Aktion unter `preisHistorie` die Momentaufnahmen für den 30-Tage-Tiefstpreis |
 | `/api/checkout` + STL-Upload | Warenkorb-Bestellung anlegen (Antwort mit `accessKey`), Modelle binär hochladen, Rechnung erzeugen — `/api/order/<ID>/stl/<i>` und `/complete` nur mit Header `x-order-key`. Pflicht: `beschaffenheit: true` (Vereinbarung Wasser/Standfestigkeit) und `expectedTotal` (angezeigter Gesamtbetrag — weicht er ab, 409 `code: 'preis'`; Kassen-Tabs ohne `kasseStand: 2`, also von vor der Versandregel „Freigrenze vor Gutschein“, bekommen dann „bitte lade die Seite neu“), 1–20 Positionen, keine aus dem Shop genommene oder unbekannte Farbe, Konfiguration wie im Konfigurator (sonst 400 mit Hinweis auf die Position), PLZ nach dem Liefergebiet (Deutschland: 5 Ziffern; Fehler je Feld mit `feld`), Zahlart `vorkasse` oder `paypal` (dieselbe PayPal-Zahlung noch einmal: die noch offene Bestellung dazu kommt zurück, nur für dieselbe E-Mail-Adresse). `GET /api/order/<ID>/stand` (mit `x-order-key`) → `{ abgeschlossen, storniert }` für die Kasse nach einem Abschluss ohne Antwort. Design-Codes der Zeilen werden gespeichert (`lines[].code`). Eine nie abgeschlossene Kasse hält ein Guthaben nur 2 Stunden fest (gegenüber derselben E-Mail-Adresse gar nicht, Nachprüfung beim Abschluss). Druckdateien siehe [Uploads](#druckdateien-uploads) |
 | `/orders/<ID>/rechnung.html?k=…` | Rechnung, Gutschrift, Stornorechnung (auch `.pdf`, siehe [PDF](#rechnungen-und-rechtstexte-als-pdf)), Modelldateien — nur mit Zugriffsschlüssel oder Admin-Header (Altbestand ohne Schlüssel wie bisher) |
@@ -364,6 +453,7 @@ node server.js          # → http://localhost:4488
 | `/api/auth/verify`, `/api/auth/verify-resend` | E-Mail-Adresse des Kontos bestätigen (Token aus der Mail + Anmeldung) bzw. Link erneut senden |
 | `/api/widerruf` | Widerrufsfunktion (Eingangsbestätigung per Mail, Eintrag in `data/widerrufe.json`) |
 | `/api/anfrage` | Anfrageformular („Farbe anfragen“, „Individuelles Angebot“): Meldung an den Shop, Eintrag in `data/anfragen.json` — keine Mail an die Kundin (siehe [Anfragen](#farben-lieferzeit-auf-anfrage-und-anfragen)) |
+| `/api/empfehlung/<CODE>`, `/api/auth/empfehlung…`, `/api/admin/empfehlung…` | Empfehlungsprogramm: Code-Prüfung für `?ref` (nur gültig + Anzeigename), Konto (Teilnahme, Auszahlung), Admin (siehe [Empfehlungsprogramm](#empfehlungsprogramm-empfehlen--verdienen)) |
 
 **Auslieferung:** Text-Dateien (HTML, CSS, JS, JSON, SVG, Manifest), Startseite und Rechtsseiten packt der Shop einmal mit gzip (Stufe 9)
 und Brotli (Qualität 11, sofern `node:zlib` es kann) und hält sie im Speicher (Schlüssel Pfad + Änderungszeit + Größe bzw. Inhalt;
@@ -382,7 +472,7 @@ mkdir -p tmp-tests/sandbox/data tmp-tests/sandbox/orders
 PORT=4490 DATA_DIR=tmp-tests/sandbox/data ORDERS_DIR=tmp-tests/sandbox/orders node server.js
 ```
 
-`DATA_DIR` enthält `settings.json`, Preis-Historie, Konten, Sessions, Designs, Listen, Widerrufe, Anfragen und das Mail-Protokoll, `ORDERS_DIR` die
+`DATA_DIR` enthält `settings.json`, Preis-Historie, Konten, Sessions, Designs, Listen, Widerrufe, Anfragen, Auszahlungen (Empfehlungsprogramm) und das Mail-Protokoll, `ORDERS_DIR` die
 Bestellordner (`tmp-tests/` ist nicht im Git). Ein leerer Ordner startet mit den Standard-Einstellungen (Mail aus) und einem
 zufälligen Admin-Passwort, das einmal im Protokoll steht; wer ein bestimmtes will, legt vorher `settings.json` mit
 `{"adminKey": "…"}` an (wird beim Start in einen Hash umgestellt). Wer echte Einstellungen kopiert (`cp data/settings.json …`), schaltet dort vorher den
@@ -454,6 +544,7 @@ lib/
   pdf-fonts/               Inter und Fraunces als feste Schnitte für die PDFs (OFL, LIESMICH.md)
   eingaben.js              Eingabeprüfung (E-Mail, Konto, Konfiguration, Farben) — linear, ohne ReDoS
   lieferfrist.js           Lieferzeit, Fristbeginn, Zahlungsfrist (14 Tage) und Nachfrist — eine Quelle für AGB, Mails, Rechnung, Kasse
+  empfehlung.js            Empfehlungsprogramm: Einstellungen, Codes, Provision je Position, Status aus der Bestellung, Summen (ohne Server-Zustand)
 public/
   index.html               Landing + Konfigurator
   css/style.css            Design (warm-minimal, Fraunces/Inter lokal)
@@ -467,6 +558,8 @@ public/
   js/pricing.js            Preislogik des Browsers — dieselbe Regel wie der Server (der lädt sie für den Aktions-Bezugspreis mit)
   js/cart.js, js/auth.js   Warenkorb und Kasse bzw. Kundenkonto
   js/anfrage.js            Anfrageformular („Farbe anfragen“, „Individuelles Angebot“)
+  js/empfehlung.js         Empfehlungsprogramm im Shop: ?ref merken, „Empfohlen von …“ in Warenkorb/Kasse, Abschnitt im Konto
+  js/admin/empfehlung.js   Admin-Bereich „Empfehlungen“ und Provisionen im Bestell-Drawer
   js/designcode.js, js/lists.js   Design-Codes und Listen (Links ?d= / ?l=)
   js/studio.js, js/mobile*.js     3D-Formenwelt der Startseite; Handy-Oberfläche (mobile-home.js lädt nur unter 700 px)
   sw.js                    Service Worker (VERSION bei Änderungen erhöhen)
@@ -498,6 +591,7 @@ tools/
   test-eingaben.mjs        Eingaben, Fehlerantworten, Schutz-Kopfzeilen, 404, Dateirechte (startet eine eigene Instanz)
   test-paypal.mjs          PayPal-Einzug gegen eine PayPal-Attrappe (ohne Netz, eigene Instanz)
   test-anfrage.mjs         Lieferzeit je Farbe, Farben „auf Anfrage“, Anfrageformular, Anfrageliste, Rechtstexte (eigene Instanz + Fake-SMTP)
+  test-empfehlung.mjs      Empfehlungsprogramm (Provision, Status, Auszahlung, Rechtstexte) und abschaltbarer Druckdatei-Download (eigene Instanz + Fake-SMTP)
   test-pdf.mjs, test-html-pdf.mjs, test-legal-pdf.mjs   PDF-Kern, PDF-Satz, Druckfassung der Rechtstexte
   test-pdf-einbau.mjs      PDF-Belege/-Rechtstexte im Shop: Mail-Anhänge, Route, Erneut, Rückfälle (eigene Instanz + Fake-SMTP)
   test-konfigurator.mjs    Maßangabe Ø, Entwürfe in Reglerbereichen, Service Worker (nachgebaut), Startseite/CSS/Bedienhilfen (ohne Browser)
@@ -551,6 +645,10 @@ Zurück auf den Stand vor dem letzten Update (nur Code, Daten bleiben): `bash /s
 - Eine Fassung von vor den Gutschein-Grenzen kennt „gültig bis“ und „höchstens n Einlösungen“ nicht: Dort gilt ein abgelaufener
   oder schon vergebener Code wieder unbegrenzt. Solche Codes für die Dauer des Rückwegs im Admin unter Gutscheine auf inaktiv
   setzen. Die Felder bleiben in `settings.json` stehen (auch wenn der alte Admin speichert) und gelten nach dem erneuten Update wieder.
+- Eine Fassung von vor dem Empfehlungsprogramm ignoriert `settings.empfehlung`, `user.empfehlung`, `data/auszahlungen.json` und
+  `order.empfehlung`/`order.provisionen` (alles bleibt stehen und gilt nach dem erneuten Update wieder); in dieser Zeit entstehen keine
+  Zuordnungen und Provisionen. Den Schalter `shop.stlDownload` schreibt sie beim Start heraus — nach dem erneuten Update ist der
+  Druckdatei-Download wieder **an**; bei Bedarf im Admin unter System wieder ausschalten.
 Nur prüfen: `bash /srv/formsam/deploy/prod-update.sh --pruefen`. Test der Skripte (Attrappe, ohne Server): `node tools/test-betrieb.mjs`.
 
 ### Sicherung
@@ -710,6 +808,7 @@ node tools/test-eingaben.mjs                       # Eingaben, 400/404/405/413, 
 node tools/test-daten.mjs                          # Dateien, Admin-Passwort, Bremsen, Uploads, Aufräumen, Konto (eigene Instanz)
 node tools/test-paypal.mjs                         # PayPal-Einzug gegen eine Attrappe (kein Aufruf bei PayPal, eigene Instanz)
 node tools/test-anfrage.mjs                        # Lieferzeit je Farbe, „auf Anfrage“, Anfrageformular und -liste (eigene Instanz + Fake-SMTP)
+node tools/test-empfehlung.mjs                     # Empfehlungsprogramm, Auszahlungen, /mitmachen, Druckdatei-Download aus (eigene Instanz + Fake-SMTP)
 node tools/test-pdf.mjs && node tools/test-html-pdf.mjs && node tools/test-legal-pdf.mjs   # PDF-Kern, Satz, Druckfassung
 node tools/test-pdf-einbau.mjs                     # PDF-Belege und -Rechtstexte in Mails, Route, Erneut, Rückfälle (eigene Instanz)
 node tools/test-konfigurator.mjs                   # Ø-Angabe, Entwürfe, Service Worker, Startseite/Bedienhilfen (ohne Server, ohne Browser)

@@ -263,7 +263,7 @@
             <div class="tc-label">Schriftfarbe <span class="opt" id="text-color-name"></span></div>
             <div class="swatches swatches-sm" id="text-swatches" role="group" aria-label="Schriftfarbe"></div>
             <div class="tiny left warn-msg" id="text-color-same" hidden>Gleiche Farbe wie die Vase – die Schrift hebt sich dann kaum ab.</div>
-            <div class="tiny left">Zweites Filament – die Druckdatei kommt als 3MF mit zwei Teilen (Körper + Schrift), Bambu Studio ordnet die Filamente automatisch zu.</div>
+            <div class="tiny left"><span class="stl-an">Zweites Filament – die Druckdatei kommt als 3MF mit zwei Teilen (Körper + Schrift), Bambu Studio ordnet die Filamente automatisch zu.</span><span class="stl-aus" hidden>Zweites Filament – die Schrift wird in der gewählten Farbe gedruckt, der Körper in der Farbe der Vase.</span></div>
           </div>
           <label class="slider-row">
             <span>Schrifthöhe (Großbuchstaben) <output id="s-textsize-val"></output></span>
@@ -306,7 +306,8 @@
           <button class="btn btn-primary btn-lg" id="btn-order">In den Warenkorb ↗</button>
           <button class="btn btn-ghost" id="btn-download" title="STL-Datei herunterladen – druckfertig in mm, slicebar in Bambu Studio, PrusaSlicer &amp; Co.">⬇ STL</button>
         </div>
-        <div class="tiny">Druckfertige STL in Millimetern – direkt slicebar in Bambu Studio, PrusaSlicer &amp; Co.<br>
+        <!-- Druckdatei-Download abschaltbar (Admin → System): app.js applyDownloadSchalter tauscht den Satz und blendet die Knöpfe aus -->
+        <div class="tiny"><span class="stl-an">Druckfertige STL in Millimetern – direkt slicebar in Bambu Studio, PrusaSlicer &amp; Co.</span><span class="stl-aus" hidden>Gedruckt wird erst, wenn du bestellst – einzeln, Schicht für Schicht, nur für dich.</span><br>
           <button class="linkbtn" data-open-code="show">🔖 Design-Code anzeigen</button> · <button class="linkbtn" data-open-code="enter">Code eingeben</button><span class="angebot-kurz"> · <button class="linkbtn" data-anfrage="angebot" title="Sonderwunsch? Andere Größe, Stückzahl, Farbe oder eigene Form – frag mich nach einem individuellen Angebot.">💬 Sonderwunsch?<span class="ak-lang"> Individuelles Angebot</span></button></span></div>
         <!-- Hinweis auf individuelle Angebote: am Desktop als kurzer Link in der Zeile darüber, nur so lang, wie er dort noch Platz hat
              (app.js initAngebotKurz: ganz, „💬 Sonderwunsch?“ oder ausgeblendet — die Zeile bekommt nie eine Zeile mehr, Preis und Kaufknopf
@@ -394,7 +395,7 @@
   </div>
   <!-- Rechtliches: eigene Seiten des Servers (lib/legal.js); „Vertrag widerrufen“ führt direkt zur Widerrufsfunktion -->
   <div class="wrap"><div class="footer-legal">
-    <nav class="footer-links" aria-label="Rechtliches"><a href="/impressum">Impressum</a><a href="/datenschutz">Datenschutz</a><a href="/agb">AGB</a><a href="/versand">Versand &amp; Zahlung</a><a href="/widerruf">Widerrufsbelehrung</a></nav>
+    <nav class="footer-links" aria-label="Rechtliches"><a href="/impressum">Impressum</a><a href="/datenschutz">Datenschutz</a><a href="/agb">AGB</a><a href="/versand">Versand &amp; Zahlung</a><a href="/widerruf">Widerrufsbelehrung</a><a href="/mitmachen">Mitmachen</a></nav>
     <a class="footer-withdraw" href="/widerruf#widerrufen">Vertrag widerrufen</a>
   </div></div>
 </footer>
@@ -406,6 +407,8 @@
     <div id="cart-items"></div>
     <div class="cart-totals" id="cart-totals"></div>
     <p class="cart-ship" id="cart-ship" hidden></p>
+    <!-- Empfehlungsprogramm: „Empfohlen von …“ mit „entfernen“ (js/empfehlung.js) -->
+    <p class="tiny left empf-hinweis" id="cart-empfehlung" hidden></p>
     <button class="btn btn-primary btn-lg" id="cart-checkout">Zur Kasse</button>
     <div class="tiny">Design gespeichert? <button class="linkbtn" data-open-code="enter">🔖 Design-Code eingeben</button> · <button class="linkbtn" id="cart-to-list">📋 Warenkorb als Liste speichern</button></div>
   </div>
@@ -435,6 +438,7 @@
       <button type="button" class="btn btn-ghost" id="co-coupon-btn">Einlösen</button>
     </div>
     <div class="tiny" id="co-coupon-msg" style="text-align:left"></div>
+    <p class="tiny left empf-hinweis" id="co-empfehlung" hidden></p>
 
     <h3>Bezahlung</h3>
     <div class="pay-rows">
@@ -537,6 +541,8 @@
       <button class="btn btn-ghost" id="acc-logout">Abmelden</button>
       <span><span class="tiny" id="acc-addr-msg" role="status"></span> <button class="btn btn-primary" id="acc-addr-save">💾 Adresse speichern</button></span>
     </div>
+    <!-- Empfehlungsprogramm „Empfehlen & verdienen“ (js/empfehlung.js füllt den Abschnitt; Programm aus → bleibt verborgen) -->
+    <details class="acc-sicher empf" id="acc-empfehlung" hidden></details>
     <!-- Passwort & Konto (auth.js): Passwort ändern, auf allen Geräten abmelden, Konto löschen -->
     <details class="acc-sicher" id="acc-sicher">
       <summary>🔐 Passwort &amp; Konto</summary>
@@ -553,6 +559,7 @@
       </div>
       <form id="acc-del-form" hidden>
         <p class="tiny left">Dein Konto und alle Anmeldungen werden gelöscht. Deine Bestellungen und Rechnungen bewahre ich wegen der gesetzlichen Aufbewahrungspflicht weiter auf – ohne Verbindung zu einem Konto.</p>
+        <p class="tiny left warn-msg" id="acc-del-empf" hidden></p><!-- offene Provision im Empfehlungsprogramm (js/empfehlung.js) -->
         <label>Passwort zur Bestätigung <input type="password" id="acc-del-pw" required autocomplete="current-password"></label>
         <button class="btn btn-primary" type="submit">Konto endgültig löschen</button>
       </form>

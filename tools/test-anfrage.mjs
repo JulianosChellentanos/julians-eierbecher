@@ -491,7 +491,8 @@ async function main() {
   const vs = (await req('GET', '/versand')).text;
   check(vs.includes('<li>Gold: 10–14 Werktage</li>') && vs.includes('<li>Kupfer: 7 Werktage</li>') && vs.includes('<li>Silber: 120 Werktage</li>') && !vs.includes('<li>Elfenbein:')
     && /Nur auf Anfrage und deshalb nicht direkt bestellbar: Perlmutt\./.test(vs) && !vs.includes('Lavendel') && vs.includes('einzelne Farben abweichend'), 'Versandseite: Farben mit eigener Lieferzeit und auf Anfrage automatisch gelistet');
-  check(LEGAL_STAND === '2026-11-26' && ds.includes('Stand: <time datetime="2026-11-26">26. November 2026</time>'), 'Stand der Rechtstexte: 26. November 2026', LEGAL_STAND);
+  // Stand mindestens der 26.11.2026 (Anfrageformular); spätere Änderungen heben ihn an (Empfehlungsprogramm: 29.11.2026)
+  check(LEGAL_STAND >= '2026-11-26' && ds.includes(`Stand: <time datetime="${LEGAL_STAND}">`), 'Stand der Rechtstexte: ab 26. November 2026', LEGAL_STAND);
   const startseite = (await req('GET', '/')).text;
   const ld = JSON.parse(startseite.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] || '{}');
   const faq = (ld['@graph'] || []).find((x) => x['@type'] === 'FAQPage');

@@ -14,6 +14,7 @@ import {
   itemLieferzeit, warenkorbLieferzeit, itemAnfrageFarbe, anfrageMeldung, lieferzeitAllgemein, mitFarbschrift,
 } from './pricing.js';
 import { openAnfrage } from './anfrage.js';
+import { empfehlungFuerKasse } from './empfehlung.js';   // Empfehlungsprogramm: ?ref-Code aus dem Browser (Server prüft ihn erneut)
 
 export { getPricing, setColors, getColors, fmt, fmtPlus, discountTeaser, volumeSurcharge, colorByRef, colorSurcharge, patternSurcharge, unitParts, unitPrice, unitUvp };
 /** Eierbecher bestellbar? Schalter aus /api/pricing → produkte (derzeit aus, Standard ohne Feld = aus; siehe produkte.js) */
@@ -636,6 +637,8 @@ function kassenDaten(payment, paypalOrderId = null) {
     expectedLieferzeit: warenkorbLieferzeit(cart).text,
     // Rechenstand dieser Kasse: 2 = Versandfreigrenze vor Gutschein/Guthaben — ältere Tabs bittet der Server bei Abweichung ums Neuladen
     kasseStand: 2,
+    // Empfehlungsprogramm: gemerkter ?ref-Code (oder null) — ändert nichts am Preis, der Server ordnet die Bestellung damit zu
+    empfehlung: empfehlungFuerKasse(),
   };
 }
 /**
