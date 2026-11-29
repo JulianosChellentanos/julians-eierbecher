@@ -263,28 +263,38 @@ viele **Passkeys** (Anmeldung mit Fingerabdruck, Gesicht oder Geräte-PIN; gespe
   Mindestens ein aktiver Inhaber bleibt immer; die eigene Rolle und den eigenen Zugang ändert niemand selbst.
 - **Anmeldung:** „Mit Passkey anmelden“ (auffindbare Passkeys, Nutzerprüfung Pflicht) oder E-Mail + Passwort. Danach gibt der Server eine
   **Admin-Sitzung** aus: zufälliges Token, gespeichert nur als SHA-256 (`data/admin-sitzungen.json`), 12 Stunden gültig, nach 2 Stunden
-  ohne Klick vorbei. Die Oberfläche schickt es im Kopf `x-admin-key` als `s.<Token>` (kein Cookie, keine CSRF-Fläche); steht im Tab noch
-  ein Passwort, tauscht sie es nach dem Laden gegen eine Sitzung. „Abmelden“ beendet die Sitzung, ein Passwortwechsel die anderen
-  Sitzungen des Benutzers, Deaktivieren und Löschen alle. Im Wartungsmodus bleibt der Admin hinter dem Tor; eine Anmeldung erneuert die
-  Freigabe (30 Tage) des Browsers.
+  ohne Klick vorbei. Die Oberfläche schickt es im Kopf `x-admin-key` als `s.<Token>` (kein Cookie); steht im Tab noch ein Passwort,
+  tauscht sie es nach dem Laden gegen eine Sitzung. Die Anmelde-, Passkey- und Einladungs-POSTs (und alle übrigen unter Mein Zugang/
+  Benutzer) nimmt der Server nur als `Content-Type: application/json` an und nicht, wenn der Browser `Sec-Fetch-Site` mit einer fremden
+  Seite meldet — eine fremde Webseite kann so keine Fehlversuche auslösen und die Admin-Anmeldung ihres Besuchers sperren.
+  „Abmelden“ beendet die Sitzung, ein Passwortwechsel die anderen Sitzungen des Benutzers, Deaktivieren und Löschen alle. **Neue Zugänge**
+  (Passkey hinzufügen, Benutzer einladen, neue Einladung) gehen nur in den ersten 10 Minuten nach der Anmeldung ohne Nachfrage, danach
+  fragt der Admin kurz nach Passwort oder Passkey — ein gestohlenes Sitzungs-Token wird so nicht zum dauerhaften Zugang. Im Wartungsmodus
+  bleibt der Admin hinter dem Tor; eine Anmeldung erneuert die Freigabe (30 Tage) des Browsers.
 - **Passkeys gehen nur über `https://` unter der öffentlichen Shop-Adresse** (Admin → E-Mail → Öffentliche Shop-Adresse, auf dem
   Produktivserver `https://www.formsam.com` → Passkey-Domain `www.formsam.com`). Über http mit IP-Adresse (Testserver) zeigt die Anmeldung
   nur E-Mail + Passwort und einen Hinweis. Direkt über `http://localhost:<port>` ohne Proxy (Entwicklung, Prüfung) gilt die Domain `localhost`.
   Umgesetzt ohne Fremdpakete in `lib/webauthn.js`: CBOR lesen, COSE-Schlüssel ES256/EdDSA/RS256, Attestation „none“ (Format egal,
   Statement nicht geprüft), Prüfung von Typ, einmaliger Challenge (5 Minuten), Herkunft, rpId-Hash, Flags (UP+UV), Signatur,
-  Benutzerkennung (zufällig, keine E-Mail) und Zähler (läuft er rückwärts, wird abgelehnt und protokolliert — kopierter Schlüssel?).
+  Benutzerkennung (zufällig, keine E-Mail) und Zähler (läuft er rückwärts, wird abgelehnt und protokolliert — kopierter Schlüssel?;
+  meldet ein Passkey, der bisher gezählt hat, plötzlich 0, wird angemeldet, aber im Protokoll gewarnt). Die Felder der Browser-Antwort
+  (clientDataJSON) werden typstreng geprüft: challenge und origin als Text, crossOrigin fehlt oder ist `false`.
 - **Benutzer einladen** (Admin → Benutzer, nur Inhaber): Name, E-Mail, Rolle → Einladungsmail mit einmaligem Link
   (`/admin?einladung=…`, Token nur als SHA-256 gespeichert, 48 Stunden gültig). Dort legt die Person gleich einen Passkey an und/oder ein
   Passwort fest (8–200 Zeichen) und ist danach angemeldet. Ist der Versand aus, zeigt der Admin den Link zum Weitergeben. Im Wartungsmodus
   braucht die eingeladene Person zusätzlich das Zugangskennwort. Weiter: Rolle ändern, deaktivieren/aktivieren, löschen, Passkeys
-  widerrufen, „Neue Einladung“ (frischer Link, ältere gelten nicht mehr).
-- **Mein Zugang** (jeder Benutzer): eigene Passkeys hinzufügen, umbenennen, löschen; eigenes Passwort ändern (mit dem aktuellen Passwort oder
-  einer frischen Passkey-Bestätigung); alle eigenen Sitzungen beenden. System → „Mein Passwort“ führt dorthin.
+  widerrufen (alle Sitzungen des Benutzers enden), „Neue Einladung“ (frischer Link, ältere gelten nicht mehr). Eine Einladung gilt nur
+  für die Adresse, an die sie ging: Ändert der Inhaber die E-Mail (Tippfehler) oder deaktiviert er den Zugang, verfällt der offene Link —
+  die Oberfläche bietet nach einer neuen Adresse gleich eine neue Einladung an.
+- **Mein Zugang** (jeder Benutzer): eigene Passkeys hinzufügen, umbenennen, löschen (damit geöffnete Sitzungen auf anderen Geräten enden);
+  eigenes Passwort ändern (mit dem aktuellen Passwort oder einer frischen Passkey-Bestätigung); alle eigenen Sitzungen beenden.
+  System → „Mein Passwort“ führt dorthin.
 - **Nachvollziehbarkeit:** Einträge der Bestellhistorie aus dem Admin (Status, Zahlung, Storno, Reklamation, Druck, Widerruf) tragen den
   Namen des Benutzers (`wer`); „Einstellungen gespeichert von …“ (mit den Bereichen), Anmeldungen (gelungen/fehlgeschlagen, Passkey/
   Passwort), Einladungen, Rollen- und Passwortwechsel stehen im Protokoll (`journalctl -u formsam`) — ohne Passwörter, Tokens oder Schlüssel.
 - **Bremsen:** wie beim Admin-Passwort — Passwort- und Passkey-Fehlversuche teilen sich den Zähler (10 je IP in 15 Minuten, dann 429,
-  Gesamtbremse 100); eine gültige Sitzung kommt auch aus einer gebremsten IP durch. Einladungslinks: 20 Fehlgriffe je IP in 15 Minuten.
+  Gesamtbremse 100); eine gültige Sitzung kommt auch aus einer gebremsten IP durch. Eine Passkey-Antwort ohne gültige Challenge zählt
+  nicht (geprüft wird dabei nichts). Einladungslinks: 20 Fehlgriffe je IP in 15 Minuten.
   Neue Passkey-Vorgänge: 60 je IP in 15 Minuten. Einladungen: 30 je Inhaber und Stunde.
 - **Passkey verloren:** mit E-Mail + Passwort anmelden (Ausweg) und unter „Mein Zugang“ den alten Passkey löschen, einen neuen anlegen.
   Kein Passwort mehr? Ein Inhaber schickt unter Benutzer eine „Neue Einladung“.
