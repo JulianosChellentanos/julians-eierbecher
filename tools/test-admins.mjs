@@ -7,8 +7,11 @@
 // öffentliche Adresse https://shop.example → Passkey-Domain „shop.example“), Mails an einen Fake-SMTP in diesem Prozess.
 // Passkeys OHNE Browser: ein in Node nachgebauter Authenticator (Schlüsselpaare ES256/EdDSA/RS256, attestationObject mit eigenem
 // CBOR-Encoder, Assertions signiert) — dazu Fehlerfälle (Challenge, Herkunft, rpId, Flags, Signatur, fremder userHandle, Zähler-Rückschritt,
-// Wiederverwendung). Teil 3: Neustarts (Ablauf von Sitzungen/Einladungen, Passwort aus settings.json, tools/admin-passwort.mjs, kaputte
-// Dateien), eine zweite Instanz direkt über localhost (Passkey-Domain „localhost“). Alle Namen und Adressen sind erfunden.
+// Wiederverwendung, clientData nicht typstreng, Felder als Objekt). Außerdem: Einladung verfällt nach E-Mail-Korrektur/Deaktivieren,
+// Anmelde-POSTs nur als JSON aus der eigenen Seite (fremde Seite sperrt nicht), Passkey-Antwort ohne Challenge zählt nicht, Widerruf
+// beendet Sitzungen, Zähler 0 nach > 0 wird gemeldet. Teil 3: Neustarts (Ablauf von Sitzungen/Einladungen, frische Sitzung für neue
+// Zugänge mit Bestätigung, Passwort aus settings.json, tools/admin-passwort.mjs, kaputte Dateien), eine zweite Instanz direkt über
+// localhost (Passkey-Domain „localhost“). Alle Namen und Adressen sind erfunden.
 import net from 'node:net';
 import http from 'node:http';
 import path from 'node:path';
@@ -73,7 +76,11 @@ class Authenticator {
         : new Map([[1, 3], [3, -257], [-1, d(jwk.n)], [-2, d(jwk.e)]]);
   }
   get id() { return b64u(this.credId); }
-  clientData(type, challenge, origin, extra = {}) { return Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false, ...extra })); }
+  /** extra: Felder ergänzen/überschreiben — oder eine Funktion, die das ganze clientData-Objekt umbaut */
+  clientData(type, challenge, origin, extra = {}) {
+    const basis = { type, challenge, origin, crossOrigin: false };
+    return Buffer.from(JSON.stringify(typeof extra === 'function' ? extra(basis) : { ...basis, ...extra }));
+  }
   /** navigator.credentials.create — o = Optionen vom Server; f = Fehler einbauen */
   create(o, origin = ORIGIN, f = {}) {
     this.userHandle = o.user.id;
@@ -182,7 +189,9 @@ async function fakeSmtp() {
 }
 
 let child = null, port = 0, smtp = null, logText = '';
+const ALLE_LOGS = [];   // Protokolle aller Läufe (Prüfung am Ende: keine TypeErrors)
 async function start({ trustProxy = '1', dataDir = DATA, ordersDir = ORDERS, erwarteStart = true } = {}) {
+  if (logText) ALLE_LOGS.push(logText);
   logText = '';
   const c = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: dataDir, ORDERS_DIR: ordersDir, TRUST_PROXY: trustProxy } });
@@ -200,7 +209,9 @@ async function stop() { if (child) { const c = child; child = null; if (c.exitCo
 function req(method, p, body, headers = {}) {
   return new Promise((ok, fehl) => {
     const h = { 'x-forwarded-for': '203.0.113.7', ...headers }; let data;
-    if (typeof body === 'string') { data = body; h['content-type'] = 'application/json'; } else if (body !== undefined) { data = JSON.stringify(body); h['content-type'] = 'application/json'; }
+    // Content-Type application/json, außer der Aufruf setzt selbst einen (null = ohne) — Prüfung der Herkunftsregeln
+    if (body !== undefined) { data = typeof body === 'string' ? body : JSON.stringify(body); if (!('content-type' in h)) h['content-type'] = 'application/json'; }
+    for (const [k, v] of Object.entries(h)) if (v === null) delete h[k];
     if (data !== undefined) h['content-length'] = Buffer.byteLength(data);
     const q = http.request({ host: '127.0.0.1', port, path: p, method, headers: h, agent: false }, (res) => {
       const teile = [];
@@ -328,6 +339,26 @@ async function main() {
   const tCarl2 = (await einladungsLink('carl@shop.example')).token;
   check(r.status === 200 && tCarl2 && tCarl2 !== tCarl1 && (await req('POST', '/api/admin/einladung', { token: tCarl1 })).status === 400 && (await req('POST', '/api/admin/einladung', { token: tCarl2 })).status === 200,
     'neue Einladung: alter Link ungültig, neuer gilt');
+  // Tippfehler in der Adresse: Korrektur (und Deaktivieren) lässt den alten Link verfallen
+  r = await A(sInh, 'POST', '/api/admin/benutzer/einladen', { name: 'Emil Eintipp', email: 'emil@exmaple.test', rolle: 'inhaber' });
+  const idEmil = r.json?.benutzer?.id;
+  const tEmil1 = (await einladungsLink('emil@exmaple.test')).token;
+  r = await A(sInh, 'POST', '/api/admin/benutzer/aendern', { id: idEmil, email: 'emil@example.test' });
+  check(r.status === 200 && r.json.einladungVerworfen === true && r.json.benutzer.einladungBis === null && admins().find((a) => a.id === idEmil).einladung === null,
+    'E-Mail korrigiert: offene Einladung verworfen (Antwort, Liste, Datei)', r.json);
+  check((await req('POST', '/api/admin/einladung', { token: tEmil1 })).status === 400 && (await req('POST', '/api/admin/einladung/passwort', { token: tEmil1, passwort: 'fremder-zugang-1' })).status === 400,
+    'Link an die alte (vertippte) Adresse → 400, kein Passwort setzbar');
+  r = await A(sInh, 'POST', '/api/admin/benutzer/erneut', { id: idEmil });
+  const tEmil2 = (await einladungsLink('emil@example.test')).token;
+  check(r.status === 200 && !!tEmil2 && (await req('POST', '/api/admin/einladung', { token: tEmil2 })).json?.email === 'emil@example.test', 'neue Einladung an die korrigierte Adresse gilt');
+  r = await A(sInh, 'POST', '/api/admin/benutzer/aendern', { id: idEmil, aktiv: false });
+  check(r.status === 200 && r.json.einladungVerworfen === true, 'Deaktivieren verwirft die offene Einladung');
+  await A(sInh, 'POST', '/api/admin/benutzer/aendern', { id: idEmil, aktiv: true });
+  check((await req('POST', '/api/admin/einladung', { token: tEmil2 })).status === 400, 'nach erneutem Aktivieren gilt der alte Link nicht wieder');
+  r = await A(sInh, 'POST', '/api/admin/benutzer/aendern', { id: idEmil, name: 'Emil Eintipp' });
+  check(r.status === 200 && r.json.einladungVerworfen === false, 'Änderung ohne neue Adresse: nichts verworfen');
+  check(await imLog(/Admin-Benutzer „Emil Eintipp“: E-Mail geändert, offene Einladung verworfen/), 'Protokoll: Einladung verworfen');
+  check((await A(sInh, 'POST', '/api/admin/benutzer/loeschen', { id: idEmil })).status === 200, 'Emil wieder gelöscht');
   // noch eine offene Einladung (Ablauf prüft Teil 3 nach dem Neustart)
   r = await A(sInh, 'POST', '/api/admin/benutzer/einladen', { name: 'Erik Eilig', email: 'erik@shop.example', rolle: 'admin' });
   const tErik = (await einladungsLink('erik@shop.example')).token;
@@ -351,7 +382,8 @@ async function main() {
   for (const [label, patch] of [['SMTP-Host', { mail: { ...st.mail, pass: '', host: 'smtp.boese.example' } }], ['SMTP-Passwort', { mail: { ...st.mail, pass: 'neu' } }],
     ['SMTP-Benutzer', { mail: { ...st.mail, pass: '', user: 'anderer' } }], ['öffentliche Adresse', { mail: { ...st.mail, pass: '', publicUrl: 'https://boese.example' } }],
     ['PayPal-Client-ID', { paypal: { ...ui().paypal, clientId: 'ANDERS' } }], ['PayPal-Secret', { paypal: { ...ui().paypal, secret: 'neu' } }], ['PayPal-Sandbox', { paypal: { ...ui().paypal, sandbox: false } }],
-    ['Wartungs-Kennwort', { wartung: { aktiv: false, kennwort: 'wartung-neu' } }]]) {
+    ['Wartungs-Kennwort', { wartung: { aktiv: false, kennwort: 'wartung-neu' } }],
+    ['SMTP-Host als Objekt {"toString":1}', { mail: { ...st.mail, pass: '', host: { toString: 1 } } }], ['SMTP-Port als Objekt', { mail: { ...st.mail, pass: '', port: { valueOf: 1 } } }]]) {
     r = await speicher(sAnna, patch);
     check(r.status === 403 && r.json?.code === 'rolle', `Admin: ${label} ändern → 403, nichts gespeichert`, r.json);
   }
@@ -422,6 +454,27 @@ async function main() {
   check((await anmelden('anna@shop.example', 'anna-passwort-2', ipB)).status === 429 && (await A(PW, 'GET', '/api/admin/data', undefined, ipB)).status === 429, 'gebremste IP: auch richtiges Passwort und Kopf-Passwort → 429');
   check((await A(sAnna, 'GET', '/api/admin/data', undefined, ipB)).status === 200, 'gültige Sitzung aus der gebremsten IP → 200 (Token nicht zu erraten)');
   check((await anmelden('anna@shop.example', 'anna-passwort-2', '192.0.2.51')).status === 200, 'andere IP → 200');
+  check(await imLog(/Admin: 10 Fehlversuche \(Passwort\/Passkey\) von 192\.0\.2\.50/), 'Protokoll: Sperre nach 10 Fehlversuchen');
+  // fremde Webseite (no-cors-POST, text/plain bzw. Sec-Fetch-Site cross-site): wird abgewiesen, zählt nicht, sperrt nicht
+  const ipF = '192.0.2.80', fc = [];
+  for (let i = 0; i < 12; i++) fc.push((await req('POST', '/api/admin/passkey/anmelden', '{}', { 'x-forwarded-for': ipF, 'content-type': 'text/plain;charset=UTF-8', origin: 'https://boese.example' })).status);
+  for (let i = 0; i < 12; i++) fc.push((await req('POST', '/api/admin/anmelden', JSON.stringify({ email: 'anna@shop.example', passwort: 'x'.repeat(9) }), { 'x-forwarded-for': ipF, 'content-type': null })).status);
+  for (let i = 0; i < 12; i++) fc.push((await req('POST', '/api/admin/anmelden', { email: 'anna@shop.example', passwort: `falsch-${i}` }, { 'x-forwarded-for': ipF, 'sec-fetch-site': 'cross-site' })).status);
+  check(fc.slice(0, 24).every((c) => c === 415) && fc.slice(24).every((c) => c === 403), 'POST ohne JSON-Content-Type → 415, Sec-Fetch-Site cross-site → 403', fc);
+  check((await req('POST', '/api/admin/einladung', 'x', { 'x-forwarded-for': ipF, 'content-type': 'application/x-www-form-urlencoded' })).status === 415
+    && (await req('POST', '/api/admin/passkey/start', {}, { 'x-forwarded-for': ipF, 'sec-fetch-site': 'same-site' })).status === 403, 'auch Einladung (Formular) und Passkey-Start (same-site) abgewiesen');
+  const pcF = [];
+  for (let i = 0; i < 12; i++) pcF.push((await req('POST', '/api/admin/passkey/anmelden', { challengeId: crypto.randomBytes(18).toString('base64url'), antwort: {} }, { 'x-forwarded-for': ipF })).status);
+  check(pcF.every((c) => c === 401), 'Passkey-Antwort ohne gültige Challenge → 401', pcF);
+  check((await anmelden('anna@shop.example', 'anna-passwort-2', ipF)).status === 200
+    && (await req('POST', '/api/admin/anmelden', { email: 'anna@shop.example', passwort: 'anna-passwort-2' }, { 'x-forwarded-for': ipF, 'sec-fetch-site': 'same-origin' })).status === 200,
+  'danach von dieser IP: richtiges Passwort → 200 (nichts gezählt; same-origin geht)');
+  const ipO = '192.0.2.90';
+  const obj = { toString: 1 };
+  r = await req('POST', '/api/admin/anmelden', { email: obj, passwort: 'irgendwas-1' }, { 'x-forwarded-for': ipO });
+  const r3 = await req('POST', '/api/admin/einladung', { token: obj }, { 'x-forwarded-for': ipO });
+  const r4 = await req('POST', '/api/admin/anmelden', { email: ['a'], passwort: 'irgendwas-1' }, { 'x-forwarded-for': ipO });
+  check(r.status === 400 && r3.status === 400 && r4.status === 400, 'Eingaben als Objekt/Liste ({"toString":1}) → 400 statt 500', [r.status, r3.status, r4.status]);
   const ipE = '192.0.2.60', ec = [];
   for (let i = 0; i < 21; i++) ec.push((await req('POST', '/api/admin/einladung', { token: crypto.randomBytes(32).toString('base64url') }, { 'x-forwarded-for': ipE })).status);
   check(ec.slice(0, 20).every((c) => c === 400) && ec[20] === 429, 'Einladungs-Token raten: 20 Fehlgriffe je IP → 429', ec.slice(-3));
@@ -448,20 +501,35 @@ async function main() {
     ['falsche Challenge', { challenge: b64u(crypto.randomBytes(32)) }, 'challenge'], ['falsche Herkunft', { origin: 'https://boese.example' }, 'herkunft'],
     ['crossOrigin', { cd: { crossOrigin: true } }, 'herkunft'], ['falscher Typ', { type: 'webauthn.get' }, 'typ'], ['falsche rpId', { rpId: 'boese.example' }, 'rpid'],
     ['ohne UV', { flags: 0x41 }, 'flags'], ['ohne UP', { flags: 0x44 }, 'flags'], ['Algorithmus ES384', { cose: new Map([...new Authenticator(-7).cose, [3, -35]]) }, 'algorithmus'],
+    ['challenge als Liste', { cd: (c) => ({ ...c, challenge: [c.challenge] }) }, 'challenge'], ['crossOrigin als Text "true"', { cd: { crossOrigin: 'true' } }, 'herkunft'],
+    ['crossOrigin 1', { cd: { crossOrigin: 1 } }, 'herkunft'], ['origin als Liste', { cd: (c) => ({ ...c, origin: [c.origin] }) }, 'herkunft'],
   ];
   for (const [label, f, grund] of fehlerReg) {
     x = await reg(new Authenticator(-7), f);
     check(x.r?.status === 400 && x.r.json.grund === grund, `Registrierung mit ${label} → 400`, x.r?.json);
   }
-  x = await reg(new Authenticator(-7));
+  const extraAuth = new Authenticator(-7);
+  x = await reg(extraAuth);
   r = await A(sInh, 'POST', '/api/admin/ich/passkey/fertig', { challengeId: x.challengeId, antwort: new Authenticator(-7).create((await A(sInh, 'POST', '/api/admin/ich/passkey/start', {})).json.optionen), name: 'x' });
   check(x.r?.status === 200 && r.status === 400 && r.json.grund === 'challenge', 'Challenge wiederverwendet → 400');
+  for (const [label, umbau] of [['rawId', (a) => { a.rawId = { toString: 1 }; }], ['clientDataJSON', (a) => { a.response.clientDataJSON = { toString: 1 }; }],
+    ['attestationObject', (a) => { a.response.attestationObject = [1]; }], ['Name', (a, b) => { b.name = { toString: 1 }; }]]) {
+    const s0 = await A(sInh, 'POST', '/api/admin/ich/passkey/start', {});
+    const neuAuth = new Authenticator(-7), antwort = neuAuth.create(s0.json.optionen), body = { challengeId: s0.json.challengeId, antwort, name: 'x' };
+    umbau(antwort, body);
+    r = await A(sInh, 'POST', '/api/admin/ich/passkey/fertig', body);
+    check(label === 'Name' ? r.status === 200 && r.json.passkey.name === 'Passkey' : r.status === 400 && r.json.grund === 'format', `Registrierung: ${label} als Objekt → ${label === 'Name' ? '200 (Standardname)' : '400'}`, r.json);
+    if (label === 'Name') await A(sInh, 'POST', '/api/admin/ich/passkey/loeschen', { id: neuAuth.id });
+  }
   r = await A(sAnna, 'POST', '/api/admin/ich/passkey/start', {});
   const fremd = await A(sInh, 'POST', '/api/admin/ich/passkey/fertig', { challengeId: r.json.challengeId, antwort: new Authenticator(-7).create(r.json.optionen), name: 'x' });
   check(fremd.status === 400, 'Challenge eines anderen Benutzers → 400');
   // den zusätzlichen Passkey aus dem Wiederverwendungs-Test wieder entfernen
   const extraId = admins()[0].passkeys.at(-1).id;
-  check((await A(sInh, 'POST', '/api/admin/ich/passkey/loeschen', { id: extraId })).status === 200 && admins()[0].passkeys.length === 3, 'Passkey löschen → 200');
+  const sExtra = (await passkeyAnmelden(extraAuth)).r.json?.sitzung, sPwInh = (await anmelden('chef@shop.example', PW)).json?.sitzung;
+  check(extraId === extraAuth.id && (await A(sInh, 'POST', '/api/admin/ich/passkey/loeschen', { id: extraId })).status === 200 && admins()[0].passkeys.length === 3, 'Passkey löschen → 200');
+  check((await A(sExtra, 'GET', '/api/admin/data')).status === 401 && (await A(sPwInh, 'GET', '/api/admin/data')).status === 200 && (await A(sInh, 'GET', '/api/admin/data')).status === 200,
+    'gelöschter Passkey: damit geöffnete Sitzung endet, andere bleiben');
   r = await A(sInh, 'POST', '/api/admin/ich/passkey/umbenennen', { id: pkInh.es.id, name: 'Mein Mac' });
   check(r.status === 200 && admins()[0].passkeys.find((p) => p.id === pkInh.es.id).name === 'Mein Mac', 'Passkey umbenennen');
 
@@ -480,14 +548,26 @@ async function main() {
     ['falsche Challenge', { challenge: b64u(crypto.randomBytes(32)) }, 'challenge'], ['falsche Herkunft', { origin: 'https://boese.example' }, 'herkunft'], ['http statt https', { origin: 'http://shop.example' }, 'herkunft'],
     ['falscher Typ', { type: 'webauthn.create' }, 'typ'], ['falsche rpId', { rpId: 'boese.example' }, 'rpid'], ['ohne UV', { flags: 0x01 }, 'flags'], ['ohne UP', { flags: 0x04 }, 'flags'],
     ['verfälschte Signatur', { signatur: true }, 'signatur'], ['fremder userHandle', { userHandle: admins()[1].userHandle }, 'benutzer'], ['ohne userHandle', { userHandle: null }, 'benutzer'],
+    ['challenge als Liste', { cd: (c) => ({ ...c, challenge: [c.challenge] }) }, 'challenge'], ['crossOrigin als Text "true"', { cd: { crossOrigin: 'true' } }, 'herkunft'],
+    ['crossOrigin true', { cd: { crossOrigin: true } }, 'herkunft'], ['userHandle als Zahl', { userHandle: 5 }, 'format'],
   ];
   for (const [label, f, grund] of fehlerAnm) {
     x = await passkeyAnmelden(pkInh.es, { f });
     check(x.r.status === 401 && x.r.json.grund === grund, `Anmeldung mit ${label} → 401`, x.r.json);
   }
+  x = await passkeyAnmelden(pkInh.es, { f: { cd: (c) => ({ type: c.type, challenge: c.challenge, origin: c.origin }) } });
+  check(x.r.status === 200, 'clientData ohne crossOrigin (ältere Browser) → 200', x.r.json);
+  for (const [label, umbau] of [['rawId', (a) => { a.rawId = { toString: 1 }; a.id = undefined; }], ['clientDataJSON', (a) => { a.response.clientDataJSON = { toString: 1 }; }], ['signature', (a) => { a.response.signature = [1, 2]; }]]) {
+    x = await passkeyAnmelden(pkInh.es, { ueberschreib: umbau });
+    check(x.r.status === 401 && ['unbekannt', 'format'].includes(x.r.json?.grund), `Anmeldung: ${label} als Objekt → 401 statt 500`, x.r.json);
+  }
+  pkInh.es.signCount = admins()[0].passkeys.find((p) => p.id === pkInh.es.id).signCount;
   const vorRueck = admins()[0].passkeys.find((p) => p.id === pkInh.es.id).signCount;
   x = await passkeyAnmelden(pkInh.es, { f: { zaehler: 1 } });
   check(x.r.status === 401 && x.r.json.grund === 'zaehler' && await imLog(/Zähler-Rückschritt/), 'Zähler-Rückschritt (geklonter Schlüssel?) → 401 + Protokoll', [vorRueck, x.r.json]);
+  x = await passkeyAnmelden(pkInh.es, { f: { zaehler: 0 } });
+  check(x.r.status === 200 && await imLog(/meldet den Zähler 0 \(gespeichert \d+\)/) && admins()[0].passkeys.find((p) => p.id === pkInh.es.id).signCount === vorRueck,
+    'Zähler 0 nach gespeichertem Zähler > 0 → angenommen, Warnung im Protokoll, gespeicherter Zähler bleibt', x.r.json);
   pkInh.es.signCount = vorRueck;
   x = await passkeyAnmelden(pkInh.es);
   r = await req('POST', '/api/admin/passkey/anmelden', { challengeId: x.challengeId, antwort: pkInh.es.get({ challenge: x.antwort && JSON.parse(Buffer.from(x.antwort.response.clientDataJSON, 'base64url')).challenge, rpId: RPID }) }, { 'x-forwarded-for': x.ip });
@@ -500,6 +580,9 @@ async function main() {
   const ipP = '192.0.2.70', pc = [];
   for (let i = 0; i < 11; i++) pc.push((await passkeyAnmelden(pkInh.ed, { f: { signatur: true }, ip: ipP })).r.status);
   check(pc.slice(0, 10).every((c) => c === 401) && pc[10] === 429 && (await passkeyAnmelden(pkInh.ed, { ip: ipP })).r.status === 429, 'Passkey-Fehlversuche bremsen wie Passwörter (11. → 429, auch richtig)', pc);
+  const ipS = '192.0.2.71', sc = [];
+  for (let i = 0; i < 61; i++) sc.push((await req('POST', '/api/admin/passkey/start', {}, { 'x-forwarded-for': ipS })).status);
+  check(sc.slice(0, 60).every((c) => c === 200) && sc[60] === 429, 'Passkey-Start: 60 je IP in 15 Minuten, der 61. → 429', sc.slice(-3));
 
   console.log('\n— Einladung mit Passkey, Passwort per Passkey-Bestätigung');
   r = await A(sInh, 'POST', '/api/admin/benutzer/einladen', { name: 'Dora Druck', email: 'dora@shop.example', rolle: 'admin' });
@@ -521,9 +604,13 @@ async function main() {
   r = await A(sDora, 'POST', '/api/admin/ich/bestaetigen/start', {});
   best = { challengeId: r.json.challengeId, antwort: pkInh.es.get(r.json.optionen) };
   check((await A(sDora, 'POST', '/api/admin/ich/passwort', { neu: 'dora-passwort-2', bestaetigung: best })).status === 400, 'Bestätigung mit dem Passkey eines anderen → 400');
-  check((await anmelden('dora@shop.example', 'dora-passwort-1')).status === 200 && (await passkeyAnmelden(dora)).r.status === 200, 'Dora: Passwort und Passkey funktionieren');
+  const sDoraPw = (await anmelden('dora@shop.example', 'dora-passwort-1')).json?.sitzung, xDora = await passkeyAnmelden(dora);
+  check(!!sDoraPw && xDora.r.status === 200, 'Dora: Passwort und Passkey funktionieren');
+  check(await warte(() => Object.values(leseJson('admin-sitzungen.json')).some((s) => s.passkeyId === dora.id && s.via === 'Passkey'), 3000), 'Passkey-Sitzung merkt sich den Passkey');
   r = await A(sInh, 'POST', '/api/admin/benutzer/passkey-widerrufen', { id: admins().find((a) => a.email === 'dora@shop.example').id, passkeyId: dora.id });
   check(r.status === 200 && (await passkeyAnmelden(dora)).r.status === 401, 'Inhaber widerruft Doras Passkey → Anmeldung damit 401');
+  check(r.json.beendet >= 3 && (await A(xDora.r.json.sitzung, 'GET', '/api/admin/data')).status === 401 && (await A(sDoraPw, 'GET', '/api/admin/data')).status === 401 && (await A(sDora, 'GET', '/api/admin/data')).status === 401,
+    'Widerruf beendet alle offenen Sitzungen von Dora (verlorenes Gerät)', r.json);
   r = await A(sInh, 'POST', '/api/admin/benutzer/aendern', { id: admins().find((a) => a.email === 'dora@shop.example').id, aktiv: false });
   const doraNeu = new Authenticator(-7);
   check((await A(sInh, 'POST', '/api/admin/benutzer/aendern', { id: admins().find((a) => a.email === 'dora@shop.example').id, aktiv: true })).status === 200, 'Dora wieder aktiv');
@@ -549,6 +636,7 @@ async function main() {
   const sFrisch = (await anmelden('chef@shop.example', PW)).json?.sitzung;
   const sAlt = (await anmelden('chef@shop.example', PW)).json?.sitzung;
   const sLeer = (await anmelden('anna@shop.example', 'anna-passwort-2')).json?.sitzung;
+  const sAlt20 = (await anmelden('chef@shop.example', PW)).json?.sitzung, sAlt20b = (await anmelden('chef@shop.example', PW)).json?.sitzung;
   await sleep(300);   // Sitzungen werden im Hintergrund gespeichert
   await stop();
 
@@ -558,6 +646,7 @@ async function main() {
     const h = (t) => crypto.createHash('sha256').update(t.slice(2)).digest('hex');
     s[h(sAlt)].createdAt = Date.now() - 13 * 3600e3;
     s[h(sLeer)].lastUsedAt = Date.now() - 2.5 * 3600e3;
+    s[h(sAlt20)].createdAt = s[h(sAlt20b)].createdAt = Date.now() - 20 * 60e3;   // angemeldet vor 20 Minuten, gerade benutzt
     writeFileSync(path.join(DATA, 'admin-sitzungen.json'), JSON.stringify(s));
     const l = admins();
     l.find((a) => a.email === 'erik@shop.example').einladung.exp = Date.now() - 1000;
@@ -568,6 +657,27 @@ async function main() {
   check((await A(sAlt, 'GET', '/api/admin/data')).status === 401 && (await A(sLeer, 'GET', '/api/admin/data')).status === 401, 'Sitzung älter als 12 h bzw. 2 h ohne Anfrage → 401');
   check((await req('POST', '/api/admin/einladung', { token: tErik })).status === 400, 'Einladung nach 48 h abgelaufen → 400');
   check((await passkeyAnmelden(pkInh.rs)).r.status === 200, 'Passkeys gelten nach dem Neustart');
+
+  console.log('\n— Frische Sitzung für neue Zugänge (Passkey hinzufügen, einladen, neue Einladung)');
+  r = await A(sAlt20, 'POST', '/api/admin/ich/passkey/start', {});
+  const r5 = await A(sAlt20, 'POST', '/api/admin/benutzer/einladen', { name: 'Fritz Frisch', email: 'fritz@shop.example', rolle: 'inhaber' });
+  const r6 = await A(sAlt20, 'POST', '/api/admin/benutzer/erneut', { id: idCarl });
+  check([r, r5, r6].every((x2) => x2.status === 403 && x2.json?.code === 'bestaetigen') && r.json.hatPasswort === true && r.json.passkeys >= 3 && !admins().some((a) => a.email === 'fritz@shop.example'),
+    'Sitzung 20 Minuten alt: Passkey hinzufügen, einladen, neue Einladung → 403 „bestätigen“', [r.status, r5.status, r6.status]);
+  check((await A(sAlt20, 'GET', '/api/admin/data')).status === 200 && (await A(sAlt20, 'POST', '/api/admin/ich/passkey/umbenennen', { id: pkInh.rs.id, name: 'RSA-Schlüssel' })).status === 200,
+    'sonst arbeitet die Sitzung normal');
+  check((await A(PW, 'POST', '/api/admin/ich/passkey/start', {}, neueIp())).status === 200, 'Kopf-Passwort gilt immer als frisch (Werkzeuge)');
+  r = await A(sAlt20, 'POST', '/api/admin/ich/bestaetigen', { alt: 'falsch-falsch' });
+  check(r.status === 400 && r.json.feld === 'alt' && (await A(sAlt20, 'POST', '/api/admin/ich/passkey/start', {})).status === 403, 'Bestätigung mit falschem Passwort → 400, bleibt gesperrt');
+  r = await A(sAlt20, 'POST', '/api/admin/ich/bestaetigen', { alt: PW });
+  const r7 = await A(sAlt20, 'POST', '/api/admin/ich/passkey/start', {});
+  check(r.status === 200 && r7.status === 200 && r7.json.optionen?.challenge && (await A(sAlt20, 'POST', '/api/admin/benutzer/einladen', { name: 'Fritz Frisch', email: 'fritz@shop.example', rolle: 'admin' })).status === 200,
+    'nach Bestätigung mit Passwort: Passkey hinzufügen und einladen → 200', r.json);
+  r = await A(sAlt20b, 'POST', '/api/admin/ich/bestaetigen/start', {});
+  const r8 = await A(sAlt20b, 'POST', '/api/admin/ich/bestaetigen', { bestaetigung: { challengeId: r.json.challengeId, antwort: pkInh.rs.get(r.json.optionen) } });
+  check(r8.status === 200 && (await A(sAlt20b, 'POST', '/api/admin/ich/passkey/start', {})).status === 200, 'Bestätigung mit eigenem Passkey → Sitzung frisch', r8.json);
+  check(!!leseJson('admin-sitzungen.json')[crypto.createHash('sha256').update(sAlt20b.slice(2)).digest('hex')]?.bestaetigtAt || await warte(() => !!leseJson('admin-sitzungen.json')[crypto.createHash('sha256').update(sAlt20b.slice(2)).digest('hex')]?.bestaetigtAt, 2000),
+    'Bestätigung steht in der Sitzung (übersteht einen Neustart)');
   await stop();
 
   console.log('\n— Passwort aus settings.json (ältere Fassung/Klartext) und tools/admin-passwort.mjs');
@@ -628,6 +738,8 @@ async function main() {
     check((await req('GET', '/api/admin/anmeldung-info')).json?.passkey === null && (await req('GET', '/api/admin/anmeldung-info', undefined, host)).json?.passkey?.rpId === 'localhost', 'anmeldung-info je Adresse');
     await stop();
   }
+  ALLE_LOGS.push(logText);
+  check(!ALLE_LOGS.some((t) => /Cannot convert object to primitive|TypeError/.test(t)), 'kein TypeError im Server-Protokoll (alle Läufe)');
 }
 
 try { await main(); } catch (err) { fail++; console.log('❌ Abbruch:', err?.stack || err); }
