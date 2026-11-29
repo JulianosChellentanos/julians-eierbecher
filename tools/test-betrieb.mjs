@@ -129,6 +129,15 @@ esac
   r = lauf(['--zurueck']);
   check(r.status === 1 && kopf() === B && /Beschädigte Datendatei/.test(r.stdout) && readFileSync(path.join(p, 'restarts'), 'utf8') === '', 'beschädigte settings.json → kein Rückweg', r.stdout + r.stderr);
   schreib(einst, '{"ok": true}');
+  // admins.json und auszahlungen.json: auch daran bricht der Start der neuen Fassung ab → vorher prüfen statt Fehlstart und Rückweg
+  for (const f of ['admins', 'auszahlungen']) {
+    const datei = path.join(p, 'app/data', `${f}.json`);
+    schreib(datei, '[{"id": "abgeschn');
+    r = lauf();
+    check(r.status === 1 && kopf() === B && new RegExp(`Beschädigte Datendatei.*${f}\\.json`).test(r.stdout) && readFileSync(path.join(p, 'restarts'), 'utf8') === '',
+      `beschädigte ${f}.json → Update bricht ab, nichts geändert`, r.stdout + r.stderr);
+    rmSync(datei);
+  }
 
   // Update mit dem alten Skript (git fetch + reset --hard origin/main, kein letztes-update)
   rmSync(zustand);

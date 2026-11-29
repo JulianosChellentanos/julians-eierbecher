@@ -353,6 +353,12 @@ async function main() {
   const aM = azMia?.auszahlungen?.[0], aI = azI?.auszahlungen?.[0];
   check(aM && !('ziel' in aM) && !('kontoinhaber' in aM) && /^DE•• /.test(aM.zielMaskiert) && !JSON.stringify(azMia).includes('0532 0130') && aI?.ziel === 'DE89 3704 0044 0532 0130 00' && aI.kontoinhaber === 'Anna Ersteller',
     'Übersicht: Rolle admin sieht IBAN nur maskiert ohne Kontoinhaber, der Inhaber vollständig', [aM, aI?.ziel]);
+  // Datenauskunft (Art. 15): dieselbe Regel wie in der Übersicht — volle Bankdaten nur für den Inhaber
+  const exM = await MIA('GET', `/api/admin/user-export?id=${encodeURIComponent(A.id)}`), exI = await admin('GET', `/api/admin/user-export?id=${encodeURIComponent(A.id)}`);
+  const xM = exM.json?.empfehlungAuszahlungen?.find((a) => a.id === aI.id), xI = exI.json?.empfehlungAuszahlungen?.find((a) => a.id === aI.id);
+  check(exM.status === 200 && xM && !('ziel' in xM) && !('kontoinhaber' in xM) && /^DE•• /.test(xM.zielMaskiert) && /Inhaber/.test(xM.bankdaten || '')
+    && !/0532\s?0130/.test(exM.text) && /0532\s?0130/.test(exI.text) && xI?.kontoinhaber === 'Anna Ersteller',
+    'Datenauskunft: Rolle admin bekommt IBAN nur maskiert ohne Kontoinhaber (mit Hinweis), der Inhaber vollständig', [xM, xI?.ziel]);
   r = await MIA('POST', '/api/admin/empfehlung/auszahlung', { id: aI.id, aktion: 'ausgezahlt', art: 'ueberweisung' });
   check(r.status === 403, 'Rolle admin markiert keine Auszahlung (403)');
   r = await admin('POST', '/api/admin/empfehlung/auszahlung', { id: aI.id, aktion: 'ausgezahlt', art: 'ueberweisung', notiz: 'Überweisung 29.11.' });
@@ -406,6 +412,39 @@ async function main() {
   check(r.status === 200, 'Werkzeuge mit dem Passwort im Kopf (x-admin-key) bleiben unverändert', r.json);
   r = await speichern(MIA, { mail: { ...lies('settings.json').mail, pass: '', publicUrl: BASE } });
   check(r.status === 403 && r.json?.code === 'rolle', 'Rolle admin: Zugangsdaten weiter nur für den Inhaber (403 rolle)', r.json);
+
+  console.log('\n— Eingaben als Objekt ({"toString":1}): Eingabefehler bzw. ignoriert, nie 500');
+  const obj = { toString: 1, valueOf: 1 };
+  const posObj = { ...position((await req('GET', `/api/galerie/${eA.id}`)).json.eintrag), galerieId: obj };
+  const qObj = await req('POST', '/api/quote', { items: [posObj] });
+  r = await req('POST', '/api/checkout', { customer: KUNDE, items: [posObj], payment: 'vorkasse', paypalOrderId: null, couponCode: null, beschaffenheit: true, mitSchluessel: true,
+    expectedTotal: qObj.json?.total, expectedLieferzeit: lies('settings.json').shop.lieferzeit, kasseStand: 2 });
+  check(r.status === 200 && r.json?.orderId && !order(r.json.orderId).lines[0].galerie, 'Kasse: galerieId als Objekt → gewöhnliche Position ohne line.galerie (kein 500)', r.json);
+  const nicht500 = [];
+  for (const [k, pfad, body] of [[MIA, '/api/admin/galerie', { id: obj, aktion: 'verstecken' }], [MIA, '/api/admin/galerie', { id: eA.id, aktion: 'bearbeiten', sort: obj }],
+    [MIA, '/api/admin/galerie-neu', { code: obj, titel: 'Objekt' }], [admin, '/api/admin/empfehlung/auszahlung', { id: obj, aktion: 'ausgezahlt', art: 'ueberweisung' }],
+    [req, '/api/auth/login', { email: obj, password: obj }]]) {
+    const x = k === req ? await req('POST', pfad, body, { 'x-forwarded-for': neueIp() }) : await k('POST', pfad, body);
+    if (x.status >= 500 || ![400, 401, 404].includes(x.status)) nicht500.push([pfad, x.status, x.json?.error]);
+  }
+  check(!nicht500.length && !/TypeError: Cannot convert object to primitive/.test(logText), 'Admin-Galerie (id, sort, code), Auszahlung (id) und Anmeldung mit Objekt → 400/401/404', nicht500);
+
+  console.log('\n— Konto während eines Rückwegs gelöscht: Einträge und Herzen verschwinden beim nächsten Start');
+  r = await als(B)('POST', `/api/galerie/${eC.id}/like`, { an: true });
+  check(r.status === 200 && r.json?.likes >= 1, 'Bernd gibt Coras Entwurf ein Herz', r.json);
+  const herzenVorher = r.json?.likes;
+  await stop();
+  // die ältere Fassung kennt die Galerie nicht: Konto löschen entfernt dort nur den Eintrag in users.json
+  const uj = lies('users.json');
+  uj.users = uj.users.filter((u) => u.id !== A.id && u.id !== B.id);
+  writeFileSync(path.join(DATA, 'users.json'), JSON.stringify(uj, null, 2));
+  await start();
+  const geloggt = await imLog(/Galerie: 1 Eintrag\/Einträge und 1 Herz\(en\) gelöschter Konten entfernt/);
+  await warte(() => !lies('galerie.json').some((e) => e.ownerUserId === A.id) && !Object.values(lies('galerie-likes.json')).some((l) => l.includes(B.id)), 3000);   // Speichern läuft im Hintergrund
+  const gal = lies('galerie.json'), herzen = lies('galerie-likes.json');
+  check(geloggt && (await req('GET', `/api/galerie/${eA.id}`)).status === 404 && (await req('GET', `/e/${eA.id}`)).status === 404 && !gal.some((e) => e.ownerUserId === A.id)
+    && !Object.values(herzen).some((l) => l.includes(B.id)) && gal.find((e) => e.id === eC.id)?.likes === herzenVorher - 1,
+    'Start: Entwurf der gelöschten Erstellerin und Herz des gelöschten Kontos entfernt (Protokollzeile), Coras Eintrag bleibt', { gal: gal.map((e) => [e.id, e.ownerUserId, e.likes]) });
 }
 
 try {

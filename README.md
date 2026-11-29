@@ -221,7 +221,7 @@ Zusammenspiel mit Galerie und Admin-Rollen `node tools/test-mitmachen.mjs`.
   Werbe-Kennzeichnung, Links zu `/mitmachen` und zum Konto — nur sichtbar, solange das Programm läuft (sonst `hidden`, nichts verschiebt sich).
 - **Rollen** (siehe [Admin-Benutzer](#admin-benutzer-und-passkeys)): Einstellungen und Sätze, eigene Sätze und Sperren einzelner Teilnehmer,
   Auszahlungen (erledigen, Guthaben-Code, selbst anlegen) und der CSV-Export nur für den **Inhaber** (`NUR_INHABER` bzw. Prüfung in der
-  Route, 403 `code: 'rolle'`). Die Rolle **Admin** sieht den Bereich zum Nachschauen — IBAN/PayPal-Adresse nur maskiert, ohne Kontoinhaber —
+  Route, 403 `code: 'rolle'`). Die Rolle **Admin** sieht den Bereich zum Nachschauen — IBAN/PayPal-Adresse nur maskiert, ohne Kontoinhaber (auch in der Datenauskunft) —
   und darf Anzeigenamen ändern (Moderation wie in der Galerie). Protokollzeilen nennen den Admin-Benutzer; Auszahlungen speichern
   `erledigtVon` bzw. `angelegtVon` (im Admin und im CSV „Erledigt von“).
 
@@ -246,7 +246,9 @@ Zusammenspiel mit Galerie und Admin-Rollen `node tools/test-mitmachen.mjs`.
   geöffneter anderer Code ersetzt ihn, `?ref` verschwindet danach aus der Adresse. Antwortet die Prüfroute nicht (Bremse hinter einer
   gemeinsamen Mobilfunk-IP, Netz weg), merkt sich der Browser den Code **vorläufig** (`vorlaeufig: true`, „🤝 Empfehlungslink gemerkt“)
   und prüft beim nächsten Seitenaufruf nach; einen geprüften Code prüft er höchstens **einmal am Tag** nach (beendet/gesperrt → weg).
-  Warenkorb und Kasse zeigen „🤝 Empfohlen von <Anzeigename> – am Preis ändert das nichts. entfernen“. Die Kasse schickt
+  Beim Ankommen erscheint kurz der Hinweis „🤝 Empfohlen von <Anzeigename>“ — liegt ein Dialog darüber (Entwurf aus dem Teilen-Link
+  in der obersten Ebene), erst nach dem Schließen (`ankunftHinweis`). Warenkorb und Kasse zeigen „🤝 Empfohlen von <Anzeigename> – am
+  Preis ändert das nichts. entfernen“. Die Kasse schickt
   `empfehlung: CODE` mit; `/api/checkout` prüft erneut (gültig, aktiv, nicht gesperrt, E-Mail bestätigt, nicht der Besteller selbst —
   gleiches Konto **oder** dieselbe Mailbox: E-Mail-Adresse ohne `+Zusatz`, bei Gmail ohne Punkte, `mailKern`) und speichert
   `order.empfehlung = { code, userId }`. Ein ungültiger Code hält nie eine Bestellung auf. Keine Klickzählung, keine weiteren Daten.
@@ -287,7 +289,9 @@ Zusammenspiel mit Galerie und Admin-Rollen `node tools/test-mitmachen.mjs`.
   vor einer Auszahlung auf Nachricht prüfen, welche Provision auf dem Verstoß beruht.
 - **Datenauskunft** (`/api/admin/user-export`): Bestellungen der Bestellerin enthalten von der Empfehlung nur `{ code }` — keine Konto-ID
   der empfehlenden Person, keine `provisionen`, Galerie-Positionen ohne `ownerUserId`. Die Auskunft eines Teilnehmers enthält seine
-  Teilnahme (`konto.empfehlung`), Auszahlungen und die Summen je Status (`empfehlungSummen`).
+  Teilnahme (`konto.empfehlung`), Auszahlungen und die Summen je Status (`empfehlungSummen`). IBAN bzw. PayPal-Adresse und Kontoinhaber
+  stehen darin nur, wenn der **Inhaber** die Auskunft herunterlädt; für die Rolle Admin fehlen sie (nur `zielMaskiert`, dazu der Hinweis
+  `bankdaten`) — wie im Bereich „Empfehlungen“. Eine Auskunft nach Art. 15 DSGVO an einen Teilnehmer also als Inhaber erstellen.
 - **Bestell-Drawer** im Admin: Abschnitt „🤝 Empfehlung“ mit Code, Empfänger, Satz, Grundlage, Betrag und Status je Position.
   Rechnung, Kundenmails und das Konto der Bestellenden erwähnen die Empfehlung nicht.
 - **Für den Galerie-Teil:** `empfehlerVon(userId)` → `{ userId, code, alias, prozent, satzLink, satzGalerie }` nur für aktive, nicht gesperrte
@@ -363,7 +367,8 @@ sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
   ist). So lässt sich kein fremdes Design als eigenes zeigen und dafür Provision kassieren; eine abgewandelte Kopie fängt die Moderation.
 - **Konto** → „🖼️ Meine Entwürfe in der Galerie“: Status (wartet/freigegeben/abgelehnt mit Grund/versteckt), Herzen, „bestellt“, Teilen,
   Ansehen, „Zurückziehen“ (löscht den Eintrag samt Herzen; Bestellungen bleiben). Konto löschen entfernt auch die Einträge und Herzen des
-  Kontos; die Datenauskunft (Admin → Kunden) enthält sie.
+  Kontos; die Datenauskunft (Admin → Kunden) enthält sie. Einträge und Herzen von Konten, die es nicht mehr gibt (z. B. während eines
+  Rückwegs auf eine ältere Fassung gelöscht), entfernt der Start (`galerieWaisenEntfernen`, Protokollzeile „… gelöschter Konten entfernt“).
 - **Moderation** (Admin → 🌟 Galerie-Entwürfe, Zähler = wartende): Filter nach Status, Freigeben (Mail an die Konto-Adresse, einmal; nur
   mit Bild und nur, wenn dieselbe Vase nicht schon freigegeben ist → 409), Ablehnen mit Grund (Mail mit Grund), Verstecken/Wieder zeigen,
   Hervorheben, Bearbeiten (Titel, Beschreibung, Anzeigename, Reihenfolge, Bild: eigenes Bild, Kopie des Vorschaubilds des Codes, eine
@@ -475,7 +480,7 @@ viele **Passkeys** (Anmeldung mit Fingerabdruck, Gesicht oder Geräte-PIN; gespe
   **Empfehlungsprogramm und Galerie:** Programm-Einstellungen und Sätze, eigene Sätze und Sperren von Teilnehmern, Auszahlungen (als
   ausgezahlt markieren, Guthaben-Code erzeugen, selbst anlegen) und der Auszahlungs-CSV nur **Inhaber** (`/api/admin/empfehlung/einstellungen|
   anlegen|auszahlung|auszahlungen.csv` in `NUR_INHABER`, Satz/Sperre in der Route `…/teilnehmer`); ein Admin sieht den Bereich ohne diese
-  Knöpfe, IBAN/PayPal-Adressen nur maskiert, und darf Anzeigenamen ändern. Galerie-Moderation (`/api/admin/galerie`, `…/galerie-neu`)
+  Knöpfe, IBAN/PayPal-Adressen nur maskiert (auch in der Datenauskunft `user-export`), und darf Anzeigenamen ändern. Galerie-Moderation (`/api/admin/galerie`, `…/galerie-neu`)
   dürfen **beide** Rollen. Protokollzeilen dieser Aktionen nennen den Admin-Benutzer, Auszahlungen speichern ihn (`erledigtVon`/`angelegtVon`).
 - **Anmeldung:** „Mit Passkey anmelden“ (auffindbare Passkeys, Nutzerprüfung Pflicht) oder E-Mail + Passwort. Danach gibt der Server eine
   **Admin-Sitzung** aus: zufälliges Token, gespeichert nur als SHA-256 (`data/admin-sitzungen.json`), 12 Stunden gültig, nach 2 Stunden
@@ -684,7 +689,8 @@ Mail-Versand aus und leert die PayPal-Zugangsdaten — sonst verschickt die Test
   Zahlen in den Grenzen der Regler (inkl. früherer Reglergrenzen), Gravur ≤ 40 Zeichen, Farbname ≤ 80, `colorHex` nur `#rrggbb`,
   die Farbe muss es geben. Die Tabellen spiegeln `public/js/geometry.js` — neue Muster/Formen/Schriften dort **und** in
   `lib/eingaben.js` eintragen (`node tools/test-eingaben.mjs` meldet Abweichungen).
-- **Fehlerantworten**: kaputtes JSON, leerer Body oder `null` → 400 „Ungültige Anfrage“; zu großer Body → 413 mit Antwort (der Rest
+- **Fehlerantworten**: kaputtes JSON, leerer Body oder `null` → 400 „Ungültige Anfrage“. Eigene Schlüssel `toString`/`valueOf` fallen
+  beim Lesen jedes Anfrage-JSONs weg (`jsonAusAnfrage`) — ein Feld wie `{"toString":1}` gibt so einen Eingabefehler statt 500. Zu großer Body → 413 mit Antwort (der Rest
   wird noch angenommen und verworfen); unbekannte `/api/…`-Adressen → 404 als JSON; Seiten und Dateien nur per GET/HEAD (sonst 405
   mit `Allow`). Alle `/api/…`-Antworten tragen `Cache-Control: no-store`.
 - **404-Seite**: Seitenaufrufe auf unbekannte Adressen bekommen eine kleine Seite im formsam-Look (Link zum Shop, Impressum/Datenschutz),
@@ -819,11 +825,13 @@ docs/marketing.md          Marketing-Plan (Stand der Eierbecher-Zeit, damals OVJ
 
 ### Update und Zurück (`deploy/prod-update.sh`)
 
-1. Prüft, ob `settings.json`, `users.json`, `designs.json`, `lists.json` und `paypal-captures.json` lesbares JSON sind, und sichert mit
+1. Prüft, ob `settings.json`, `users.json`, `designs.json`, `lists.json`, `paypal-captures.json`, `admins.json` und `auszahlungen.json`
+   lesbares JSON sind (die Dateien, bei denen der Shop sonst den Start abbricht; fehlende zählen nicht), und sichert mit
    `formsam-backup` — schlägt eins fehl, bricht das Update ab, ohne etwas zu ändern.
 2. Holt `origin/main`, merkt sich den alten Stand in `/var/backups/formsam/letztes-update`, prüft alle Server-Module mit
-   `node --check` (`server.js`, `lib/*.js` und `public/js/pricing.js`, die gemeinsame Preislogik; Syntaxfehler → sofort zurück,
-   der Dienst lief weiter) und startet neu.
+   `node --check` (`server.js`, `lib/*.js`, `public/js/pricing.js` — die gemeinsame Preislogik — sowie `public/js/galerie-regel.js` und
+   `public/js/studio-designs.js`, die der Server für die Galerie mitlädt; Syntaxfehler → sofort zurück, der Dienst lief weiter) und
+   startet neu.
 3. Wartet bis zu 60 s, bis `/api/pricing` antwortet (200, im Wartungsmodus 503 mit `X-Formsam-Wartung`). Antwortet der
    Shop nicht, geht das Skript automatisch auf den alten Stand zurück und zeigt das Journal.
 4. Spielt ein geändertes `deploy/formsam-backup` (bzw. `stalwart-backup`) nach `/usr/local/sbin` ein und meldet fehlende
@@ -854,6 +862,10 @@ Zurück auf den Stand vor dem letzten Update (nur Code, Daten bleiben): `bash /s
   `order.empfehlung`/`order.provisionen` (alles bleibt stehen und gilt nach dem erneuten Update wieder); in dieser Zeit entstehen keine
   Zuordnungen und Provisionen. Den Schalter `shop.stlDownload` schreibt sie beim Start heraus — nach dem erneuten Update ist der
   Druckdatei-Download wieder **an**; bei Bedarf im Admin unter System wieder ausschalten.
+- Eine Fassung von vor der Galerie und den Admin-Benutzern ignoriert `data/galerie.json`, `galerie-likes.json`, `galerie-bilder/`,
+  `admins.json` und `admin-sitzungen.json` (alles bleibt stehen). Löscht in dieser Zeit jemand sein Konto, bleiben seine Galerie-Einträge
+  zunächst stehen; der erste Start nach dem erneuten Update entfernt sie samt Herzen (Protokollzeile „🖼️ Galerie: … gelöschter Konten
+  entfernt“). Die Admin-Anmeldung der alten Fassung nutzt das Passwort des Haupt-Inhabers (`settings.adminKeyHash`).
 Nur prüfen: `bash /srv/formsam/deploy/prod-update.sh --pruefen`. Test der Skripte (Attrappe, ohne Server): `node tools/test-betrieb.mjs`.
 
 ### Sicherung
