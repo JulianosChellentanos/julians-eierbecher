@@ -74,7 +74,7 @@ if (process.argv.includes('--css')) {
 }
 const fehler = [];
 for (const zeile of out) if (!css.includes(zeile)) fehler.push(`studio.css: ${zeile.slice(0, zeile.indexOf('{'))} weicht ab — mit --css neu erzeugen`);
-const dauer = [...css.matchAll(/\.story-mark\.visible[^{]*\{animation:sm-[a-z0-9]+ ([\d.]+)s/g)].map((m) => +m[1]);
+const dauer = [...css.matchAll(/\.story-mark\.printing[^{]*\{animation:sm-[a-z0-9]+ ([\d.]+)s/g)].map((m) => +m[1]);
 if (dauer.length !== 4 || dauer.some((d) => d * 1000 !== D)) fehler.push(`studio.css: Animationsdauer ${dauer.join(', ')} s statt überall ${D / 1000} s`);
 if (fehler.length) { console.error(fehler.join('\n')); process.exit(1); }
 console.log(`ok – Druck-Aufbau: 5 Schichten, ${D} ms, Keyframes passen zu Zeitplan und Logo`);

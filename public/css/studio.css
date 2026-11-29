@@ -65,7 +65,8 @@ footer p.footer-claim{font:italic 400 17px/1.35 var(--serif)!important;color:#f1
 @keyframes fs-print3{0%,25.9%{opacity:.14;clip-path:inset(0 0 0 0)}26%{opacity:1;clip-path:inset(0 100% 0 0)}34%,84%{opacity:1;clip-path:inset(0 0 0 0)}94%,100%{opacity:.14;clip-path:inset(0 0 0 0)}}
 @keyframes fs-print4{0%,38.9%{opacity:.14;clip-path:inset(0 0 0 0)}39%{opacity:1;clip-path:inset(0 0 0 100%)}47%,84%{opacity:1;clip-path:inset(0 0 0 0)}94%,100%{opacity:.14;clip-path:inset(0 0 0 0)}}
 @keyframes fs-print5{0%,51.9%{opacity:.14;clip-path:inset(0 0 0 0)}52%{opacity:1;clip-path:inset(0 100% 0 0)}60%,84%{opacity:1;clip-path:inset(0 0 0 0)}94%,100%{opacity:.14;clip-path:inset(0 0 0 0)}}
-/* Story „Über formsam“: Bildzeichen auf feinen Druckschichten — wird beim ersten Hereinscrollen einmal „gedruckt“ (studio.js: .reveal → .visible):
+/* Story „Über formsam“: Bildzeichen auf feinen Druckschichten — wird beim ersten Hereinscrollen einmal „gedruckt“ (studio.js: Fläche .reveal → .visible,
+   der Druck .printing erst, wenn das Zeichen selbst zu ≥ 90 % im Bild steht):
    ein kleiner Druckkopf auf seiner Schiene fährt jede Schicht von unten nach oben ab, abwechselnd nach rechts und nach links wie beim
    FDM-Druck; die Schicht erscheint hinter der glühenden Düse (clip-path auf dem <use> = Begrenzungsrahmen der Schicht), dann hebt der
    Kopf ab, fährt weg und das Zeichen steht ruhig. Knapp 3 s, nur transform/opacity/clip-path. Ohne JS, vor dem Skript und bei reduzierter
@@ -80,13 +81,13 @@ footer p.footer-claim{font:italic 400 17px/1.35 var(--serif)!important;color:#f1
 .story-mark .sm-head{opacity:0} /* Druckkopf nur während des Drucks */
 .sm-rail{fill:none;stroke:var(--ink);stroke-opacity:.2;stroke-width:1px;vector-effect:non-scaling-stroke} /* Schiene (X-Achse): eine Druckschicht-Linie, die mitfährt */
 .sm-block,.sm-tip{fill:var(--ink-soft)}.sm-tip{fill-opacity:.85} /* Druckkopf zurückhaltend (Werkzeug, nicht Motiv) — Hell: Olivgrau, Dunkel: helles Grau */
-.story-mark.reveal:not(.visible)>svg>use{opacity:0}
-.story-mark.visible>svg>use{animation:sm-l5 2.68s linear .3s backwards} /* backwards: danach ohne Maske, Kanten bleiben unbeschnitten */
-.story-mark.visible>svg>use:nth-of-type(2){animation-name:sm-l4}.story-mark.visible>svg>use:nth-of-type(3){animation-name:sm-l3}
-.story-mark.visible>svg>use:nth-of-type(4){animation-name:sm-l2}.story-mark.visible>svg>use:nth-of-type(5){animation-name:sm-l1}
-.story-mark.visible .sm-head{animation:sm-head 2.68s linear .3s both}
-.story-mark.visible .sm-glow{animation:sm-glow 2.68s linear .3s both} /* Düse glüht beim Extrudieren, gedimmt bei Leerfahrten */
-.story-mark.visible .sm-trail{animation:sm-trail 2.68s linear .3s both} /* frisch gelegte Bahn hinter der Düse, kühlt beim Verweilen ab */
+.story-mark.reveal:not(.printing)>svg>use{opacity:0}
+.story-mark.printing>svg>use{animation:sm-l5 2.68s linear .3s backwards} /* backwards: danach ohne Maske, Kanten bleiben unbeschnitten */
+.story-mark.printing>svg>use:nth-of-type(2){animation-name:sm-l4}.story-mark.printing>svg>use:nth-of-type(3){animation-name:sm-l3}
+.story-mark.printing>svg>use:nth-of-type(4){animation-name:sm-l2}.story-mark.printing>svg>use:nth-of-type(5){animation-name:sm-l1}
+.story-mark.printing .sm-head{animation:sm-head 2.68s linear .3s both}
+.story-mark.printing .sm-glow{animation:sm-glow 2.68s linear .3s both} /* Düse glüht beim Extrudieren, gedimmt bei Leerfahrten */
+.story-mark.printing .sm-trail{animation:sm-trail 2.68s linear .3s both} /* frisch gelegte Bahn hinter der Düse, kühlt beim Verweilen ab */
 @media(max-width:700px){.story-mark .sm-rail{display:none}.story-mark .sm-nozzle{transform:scale(2)}} /* Handy (mobile.css: Zeichen 44 px ohne Fläche): keine Schiene, Druckkopf doppelt so groß, damit er erkennbar bleibt */
 @keyframes sm-head{0%{opacity:0;transform:translate(9.86px,75.54px);animation-timing-function:cubic-bezier(.22,1,.36,1)}8.21%{opacity:1;transform:translate(9.86px,84.54px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}19.03%,20.9%{transform:translate(69.14px,84.54px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}24.07%{transform:translate(79px,56.55px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}36.75%,38.62%{transform:translate(0px,56.55px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}41.79%{transform:translate(3.26px,36.22px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}53.36%,55.22%{transform:translate(75.74px,36.22px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}58.4%{transform:translate(60.89px,19.55px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}67.72%,69.59%{transform:translate(18.1px,19.55px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}72.76%{transform:translate(15.02px,0px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}83.21%,85.07%{transform:translate(63.98px,0px);animation-timing-function:cubic-bezier(.45,.05,.55,.95)}88.06%{opacity:1}100%,100%{opacity:0;transform:translate(79.98px,-14px)}}
 @keyframes sm-glow{0%,6.72%{opacity:.3}8.21%,19.03%{opacity:1}20.9%{opacity:.3}24.07%,36.75%{opacity:1}38.62%{opacity:.3}41.79%,53.36%{opacity:1}55.22%{opacity:.3}58.4%,67.72%{opacity:1}69.59%{opacity:.3}72.76%,83.21%{opacity:1}85.07%{opacity:.3}100%{opacity:.3}}
