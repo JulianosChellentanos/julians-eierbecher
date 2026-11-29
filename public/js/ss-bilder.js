@@ -1,7 +1,215 @@
-// formsam — Desktop-Startseite: Szenen und Bilder (Hero, Kacheln, Karten, Sets, Banner, Story) — Team bilder.
+// formsam — Desktop-Startseite: Szenen und Bilder (Hero, Kacheln, Sets, Banner, Story, Karten) — Team bilder.
 // Lädt nur ab 701 px (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
-// kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite, js/startseite-daten.js), preise: Promise von /api/pricing
-// (pricing.js preiseGeladen) }. Gemeinsame Helfer: esc, sichereUrl, $, $$ aus ./startseite-daten.js; Preise: ./pricing.js (abPreis, fmt …).
-// Arbeitsbereich und Grenzen: tmp-tests/redesign/arbeitspakete.md
+// kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite), preise: Promise von /api/pricing }.
+//
+// Szenen: jedes Element mit data-ss-szene="<name>" (Klasse .ss-szene, css/startseite-szenen.css) bekommt hier seine Vasen —
+// freigestellte WebP aus den ECHTEN 3D-Modellen des Konfigurators (public/img/startseite/, Herkunft und Konfigurationen:
+// docs/startseite-bilder.md), Pampasgras/Zweige als SVG, Schatten und Lichtstrahl als CSS. Ohne Füllung (kein JS, unbekannter Name)
+// bleibt die reine CSS-Szene (Wand, Strahl, Tisch). Namen: hero, banner, story, kachel-gestalten, kachel-designs, kachel-sets, sets
+// (aus einem Set: data-ss-set="<id>", sonst das erste), karte (data-ss-design="<studioId>"), uhren (nur Wand — es gibt noch keine Uhren).
+// Auch später eingefügte Szenen (Karten, Sets der anderen Module) werden gefüllt (MutationObserver); fuelleSzenen(root) geht direkt.
+// Sets/Karten zeigen nur Vasen, die genau so im Set bzw. Entwurf stecken (bildFuerKonfig) — sonst bleibt die Szene leer, statt etwas
+// anderes zu zeigen. Alle Bilder lazy, nur der Hero lädt sofort (die große Vase mit fetchpriority="high").
+import { $ } from './startseite-daten.js';
+import { STUDIO_DESIGNS } from './studio-designs.js';
+import { abPreis, fmt, versandHTML, onAktionEnde, getColors } from './pricing.js';
 
-export function init(kontext) { /* Team bilder */ }
+export const BILD_ORDNER = '/img/startseite/';
+/** Bildbestand: Name → [Breite, Höhe] der 2×-Fassung (1× = <name>-1x.webp, halbe Größe), Höhe der Vase in mm (maßstäbliche Gruppen) */
+export const BILDER = {
+  'hero-voronoi': [389, 760, 180], 'hero-orbit': [391, 500, 115], 'hero-twist': [333, 680, 160],
+  'banner-drop': [335, 740, 200], 'story-flow': [370, 820, 200],
+  'design-twist': [335, 660, 180], 'design-orbit': [502, 660, 130], 'design-flow': [339, 660, 180], 'design-drop': [360, 660, 170],
+  'design-column': [303, 660, 170], 'design-own': [317, 660, 180], 'design-hammer': [342, 660, 170], 'design-voronoi': [337, 660, 180],
+  'design-fjord': [326, 660, 200],
+  'form-twist': [80, 160, 180], 'form-orbit': [120, 160, 130], 'form-flow': [80, 160, 180], 'form-drop': [86, 160, 170],
+  'form-column': [72, 160, 170], 'form-own': [76, 160, 180],
+};
+const DEKO = { pampas: [240, 440], zweige: [280, 400] };
+
+/** Feste Szenen: Vasen in Reihenfolge v1, v2 … (Lage, Höhe und Tiefe stehen je Breite in css/startseite-szenen.css) */
+const SZENEN = {
+  hero: { buehne: true, vasen: [{ bild: 'hero-voronoi', deko: 'pampas', prio: true }, { bild: 'hero-orbit', sofort: true }, { bild: 'hero-twist', deko: 'zweige', sofort: true }] },
+  banner: { buehne: true, vasen: [{ bild: 'banner-drop' }] },
+  story: { vasen: [{ bild: 'story-flow' }] },
+  'kachel-gestalten': { vasen: [{ bild: 'hero-voronoi', deko: 'pampas' }] },
+  'kachel-designs': { vasen: [{ bild: 'design-orbit' }, { bild: 'design-flow', deko: 'zweige' }] },
+  uhren: { vasen: [] },
+};
+
+// ---------------------------------------------------------------------------
+// Bausteine
+// ---------------------------------------------------------------------------
+/** <img> einer Vase (1×/2× über srcset, Maße gegen Layout-Sprung); dekorativ (alt="") — die Szene trägt den Namen bzw. ist aria-hidden */
+export function vasenBild(name, { prio = false, sofort = false } = {}) {
+  const [b, h] = BILDER[name] || [0, 0];
+  const img = document.createElement('img');
+  img.className = 'ss-b-bild';
+  img.alt = '';
+  img.width = Math.round(b / 2); img.height = Math.round(h / 2);
+  img.decoding = 'async';
+  if (prio) img.fetchPriority = 'high'; else if (!sofort) img.loading = 'lazy';
+  img.src = `${BILD_ORDNER}${name}-1x.webp`;
+  img.srcset = `${BILD_ORDNER}${name}-1x.webp 1x, ${BILD_ORDNER}${name}.webp 2x`;
+  img.addEventListener('error', () => { img.closest('.ss-b-v')?.remove(); }, { once: true });   // fehlt die Datei: nur Wand
+  return img;
+}
+function dekoBild(name, sofort) {
+  const img = document.createElement('img');
+  img.className = `ss-b-deko ss-b-${name}`;
+  img.alt = ''; img.width = DEKO[name][0] / 2; img.height = DEKO[name][1] / 2; img.decoding = 'async';
+  if (!sofort) img.loading = 'lazy';
+  img.src = `${BILD_ORDNER}${name}.svg`;
+  img.addEventListener('error', () => img.remove(), { once: true });
+  return img;
+}
+/** Eine Vase mit Schatten (und Deko) — Lage über CSS-Variablen (--x Mitte in %, --y Abstand der Unterkante vom Boden in %, --h Höhe in %) */
+function vase({ bild, deko, prio, sofort, stil }, i) {
+  const [b, h] = BILDER[bild];
+  const el = document.createElement('div');
+  el.className = `ss-b-v ss-b-v${i + 1}`;
+  el.style.aspectRatio = `${b} / ${h}`;
+  if (stil) for (const [k, v] of Object.entries(stil)) el.style.setProperty(k, v);
+  const schatten = document.createElement('span');
+  schatten.className = 'ss-b-schatten';
+  el.append(schatten);
+  if (deko && DEKO[deko]) el.append(dekoBild(deko, prio || sofort));
+  el.append(vasenBild(bild, { prio, sofort }));
+  return el;
+}
+function buehne(szene, vasen, mitBuehne) {
+  const huelle = document.createElement('div');
+  huelle.className = mitBuehne ? 'ss-b-buehne' : 'ss-b-buehne ss-b-voll';
+  const strahl = document.createElement('span');
+  strahl.className = 'ss-b-strahl';
+  huelle.append(strahl, ...vasen.map(vase));
+  szene.replaceChildren(huelle);
+  szene.classList.add('ss-b-gefuellt');
+}
+
+// ---------------------------------------------------------------------------
+// Kuratierte Entwürfe ⇄ Bilder
+// ---------------------------------------------------------------------------
+const KONFIG_FELDER = ['preset', 'height', 'width', 'pattern', 'ribs', 'depth', 'twist'];
+const gleich = (a, b) => (typeof a === 'number' || typeof b === 'number' ? Math.abs(Number(a) - Number(b)) < 1e-6 : a === b);
+/**
+ * Bild zu einer Konfiguration (z. B. eines Galerie-Entwurfs): nur wenn sie GENAU einem kuratierten Entwurf (STUDIO_DESIGNS) entspricht —
+ * Form, Maße, Oberfläche, Farbe; mit Gravur oder anderem Verlauf/Rand nicht (das Bild würde etwas anderes zeigen) → 'design-<id>' | null
+ */
+export function bildFuerKonfig(cfg) {
+  if (!cfg || typeof cfg !== 'object' || (cfg.product && cfg.product !== 'vase')) return null;
+  if (String(cfg.text || '').trim()) return null;
+  if ((cfg.rim || 'glatt') !== 'glatt' || (cfg.flow || 'spirale') !== 'spirale') return null;
+  for (const d of STUDIO_DESIGNS) {
+    const c = d.config;
+    if (!KONFIG_FELDER.every((k) => gleich(cfg[k], c[k]))) continue;
+    if ((cfg.color || '') !== d.color) continue;
+    if (c.preset === 'eigene' && JSON.stringify(cfg.customPoints || null) !== JSON.stringify(c.customPoints)) continue;
+    return BILDER[`design-${d.id}`] ? `design-${d.id}` : null;
+  }
+  return null;
+}
+
+/** Gruppe aus Entwürfen (Set): maßstäblich (mm), die höchste in der Mitte; nur wenn ALLE Einträge ein Bild haben, sonst leer */
+function gruppe(eintraege, { hoeheMax = 62, breite = [24, 76] } = {}) {
+  const bilder = eintraege.map((e) => bildFuerKonfig(e?.config));
+  if (bilder.length < 2 || bilder.some((b) => !b)) return [];
+  const n = Math.min(4, bilder.length);
+  const liste = bilder.slice(0, n).map((bild) => ({ bild, mm: BILDER[bild][2] })).sort((a, b) => b.mm - a.mm);
+  const reihe = n === 2 ? [liste[0], liste[1]] : n === 3 ? [liste[2], liste[0], liste[1]] : [liste[2], liste[0], liste[1], liste[3]];
+  const maxMm = liste[0].mm;
+  const xs = n === 2 ? [38, 63] : n === 3 ? [breite[0], 50, breite[1]] : [16, 38, 62, 84];
+  const ys = [9, 11, 7.5, 9.5];
+  return reihe.map((v, i) => ({ bild: v.bild, stil: { '--x': `${xs[i]}%`, '--y': `${ys[i]}%`, '--h': `${(hoeheMax * v.mm / maxMm).toFixed(2)}%`, 'z-index': String(20 - Math.round(ys[i])) } }));
+}
+
+// ---------------------------------------------------------------------------
+// Szenen füllen
+// ---------------------------------------------------------------------------
+let daten = Promise.resolve(null);
+async function fuelle(szene) {
+  if (szene.dataset.ssGefuellt) return;
+  szene.dataset.ssGefuellt = '1';
+  const name = szene.dataset.ssSzene;
+  szene.classList.add(`ss-b-${name}`);
+  if (SZENEN[name]) { buehne(szene, SZENEN[name].vasen, SZENEN[name].buehne); return; }
+  if (name === 'karte') {
+    const bild = szene.dataset.ssDesign && BILDER[`design-${szene.dataset.ssDesign}`] ? `design-${szene.dataset.ssDesign}` : null;
+    if (bild) buehne(szene, [{ bild }], false);
+    return;
+  }
+  if (name === 'sets' || name === 'kachel-sets') {
+    const d = await daten;
+    const sets = d?.sets || [];
+    const set = sets.find((s) => s.id === szene.dataset.ssSet) || sets[0];
+    const vasen = set ? gruppe(set.eintraege || [], name === 'sets' ? { hoeheMax: 60 } : { hoeheMax: 50, breite: [26, 74] }) : [];
+    if (vasen.length) buehne(szene, vasen, false);
+  }
+}
+/** Alle noch leeren Szenen unter root füllen (auch für Module, die Szenen nachträglich einsetzen) */
+export function fuelleSzenen(root = document) {
+  const liste = root.matches?.('[data-ss-szene]') ? [root] : [];
+  liste.push(...(root.querySelectorAll?.('[data-ss-szene]') || []));
+  for (const s of liste) fuelle(s).catch((err) => console.warn('Szene', s.dataset.ssSzene, err));
+}
+
+// ---------------------------------------------------------------------------
+// Hero: Preiszeile (wahr, statt Sternen ohne Kundenstimmen), Kacheln, Banner-Knopf
+// ---------------------------------------------------------------------------
+/** „Vasen ab 24,90 € · zzgl. Versand“ (günstigste bestellbare Variante, pricing.js abPreis — dieselbe Rechnung wie Warenkorb und Server) */
+function heroPreis() {
+  const el = $('#ss-hero-preis');
+  if (!el) return;
+  try {
+    const ab = abPreis('vase');
+    if (!ab) { el.hidden = true; return; }
+    el.innerHTML = `Vasen ab <span class="ss-preis">${fmt(ab.unit)}</span> <span class="ss-b-versand">${versandHTML({ kurz: true })}</span>`;
+    el.hidden = false;
+  } catch { el.hidden = true; }
+}
+/** Kachel „Sets“ nur, wenn es Sets gibt; ist der Abschnitt (noch) aus, führt sie zu allen Entwürfen statt ins Leere */
+function kacheln() {
+  const sets = $('#ss-b-kachel-sets');
+  if (!sets) return;
+  daten.then((d) => { sets.hidden = !(d?.sets || []).length; });
+  sets.querySelector('a')?.addEventListener('click', (ev) => {
+    if ($('#sets') && !$('#sets').hidden) return;
+    ev.preventDefault();
+    const alle = $('#ss-kacheln [data-ss-alle-designs]');
+    if (alle) alle.click(); else location.href = '/entwuerfe';
+  });
+}
+/** Banner „Jetzt gestalten“: Schritt „Gravur“ des Konfigurators öffnen (vorhandener Reiter .mtab[data-tab="gravur"], falls es ihn gibt) und
+ *  nach dem Sprung den Fokus auf die Gravur setzen — das Textfeld, wenn es sichtbar ist, sonst den Schalter „Persönliche Gravur“ (nie selbst
+ *  einschalten: die Gravur kostet Aufpreis). Tastatur und Vorlesen landen so direkt dort. */
+function bannerGravur() {
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest?.('[data-ss-gravur]')) return;
+    $('.mtab[data-tab="gravur"]')?.click();
+    setTimeout(() => {
+      const ziel = [$('#i-text'), $('#c-gravur')].find((f) => f && f.offsetParent && !f.disabled);
+      ziel?.focus();
+    }, 450);
+  });
+}
+
+export function init(kontext) {
+  daten = kontext?.daten || daten;
+  fuelleSzenen(document);
+  new MutationObserver((liste) => {
+    for (const m of liste) for (const n of m.addedNodes) if (n.nodeType === 1) fuelleSzenen(n);
+  }).observe(document.querySelector('main') || document.body, { childList: true, subtree: true });
+  kacheln();
+  bannerGravur();
+  // erst mit Preisen, dann noch einmal, sobald app.js die Farben gesetzt hat (Farbaufpreise; „auf Anfrage“ zählt nicht als bestellbar)
+  (kontext?.preise || Promise.resolve()).then(() => {
+    heroPreis();
+    let n = 0;
+    const warte = () => { if (getColors().length) heroPreis(); else if (++n < 40) setTimeout(warte, 250); };
+    warte();
+  });
+  onAktionEnde(heroPreis);
+}
+
+// nur für Prüfungen/Doku: Liste der Szenen-Namen
+export const SZENEN_NAMEN = [...Object.keys(SZENEN), 'karte', 'sets', 'kachel-sets'];

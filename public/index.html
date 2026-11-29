@@ -159,7 +159,7 @@
           <a class="ss-btn ss-btn-primaer" href="#gestalten">Jetzt gestalten</a>
           <a class="ss-btn ss-btn-umriss" href="#ss-designs">Beliebte Designs</a>
         </div>
-        <p class="ss-hero-meta"><span class="ss-hero-bewertung" id="ss-hero-bewertung" hidden></span><span>Made in Germany</span></p>
+        <p class="ss-hero-meta"><span class="ss-hero-bewertung" id="ss-hero-bewertung" hidden></span><span class="ss-b-hero-preis" id="ss-hero-preis" hidden></span><span>Made in Germany</span></p>
       </div>
     </div>
   </section>
@@ -178,7 +178,7 @@
   </div>
   <div class="form-world" id="hero-art">
     <span class="world-type" aria-hidden="true">FORM FOLGT DIR.</span>
-    <picture><img class="hero-fallback" src="/img/studio/fdm-collection.webp" alt="Drei 3D-gedruckte Vasen aus den Formen Kugel, Flasche und Kurve (KI-Inszenierung)" fetchpriority="high"></picture><mark class="ki-tag ki-world">KI-Inszenierung</mark>
+    <picture><source media="(min-width: 701px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><img class="hero-fallback" src="/img/studio/fdm-collection.webp" alt="Drei 3D-gedruckte Vasen aus den Formen Kugel, Flasche und Kurve (KI-Inszenierung)" fetchpriority="high"></picture><mark class="ki-tag ki-world">KI-Inszenierung</mark>
     <canvas id="hero-viewer" role="img" aria-label="Interaktive 3D-Kollektion mit drei selbst gestaltbaren Vasen"></canvas>
     <div class="world-meta"><span><i class="live-dot"></i> LIVE 3D<em class="wm-long"> · ECHTE KONFIGURATOR-FORMEN</em></span><button id="motion-toggle" aria-pressed="false" aria-label="Automatische Bewegung pausieren">Ⅱ Bewegung pausieren</button></div>
     <div class="world-caption"><span id="hero-index">01 / 09</span><h2 id="hero-design-name" role="none">Twist</h2><p id="hero-design-detail">Flasche · gedrehte Rippen</p></div>
@@ -425,9 +425,17 @@
 
 <!-- ===== Desktop-Startseite: Abschnitte nach dem Konfigurator in der festen Reihenfolge des Entwurfs. Jeder Container gehört EINEM Team
      (tmp-tests/redesign/arbeitspakete.md); was ohne echte Daten bleibt, ist hidden und wird erst mit Daten eingeblendet ===== -->
-  <!-- Kategorie-Kacheln: „Vasen gestalten“, „Beliebte Designs“, „Sets“ — Team designs (Inhalt), Szenen von Team bilder -->
-  <section class="ss-abschnitt ss-kacheln nur-desktop" id="ss-kacheln" aria-label="Kategorien">
-    <div class="ss-raster" id="ss-kacheln-inhalt"></div>
+  <!-- Kategorie-Kacheln: „Vasen gestalten“ (→ #gestalten), „Beliebte Designs“ (→ /entwuerfe), „Sets“ (→ #sets, nur wenn es Sets gibt —
+       js/ss-bilder.js) — je eine Szene mit echten Vasen-Renders; Eyebrows nur, was stimmt. Team bilder -->
+  <section class="ss-abschnitt ss-kacheln nur-desktop" id="ss-kacheln" aria-labelledby="ss-kacheln-titel">
+    <div class="ss-raster" id="ss-kacheln-inhalt">
+      <h2 class="ss-unsichtbar" id="ss-kacheln-titel">Kategorien</h2>
+      <ul class="ss-b-kacheln">
+        <li><a class="ss-b-kachel" href="#gestalten"><div class="ss-szene ss-b-kachel-gestalten" data-ss-szene="kachel-gestalten" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Dein Entwurf</span><h3 class="ss-b-kachel-titel">Vasen gestalten</h3><span class="ss-b-kachel-link">Jetzt gestalten<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
+        <li><a class="ss-b-kachel" href="/entwuerfe" data-ss-alle-designs><div class="ss-szene ss-b-kachel-designs" data-ss-szene="kachel-designs" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Aus der Galerie</span><h3 class="ss-b-kachel-titel">Beliebte Designs</h3><span class="ss-b-kachel-link">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
+        <li id="ss-b-kachel-sets"><a class="ss-b-kachel" href="#sets"><div class="ss-szene ss-b-kachel-sets" data-ss-szene="kachel-sets" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Zusammen bestellen</span><h3 class="ss-b-kachel-titel">Sets</h3><span class="ss-b-kachel-link">Sets ansehen<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
+      </ul>
+    </div>
   </section>
   <!-- Meistgeliebte Designs: Karussell aus freigegebenen Galerie-Entwürfen (/api/galerie?sort=beliebt), „Alle Designs ansehen“ → /entwuerfe — Team designs -->
   <section class="ss-abschnitt ss-designs nur-desktop" id="ss-designs" aria-labelledby="ss-designs-titel">
@@ -452,18 +460,45 @@
   <section class="ss-abschnitt ss-siegel nur-desktop" id="ss-siegel" aria-label="Auszeichnungen und Presse" hidden>
     <div class="ss-raster" id="ss-siegel-inhalt"></div>
   </section>
-  <!-- Redaktionelles Banner (1440 × 480, dunkle Wand, Drop-Vase in Terrakotta): Bild Team bilder, Text/Knopf Team vertrauen -->
+  <!-- Redaktionelles Banner (1440 × 480, dunkle Wand, Drop-Vase mit Hammerschlag in Terrakotta): Szene und Text Team bilder; der Knopf
+       springt zum Konfigurator und setzt den Fokus ins Gravurfeld (data-ss-gravur, js/ss-bilder.js) -->
   <section class="ss-banner nur-desktop" id="ss-banner" aria-labelledby="ss-banner-titel">
     <div class="ss-szene ss-szene-dunkel ss-banner-szene" id="ss-banner-szene" data-ss-szene="banner" aria-hidden="true"></div>
     <div class="ss-raster ss-banner-in" id="ss-banner-inhalt">
       <p class="ss-eyebrow ss-eyebrow-hell">Im Konfigurator</p>
       <h2 class="ss-h2 ss-h2-hell" id="ss-banner-titel">Jetzt auch mit persönlicher Gravur.</h2>
-      <a class="ss-btn ss-btn-hell" href="#gestalten">Jetzt gestalten</a>
+      <p class="ss-b-banner-text">Name, Datum oder ein kurzer Satz, direkt in die Wand deiner Vase gedruckt.</p>
+      <a class="ss-btn ss-btn-hell" href="#gestalten" data-ss-gravur>Jetzt gestalten</a>
     </div>
   </section>
-  <!-- Story „Schicht für Schicht, nur für dich.“ mit Julian (Gründer), Tags, Szene mit Salbei-Vase — Text Team vertrauen, Szene Team bilder -->
+  <!-- Story „Schicht für Schicht, nur für dich.“: Julians Geschichte (wie #story der Handy-Seite, ohne Umwelt-Schlagworte — UWG seit
+       27.09.2026), drei konkrete Fakten, Julian · Gründer, Tags, „Mehr über formsam“ (Herkunft des Namens); rechts Szene mit Salbei-Vase.
+       Team bilder -->
   <section class="ss-abschnitt ss-story nur-desktop" id="ss-story" aria-labelledby="ss-story-titel">
-    <div class="ss-raster" id="ss-story-inhalt"><p class="ss-eyebrow">Die Vase neu gedacht</p><h2 class="ss-h2" id="ss-story-titel">Schicht für Schicht, nur für dich.</h2></div>
+    <div class="ss-raster" id="ss-story-inhalt">
+      <div class="ss-zwei ss-b-story-in">
+        <div class="ss-b-story-text">
+          <p class="ss-eyebrow">Die Vase neu gedacht</p>
+          <h2 class="ss-h2" id="ss-story-titel">Schicht für Schicht, nur für dich.</h2>
+          <p class="ss-text">Angefangen hat alles mit Eierbechern aus dem <span class="nw">3D-Drucker</span>. Daraus wurde formsam: Du bestimmst Form, Oberfläche, Farbe und Gravur, und gedruckt wird genau dieses Design – eine feine Linie auf die nächste, Schicht für Schicht.</p>
+          <ul class="ss-b-fakten">
+            <li><b>Gedruckt wird erst, wenn du bestellst.</b> Jede Vase einzeln, nichts auf Vorrat.</li>
+            <li><b>PLA aus Maisstärke oder Zuckerrohr.</b> Der Grundstoff deiner Vase stammt aus Pflanzen, nicht aus Erdöl.</li>
+            <li><b>Gedruckt in Deutschland.</b> Verschickt an Adressen in <span data-liefergebiet>Deutschland</span>.</li>
+          </ul>
+          <div class="ss-b-person"><span class="ss-b-avatar" aria-hidden="true">J</span><p><span class="ss-b-name">Julian</span><span class="ss-b-rolle">Gründer</span></p></div>
+          <ul class="ss-b-tags" aria-label="Kurz gesagt"><li class="ss-tag">Gedruckt in Deutschland</li><li class="ss-tag">Einzeln gedruckt</li><li class="ss-tag">Material: PLA</li></ul>
+          <details class="ss-b-mehr">
+            <summary class="ss-link">Mehr über <span class="nm">formsam</span></summary>
+            <div>
+              <p class="ss-text">Sorgsam heißt: Schon im Konfigurator siehst du, ob sich deine Form sauber drucken lässt. Und kommt eine Vase beschädigt bei dir an, wird sie neu gedruckt.</p>
+              <p class="ss-text">Du entwirfst, wir drucken. Form, sorgsam und gemeinsam – daher der Name.</p>
+            </div>
+          </details>
+        </div>
+        <div class="ss-szene ss-b-story-szene" data-ss-szene="story" role="img" aria-label="Salbeifarbene Vase in der Form Flow mit glatter Oberfläche und feinen Druckschichten, gerendert aus dem Konfigurator-Modell"></div>
+      </div>
+    </div>
   </section>
   <!-- Platz für „Mit formsam Geld verdienen“ (#geld-verdienen, js/empfehlung.js, nur bei laufendem Programm): js/startseite.js verschiebt
        den Abschnitt am Desktop hierher — Gestaltung Team designs -->
