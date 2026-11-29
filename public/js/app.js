@@ -149,7 +149,8 @@ function applyProduktSchalter() {
  * Druckdatei-Download (Admin → System → „Druckdatei-Download für Kunden erlauben“, /api/pricing → stlDownload; fehlt das Feld: an).
  * Aus: <body class="stl-aus"> blendet „⬇ STL“ (#btn-download), den Download-Knopf der Handy-Leiste (#mb-download) und den Hinweis
  * „STL-Download … inklusive“ aus (CSS), der Satz unter dem Kaufknopf wird gegen einen gleich langen getauscht (der Preisbereich
- * verschiebt sich nicht), die Handy-FAQ nennt keinen Download mehr, und der Knopf selbst löst nichts mehr aus (siehe Klick unten).
+ * verschiebt sich nicht), ebenso der Satz zur 3MF-Datei bei der Schriftfarbe (.stl-an/.stl-aus), die Handy-FAQ nennt keinen Download
+ * mehr, und der Knopf selbst löst nichts mehr aus (siehe Klick unten).
  * Der Browser berechnet das Modell für die Bestellung trotzdem selbst — eine vollständige technische Sperre ist nicht möglich (README).
  */
 const downloadErlaubt = () => getPricing()?.stlDownload !== false;

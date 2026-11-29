@@ -1,12 +1,15 @@
 // formsam — Empfehlungsprogramm „Empfehlen & verdienen“ im Shop (Server: Abschnitt „Empfehlungsprogramm“ in server.js, lib/empfehlung.js)
-//   • ?ref=CODE auf der Seite → Code prüfen (GET /api/empfehlung/<CODE>: nur gültig + Anzeigename) und mit dem Warenkorb im Browser
-//     merken (localStorage ovju-empfehlung = { code, alias, at }, höchstens 30 Tage; ein später geöffneter anderer Code ersetzt ihn),
-//     danach verschwindet ?ref aus der Adresse (history.replaceState). Keine Klickzählung, sonst nichts.
+//   • ?ref=CODE auf jeder Shop-Seite (/, /?d=…, /?l=… — alles, was index.html lädt) → Code prüfen (GET /api/empfehlung/<CODE>: nur
+//     gültig + Anzeigename) und mit dem Warenkorb im Browser merken (localStorage ovju-empfehlung = { code, alias, at, geprueft?,
+//     vorlaeufig? }, höchstens 30 Tage; ein später geöffneter anderer Code ersetzt ihn), danach verschwindet ?ref aus der Adresse
+//     (history.replaceState). Antwortet der Server nicht (Bremse, Netz), wird der Code vorläufig gemerkt — die Kasse prüft ihn ohnehin.
+//     Einen gemerkten Code prüft der Browser höchstens einmal am Tag nach. Keine Klickzählung, sonst nichts.
 //   • „Empfohlen von <Anzeigename>“ mit „entfernen“ in Warenkorb (#cart-empfehlung) und Kasse (#co-empfehlung)
 //   • empfehlungFuerKasse() → Code für /api/checkout (cart.js kassenDaten → empfehlung); der Server prüft ihn erneut
 //   • Abschnitt „🤝 Empfehlen & verdienen“ im Konto-Dialog (#acc-empfehlung): mitmachen, Link kopieren/teilen, Beträge je Status,
-//     Auszahlung anfordern, Teilnahme beenden (GET/POST /api/auth/empfehlung…)
-// Ist das Programm aus (/api/pricing → empfehlung false), gibt es weder Hinweis noch ?ref-Verarbeitung noch Konto-Abschnitt.
+//     Auszahlung anfordern, Teilnahme beenden (GET/POST /api/auth/empfehlung…); Hinweis auf offene Provision im Lösch-Formular (#acc-del-empf)
+// Ist das Programm aus (/api/pricing → empfehlung false), gibt es weder Hinweis noch ?ref-Verarbeitung; den Konto-Abschnitt sehen dann
+// nur noch Teilnehmer mit Provisionen oder Auszahlungen (verkürzt: Beträge, Auszahlung anfordern).
 // Alle Texte vom Server (Anzeigename, Fehlermeldungen) kommen nur maskiert ins HTML.
 import { getAuthHeaders, getUser } from './auth.js';
 import { getPricing } from './pricing.js';
@@ -14,6 +17,7 @@ import { showToast } from './mobile.js';
 
 const LS_KEY = 'ovju-empfehlung';
 const REF_TAGE = 30;
+const NACHPRUEFEN_MS = 864e5;   // gemerkten Code höchstens einmal am Tag beim Server nachprüfen (Bremse der Prüfroute schonen)
 const CODE_RE = /^[A-Z0-9]{6,8}$/;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,7 +49,7 @@ export function empfehlungFuerKasse() {
   return r ? r.code : null;
 }
 
-/** Code beim Server prüfen → { gueltig, alias, code } | null (keine Antwort, Bremse) */
+/** Code beim Server prüfen → { gueltig, alias, code } | null (keine Antwort, Bremse 429, Netz) */
 async function pruefen(code) {
   try {
     const res = await fetch(`/api/empfehlung/${encodeURIComponent(code)}`, { headers: getAuthHeaders() });
@@ -63,26 +67,34 @@ function refAusAdresse() {
     history.replaceState(history.state, '', u.pathname + u.search + u.hash);
   } catch { /* alte Browser */ }
 }
-/** Start: ?ref verarbeiten, sonst einen gemerkten Code nachprüfen (beendet/gesperrt → weg) */
+/** Start: ?ref verarbeiten, sonst einen gemerkten Code nachprüfen (beendet/gesperrt → weg; höchstens einmal am Tag) */
 async function start() {
   const roh = new URLSearchParams(location.search).get('ref');
   if (roh !== null) {
     const code = roh.toUpperCase().replace(/[\s-]+/g, '').slice(0, 12);
-    const j = CODE_RE.test(code) ? await pruefen(code) : { gueltig: false };
-    if (j || !CODE_RE.test(code)) refAusAdresse();   // ohne Antwort bleibt ?ref stehen (Neuladen versucht es noch einmal)
+    refAusAdresse();
+    if (!CODE_RE.test(code)) return;
+    const j = await pruefen(code);
+    const jetzt = new Date().toISOString();
     if (j?.gueltig) {
       const alias = String(j.alias || '').slice(0, 60);
-      merken({ code: CODE_RE.test(String(j.code || '')) ? j.code : code, alias, at: new Date().toISOString() });
+      merken({ code: CODE_RE.test(String(j.code || '')) ? j.code : code, alias, at: jetzt, geprueft: jetzt });
       // kurz (auf dem Handy ist der Hinweis einzeilig) — „entfernen“ steht in Warenkorb und Kasse
       setTimeout(() => showToast(`🤝 Empfohlen von ${alias || 'einem Kunden'}`, 3600), 1200);
+    } else if (!j) {
+      // keine Antwort (Bremse hinter einer gemeinsamen Mobilfunk-IP, Netz weg): vorläufig merken — der nächste Seitenaufruf prüft
+      // nach, und die Kasse prüft den Code beim Bestellen ohnehin selbst
+      merken({ code, alias: '', at: jetzt, vorlaeufig: true });
     }
     return;
   }
   const r = gemerkt();
-  if (!r) return;
+  if (!r || (!r.vorlaeufig && Date.now() - Date.parse(r.geprueft || '') < NACHPRUEFEN_MS)) return;
   const j = await pruefen(r.code);
-  if (j && !j.gueltig) merken(null);
-  else if (j?.alias && j.alias !== r.alias) merken({ ...r, alias: String(j.alias).slice(0, 60) });
+  if (!j) return;   // keine Antwort: bleibt wie gemerkt, nächster Versuch beim nächsten Aufruf
+  if (!j.gueltig) { merken(null); return; }
+  const { vorlaeufig, ...rest } = r;
+  merken({ ...rest, alias: String(j.alias || '').slice(0, 60), geprueft: new Date().toISOString() });
 }
 
 // ---------------------------------------------------------------------------
@@ -93,7 +105,8 @@ function hinweiseZeigen() {
   for (const el of [$('#cart-empfehlung'), $('#co-empfehlung')]) {
     if (!el) continue;   // ältere index.html
     el.hidden = !r;
-    el.innerHTML = r ? `🤝 Empfohlen von <b>${esc(r.alias || 'einem Kunden')}</b> – am Preis ändert das nichts. <button type="button" class="linkbtn" data-empf-weg>entfernen</button>` : '';
+    const wer = r?.vorlaeufig ? '🤝 Empfehlungslink gemerkt' : `🤝 Empfohlen von <b>${esc(r?.alias || 'einem Kunden')}</b>`;
+    el.innerHTML = r ? `${wer} – am Preis ändert das nichts. <button type="button" class="linkbtn" data-empf-weg>entfernen</button>` : '';
   }
 }
 document.addEventListener('click', (e) => {
@@ -126,14 +139,33 @@ async function kontoApi(pfad, body) {
     return { ok: false, error: res.status === 404 ? 'Diese Funktion gibt es gerade nicht – bitte lade die Seite neu.' : 'Das hat gerade nicht geklappt – bitte später noch einmal versuchen.' };
   } catch { return { ok: false, error: 'Keine Verbindung zum Shop – bitte Internetverbindung prüfen.' }; }
 }
+/** Pausiertes Programm: den Abschnitt sieht nur, wer noch Provision hat oder Auszahlungen (verdiente Provisionen bleiben auszahlbar) */
+const hatGeld = (r) => !!r?.teilnahme && (r.auszahlungen?.length > 0 || ['vorgemerkt', 'wartet', 'verfuegbar', 'angefordert'].some((k) => Number(r.summen?.[k]) > 0));
 async function kontoLaden() {
   const box = $('#acc-empfehlung');
   if (!box) return;
-  if (!getUser() || !programmAn()) { box.hidden = true; return; }
+  if (!getUser()) { box.hidden = true; loeschHinweis(null); return; }
+  // auch bei pausiertem Programm fragen (getPricing()?.empfehlung false): Teilnehmer kommen weiter an ihre Provision
   const r = await kontoApi('/api/auth/empfehlung');
-  if (!r.ok || !r.programm?.aktiv) { box.hidden = true; return; }
+  loeschHinweis(r.ok ? r : null);
+  if (!r.ok || !r.programm || (!r.programm.aktiv && !hatGeld(r))) { box.hidden = true; return; }
   stand = r;
   kontoZeigen();
+}
+/**
+ * Hinweis im Formular „Konto löschen“ (#acc-del-empf, index.html), solange noch Provision offen ist: vorher Auszahlung anfordern —
+ * danach geht es nur noch auf Nachricht (mit dem eigenen Code als Nachweis, /mitmachen § 5).
+ */
+function loeschHinweis(r) {
+  const el = $('#acc-del-empf');
+  if (!el) return;   // ältere index.html
+  const s = r?.teilnahme ? r.summen : null;
+  const offen = s ? (Number(s.vorgemerkt) || 0) + (Number(s.wartet) || 0) + (Number(s.verfuegbar) || 0) + (Number(s.angefordert) || 0) : 0;
+  el.hidden = !(offen > 0);
+  if (!(offen > 0)) { el.textContent = ''; return; }
+  const code = r.teilnahme.kennung ? ` Notier dir dafür deinen Code ${codeLesbar(r.teilnahme.kennung)}.` : '';
+  el.textContent = `🤝 Im Empfehlungsprogramm hast du noch ${euro(offen)} Provision offen${s.verfuegbar > 0 ? ` (davon ${euro(s.verfuegbar)} auszahlbar)` : ''}. `
+    + `Fordere die Auszahlung bitte vor dem Löschen an – danach zahle ich dir Provisionen nur noch auf deine Nachricht hin aus.${code}`;
 }
 function zahlenHTML(s, pr) {
   const zeilen = [
@@ -196,7 +228,11 @@ function kontoZeigen() {
     inhalt = `<p class="tiny left">Empfiehl formsam weiter: Für jede Bestellung über deinen persönlichen Link bekommst du <b>${esc(prozent(pr.prozent))}</b> vom Preis der Vasen (ohne Versand) – als Guthaben für den Shop oder per Überweisung/PayPal. Bestellt jemand deine Entwürfe aus der Galerie, bekommst du <b>${esc(prozent(pr.prozentGalerie))}</b>.</p>
       <p class="tiny left">Für die Bestellenden ändert sich am Preis nichts. Alle Regeln stehen in den <a href="${esc(pr.bedingungen || '/mitmachen')}" target="_blank" rel="noopener">Teilnahmebedingungen</a>.</p>${startHTML(r)}`;
   } else if (t.gesperrt) {
-    inhalt = `<p class="tiny left">⚠️ Deine Teilnahme ist gesperrt. Schreib mir bitte, wenn du Fragen dazu hast.</p>${zahlenHTML(s, pr)}${auszahlungenHTML(r.auszahlungen)}`;
+    inhalt = `<p class="tiny left">⚠️ Deine Teilnahme ist gesperrt – eine Auszahlung kannst du gerade nicht selbst anfordern. Schreib mir bitte: Provisionen, die nicht auf dem Verstoß beruhen, zahle ich dir nach Klärung aus.</p>${zahlenHTML(s, pr)}${auszahlungenHTML(r.auszahlungen)}`;
+  } else if (!pr.aktiv) {
+    // Programm pausiert: keine neuen Provisionen, kein Link — schon verdiente bleiben auszahlbar
+    inhalt = `<p class="tiny left">Das Empfehlungsprogramm ist gerade pausiert – über deinen Link entstehen keine neuen Provisionen. Schon verdiente Provisionen kannst du dir weiter auszahlen lassen.</p>
+      ${zahlenHTML(s, pr)}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}`;
   } else if (!t.aktiv) {
     inhalt = `<p class="tiny left">Deine Teilnahme ist beendet${t.beendetAt ? ` (seit ${esc(datum(t.beendetAt))})` : ''} – dein alter Link gilt nicht mehr. Schon verdiente Provisionen kannst du dir weiter auszahlen lassen.</p>
       ${zahlenHTML(s, pr)}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}
@@ -218,6 +254,7 @@ function zeigeMeldung(text) { meldung = text || ''; const el = $('#empf-msg'); i
 async function nachAktion(r, ok = '') {
   if (!r.ok) { zeigeMeldung(`⚠️ ${r.error}`); return false; }
   stand = r; meldung = ok;
+  loeschHinweis(r);
   kontoZeigen();
   return true;
 }
@@ -274,7 +311,7 @@ async function kopieren(text) {
   showToast('Link markiert – jetzt kopieren (Strg+C).');
 }
 // Abgemeldet: Abschnitt leeren (der nächste Konto-Dialog lädt neu)
-window.addEventListener('ovju:abgemeldet', () => { stand = null; meldung = ''; auszahlungOffen = false; endeFragen = false; const b = $('#acc-empfehlung'); if (b) { b.hidden = true; b.innerHTML = ''; } });
+window.addEventListener('ovju:abgemeldet', () => { stand = null; meldung = ''; auszahlungOffen = false; endeFragen = false; loeschHinweis(null); const b = $('#acc-empfehlung'); if (b) { b.hidden = true; b.innerHTML = ''; } });
 
 // ---------------------------------------------------------------------------
 // Start: erst, wenn die Preise (und damit der Programmschalter) geladen sind — app.js lädt sie gleich beim Start
