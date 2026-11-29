@@ -8,6 +8,8 @@
 //      Namen, Kontraste ≥ 4,5:1, Desktop-Preisleiste kompakt
 //   E) Entwurf (Ablauf, Code-Herkunft, nach Bestellung) und Link-Codes: nur „gibt es nicht“ nimmt den Code aus der Adresse, sonst deutscher
 //      Satz statt technischer Meldung (designcode.js in einer kleinen Browser-Attrappe)
+//   F) Startseite nach den Rückmeldungen 11/2026: „Drei Schritte“ direkt unter dem Seitenanfang (Kicker 01–05 in Reihenfolge, Navigation,
+//      Ruhezonen der Handy-Pille), Beispielpreise als „ab …“ (pricing.js abPreis), Musterkacheln nur mit Namen, Kundenbegriff „Oberfläche“
 // Aufruf: node tools/test-konfigurator.mjs   → Exit 0 = alles bestanden, 1 = Fehler
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -249,6 +251,33 @@ check(/30 Tagen ohne Änderung/.test(lies('lib/legal.js')), 'Datenschutzerkläru
   const listen = lies('public/js/lists.js');
   check(/if \(linkUnbrauchbar\(e\)\) stripURLParam\('l'\)/.test(listen) && /throw apiFehler\(r\.status/.test(listen), 'Listen-Link: Code nur bei endgültigem Fehler aus der Adresse, Status wird mitgegeben');
   Object.assign(globalThis, { window: alt.window, document: alt.document, history: alt.history, fetch: alt.fetch });
+}
+
+// ---------------------------------------------------------------------------
+console.log('F Startseite: Reihenfolge, „ab“-Preise, Kacheln, Begriff „Oberfläche“');
+{
+  const main = html.slice(html.indexOf('<main>'), html.indexOf('</main>'));
+  // Abschnitte der obersten Ebene (direkt in <main>, ohne Einrückung) in Seitenreihenfolge
+  const top = [...main.matchAll(/^<(?:section|div)\b[^>]*?(?:id="([^"]+)"|class="([^"]+)")/gm)].map((m) => m[1] || m[2]).slice(0, 4);
+  check(top.join(',') === 'hero form-hero,studio-strip,sogehts,shape-collection', '„Drei Schritte“ (#sogehts) direkt nach Hero (+ ausgeblendetem Band), vor #formen', top);
+  check(/\.form-hero\+\.studio-strip\{display:none\}/.test(lies('public/css/studio.css')), 'Band bleibt direkter Nachbar des Heros (ausgeblendet, Desktop-Optik unverändert)');
+  const kicker = [...main.matchAll(/<p class="eyebrow">(\d\d) \/ /g)].map((m) => +m[1]);
+  check(kicker.length === 5 && kicker.every((n, i) => n === i + 1), `Abschnitts-Kicker in Seitenreihenfolge 01–05 (${kicker.join(', ')})`, kicker);
+  check(/<p class="eyebrow">01 \/ Von der Idee zu dir<\/p>/.test(main), '„01 / Von der Idee zu dir“');
+  const nav = [...(html.match(/<nav>([\s\S]*?)<\/nav>/)?.[1] || '').matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  check(nav[0] === 'sogehts' && nav.includes('formen') && nav.includes('faq'), `Navigation in Seitenreihenfolge (${nav.join(', ')})`, nav);
+  const mh = lies('public/js/mobile-home.js');
+  check(/zone\(\$\('#steps'\), \$\('#steps'\)\) \|\| zone\(\$\('#faq'\)/.test(mh) && !/const start = \$\('#steps'\), end = \$\('\.m-faq-more'\)/.test(mh),
+    'Handy-Pille: zwei Ruhezonen („Drei Schritte“, FAQ) statt einer von Schritt 3 bis FAQ-Ende (sonst die ganze Seite)');
+  check(/abPreis\('vase', cfg\.pattern \|\| 'glatt'\)/.test(mh) && /<b\$\{p\.ref \? ' class="aktion-price"' : ''\}>ab \$\{fmt\(p\.unit\)\}<\/b>/.test(mh), 'Hero-Preiszeile Handy: „Name ab …“ aus abPreis (nie der Preis der Beispielgröße)');
+  check(/<small>ab<\/small>/.test(mh) && /So wie gezeigt: \$\{fmt\(shown\)\}/.test(mh), 'Detailblatt: „ab …“, darunter „So wie gezeigt: …“ (genauer Preis der gezeigten Vase)');
+  check(!/m-sw-sub|swatchSub|'inklusive'/.test(mh), 'Musterkacheln nur mit Namen (kein „inklusive“/„+3 €“ auf der Kachel)');
+  check(/Oberfläche \$\{surchargeLabel\(p\)\}/.test(mh), 'Aufpreis im Detailblatt („Oberfläche +3 €“)');
+  check(/\$\{MOBILE_PATTERNS\.length\} Oberflächen zur Wahl/.test(mh) && !/09 Muster/.test(mh) && /\$\{n\} Ausgangspunkte/.test(mh), 'Anzahl-Hinweise ohne führende Null, aus der Liste gezählt');
+  check(/abPreis\(product\)/.test(app) && !/config: \{ pattern: 'glatt' \} \}/.test(app.slice(app.indexOf('function abPriceHTML'), app.indexOf('function aktionAlternative'))), '„Vasen ab …“ (Hero-Hinweis, Produktkarten) aus abPreis — Minimum über alle Muster');
+  check(/\['muster', '02', 'Oberfläche'\]/.test(lies('public/js/mobile.js')), 'Konfigurator-Reiter „02 Oberfläche“ (wie Abschnittstitel und Startseite)');
+  for (const t of ['Form, Oberfläche, Farbe, Gravur', 'Form, Oberfläche, Gravur und Farbe', 'Wähle deine Oberfläche']) check(html.includes(t), `Text „${t}“`);
+  check(!/09 Muster|02 Muster|Wähle ein Muster|Form, Muster,/.test(html), 'kein „Muster“ als Bereichsname mehr in Startseiten-Texten');
 }
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
