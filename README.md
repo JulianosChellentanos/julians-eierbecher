@@ -628,7 +628,8 @@ abgebrochen: … ist beschädigt“ im Protokoll; mit systemd `Restart=always` w
 mit leeren Konten oder Standard-Einstellungen weiter und überschreibt nichts. Abhilfe: Datei aus der täglichen Sicherung
 `/var/backups/formsam` (14 Tage) zurückholen oder von Hand reparieren (`node -e "JSON.parse(require('fs').readFileSync('data/users.json','utf8'))"`
 zeigt die Stelle), dann neu starten. Ausnahme `sessions.json` (nur Anmeldungen): wird als `sessions.json.defekt-<Zeit>` beiseitegelegt,
-alle melden sich neu an; ebenso `admin-sitzungen.json` (Admins melden sich neu an). Eine beschädigte `orders/<ID>/order.json` erscheint als Hinweis in der Admin-Übersicht.
+alle melden sich neu an; ebenso `admin-sitzungen.json` (Admins melden sich neu an), `galerie.json`/`galerie-likes.json` (der Shop läuft ohne
+Galerie weiter) und `empfehlung-sperren.json` (nur der Sperrvermerk gelöschter Konten fehlt dann). Eine beschädigte `orders/<ID>/order.json` erscheint als Hinweis in der Admin-Übersicht.
 
 ## Starten
 
