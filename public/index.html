@@ -65,10 +65,10 @@
   <div class="wrap">
     <div class="logo" id="brand-name"><svg class="logo-svg" viewBox="0 0 377.6 100" role="img" aria-label="formsam"><title>formsam</title><use href="#fs-logo"/></svg></div>
     <nav>
+      <a href="#sogehts">So geht’s</a>
       <a href="#formen">Formen entdecken</a>
       <a href="#konfigurator">Konfigurator</a>
       <a href="#galerie">Galerie</a>
-      <a href="#sogehts">So geht’s</a>
       <a href="#faq">FAQ</a>
     </nav>
     <div class="topbar-actions">
@@ -84,7 +84,7 @@
 <section class="hero form-hero">
   <div class="hero-intro wrap">
     <div><span class="cover-kicker" id="cover-kicker">Vasen · von dir entworfen</span><p class="eyebrow" id="brand-tagline">Sorgsam geformt. Auf dich zugeschnitten.</p><h1 id="hero-headline">Deine Idee. Deine Form.</h1><figure class="hero-cover"><picture><source media="(max-width: 700px)" srcset="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='5'/%3E"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='5'/%3E" width="1122" height="1402" alt="Gehämmerte Vase aus Kupfer-Silk-PLA, 3D-gedruckt mit sichtbaren Schichten" fetchpriority="high" decoding="async"></picture><span class="cover-badge">Hammerschlag · Kupfer-Silk · 3D-Druck</span></figure></div>
-    <div class="hero-side"><p class="sub" id="hero-sub">Starte mit einer Grundform. Verändere Silhouette, Struktur und Farbe. Was du hier siehst, kannst du wirklich gestalten.</p><p class="sub hero-sub-m" id="hero-sub-m">Deine Vase selbst gestalten – Form, Muster, Farbe und Gravur. Ich drucke dein Original in 3D und schicke es dir.</p><button class="btn btn-primary btn-lg" id="hero-cta">Eigene Form gestalten ↗</button><div class="hero-hint" id="hero-hint"></div><div class="trust-row" id="trust-row"><span><span class="tr-long">🧵 Material: PLA aus Maisstärke oder Zuckerrohr</span><span class="tr-short">🧵 Material: PLA</span></span><span><span class="tr-long">🖨️ Einzeln gedruckt in Deutschland</span><span class="tr-short">🖨️ Gedruckt in Deutschland</span></span><span><span class="tr-long">📦 Lieferzeit <span data-lieferzeit>5–8 Werktage</span></span><span class="tr-short">📦 <span data-lieferzeit="kurz">5–8 Werktage</span></span></span></div></div>
+    <div class="hero-side"><p class="sub" id="hero-sub">Starte mit einer Grundform. Verändere Form, Oberfläche und Farbe. Was du hier siehst, kannst du wirklich gestalten.</p><p class="sub hero-sub-m" id="hero-sub-m">Deine Vase selbst gestalten – Form, Oberfläche, Farbe, Gravur. Ich drucke dein Original in 3D und schicke es dir.</p><button class="btn btn-primary btn-lg" id="hero-cta">Eigene Form gestalten ↗</button><div class="hero-hint" id="hero-hint"></div><div class="trust-row" id="trust-row"><span><span class="tr-long">🧵 Material: PLA aus Maisstärke oder Zuckerrohr</span><span class="tr-short">🧵 Material: PLA</span></span><span><span class="tr-long">🖨️ Einzeln gedruckt in Deutschland</span><span class="tr-short">🖨️ Gedruckt in Deutschland</span></span><span><span class="tr-long">📦 Lieferzeit <span data-lieferzeit>5–8 Werktage</span></span><span class="tr-short">📦 <span data-lieferzeit="kurz">5–8 Werktage</span></span></span></div></div>
   </div>
   <div class="form-world" id="hero-art">
     <span class="world-type" aria-hidden="true">FORM FOLGT DIR.</span>
@@ -99,18 +99,26 @@
   <div class="wrap hero-foot"><span>05 GRUNDFORMEN <b>+</b> DEINE FREIE SILHOUETTE</span><a href="#formen">Möglichkeiten entdecken ↓</a><span>VON DER IDEE ZUM 3D-DRUCK</span></div>
 </section>
 <div class="studio-strip" aria-label="Designphilosophie"><span>DEINE FORM</span><i>✳</i><span>DEINE FARBE</span><i>✳</i><span>DEIN ORIGINAL</span><i>✳</i><span>GEMACHT FÜR DICH</span><i>✳</i></div>
+<!-- „So geht’s“ direkt unter dem Seitenanfang (Desktop und Handy): wer ankommt, sieht zuerst, wie es geht. Nach dem Band, nicht davor —
+     das Band bleibt als direkter Nachbar des Heros ausgeblendet (studio.css .form-hero+.studio-strip) -->
+<section id="sogehts" class="steps-band">
+  <div class="wrap">
+    <p class="eyebrow">01 / Von der Idee zu dir</p><h2 class="section-title">Drei Schritte. Dein Einzelstück.</h2>
+    <div class="grid3" id="steps"></div>
+  </div>
+</section>
 
 <section class="shape-collection" id="formen"><div class="wrap">
-  <div class="collection-heading"><div><p class="eyebrow">01 / Ein Anfang. Kein fertiges Design.</p><h2>Welche Form<br><em>steckt in dir?</em></h2></div><p>Keine feste Kollektion. Sondern Ausgangspunkte.<br>Jedes dieser Objekte kommt direkt aus dem<br>3D-Konfigurator – und wartet auf deine Handschrift.</p></div>
+  <div class="collection-heading"><div><p class="eyebrow">02 / Ein Anfang. Kein fertiges Design.</p><h2>Welche Form<br><em>steckt in dir?</em></h2></div><p>Keine feste Kollektion. Sondern Ausgangspunkte.<br>Jedes dieser Objekte kommt direkt aus dem<br>3D-Konfigurator – und wartet auf deine Handschrift.</p></div>
   <span class="rail-hint">09 Ausgangspunkte · wischen →</span>
   <div class="design-grid" id="design-grid"></div>
   <span class="rail-count" id="design-count" aria-live="polite">1 / 9</span>
-  <div class="collection-note"><span>↳ KI-Inszenierungen auf Basis der Konfigurator-Modelle. Deine Form zeigt die Live-Vorschau.</span><span>Form + Struktur + Farbe + Gravur = du.</span></div>
+  <div class="collection-note"><span>↳ KI-Inszenierungen auf Basis der Konfigurator-Modelle. Deine Form zeigt die Live-Vorschau.</span><span>Form + Oberfläche + Farbe + Gravur = du.</span></div>
 </div></section>
-<section class="shape-lab" id="formlabor"><div class="wrap lab-grid"><div class="lab-copy"><p class="eyebrow">02 / Grenzenlos persönlich</p><h2>Eine Linie.<br>Unendlich<br><em>viel Charakter.</em></h2><p>Die Silhouette macht den Unterschied. Zieh an den Punkten und entdecke, wie aus deiner Linie ein räumliches Objekt wird.</p><p class="lab-note">Im Konfigurator kannst du jeden Punkt einzeln setzen, Muster hinzufügen und die Druckbarkeit prüfen.</p><button class="btn btn-primary" id="lab-use">Meine Silhouette übernehmen ↗</button></div><div class="lab-demo"><div class="lab-top"><span>DEIN PROFIL → DEIN OBJEKT</span><span>LIVE</span></div><div class="lab-visual"><svg id="lab-profile" viewBox="0 0 160 240" aria-label="Silhouette: Ziehe einen Punkt oder nutze den Regler"></svg><img id="lab-reference" data-src="/img/studio/fdm-card-own.webp" width="1122" height="1402" hidden alt="Freiform aus individuell gesetzten Silhouettenpunkten (KI-Inszenierung)"><mark class="ki-tag ki-lab">KI-Inszenierung</mark><canvas id="lab-viewer" aria-label="Live-Vorschau deiner eigenen Form" role="img"></canvas></div><label class="lab-slider">Taille verändern <output id="lab-value">65 %</output><input id="lab-waist" type="range" min="55" max="100" value="65"></label><span class="lab-help">Punkte ziehen · Form live entdecken</span></div></div></section>
+<section class="shape-lab" id="formlabor"><div class="wrap lab-grid"><div class="lab-copy"><p class="eyebrow">03 / Grenzenlos persönlich</p><h2>Eine Linie.<br>Unendlich<br><em>viel Charakter.</em></h2><p>Die Silhouette macht den Unterschied. Zieh an den Punkten und entdecke, wie aus deiner Linie ein räumliches Objekt wird.</p><p class="lab-note">Im Konfigurator kannst du jeden Punkt einzeln setzen, die Oberfläche wählen und die Druckbarkeit prüfen.</p><button class="btn btn-primary" id="lab-use">Meine Silhouette übernehmen ↗</button></div><div class="lab-demo"><div class="lab-top"><span>DEIN PROFIL → DEIN OBJEKT</span><span>LIVE</span></div><div class="lab-visual"><svg id="lab-profile" viewBox="0 0 160 240" aria-label="Silhouette: Ziehe einen Punkt oder nutze den Regler"></svg><img id="lab-reference" data-src="/img/studio/fdm-card-own.webp" width="1122" height="1402" hidden alt="Freiform aus individuell gesetzten Silhouettenpunkten (KI-Inszenierung)"><mark class="ki-tag ki-lab">KI-Inszenierung</mark><canvas id="lab-viewer" aria-label="Live-Vorschau deiner eigenen Form" role="img"></canvas></div><label class="lab-slider">Taille verändern <output id="lab-value">65 %</output><input id="lab-waist" type="range" min="55" max="100" value="65"></label><span class="lab-help">Punkte ziehen · Form live entdecken</span></div></div></section>
 <section id="produkte" class="produkte-band">
   <div class="wrap">
-    <p class="eyebrow">03 / Die Objektwelt</p>
+    <p class="eyebrow">04 / Die Objektwelt</p>
     <h2 class="section-title" id="showcase-title"></h2>
     <p class="section-sub" id="showcase-sub"></p>
     <div class="showcase-grid" id="showcase"></div>
@@ -122,15 +130,15 @@
   <div class="surface-copy"><p class="eyebrow">Oberflächen mit Tiefgang</p><h2>Nicht glatt.<br><em>Charakterstark.</em></h2><p>Winzige Mulden. Unregelmäßige Facetten. Licht, das immer wieder anders bricht. Die gehämmerte Oberfläche bringt die Anmutung von Hammerschlag in deinen 3D-Druck.</p><p class="finish-label">GLEICHE FORM. ANDERE WIRKUNG.</p><div class="finish-tabs" role="group" aria-label="Oberfläche der Nahaufnahme"><button data-finish-preview="copper" class="active" aria-pressed="true"><i style="--finish:#b87333"></i>Kupfer</button><button data-finish-preview="matt" aria-pressed="false"><i style="--finish:#efe9dc"></i>Matt</button><button data-finish-preview="silver" aria-pressed="false"><i style="--finish:#c7c9cc"></i>Silber</button></div><p id="finish-description" class="finish-description">PLA mit metallischem Schimmer in Kupfer-Optik.</p><button class="btn btn-primary" id="hammer-use">Gehämmert gestalten ↗</button><small>Matt, glänzend oder mit Seidenschimmer: Jede Vase entsteht Schicht für Schicht aus PLA. Die Nahaufnahmen sind KI-Inszenierungen auf Basis der Konfigurator-Modelle.</small></div>
 </div></section>
 <section class="skeleton-story" id="neue-muster"><div class="wrap">
-  <div class="pattern-feature-heading"><div><p class="eyebrow"><span class="new-pill">NEU</span> Zwei neue Formensprachen</p><h2>Licht findet Lücken.<br><em>Linien finden ihren Weg.</em></h2></div><p>Offene Zellen oder fließende Rippen.<br>Wähle ein Muster und mach es zu deinem.</p></div>
-  <span class="rail-hint">02 Muster · wischen →</span>
+  <div class="pattern-feature-heading"><div><p class="eyebrow"><span class="new-pill">NEU</span> Zwei neue Formensprachen</p><h2>Licht findet Lücken.<br><em>Linien finden ihren Weg.</em></h2></div><p>Offene Zellen oder fließende Rippen.<br>Wähle deine Oberfläche und mach sie zu deiner.</p></div>
+  <span class="rail-hint">2 Oberflächen · wischen →</span>
   <div class="skeleton-grid pattern-pair">
     <article><button class="image-expand skeleton-image" data-view-image="/img/studio/fdm-voronoi.webp" data-ki aria-label="Voronoi-Vase vergrößern"><img src="/img/studio/fdm-voronoi.webp" loading="lazy" width="1024" height="1280" alt="Elfenbeinfarbene 3D-gedruckte Voronoi-Vase mit echten Zellöffnungen und feinen Druckschichten"><span>01 / VORONOI <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><div class="skeleton-copy"><h3>Raum für Licht.</h3><p>Unregelmäßige Zellen, verbundene Stege und ein Schattenspiel, das mitwandert. Voronoi öffnet deine Vase nach außen.</p><div class="skeleton-facts"><span>Echte Durchbrüche</span><span>Individuelle Zellgröße</span><span>Für Trockenblumen</span></div><button class="btn btn-primary" id="skeleton-use">Voronoi gestalten ↗</button><small id="skeleton-small">Für Trockenblumen oder mit passendem Einsatz. Brücken und Stützen prüfe ich vor dem Druck.</small></div></article>
     <article><button class="image-expand skeleton-image" data-view-image="/img/studio/fdm-fjord.webp" data-ki aria-label="Fjordwelle-Vase vergrößern"><img src="/img/studio/fdm-fjord.webp" loading="lazy" width="1024" height="1280" alt="Salbeifarbene 3D-gedruckte Fjordwelle-Vase mit fließenden Rippen und sichtbarer Filamentstruktur"><span>02 / FJORDWELLE <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><div class="skeleton-copy"><h3>Bewegung, die bleibt.</h3><p>Feine Rippen folgen weiten Wellen. Ruhig von vorn, überraschend beim Drehen. Fjordwelle bringt Bewegung in deine Silhouette.</p><div class="skeleton-facts"><span>Fließende Rippen</span><span>Geschlossene Wand</span><span>Variable Tiefe</span></div><button class="btn btn-primary" id="coral-use">Fjordwelle gestalten ↗</button><small>Form, Anzahl, Tiefe und Verlauf bleiben frei gestaltbar. Die Druck-Ampel bewertet deine Kombination. Die Bilder sind KI-Inszenierungen; die Live-Vorschau zeigt deine konkrete Form.</small></div></article>
   </div>
 </div></section>
 <section id="konfigurator" class="configurator">
-  <div class="wrap studio-heading"><div><p class="eyebrow">04 / Dein Konfigurator</p><h2>Von „Was wäre, wenn“<br>zu <em>„Hab ich gemacht.“</em></h2></div><p>Dreh an der Form. Spiel mit Farbe.<br>Dein Original entsteht vor deinen Augen.</p></div>
+  <div class="wrap studio-heading"><div><p class="eyebrow">05 / Dein Konfigurator</p><h2>Von „Was wäre, wenn“<br>zu <em>„Hab ich gemacht.“</em></h2></div><p>Dreh an der Form. Spiel mit Farbe.<br>Dein Original entsteht vor deinen Augen.</p></div>
   <div class="wrap config-grid">
 
     <div class="stage">
@@ -330,26 +338,24 @@
   </div>
 </section>
 
-<!-- Über formsam: Geschichte in Julians Worten (Desktop und Handy an derselben Stelle: nach der Galerie, vor „So geht's“) -->
+<!-- Über formsam: Geschichte in Julians Worten (Desktop und Handy an derselben Stelle: nach der Galerie, vor den FAQ) -->
 <section id="story" class="story-band" aria-labelledby="story-title">
   <div class="wrap story-grid">
-    <div class="story-mark" aria-hidden="true"><svg class="fs-build" viewBox="0 0 78.99 100" focusable="false"><use href="#fs-l5"/><use href="#fs-l4"/><use href="#fs-l3"/><use href="#fs-l2"/><use href="#fs-l1"/></svg></div>
+    <div class="story-mark" aria-hidden="true"><svg class="fs-build" viewBox="0 0 78.99 100" focusable="false"><use href="#fs-l5"/><use href="#fs-l4"/><use href="#fs-l3"/><use href="#fs-l2"/><use href="#fs-l1"/><g class="sm-head"><path class="sm-rail" d="M-400-6.5H480"/><rect class="sm-trail" x="-16" y=".25" width="16" height="1.3" rx=".65" fill="url(#sm-trail)"/><g class="sm-nozzle"><circle class="sm-glow" r="6" fill="url(#sm-glow)"/><path class="sm-tip" d="M-1.1-.4h2.2l1.4-3.1h-5z"/><rect class="sm-block" x="-5" y="-9.6" width="10" height="6.2" rx="1.1"/></g></g><defs><radialGradient id="sm-glow"><stop offset="0" stop-color="#fff4ea"/><stop offset=".22" stop-color="#f7b48b" stop-opacity=".95"/><stop offset=".6" stop-color="#e08a5f" stop-opacity=".35"/><stop offset="1" stop-color="#c86f4a" stop-opacity="0"/></radialGradient><linearGradient id="sm-trail"><stop offset="0" stop-color="#f7b48b" stop-opacity="0"/><stop offset="1" stop-color="#fff1e4" stop-opacity=".95"/></linearGradient></defs></svg></div>
     <div class="story-copy">
       <p class="eyebrow">Über <span class="nm">formsam</span></p>
       <h2 class="section-title" id="story-title">Aus einer Linie<br><em>wird deine Vase.</em></h2>
-      <p>Ein 3D-Drucker legt eine hauchdünne Linie auf die nächste, Schicht für Schicht, bis daraus eine Form wird. Genau so entsteht deine Vase: Du bestimmst Silhouette, Oberfläche, Farbe und Gravur, und genau dieses Design drucke ich für dich.</p>
-      <p>Gedruckt wird erst, wenn du bestellst: einzeln, in Deutschland, aus PLA, einem Kunststoff aus Maisstärke oder Zuckerrohr. Nichts liegt auf Vorrat, nichts wird auf Verdacht produziert.</p>
+      <p>Angefangen hat alles mit Eierbechern aus dem <span class="nw">3D-Drucker</span>. Daraus wurde die Idee, Vasen anzubieten, die du selbst gestaltest: Du bestimmst Silhouette, Oberfläche, Farbe und Gravur, und ich drucke genau dieses Design für dich – eine hauchdünne Linie auf die nächste, Schicht für Schicht.</p>
+      <!-- Umweltaspekte nur konkret und belegbar (UWG seit 27.09.2026, EU-Richtlinie 2024/825): keine allgemeinen Aussagen wie „nachhaltig“, „umweltfreundlich“, „klimaneutral“ -->
+      <ul class="story-facts">
+        <li><b>Gedruckt wird erst, wenn du bestellst.</b> Jede Vase einzeln, nichts auf Vorrat: keine Überproduktion, keine Restposten.</li>
+        <li><b>PLA aus Maisstärke oder Zuckerrohr.</b> Der Grundstoff deiner Vase stammt aus Pflanzen, nicht aus Erdöl.</li>
+        <li><b>Kurze Wege.</b> Gedruckt in Deutschland, verschickt an Adressen in <span data-liefergebiet>Deutschland</span> – direkt von mir zu dir.</li>
+      </ul>
       <p>Sorgsam heißt für mich: Schon im Konfigurator siehst du, ob sich deine Form sauber drucken lässt. Und kommt eine Vase beschädigt bei dir an, drucke ich sie neu.</p>
-      <p class="story-lead">Du entwirfst, ich drucke. Sorgsam und gemeinsam, daher der Name.</p>
+      <p class="story-lead">Du entwirfst, ich drucke. Form, sorgsam und gemeinsam – daher der Name.</p>
       <p class="story-sign">Julian</p>
     </div>
-  </div>
-</section>
-
-<section id="sogehts" class="steps-band">
-  <div class="wrap">
-    <p class="eyebrow">05 / Von der Idee zu dir</p><h2 class="section-title">Drei Schritte. Dein Einzelstück.</h2>
-    <div class="grid3" id="steps"></div>
   </div>
 </section>
 
@@ -565,7 +571,7 @@
 <dialog id="code-modal" aria-labelledby="dc-title">
   <div class="confirm dc">
     <div class="co-head"><h2 id="dc-title">🔖 Design-Code</h2><button class="btn btn-ghost" id="dc-close" aria-label="Schließen">✕</button></div>
-    <p class="dc-lead">Dein aktuelles Design – Form, Muster, Gravur und Farbe – als kurzer Code. Notieren, teilen oder später wieder laden.</p>
+    <p class="dc-lead">Dein aktuelles Design – Form, Oberfläche, Gravur und Farbe – als kurzer Code. Notieren, teilen oder später wieder laden.</p>
     <div class="dc-codebox">
       <output id="dc-code" class="dc-code">…</output>
       <div class="dc-actions">

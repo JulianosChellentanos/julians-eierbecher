@@ -6,7 +6,7 @@
 // #hero-hint (Preisfeed), #mb-price (Live-Preis), Body-Klassen has-mbar / no-scroll der App-Shell (mobile.js).
 import { STUDIO_DESIGNS, designConfig, designImage } from './studio-designs.js';
 import { buzz, activateTab } from './mobile.js';
-import { unitPrice, aktionFor, onAktionEnde, getPricing, fmt, colorByRef, aktionenActive, aktionTextKurz, referenzpreis, referenzText, aktionProzentGueltig, euroKurz, versandText, versandHTML, ustText, discountTeaser } from './pricing.js';
+import { unitPrice, aktionFor, onAktionEnde, getPricing, fmt, colorByRef, aktionenActive, aktionTextKurz, referenzText, aktionProzentGueltig, euroKurz, versandText, versandHTML, ustText, discountTeaser, abPreis } from './pricing.js';
 import { openSheet, isSheetOpen, sheetElement } from './mobile-sheet.js';
 import { MOBILE_PATTERNS, patternConfig, patternByKey } from './mobile-patterns.js';
 import { renderPreviewsOffscreen } from './mobile-preview.js';
@@ -33,9 +33,9 @@ const FORM_TEXT = {
 const LZ = '<span data-lieferzeit>5–8 Werktage</span>';
 const KURZ = {
   // Die Vertrauenskarte (#usps) entfällt mobil — sie wiederholte die Trust-Zeile des Heros; „matt bis metallic“ lebt jetzt in Schritt 1
-  steps: ['Form, Struktur und Farbe von matt bis metallic – live in 3D, auf Wunsch mit Gravur.', 'Speichern oder direkt in den Warenkorb.', `Schicht für Schicht gedruckt. Lieferzeit: ${LZ}. Transportschaden? Ich drucke gratis neu.`], // Material steht schon im Hero; das Neudruck-Versprechen (FAQ) steht hier sichtbar statt nur im zugeklappten FAQ
+  steps: ['Form, Oberfläche und Farbe von matt bis metallic – live in 3D, auf Wunsch mit Gravur.', 'Speichern oder direkt in den Warenkorb.', `Schicht für Schicht gedruckt. Lieferzeit: ${LZ}. Transportschaden? Ich drucke gratis neu.`], // Material steht schon im Hero; das Neudruck-Versprechen (FAQ) steht hier sichtbar statt nur im zugeklappten FAQ
   galerie: 'Unikate aus dem Konfigurator, zuhause in Szene gesetzt.',
-  subKurz: 'Deine Vase selbst gestalten – Form, Muster, Farbe und Gravur. In 3D gedruckt, zu dir geliefert.', // kurze Displays: ein Satz, nie abgeschnitten
+  subKurz: 'Deine Vase selbst gestalten – Form, Oberfläche, Farbe, Gravur. In 3D gedruckt, zu dir geliefert.', // kurze Displays: ein Satz, nie abgeschnitten
 };
 // Monochrome Linien-Icons (currentColor, 1,5-px-Strich) statt bunter Emoji — eine Icon-Sprache für Hero, Topbar, Aktionsleiste, Bühne, Toast,
 // Vertrauensband und Footer. width/height als Attribut: ohne CSS bleibt jedes Icon 16 px groß (nie wieder bildschirmfüllend).
@@ -173,7 +173,9 @@ function crossfade(imgA, imgB, src, alt) {
 }
 
 // ---------------------------------------------------------------------------
-// Preise (exakt wie app.js renderHeroUsePrice: unitPrice({product:'vase',saucer:false,config,color}))
+// Preise: Beispielpreise der Startseite als „ab …“ (pricing.js abPreis: günstigste bestellbare Variante des Musters — Normalgröße, Farbe
+// ohne Aufpreis, ohne Gravur, mit Muster-Aufpreis und Aktion wie im Warenkorb); der genaue Preis der gezeigten Vase (unitPrice, exakt wie
+// app.js renderHeroUsePrice) steht nur im Sheet als „So wie gezeigt“ — den übernimmt dessen Knopf
 // ---------------------------------------------------------------------------
 const colorLabel = (id) => { try { const c = colorByRef(id); if (c && c.name) return c.name; } catch { /* Farben noch nicht geladen */ } return id ? id[0].toUpperCase() + id.slice(1) : ''; };
 /** „ab 21,17 €“ ohne Streichpreis (Pille, Inline-CTA) */
@@ -181,26 +183,30 @@ const heroFromHTML = () => heroPriceHTML.replace(/\s*<s\b[^>]*>.*?<\/s>/g, '').t
 /** Versandhinweis in Knöpfen (Pille, Inline-CTA): reiner Text — ein Link im <button> wäre ungültig; der Betrag steht in den Sheets,
  *  in der Hero-Preiszeile ist „Versand“ verlinkt */
 const CTA_VERSAND = () => (getPricing() ? ` <small class="m-cta-ship">${esc(versandText().startsWith('zzgl.') ? 'zzgl. Versand' : versandText())}</small>` : '');
-/**
- * Preis der gezeigten Variante (genau der, den der Sheet-CTA übernimmt) — null, solange die Preise fehlen.
- * ref = Bezugspreis nach § 11 PAngV ({ tiefst, prozent } = niedrigster Preis der letzten 30 Tage) oder null → kein Streichpreis
- */
+/** Preis der gezeigten Variante (genau der, den der Sheet-CTA übernimmt) — null, solange die Preise fehlen */
 function shownPrice(cfg) {
   if (!getPricing()) return null;
-  try {
-    const item = { product: 'vase', saucer: false, config: cfg, color: cfg.color };
-    const unit = unitPrice(item); if (!unit) return null;
-    return { unit, ref: aktionFor('vase', cfg.pattern) ? referenzpreis(item) : null };
-  } catch { return null; }
+  try { return unitPrice({ product: 'vase', saucer: false, config: cfg, color: cfg.color }) || null; } catch { return null; }
+}
+/**
+ * „ab“-Preis des Musters der gezeigten Vase (pricing.js abPreis) — { unit, ref } oder null, solange die Preise fehlen.
+ * ref = Bezugspreis nach § 11 PAngV ({ tiefst, prozent } = niedrigster Preis dieses „ab“ in den letzten 30 Tagen) oder null → kein Streichpreis
+ */
+function abPrice(cfg) {
+  if (!getPricing()) return null;
+  try { const ab = abPreis('vase', cfg.pattern || 'glatt'); return ab && ab.unit ? ab : null; } catch { return null; }
 }
 /** Durchgestrichener 30-Tage-Tiefstpreis mit title/aria-label — nur neben der sichtbaren Kennzeichnung (.m-ref im Sheet) */
 const refStrike = (ref) => { const t = esc(referenzText(ref.tiefst)); return `<s title="${t}" aria-label="${t}">${fmt(ref.tiefst)}</s>`; };
-/** EINE Preiszeile im Sheet: „So wie gezeigt  25,40 €  29,88 €  −15 %“ (Größe/Farbe stehen einmal in der Meta-Zeile darüber),
- *  bei Streichpreis darunter klein „Niedrigster Preis der letzten 30 Tage: 29,88 €“ */
+/** EINE Preiszeile im Sheet: „ab  21,17 €  24,90 €  −15 %“ (günstigste Variante dieses Musters, Aufpreis eingerechnet), bei Streichpreis
+ *  darunter klein „Niedrigster Preis der letzten 30 Tage: 24,90 €“; kostet die gezeigte Vase mehr (größer, Farbe mit Aufpreis), darunter
+ *  „So wie gezeigt: 28,22 €“ — genau der Preis, mit dem der Knopf in den Konfigurator führt (Größe/Farbe stehen in der Meta-Zeile darüber) */
 function priceHTML(cfg) {
-  const p = shownPrice(cfg); if (!p) return '';
-  return `<small>So wie gezeigt</small> <b${p.ref ? ' class="aktion-price"' : ''}>${fmt(p.unit)}</b>` +
-    (p.ref ? ` ${refStrike(p.ref)} <span class="m-badge">−${p.ref.prozent}\u00a0%</span><span class="m-ref">${esc(referenzText(p.ref.tiefst))}</span>` : '');
+  const ab = abPrice(cfg); if (!ab) return '';
+  const shown = shownPrice(cfg);
+  return `<small>ab</small> <b${ab.ref ? ' class="aktion-price"' : ''}>${fmt(ab.unit)}</b>` +
+    (ab.ref ? ` ${refStrike(ab.ref)} <span class="m-badge">−${ab.ref.prozent}\u00a0%</span><span class="m-ref">${esc(referenzText(ab.ref.tiefst))}</span>` : '') +
+    (shown && shown > ab.unit + 0.004 ? `<span class="m-wie">So wie gezeigt: ${fmt(shown)}</span>` : '');
 }
 /** Graue Mikrozeile unter dem Preis: Versandkosten (PAngV: Preis zzgl. Versand, gleicher Wortlaut wie im Konfigurator — pricing.js
  *  versandText) und bei Kleinunternehmern der USt.-Hinweis; statt des Fachbegriffs „STL-Download“, der steht jetzt im FAQ */
@@ -233,7 +239,6 @@ function renderPatternPrices() {
     const show = !!a && a.muster.length > 0 && a.prozent > (global?.prozent || 0) && aktionProzentGueltig(a);
     const badge = $('.m-lead-badge');
     if (badge) { if (show) { badge.textContent = `−${a.prozent}\u00a0%`; badge.hidden = false; } else badge.hidden = true; }
-    for (const el of $$('.m-swatch')) { const p = patternByKey(el.dataset.key), sub = $('.m-sw-sub', el); if (p && sub) sub.textContent = swatchSub(p); }
   } catch { /* Preise noch nicht vollständig */ }
 }
 
@@ -254,8 +259,9 @@ function formSheet(i, source) {
 function patternSheet(key, source, chipIndex = leadChip) {
   const p = patternByKey(key); if (!p) throw new Error('Unbekanntes Muster ' + key);
   const kicker = p.tier === 'lead' ? 'OBERFLÄCHE · SIGNATUR' : p.tier === 'new' ? 'OBERFLÄCHE · NEU' : 'OBERFLÄCHE';
-  // Spezifikation genau einmal: „Flasche · 15 cm · Terrakotta“ (Farbe folgt dem Finish-Chip bzw. der gezeigten Swatch-Farbe), Aufpreis nur, wo es einen gibt
-  const meta = (st) => `${p.form} · ${p.size} cm · ${st && st.color ? colorLabel(st.color) : p.colorName}${surchargeLabel(p) ? ` · Muster ${surchargeLabel(p)}` : ''}`;
+  // Spezifikation genau einmal: „Flasche · 15 cm · Terrakotta“ (Farbe folgt dem Finish-Chip bzw. der gezeigten Swatch-Farbe), Aufpreis nur, wo es einen
+  // gibt („Oberfläche +3 €“ — die Kachel zeigt nur den Namen, der Aufpreis steht hier, in der Preiszeile darunter und im Konfigurator)
+  const meta = (st) => `${p.form} · ${p.size} cm · ${st && st.color ? colorLabel(st.color) : p.colorName}${surchargeLabel(p) ? ` · Oberfläche ${surchargeLabel(p)}` : ''}`;
   // Swatch: ganze Vase im Hochformat (3D-Vorschau) als Hauptbild, Makro als rundes Detail; bis die Vorschau da ist, das Symbol
   const swatch = p.tier === 'swatch';
   return {
@@ -268,7 +274,7 @@ function patternSheet(key, source, chipIndex = leadChip) {
     note: p.note, cta: SHEET_CTA, onCta: (st) => go(patternConfig(p, st.color)),
   };
 }
-/** Muster-Aufpreis aus settings.pricing.muster (nur gelesen) — „+ 3 €“ bzw. '' ohne Aufpreis; vor dem Laden der Preise der Datenwert */
+/** Muster-Aufpreis aus settings.pricing.muster (nur gelesen) — „+3 €“ bzw. '' ohne Aufpreis; vor dem Laden der Preise der Datenwert (Sheet-Meta) */
 function surchargeLabel(p) {
   const m = getPricing()?.muster; if (!m) return p.extra || '';
   const v = +m[p.key] || 0; return v > 0 ? `+${euroKurz(v)}` : '';   // „+3 €“ wie am Desktop (fmtPlus)
@@ -311,8 +317,9 @@ const heroPos = () => Math.max(0, ORDER.indexOf(heroIndex));
 /** Hero-Knopf: fest „Diese Vase gestalten ↓“ (wie in den Sheets) — der Name der gezeigten Vase steht in der Kapsel und klein in der Preiszeile */
 const HERO_CTA = 'Diese Vase gestalten';
 /**
- * Preiszeile unter dem Knopf, im selben Takt wie Kapsel und Punkte: „Hammerschlag 23,99 € 28,22 € zzgl. Versand“ — genau der Preis, den
- * der Knopf übernimmt (shownPrice = Warenkorb-Rechnung), kein gefühlter Preissprung nach dem Tippen. Vor dem Laden der Preise nur der Name.
+ * Preiszeile unter dem Knopf, im selben Takt wie Kapsel und Punkte: „Hammerschlag ab 24,90 € zzgl. Versand“ — der „ab“-Preis des Musters
+ * (abPrice: günstigste bestellbare Variante, nie der Preis der gezeigten Beispielgröße — die kann teurer sein); den genauen Preis der
+ * gezeigten Vase nennen Sheet („So wie gezeigt“) und Konfigurator. Vor dem Laden der Preise nur der Name.
  */
 function paintHeroPrice() {
   if (!heroPriceEl) return;
@@ -321,10 +328,10 @@ function paintHeroPrice() {
     heroPriceEl.innerHTML = `<span class="mhp-name">Vasen</span>` + (getPricing() ? ` <b>${heroFromHTML()}</b> <small>${versandHTML({ kurz: true })}</small>` : '');
     return;
   }
-  const d = STUDIO_DESIGNS[shownIndex] || STUDIO_DESIGNS[0], p = shownPrice(designConfig(d));
+  const d = STUDIO_DESIGNS[shownIndex] || STUDIO_DESIGNS[0], p = abPrice(designConfig(d));
   // Kein Streichpreis in dieser engen Zeile: seine Kennzeichnung stünde nur im title (auf dem Handy unsichtbar, § 11 PAngV) — der
   // Aktionspreis in Akzentfarbe genügt, Streichpreis samt „Niedrigster Preis der letzten 30 Tage“ zeigt das Sheet
-  heroPriceEl.innerHTML = `<span class="mhp-name">${esc(d.name)}</span>` + (p ? ` <b${p.ref ? ' class="aktion-price"' : ''}>${fmt(p.unit)}</b> <small>${versandHTML({ kurz: true })}</small>` : '');
+  heroPriceEl.innerHTML = `<span class="mhp-name">${esc(d.name)}</span>` + (p ? ` <b${p.ref ? ' class="aktion-price"' : ''}>ab ${fmt(p.unit)}</b> <small>${versandHTML({ kurz: true })}</small>` : '');
 }
 /**
  * EIN Schreibvorgang für alles, was die gezeigte Vase benennt: Punkte, Kapsel-Typ („Form“/„Oberfläche“), Knopf-Ziel (aria-label) und
@@ -506,8 +513,12 @@ function initForms() {
     openSheet(o);
   }, true);
   const eb = $('#formen .eyebrow'); if (eb) eb.textContent = 'Formen';
-  const rh = $('#formen .rail-hint'); if (rh) rh.textContent = '06 Ausgangspunkte · antippen für Details';
+  // Anzahl ohne führende Null (die Karten selbst tragen 01–06 — „06 …“ las sich wie eine Kartennummer): sofort die mobil gezeigten (mobile.css
+  // blendet ab Karte 7 aus), nach dem Füllen nachgezählt
+  const rh = $('#formen .rail-hint'), hint = (n) => { if (rh) rh.textContent = `${n} Ausgangspunkte · antippen für Details`; };
+  hint(Math.min(6, STUDIO_DESIGNS.length));
   whenFilled(grid, () => {
+    hint($$('.design-card', grid).filter((c) => getComputedStyle(c).display !== 'none').length);
     $$('img[data-src]', grid).forEach((i) => lazyImg(i)); // Kacheln ab Reihe 2 (studio.js, nur Handy): erst beim Heranscrollen laden
     const own = $('.design-card:nth-child(6) .design-title>span', grid); if (own) own.textContent = 'Eigene Linie';
     $$('.design-card', grid).slice(2, 6).forEach((c, i) => reveal(c, (i % 2) * 60)); // erste Reihe (Verkaufsinhalt) nie versteckt
@@ -522,23 +533,23 @@ function swatchMedia(p) {
   if (p.preview) return `<img src="${p.preview}" width="480" height="600" decoding="async" alt="${esc(p.name)} – Flasche in ${esc(p.colorName)}, 3D-Vorschau aus dem Konfigurator-Modell">`;
   return p.svg;
 }
-/** Zweite Zeile unter dem Swatch-Namen: Aufpreis („+ 3 €“) oder „inklusive“ */
-const swatchSub = (p) => surchargeLabel(p) || 'inklusive';
 
 function initPatterns() {
   const lead = MOBILE_PATTERNS.find((p) => p.tier === 'lead'), news = MOBILE_PATTERNS.filter((p) => p.tier === 'new'), sw = MOBILE_PATTERNS.filter((p) => p.tier === 'swatch');
   // Zwischengespeicherte 3D-Vorschauen (diese Sitzung) sofort verwenden
   for (const p of sw) { try { const o = JSON.parse(sessionStorage.getItem(PREV_KEY + p.key) || 'null'); if (o && /^data:image\//.test(o.full || '')) { p.preview = o.full; p.macro = o.macro || null; } } catch { /* egal */ } }
   const sec = document.createElement('section'); sec.id = 'm-oberflaechen'; sec.className = 'm-catalog';
-  sec.innerHTML = `<div class="wrap"><p class="eyebrow">Oberflächen</p><h2>Nicht glatt.<br><em>Charakterstark.</em></h2><span class="rail-hint">09 Muster · antippen</span>` +
+  // Ein Begriff für Kunden: „Oberfläche“ (Bereich, Hero-Kapsel, Sheets, Konfigurator-Reiter); Anzahl aus der Liste, ohne führende Null
+  sec.innerHTML = `<div class="wrap"><p class="eyebrow">Oberflächen</p><h2>Nicht glatt.<br><em>Charakterstark.</em></h2><span class="rail-hint">${MOBILE_PATTERNS.length} Oberflächen zur Wahl · antippen für Details</span>` +
     // Signatur-Kachel: Bild + Titel (oben links unter der Kapsel „Signatur“, mit Verlauf auf dem Foto — die klebende Pille unten verdeckt ihn nie)
     // im Knopf; die Finish-Wahl steht als eigene Knopfgruppe (≥ 40 px Ziele) unten links – kein Bedienelement im Bedienelement.
     // Fotos (Signatur, Voronoi, Fjordwelle) per data-src: sie stehen ~2 Bildschirme tief und laden erst beim Heranscrollen (lazyImg)
     `<div class="m-lead-wrap"><button class="m-lead" type="button" data-key="${lead.key}" aria-label="${esc(lead.name)} – Details"><div class="m-img"><img data-src="${lead.image}" width="1122" height="1402" loading="lazy" fetchpriority="low" decoding="async" alt="${esc(lead.alt)}"><img class="m-img2" aria-hidden="true" alt="" decoding="async"><span class="m-pill">Signatur</span><span class="m-badge m-lead-badge" hidden></span><mark class="ki-tag">KI-Inszenierung</mark><div class="m-lead-title"><h3>${esc(lead.name)}</h3><span class="m-lead-sub">Gehämmert · Kupfer, Matt oder Silber</span></div></div></button>` +
     `<div class="m-finish" role="group" aria-label="Finish wählen">${lead.chips.map((c, i) => `<button type="button" data-finish="${i}" class="${i === 0 ? 'on' : ''}" style="--hex:${c.hex}" aria-label="${esc(c.label)}" aria-pressed="${i === 0}"></button>`).join('')}</div></div>` +
     `<div class="m-pair">${news.map((p) => `<button class="m-tile" type="button" data-key="${p.key}" aria-label="${esc(p.name)} – Details"><div class="m-img"><img data-src="${p.image}" width="1024" height="1280" loading="lazy" decoding="async" alt="${esc(p.alt)}"><span class="m-pill m-pill-new">Neu</span><mark class="ki-tag">KI-Inszenierung</mark></div><h3>${esc(p.name)}</h3><span>${esc(p.sub)}</span></button>`).join('')}</div>` +
-    // Swatches: Katalog-Beschriftung wie die Paar-Kacheln (Serifen-Name links, zweite Zeile Aufpreis bzw. „inklusive“)
-    `<div class="m-swatches">${sw.map((p) => `<button class="m-swatch" type="button" data-key="${p.key}" aria-label="${esc(p.name)} – Details" style="--m-hex:${p.hex}"><div class="m-img${p.svg && !p.preview ? ' is-svg' : ''}">${swatchMedia(p)}</div><h3>${esc(p.name)}</h3><small class="m-sw-sub">${esc(swatchSub(p))}</small></button>`).join('')}</div></div>`;
+    // Swatches: nur der Name (Serifen-Name links wie die Paar-Kacheln) — ohne „inklusive“/„+3 €“, das wirkt ruhiger; Aufpreis und „ab“-Preis
+    // stehen im Sheet nach dem Antippen und im Konfigurator (Muster-Knopf, Aufpreiszeile)
+    `<div class="m-swatches">${sw.map((p) => `<button class="m-swatch" type="button" data-key="${p.key}" aria-label="${esc(p.name)} – Details" style="--m-hex:${p.hex}"><div class="m-img${p.svg && !p.preview ? ' is-svg' : ''}">${swatchMedia(p)}</div><h3>${esc(p.name)}</h3></button>`).join('')}</div></div>`;
   $('#formen').after(sec);
   $$('img[data-src]', sec).forEach((i) => lazyImg(i));
   // Finish-Knöpfe: Crossfade + Chip-Index fürs Sheet (Farbe wandert in den CTA)
@@ -623,7 +634,7 @@ function initPreviewWatch() {
 // ---------------------------------------------------------------------------
 // Klebender CTA — zu jedem Scrollpunkt höchstens EIN Bestellknopf, immer gleich beschriftet: „Vase gestalten ↓/↑ · ab 21,17 €“ (Preisfeed aus
 // #hero-hint, ohne Streichpreis; nur der Pfeil zeigt, wo das Studio liegt). Weicht der App-Shell-Leiste (#mobile-bar, inkl. ihrer Ausblend-
-// Transition), dem Konfigurator selbst, jedem sichtbaren Inline-Bestellknopf, der Ruhezone Schritt 3 → FAQ, Sheet, Vollbild und dem Seitenende;
+// Transition), dem Konfigurator selbst, jedem sichtbaren Inline-Bestellknopf, den Ruhezonen („Drei Schritte“, FAQ), Sheet, Vollbild und dem Seitenende;
 // hell über dem dunklen Footer statt versteckt.
 // ---------------------------------------------------------------------------
 let ctaWrap, ctaLabel, ctaPrice, konfEl, ctaShown = false, below = false, holdUntil = 0, holdTimer = null, ctaCheck = () => {};
@@ -638,7 +649,7 @@ function syncCta() {
   const barShown = b.contains('has-mbar') && !b.contains('m-konf-out'); // App-Shell-Leiste sichtbar (mobile.js), außer sie ist unterhalb der Bühne unterdrückt
   // Studio selbst kommt ins Bild (Überschrift bis Bühne): es IST der Bestellweg — die Pille würde nur die Konfigurator-Überschrift verdecken
   const kr = konfEl.getBoundingClientRect(); const konfNear = kr.top < H - 40 && kr.bottom > H * .4;
-  const quiet = quietBand(H); // Lieferversprechen (Schritt 3) und FAQ-Fragen liegen im Pillen-Streifen → weichen
+  const quiet = quietBand(H); // „Drei Schritte“ (Lieferversprechen in Schritt 3) oder FAQ-Fragen liegen im Pillen-Streifen → weichen
   const footer = $('footer'); const onFooter = !!footer && footer.getBoundingClientRect().top < H - 70; // Footer überlappt den CTA-Streifen → helle Variante
   // Keine Ausnahme mehr für die Signatur-Kachel: ihr Titel steht oben links unter der Kapsel (mobile.css), die Pille muss ihm nicht weichen —
   // vorher blinkte sie beim Durchscrollen des Katalogs aus und wieder ein
@@ -687,15 +698,20 @@ function paintFade(H) {
   ctaWrap.classList.toggle('no-fade', photo);
 }
 /**
- * Ruhezone (Lesestrecke): von der Karte „Drei Schritte“ (mit dem Lieferversprechen in Schritt 3) bis zum Ende der FAQ („Mehr Fragen“).
- * Liegt irgendetwas davon im unteren 90-px-Streifen, bleibt die Pille weg — eine durchgehende Zone statt vieler Einzelziele, damit sie beim
- * Scrollen nicht flackert. Direkt danach übernimmt der Inline-Knopf „Vase gestalten“ am FAQ-Ende.
+ * Ruhezonen (Lesestrecken), je eine durchgehende Zone statt vieler Einzelziele, damit die Pille beim Scrollen nicht flackert:
+ *  · die Karte „Drei Schritte“ (mit dem Lieferversprechen in Schritt 3) — steht direkt unter dem Hero; solange der Hero im Bild ist, ist die
+ *    Pille ohnehin aus, die Zone greift also nur, wo die Karte selbst im unteren Streifen steht (z. B. Handy quer)
+ *  · die FAQ von der Überschrift bis zum Ende der Liste („Mehr Fragen“) — direkt danach übernimmt der Inline-Knopf „Vase gestalten“.
+ * Liegt etwas davon im unteren 90-px-Streifen, bleibt die Pille weg. (Früher eine Zone von Schritt 3 bis zum FAQ-Ende — die beiden
+ * Abschnitte standen da hintereinander; seit „Drei Schritte“ oben steht, umfasste sie sonst die ganze Seite.)
  */
 function quietBand(H) {
-  const start = $('#steps'), end = $('.m-faq-more') || $('#faq-list');
-  if (!start || !end) return false;
-  const a = start.getBoundingClientRect(), z = end.getBoundingClientRect();
-  return a.top + 24 < H && z.bottom > H - 90;
+  const zone = (start, end) => {
+    if (!start || !end) return false;
+    const a = start.getBoundingClientRect(), z = end.getBoundingClientRect();
+    return a.top + 24 < H && z.bottom > H - 90;
+  };
+  return zone($('#steps'), $('#steps')) || zone($('#faq'), $('.m-faq-more') || $('#faq-list'));
 }
 /** Ein Label für alles: „Vase gestalten“ + Richtungspfeil (Studio unten ↓ / oben ↑), Preis immer „ab …“ ohne Streichpreis */
 function paintCta() {
@@ -731,7 +747,7 @@ function initCta() {
       const bl = r.bottom < H * .4 ? true : r.top > H * .5 ? false : below;
       if (bl !== below) { below = bl; paintCta(); }
       // Unterkante des Konfigurator-Rahmens über 55 % der Viewport-Höhe → vom Panel ist kein Bedienelement mehr zu sehen, die Preisleiste der App-Shell
-      // stünde über „Von der Idee zu dir“: weich ausfahren (mobile.css), Pille übernimmt
+      // stünde über dem nächsten Abschnitt: weich ausfahren (mobile.css), Pille übernimmt
       document.body.classList.toggle('m-konf-out', grid.getBoundingClientRect().bottom < H * .55);
       syncCta();
     });
@@ -770,7 +786,8 @@ function initRest() {
   const s = $('#sogehts .eyebrow'); if (s) s.textContent = 'Von der Idee zu dir';
   // Kurztexte (ganze Sätze) statt per CSS abgeschnittener Desktop-Texte
   const gs = $('#galerie-sub'); if (gs) gs.textContent = KURZ.galerie;
-  whenFilled($('#steps'), () => { $$('#steps .step').forEach((u, i) => { const p = $('p', u); if (p && KURZ.steps[i]) p.innerHTML = KURZ.steps[i]; reveal(u, i * 60); }); }); // statische Texte (inkl. Lieferzeit-Platzhalter)
+  // statische Texte (inkl. Lieferzeit-Platzhalter); kein Scroll-Reveal mehr: „Drei Schritte“ steht direkt unter dem Hero (Hauptinhalt, wie die erste Formenreihe)
+  whenFilled($('#steps'), () => { $$('#steps .step').forEach((u, i) => { const p = $('p', u); if (p && KURZ.steps[i]) p.innerHTML = KURZ.steps[i]; }); });
   // „Zuhause“-Reihe: Motive nach Farbe abwechseln (gelb, blau, gelb statt zweimal gelb nebeneinander) — Farbe aus dem Dateinamen, nur die
   // Reihenfolge im DOM (app.js und die Galerie-Daten bleiben unberührt)
   whenFilled($('#galerie-grid'), () => {

@@ -12,8 +12,12 @@ const motion=matchMedia('(prefers-reduced-motion: reduce)');
 const SMALL=matchMedia('(max-width:700px)').matches; // Handy-Layout: Cover + Formenwelt-Karte; Desktop bleibt unverändert
 const go=config=>window.dispatchEvent(new CustomEvent('ovju:studio-design',{detail:config}));
 const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');observer.unobserve(e.target);}}),{threshold:.06});
-for(const el of document.querySelectorAll('.collection-heading,.lab-copy,.editorial-copy,.studio-heading,.story-mark')){ // .story-mark: Bildzeichen baut sich beim Hereinscrollen Schicht für Schicht auf (studio.css)
+for(const el of document.querySelectorAll('.collection-heading,.lab-copy,.editorial-copy,.studio-heading,.story-mark')){ // .story-mark: Fläche blendet wie die anderen Blöcke ein, das Bildzeichen wird danach gedruckt (unten, studio.css)
  if(!motion.matches){el.classList.add('reveal');observer.observe(el);}}
+// Story-Bildzeichen: der Druck (.printing, studio.css sm-*) startet erst, wenn das Zeichen selbst zu ≥ 90 % im Bild steht (unterste 10 % des
+// Fensters ausgenommen) – löste er mit der Fläche aus (6 % von bis zu 560 px), liefen die unteren Schichten am Desktop noch unter dem Bildschirmrand ab.
+// Rückfall: ist das Zeichen höher als 90 % des Fensters, reicht es, wenn es fast das ganze Fenster füllt.
+{const mark=$('.story-mark.reveal'),svg=mark?.querySelector('svg');if(svg){const io=new IntersectionObserver(es=>{const e=es[es.length-1],rb=e.rootBounds;if(e.intersectionRatio>=.9||(rb&&e.intersectionRect.height>=rb.height*.9)){mark.classList.add('printing');io.disconnect();}},{rootMargin:'0px 0px -10% 0px',threshold:[.25,.5,.75,.9,1]});io.observe(svg);}}
 // Tastatur: ein fokussierter Knopf in einem noch nicht eingeblendeten Block (z. B. „Meine Silhouette übernehmen“) wird sofort sichtbar
 document.addEventListener('focusin',e=>{const r=e.target.closest?.('.reveal:not(.visible)');if(r){r.classList.add('visible');observer.unobserve(r);}});
 // Formenkarten: 700-px-Fassung (…-700.webp) für Anzeigen bis ≈ 400 CSS-px, das Original für hochauflösende Displays (srcset; Handy-Kacheln

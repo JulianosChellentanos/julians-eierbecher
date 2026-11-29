@@ -6,7 +6,7 @@
   },
   "hero": {
     "headline": "Deine Idee. Deine Form.",
-    "subheadline": "Starte mit einer Grundform. Verändere Silhouette, Struktur und Farbe. Was du hier siehst, kannst du wirklich gestalten.",
+    "subheadline": "Starte mit einer Grundform. Verändere Form, Oberfläche und Farbe. Was du hier siehst, kannst du wirklich gestalten.",
     "cta": "Eigene Form gestalten ↗"
   },
   "usps": [
@@ -30,7 +30,7 @@
     {
       "num": 1,
       "title": "Designen",
-      "text": "Wähle Form, Oberflächenstruktur und Farbe im 3D-Konfigurator. Füge auf Wunsch einen Namen oder eine kurze Gravur hinzu."
+      "text": "Wähle Form, Oberfläche und Farbe im 3D-Konfigurator. Füge auf Wunsch einen Namen oder eine kurze Gravur hinzu."
     },
     {
       "num": 2,
@@ -185,7 +185,7 @@
     "texte": {
       "meta-desc": "formsam: Gestalte deine eigene Vase oder deinen Eierbecher im 3D-Konfigurator – Silhouette, Rippen, Lamellen, gehämmert, Farben von matt bis metallic, persönliche Gravur. Ich drucke einzeln für dich, aus PLA.",
       "cover-kicker": "Vasen & Eierbecher · von dir entworfen",
-      "hero-sub-m": "Vase oder Eierbecher selbst gestalten – Form, Muster, Farbe und Gravur. Ich drucke dein Original in 3D und schicke es dir.",
+      "hero-sub-m": "Vase oder Eierbecher selbst gestalten – Form, Oberfläche, Farbe, Gravur. Ich drucke dein Original in 3D und schicke es dir.",
       "skeleton-small": "Für Trockenblumen oder mit passendem Einsatz. Brücken und Stützen prüfe ich vor dem Druck. Beim Eierbecher wird das Zellmuster als geschlossenes Relief umgesetzt.",
       "pattern-skelett|title": "Unregelmäßiges Zellnetz: offene Vase, geschlossenes Relief beim Eierbecher",
       "gravur-small": "Name, Datum oder kurzer Spruch, plastisch in die Wand geprägt – in 7 Schriftarten. Bei Vasen bis 30 Zeichen (längere Texte laufen um die Seite), beim Eierbecher je nach Form ca. 15–20 – der Zähler unter dem Feld sagt es dir.",
