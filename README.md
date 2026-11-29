@@ -45,6 +45,22 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuha
   Feldern ihrer freigegebenen Entwürfe).
 - Test: `node tools/test-startseite.mjs` (Regeln, Gerüst, Kontraste, Instanz mit Admin-Speichern).
 
+### Desktop-Startseite: Szenen und Bilder
+
+(folgt)
+
+### Desktop-Startseite: Konfigurator
+
+(folgt)
+
+### Desktop-Startseite: Designs, Sets, Suche, Uhren, FAQ
+
+(folgt)
+
+### Desktop-Startseite: Bewertungen, Siegel, Story, Aktion, Kontakt, Fuß
+
+(folgt)
+
 ## Oberflächen & Szenen
 
 15 neu generierte FDM-Motive: sechs Formenkarten, vier Kampagnenszenen, drei Hammerschlag-Nahaufnahmen sowie Voronoi und Fjordwelle. Alle Materialien zeigen horizontale Druckschichten, auch glänzendes und metallisch schimmerndes PLA. Optimierte WebP-Dateien werden auf der Website verwendet; die PNG-Originale und exakten Prompts sind unter [Bilder und Prompts](docs/generated-scenes.md) dokumentiert. Die Formenkarten (`fdm-card-*.webp`, `fdm-hammer-copper`, `fdm-voronoi`, `fdm-fjord`) gibt es zusätzlich in 700 px Breite (`…-700.webp`, ≈ ¼ der Dateigröße); `studio.js` bietet beide per `srcset` an (Anzeige ≈ 400 CSS-px, hochauflösende Displays nehmen das Original). **Wer ein Motiv austauscht, erzeugt die 700-px-Fassung mit** (gleiches Seitenverhältnis), sonst zeigen normale Displays noch das alte Bild.

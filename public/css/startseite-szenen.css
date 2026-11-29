@@ -6,6 +6,9 @@
      .ss-szene-dunkel         Wand des redaktionellen Banners (#2d2620 → #4a3d31 → #6a5844)
      .ss-szene-studio         Studio-Grund der Produktkarten (#f1ede5 → #e5ddd0), ohne Strahl und Tisch
      .ss-szene-vase           eine freigestellte Vase in der Szene (img, unten auf der Tischkante; --x = Mitte in %, --h = Höhe in %)
+   Schnittstelle zu den anderen Teams: <div class="ss-szene" data-ss-szene="<name>" role="img" aria-label="…"> im eigenen Container —
+   js/ss-bilder.js füllt es (lazy <img> mit srcset, SVG-Deko); ohne Füllung bleibt die reine CSS-Szene. Namen: hero, banner, story, sets,
+   kachel-gestalten, kachel-designs, kachel-sets, uhren (siehe tmp-tests/redesign/arbeitspakete.md).
    Grundfassung aus dem Gerüst — Team bilder verfeinert (Strahl-Verlauf, Schatten, Vasen, Pampasgras/Zweige). */
 
 body.ss .ss-szene {
