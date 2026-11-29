@@ -6,7 +6,7 @@
   },
   "hero": {
     "headline": "Deine Idee. Deine Form.",
-    "subheadline": "Starte mit einer Grundform. Verändere Silhouette, Struktur und Farbe. Was du hier siehst, kannst du wirklich gestalten.",
+    "subheadline": "Starte mit einer Grundform. Verändere Form, Oberfläche und Farbe. Was du hier siehst, kannst du wirklich gestalten.",
     "cta": "Eigene Form gestalten ↗"
   },
   "usps": [
@@ -30,7 +30,7 @@
     {
       "num": 1,
       "title": "Designen",
-      "text": "Wähle Form, Oberflächenstruktur und Farbe im 3D-Konfigurator. Füge auf Wunsch einen Namen oder eine kurze Gravur hinzu."
+      "text": "Wähle Form, Oberfläche und Farbe im 3D-Konfigurator. Füge auf Wunsch einen Namen oder eine kurze Gravur hinzu."
     },
     {
       "num": 2,

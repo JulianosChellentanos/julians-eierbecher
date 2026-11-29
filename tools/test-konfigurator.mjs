@@ -278,6 +278,18 @@ console.log('F Startseite: Reihenfolge, „ab“-Preise, Kacheln, Begriff „Obe
   check(/\['muster', '02', 'Oberfläche'\]/.test(lies('public/js/mobile.js')), 'Konfigurator-Reiter „02 Oberfläche“ (wie Abschnittstitel und Startseite)');
   for (const t of ['Form, Oberfläche, Farbe, Gravur', 'Form, Oberfläche, Gravur und Farbe', 'Wähle deine Oberfläche']) check(html.includes(t), `Text „${t}“`);
   check(!/09 Muster|02 Muster|Wähle ein Muster|Form, Muster,/.test(html), 'kein „Muster“ als Bereichsname mehr in Startseiten-Texten');
+  { // „Struktur“ meinte dasselbe wie „Oberfläche“ (Hero, Formen-Hinweis, Drei Schritte) – „Ganz ohne Struktur“ (Glatt) beschreibt nur die Wand.
+    // Hero „Verändere Form, Oberfläche und Farbe.“ statt „Silhouette, Oberfläche …“: so bleibt er am Desktop zweizeilig wie abgenommen (981–1920 px)
+    const ct = JSON.parse(lies('public/content.json')), kurz = mh.match(/steps: \[([^\]]*)\]/)?.[1] || '';
+    const stellen = { 'Hero (content.json)': ct.hero.subheadline, 'Hero (index.html)': html.match(/id="hero-sub">([^<]*)</)?.[1] || '', 'Formen-Hinweis': html.match(/<div class="collection-note">([\s\S]*?)<\/div>/)?.[1] || '', 'Drei Schritte (Desktop)': ct.steps.map((x) => x.text).join(' '), 'Drei Schritte (Handy)': kurz };
+    const mit = Object.entries(stellen).filter(([, t]) => !t || /[Ss]truktur/.test(t)).map(([k]) => k);
+    check(!mit.length && /Verändere Form, Oberfläche und Farbe\./.test(ct.hero.subheadline) && /Form \+ Oberfläche \+ Farbe/.test(stellen['Formen-Hinweis']), `ein Begriff „Oberfläche“ statt „Struktur“ (${mit.join(', ') || 'Hero, Formen-Hinweis, Drei Schritte'})`, mit);
+  }
+  { // Story-Bildzeichen: Fläche blendet mit .reveal → .visible ein, gedruckt wird erst mit .printing (Zeichen selbst ≥ 90 % sichtbar)
+    const sj = lies('public/js/studio.js'), sc = lies('public/css/studio.css');
+    check(/classList\.add\('printing'\)/.test(sj) && /io\.observe\(svg\)/.test(sj) && /intersectionRatio>=\.9/.test(sj) && /\.story-mark\.reveal:not\(\.printing\)>svg>use\{opacity:0\}/.test(sc) && !/\.story-mark\.visible/.test(sc),
+      'Story-Druck startet erst, wenn das Zeichen im Bild steht (eigener Auslöser .printing, nicht mit der Fläche)');
+  }
 }
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);

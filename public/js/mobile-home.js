@@ -33,7 +33,7 @@ const FORM_TEXT = {
 const LZ = '<span data-lieferzeit>5–8 Werktage</span>';
 const KURZ = {
   // Die Vertrauenskarte (#usps) entfällt mobil — sie wiederholte die Trust-Zeile des Heros; „matt bis metallic“ lebt jetzt in Schritt 1
-  steps: ['Form, Struktur und Farbe von matt bis metallic – live in 3D, auf Wunsch mit Gravur.', 'Speichern oder direkt in den Warenkorb.', `Schicht für Schicht gedruckt. Lieferzeit: ${LZ}. Transportschaden? Ich drucke gratis neu.`], // Material steht schon im Hero; das Neudruck-Versprechen (FAQ) steht hier sichtbar statt nur im zugeklappten FAQ
+  steps: ['Form, Oberfläche und Farbe von matt bis metallic – live in 3D, auf Wunsch mit Gravur.', 'Speichern oder direkt in den Warenkorb.', `Schicht für Schicht gedruckt. Lieferzeit: ${LZ}. Transportschaden? Ich drucke gratis neu.`], // Material steht schon im Hero; das Neudruck-Versprechen (FAQ) steht hier sichtbar statt nur im zugeklappten FAQ
   galerie: 'Unikate aus dem Konfigurator, zuhause in Szene gesetzt.',
   subKurz: 'Deine Vase selbst gestalten – Form, Oberfläche, Farbe, Gravur. In 3D gedruckt, zu dir geliefert.', // kurze Displays: ein Satz, nie abgeschnitten
 };
