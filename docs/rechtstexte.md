@@ -223,13 +223,22 @@ Stand: 26.11.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
     du an Unternehmer aus oder wirst du selbst regelbesteuert, mit der Steuerberatung klären (Gutschrift mit USt?).
   - **Guthaben-Code als Auszahlung** ist ein Gutschein (Mehrzweck-Gutschein): Er gilt wie ein Guthaben nach AGB § 14. Buchhalterisch
     als Provisionsaufwand gegen Gutschein-Verbindlichkeit erfassen.
-  - **Galerie:** Die Bedingungen und die Datenschutzerklärung (`#galerie`) beschreiben das Einreichen, die Prüfung, die öffentliche
-    Anzeige (Entwurf, Titel, Beschreibung, Anzeigename, Zahl der Likes, gegebenenfalls Zahl der Bestellungen) und die Likes am Konto –
-    passt das, wenn die Galerie fertig ist, oder zeigt sie mehr/weniger?
+  - **Galerie (nach dem Zusammenführen, 29.11.2026):** Bedingungen § 7 und Datenschutz `#galerie` beschreiben jetzt genau, was der
+    Shop tut: Einreichen nur mit bestätigter Adresse, Bild aus dem Browser (nur die Vase), öffentlich alle Merkmale samt **Gravur**,
+    Herzen (nur bestätigte Konten, nur als Zahl), „x-mal bestellt“ (bezahlt, ohne Storno und Eigenbestellungen), Teilen-Seite
+    `/e/<id>` mit Vorschau für soziale Netzwerke, **Ersteller-Seite** `/von/<Kennung>` (alle freigegebenen Entwürfe unter dem
+    Anzeigenamen, zufällige Kennung, nie Konto-ID oder E-Mail), Zurückziehen/Konto löschen entfernt Entwurf, Bild, Herzen und Seite;
+    in Bestellungen bleibt die Herkunft aus der Galerie. Ein Design nur einmal, umgefärbte Kopien werden abgelehnt.
+  - **„Mit formsam Geld verdienen“ (Teilen-Link mit Code):** Nimmt der Ersteller am Programm teil, geben Teilen- und Ersteller-Seite
+    seinen Empfehlungscode weiter (`?ref=`), auch beim direkten Öffnen über `?entwurf=`/`?von=`. Galerie-Satz für den unveränderten
+    Entwurf, Link-Satz für alle anderen Positionen derselben Bestellung (§ 3, § 4 mit Beispiel). Für den Browser gilt dieselbe
+    Grundlage wie beim `?ref`-Link (§ 25 Abs. 2 Nr. 2 TDDDG, siehe oben) – das Risiko ist dasselbe.
+  - **Startseite „Mit formsam Geld verdienen“:** erscheint nur bei laufendem Programm, nennt die Sätze aus den Einstellungen und
+    weist auf die Kennzeichnung als Werbung hin. Werbeaussage = Provision für Teilnehmer; keine Umwelt- oder Einkommensversprechen.
 - **Datenschutz – Empfehlungsprogramm und Galerie** (Abschnitte `#empfehlung`, `#galerie`, dazu „Speicherung in deinem Browser“,
   Speicherdauer, Empfänger): Teilnahmedaten am Konto (solange das Konto besteht), Zuordnung und Provision an der Bestellung (so lange
-  wie die Bestellung; nach dem Löschen des Kontos nur mit interner Kennung und Code), Auszahlungsbelege acht Jahre, IBAN/PayPal-Adresse
-  30 Tage nach der Auszahlung (löscht der Shop selbst), Empfehlungscode im Browser höchstens 30 Tage, keine Klickzählung (nur das
+  wie die Bestellung; nach dem Löschen des Kontos nur mit interner Kennung und Code, ggf. mit Sperrvermerk; Kontoinhaber und
+  IBAN/PayPal-Adresse einer angeforderten Auszahlung bis 30 Tage nach Auszahlung oder Ablehnung), Auszahlungsbelege acht Jahre, Empfehlungscode im Browser höchstens 30 Tage, keine Klickzählung (nur das
   Zugriffsprotokoll des Webservers, 14 Tage); Besteller sehen „Empfohlen von …“, Teilnehmer nie Daten der Besteller. Die
   Datenauskunft einer Bestellerin enthält von der Empfehlung nur den Code – keine Konto-ID und keine Provision der empfehlenden Person.
 - **Druckdatei-Download abschaltbar** (Admin → System): Ist er aus, nennen AGB § 5 und die Datenschutzerklärung ihn nicht mehr.
