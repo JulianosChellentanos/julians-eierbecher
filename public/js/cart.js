@@ -186,7 +186,7 @@ export function itemSub(it) {
 // In den Warenkorb
 // ---------------------------------------------------------------------------
 /** In den Warenkorb → true, wenn die Zeile drin ist (neu oder Menge erhöht); false bei gesperrtem Produkt oder vollem Warenkorb */
-export function addToCart({ config, color, colorName, colorHex, thumb, code }, opts = {}) {
+export function addToCart({ config, color, colorName, colorHex, thumb, code, galerieId }, opts = {}) {
   // Nicht bestellbare Produkte (Eierbecher, solange der Schalter aus ist) kommen nicht in den Warenkorb
   if (!produktAktiv(config?.product || 'vase', pricing())) { showToast(EIERBECHER_HINWEIS, 3500); return false; }
   // Farbe (oder Schriftfarbe) nur auf Anfrage: nicht in den Warenkorb — Konfigurator und Listen bieten stattdessen „Farbe anfragen“
@@ -202,11 +202,13 @@ export function addToCart({ config, color, colorName, colorHex, thumb, code }, o
     existing.qty = Math.min(50, existing.qty + qty);
     if (code && !existing.code) existing.code = code;
     if (colorId && !existing.color) existing.color = colorId;
+    if (galerieId && !existing.galerieId) existing.galerieId = galerieId;   // Entwürfe-Galerie (der Server prüft sie gegen den Entwurf)
   } else {
     if (cart.length >= MAX_POSITIONEN) { showToast(ZU_VIELE, 4500); return false; }
     cart.push({
       sig, product: config.product, config, color: colorId, colorName, colorHex, thumb, code: code || null,
       saucer: !!config.saucer, qty,
+      ...(galerieId ? { galerieId } : {}),   // aus der Entwürfe-Galerie (js/galerie.js) — unverändert bestellt zählt sie für den Entwurf
     });
   }
   saveCart();
@@ -614,6 +616,8 @@ function cartPayload() {
   return cart.map((it) => ({
     product: it.product, qty: it.qty, saucer: it.saucer,
     config: it.config, color: it.color || null, colorName: it.colorName, code: it.code || null,
+    // Entwürfe-Galerie: Kennung des Entwurfs — server.js galerieZeile setzt line.galerie nur, wenn die Position ihm unverändert entspricht
+    ...(it.galerieId ? { galerieId: it.galerieId } : {}),
   }));
 }
 /**

@@ -1,0 +1,379 @@
+// formsam — „Entwürfe zum Nachbestellen“ (Entwürfe-Galerie): freigegebene Entwürfe aus Kundenkonten und vom Shop als Karten mit Herz,
+// Teilen und Direktbestellung; Detail-Dialog (auch über /?entwurf=<id> bzw. die Teilen-Adresse /e/<id>), Einreichen aus dem
+// Design-Code-Dialog („In der Galerie zeigen“) und „Meine Entwürfe in der Galerie“ im Konto.
+// Server: GET /api/galerie (?sort=beliebt|neu&von&anzahl), GET /api/galerie/<id>, POST /api/galerie/<id>/like ({ an }),
+// POST /api/galerie/einreichen, GET /api/galerie/meine, POST /api/galerie/<id>/zurueckziehen (server.js, Abschnitt „Entwürfe-Galerie“).
+// Alle Texte aus Konten (Titel, Beschreibung, Anzeigename) kommen nur maskiert (esc) ins HTML.
+import { fmt, unitParts, referenzpreis, referenzText, versandHTML, itemAnfrageFarbe, colorByRef, getPricing, onAktionEnde } from './pricing.js';
+import { addToCart, itemTitle, itemSub } from './cart.js';
+import { getAuthHeaders, getUser, openLogin } from './auth.js';
+import { esc, copyText, formatCode } from './designcode.js';
+import { showToast, bumpCart } from './mobile.js';
+import { openAnfrage } from './anfrage.js';
+import { produktAktiv } from './produkte.js';
+import { PRODUCTS, PATTERNS } from './geometry.js';
+import { galerieSig } from './galerie-regel.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const IS_PHONE = matchMedia('(max-width: 700px)').matches;
+const SEITE = 12;
+
+let hooks = {};            // { applyDesign(cfg, code), getDesign() → { code, config } (gespeichert, mit Vorschaubild), getThumb() }
+let sortierung = 'beliebt';
+let liste = [];            // geladene öffentliche Einträge
+let mehr = false, laedt = false, gesamt = 0;
+let quelle = null;         // im Konfigurator geöffneter Entwurf { id, sig } — „In den Warenkorb“ hängt die galerieId nur unverändert an
+let offen = null;          // im Detail-Dialog gezeigter Eintrag
+
+// ---------------------------------------------------------------------------
+// Hilfen
+// ---------------------------------------------------------------------------
+const teilenLink = (id) => `${location.origin}/e/${encodeURIComponent(id)}`;
+const vonText = (e) => (e.von ? `von ${e.von}` : 'formsam-Entwurf');
+const farbeVon = (e) => colorByRef(e.config?.color, null);
+/** Farbname wie im Konfigurator („Gold (metallic)“) — Warenkorb, Kasse und Rechnung nennen ihn so */
+const farbName = (c) => (c ? (c.finish && c.finish !== 'matt' ? `${c.name} (${c.finish === 'metall' ? 'metallic' : 'glänzend'})` : c.name) : '');
+const posten = (e) => { const c = farbeVon(e); return { product: e.config?.product || 'vase', config: e.config || {}, color: e.config?.color || null, colorName: farbName(c), qty: 1, saucer: false }; };
+const kurzMerkmale = (e) => {
+  const c = e.config || {};
+  const form = c.preset === 'eigene' ? 'Eigene Form' : PRODUCTS[c.product || 'vase']?.presets?.[c.preset]?.label || '';
+  return [form, PATTERNS[c.pattern] || '', c.height ? `${String(Math.round(c.height) / 10).replace('.', ',')} cm` : ''].filter(Boolean).join(' · ');
+};
+async function api(pfad, { method = 'GET', body } = {}) {
+  try {
+    const res = await fetch(pfad, { method, headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...getAuthHeaders() }, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const j = await res.json().catch(() => null);
+    if (j && typeof j.ok === 'boolean') return { ...j, status: res.status };
+    return { ok: false, status: res.status, error: res.status === 404 ? 'Das gibt es gerade nicht – bitte lade die Seite neu.' : 'Das hat gerade nicht geklappt – bitte versuch es gleich noch einmal.' };
+  } catch {
+    return { ok: false, status: 0, error: 'Keine Verbindung zum Shop – bitte Internetverbindung prüfen.' };
+  }
+}
+/** Preis „ab …“ für 1 Stück (pricing.js, wie im Konfigurator); während einer Aktion mit dem niedrigsten Preis der letzten 30 Tage */
+function preisHTML(e) {
+  const it = posten(e);
+  const q = unitParts(it);
+  if (!(q.unit > 0)) return '';
+  const ref = referenzpreis(it);
+  const ship = versandHTML({ kurz: true });
+  if (!ref) return `ab <b>${fmt(q.unit)}</b>${ship ? ` <small>${ship}</small>` : ''}`;
+  return `ab <b class="aktion-price">${fmt(q.unit)}</b> <s class="uvp" title="${esc(referenzText(ref.tiefst))}">${fmt(ref.tiefst)}</s>${ship ? ` <small>${ship}</small>` : ''}<small class="ref-zeile">${esc(referenzText(ref.tiefst))}</small>`;
+}
+/** Kaufknopf: „In den Warenkorb“, bei einer Farbe auf Anfrage „Farbe anfragen“, ohne verfügbare Farbe gesperrt */
+function kaufKnopf(e, cls = '') {
+  const it = posten(e);
+  if (!farbeVon(e)) return `<button type="button" class="btn btn-ghost ${cls}" disabled title="Diese Farbe gibt es gerade nicht – über „Anpassen“ kannst du eine andere wählen">Farbe nicht verfügbar</button>`;
+  if (itemAnfrageFarbe(it)) return `<button type="button" class="btn btn-primary ${cls}" data-ew-cart="${esc(e.id)}">Farbe anfragen</button>`;
+  return `<button type="button" class="btn btn-primary ${cls}" data-ew-cart="${esc(e.id)}">In den Warenkorb</button>`;
+}
+const herzKnopf = (e) => `<button type="button" class="ew-herz${e.geliked ? ' an' : ''}" data-ew-like="${esc(e.id)}" aria-pressed="${e.geliked ? 'true' : 'false'}"
+  aria-label="${esc(`${e.geliked ? 'Herz zurücknehmen' : 'Herz geben'}: „${e.titel}“ (${e.likes} ${e.likes === 1 ? 'Herz' : 'Herzen'})`)}"${e.eigener ? ' title="Dein eigener Entwurf"' : ''}><span aria-hidden="true">${e.geliked ? '♥' : '♡'}</span><b>${e.likes}</b></button>`;
+const bildHTML = (e, gross = false) => `<img src="${esc(e.bild)}" alt="${esc(`Vase „${e.titel}“: ${kurzMerkmale(e)}`)}" loading="${gross ? 'eager' : 'lazy'}" decoding="async" width="400" height="400" data-ew-img>` +
+  (e.ki ? '<mark class="ki-tag">KI-Inszenierung</mark>' : '');
+/** Fehlt ein Vorschaubild (ältere Codes), steht ein ruhiger Platzhalter in der Farbe der Vase da */
+function bildFallback(root) {
+  for (const img of $$('img[data-ew-img]', root)) {
+    img.addEventListener('error', () => {
+      const e = liste.find((x) => img.closest('[data-ew]')?.dataset.ew === x.id) || offen;
+      const hex = /^#[0-9a-f]{6}$/i.test(farbeVon(e || {})?.hex || '') ? farbeVon(e).hex : '#d9cfbf';
+      // Bildzeichen von formsam (fünf Druckschichten, #fs-l1…5 aus index.html) in der Farbe der Vase
+      const ph = document.createElement('span');
+      ph.className = 'ew-platzhalter'; ph.style.setProperty('--ew-farbe', hex); ph.setAttribute('aria-hidden', 'true');
+      ph.innerHTML = '<svg viewBox="0 0 78.99 100" focusable="false"><use href="#fs-l5"/><use href="#fs-l4"/><use href="#fs-l3"/><use href="#fs-l2"/><use href="#fs-l1"/></svg>';
+      img.replaceWith(ph);
+    }, { once: true });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Liste
+// ---------------------------------------------------------------------------
+function karteHTML(e) {
+  return `<article class="ew-card" data-ew="${esc(e.id)}">
+    <button type="button" class="ew-bild" data-ew-open="${esc(e.id)}" aria-label="${esc(`Entwurf „${e.titel}“ ansehen`)}">${bildHTML(e)}${e.hervorgehoben ? '<span class="ew-badge">Empfohlen</span>' : ''}</button>
+    <div class="ew-body">
+      <div class="ew-zeile"><h3>${esc(e.titel)}</h3><span class="ew-icons">${herzKnopf(e)}<button type="button" class="ew-herz ew-share" data-ew-share="${esc(e.id)}" aria-label="${esc(`„${e.titel}“ teilen`)}" title="Teilen"><span aria-hidden="true">↗</span></button></span></div>
+      <p class="ew-von">${esc(vonText(e))} · ${esc(kurzMerkmale(e))}</p>
+      <p class="ew-preis">${preisHTML(e)}${e.bestellt > 0 ? `<span class="ew-bestellt">${e.bestellt}-mal bestellt</span>` : ''}</p>
+      <div class="ew-btns">${kaufKnopf(e)}<button type="button" class="btn btn-ghost" data-ew-anpassen="${esc(e.id)}">Anpassen</button></div>
+    </div>
+  </article>`;
+}
+function render() {
+  const sek = $('#entwuerfe');
+  if (!sek) return;
+  sek.hidden = !liste.length;
+  $('#ew-grid').innerHTML = liste.map(karteHTML).join('');
+  bildFallback($('#ew-grid'));
+  const m = $('#ew-mehr');
+  if (m) { m.hidden = !mehr; m.textContent = `Mehr zeigen (${Math.max(0, gesamt - liste.length)})`; }
+  $$('[data-ew-sort]').forEach((b) => { const an = b.dataset.ewSort === sortierung; b.classList.toggle('active', an); b.setAttribute('aria-pressed', String(an)); });
+}
+async function laden({ neu = false } = {}) {
+  if (laedt) return;
+  laedt = true;
+  const von = neu ? 0 : liste.length;
+  const r = await api(`/api/galerie?sort=${sortierung}&von=${von}&anzahl=${SEITE}`);
+  laedt = false;
+  if (!r.ok) { if (neu && !liste.length) render(); return; }
+  const neue = Array.isArray(r.eintraege) ? r.eintraege : [];
+  liste = neu ? neue : [...liste, ...neue.filter((x) => !liste.some((y) => y.id === x.id))];
+  mehr = !!r.mehr; gesamt = Number(r.gesamt) || liste.length;
+  render();
+}
+/** Nach An-/Abmeldung: Herzen und „eigener Entwurf“ neu (die Liste bleibt so lang wie bisher) */
+async function neuLaden() {
+  const n = Math.max(SEITE, liste.length);
+  const r = await api(`/api/galerie?sort=${sortierung}&von=0&anzahl=${Math.min(24, n)}`);
+  if (!r.ok) return;
+  liste = r.eintraege || []; mehr = !!r.mehr; gesamt = Number(r.gesamt) || liste.length;
+  render();
+  if (offen) { const e = liste.find((x) => x.id === offen.id); if (e) { offen = e; detailRender(); } }
+}
+
+const finde = (id) => liste.find((x) => x.id === id) || (offen?.id === id ? offen : null);
+function alleAktualisieren(e) {
+  for (const x of [liste.find((y) => y.id === e.id), offen?.id === e.id ? offen : null]) if (x && x !== e) Object.assign(x, { likes: e.likes, geliked: e.geliked });
+  for (const b of $$(`[data-ew-like="${CSS.escape(e.id)}"]`)) b.outerHTML = herzKnopf(e);
+}
+
+// ---------------------------------------------------------------------------
+// Aktionen: Herz, Warenkorb, Anpassen, Teilen
+// ---------------------------------------------------------------------------
+const herzLaeuft = new Set();
+async function herz(id) {
+  const e = finde(id);
+  if (!e || herzLaeuft.has(id)) return;
+  if (!getUser()) {
+    detailSchliessen();
+    openLogin('Melde dich an, um Entwürfen ein Herz zu geben – so siehst du auch, was dir gefallen hat.', () => neuLaden());
+    return;
+  }
+  if (e.eigener) { meldung('Deinem eigenen Entwurf kannst du kein Herz geben – aber teilen! ↗'); return; }
+  const an = !e.geliked;
+  herzLaeuft.add(id);
+  const vorher = { likes: e.likes, geliked: e.geliked };
+  Object.assign(e, { geliked: an, likes: Math.max(0, e.likes + (an ? 1 : -1)) });
+  alleAktualisieren(e);
+  const r = await api(`/api/galerie/${encodeURIComponent(id)}/like`, { method: 'POST', body: { an } });
+  herzLaeuft.delete(id);
+  if (r.ok) { Object.assign(e, { likes: r.likes, geliked: r.geliked }); alleAktualisieren(e); return; }
+  Object.assign(e, vorher); alleAktualisieren(e);
+  if (r.status === 401) { detailSchliessen(); openLogin('Deine Anmeldung ist abgelaufen – bitte melde dich neu an.', () => neuLaden()); return; }
+  meldung(r.error);
+}
+/** Meldung: im offenen Detail-Dialog dort (der Toast läge unter dem Dialog), sonst als Toast */
+function meldung(text) {
+  const box = $('#ew-m-msg');
+  if ($('#ew-modal')?.open && box) { box.textContent = text; box.hidden = false; return; }
+  showToast(text, 4000);
+}
+function inDenWarenkorb(id) {
+  const e = finde(id);
+  if (!e) return;
+  const it = posten(e);
+  if (!produktAktiv(it.product, getPricing())) return meldung('Dieses Produkt ist gerade nicht bestellbar.');
+  const anf = itemAnfrageFarbe(it);
+  if (anf) { openAnfrage({ anlass: 'farbe', farbe: anf.farbe, schrift: anf.schrift, code: e.code }); return; }
+  const c = farbeVon(e);
+  detailSchliessen();
+  // galerieId: der Server prüft sie gegen den Design-Code des Eintrags (nur unverändert gilt sie als Bestellung aus der Galerie)
+  if (addToCart({ config: e.config, code: e.code, color: it.color, colorName: it.colorName, colorHex: c?.hex || '#cccccc', thumb: e.bild, galerieId: e.id })) bumpCart();
+}
+async function anpassen(id) {
+  const e = finde(id);
+  if (!e || !hooks.applyDesign) return;
+  detailSchliessen();
+  if (await hooks.applyDesign(e.config, e.code) === false) return;
+  quelle = { id: e.id, sig: galerieSig(e.config) };
+  $('#konfigurator')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+async function teilen(id, btn) {
+  const e = finde(id) || { id, titel: '' };
+  const url = teilenLink(id);
+  if (navigator.share) {
+    try { await navigator.share({ title: `${e.titel} – Vase bei formsam`, text: `Schau mal: die Vase „${e.titel}“ bei formsam – so bestellen oder selbst anpassen.`, url }); return; } catch (err) { if (err?.name === 'AbortError') return; }
+  }
+  const ok = await copyText(url);
+  if (btn) { const alt = btn.textContent; btn.textContent = ok ? '✓' : '!'; setTimeout(() => { btn.textContent = alt; }, 1600); }
+  meldung(ok ? '🔗 Link kopiert – teil ihn, wo du magst.' : `Link: ${url}`);
+}
+/** Für „In den Warenkorb“ im Konfigurator: Kennung des dort geöffneten Galerie-Entwurfs, solange das Design unverändert ist, sonst null */
+export function galerieIdFuer(config, farbe) {
+  if (!quelle) return null;
+  return galerieSig(config, farbe) === quelle.sig ? quelle.id : null;
+}
+
+// ---------------------------------------------------------------------------
+// Detail-Dialog (Klick aufs Bild, /?entwurf=<id>)
+// ---------------------------------------------------------------------------
+function detailRender() {
+  const e = offen, box = $('#ew-m-body');
+  if (!e || !box) return;
+  const it = posten(e);
+  $('#ew-m-titel').textContent = e.titel;
+  box.innerHTML = `<div class="ew-m-bild">${bildHTML(e, true)}</div>
+    <div class="ew-m-text">
+      <p class="ew-von">${esc(vonText(e))}${e.bestellt > 0 ? ` · ${e.bestellt}-mal bestellt` : ''}</p>
+      ${e.beschreibung ? `<p class="ew-m-beschr">${esc(e.beschreibung)}</p>` : ''}
+      <p class="ew-m-merkmale"><b>${esc(itemTitle(it))}</b><br><small>${esc(itemSub(it))}</small></p>
+      <p class="ew-preis">${preisHTML(e)}</p>
+      <div class="ew-btns">${kaufKnopf(e)}<button type="button" class="btn btn-ghost" data-ew-anpassen="${esc(e.id)}">Anpassen</button></div>
+      <div class="ew-m-sozial">${herzKnopf(e)}<button type="button" class="btn btn-ghost ew-share-lang" data-ew-share="${esc(e.id)}">↗ Teilen</button>
+        <span class="tiny">Design-Code ${esc(formatCode(e.code))}</span></div>
+      <p class="tiny warn-msg" id="ew-m-msg" role="status" hidden></p>
+    </div>`;
+  bildFallback(box);
+}
+function detailOeffnen(e) {
+  offen = e;
+  detailRender();
+  const d = $('#ew-modal');
+  if (d && !d.open) d.showModal();
+}
+function detailSchliessen() { const d = $('#ew-modal'); if (d?.open) d.close(); }
+/** /?entwurf=<id> (aus der Teilen-Seite /e/<id> und den Mails): Bereich zeigen und den Entwurf öffnen */
+async function ausAdresse() {
+  const u = new URL(location.href);
+  const id = (u.searchParams.get('entwurf') || '').trim().toUpperCase();
+  if (!id) return false;
+  const e = liste.find((x) => x.id === id) || (await api(`/api/galerie/${encodeURIComponent(id)}`)).eintrag;
+  $('#entwuerfe')?.scrollIntoView();
+  if (!e) {
+    showToast('Diesen Entwurf gibt es nicht (mehr) in der Galerie – hier sind andere.', 5000);
+    u.searchParams.delete('entwurf'); history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    return true;
+  }
+  detailOeffnen(e);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Einreichen („In der Galerie zeigen“ im Design-Code-Dialog)
+// ---------------------------------------------------------------------------
+function einFehler(text) { const el = $('#ew-ein-err'); el.textContent = text || ''; el.hidden = !text; }
+export async function einreichenOeffnen() {
+  $('#code-modal')?.open && $('#code-modal').close();
+  const user = getUser();
+  if (!user) { openLogin('Melde dich an, um deinen Entwurf in der Galerie zu zeigen.', () => einreichenOeffnen()); return; }
+  const d = $('#ew-ein-modal');
+  $('#ew-ein-form').hidden = false; $('#ew-ein-done').hidden = true;
+  einFehler('');
+  const a = $('#ew-ein-a');
+  if (!a.value.trim()) a.value = String(user.name || '').trim().split(/\s+/)[0].slice(0, 30);
+  $('#ew-ein-submit').disabled = !user.emailVerified;
+  if (!user.emailVerified) einFehler('Bitte bestätige zuerst deine E-Mail-Adresse – den Link hast du nach der Registrierung per Mail bekommen; im Konto kannst du ihn erneut anfordern.');
+  const bild = hooks.getThumb?.() || '';
+  const img = $('#ew-ein-bild');
+  img.hidden = !bild; if (bild) img.src = bild;
+  d.showModal();
+  if (user.emailVerified) $('#ew-ein-t').focus();
+}
+async function einreichen(ev) {
+  ev.preventDefault();
+  const t = $('#ew-ein-t').value.trim(), b = $('#ew-ein-b').value.trim(), a = $('#ew-ein-a').value.trim();
+  if (t.length < 2 || t.length > 60) { einFehler('Bitte gib deinem Entwurf einen Titel (2 bis 60 Zeichen).'); $('#ew-ein-t').focus(); return; }
+  if (b.length > 200) { einFehler('Die Beschreibung darf höchstens 200 Zeichen lang sein.'); $('#ew-ein-b').focus(); return; }
+  if (a.length < 2 || a.length > 30) { einFehler('Bitte gib einen Anzeigenamen an (2 bis 30 Zeichen).'); $('#ew-ein-a').focus(); return; }
+  if (!$('#ew-ein-ok').checked) { einFehler('Bitte bestätige die Teilnahmebedingungen.'); $('#ew-ein-ok').focus(); return; }
+  const btn = $('#ew-ein-submit');
+  btn.disabled = true; einFehler('');
+  const alt = btn.textContent; btn.textContent = 'Wird eingereicht …';
+  let design;
+  try { design = await hooks.getDesign(); } catch (err) { design = null; einFehler(err?.message || 'Das Design ließ sich gerade nicht speichern – bitte versuch es noch einmal.'); }
+  const r = design ? await api('/api/galerie/einreichen', { method: 'POST', body: { config: design.config, titel: t, beschreibung: b, alias: a, einverstanden: true } }) : null;
+  btn.disabled = false; btn.textContent = alt;
+  if (!r) return;
+  if (r.status === 401) { $('#ew-ein-modal').close(); openLogin('Deine Anmeldung ist abgelaufen – bitte melde dich neu an.', () => einreichenOeffnen()); return; }
+  if (!r.ok) {
+    einFehler(r.error);
+    const feld = { titel: '#ew-ein-t', beschreibung: '#ew-ein-b', alias: '#ew-ein-a', einverstanden: '#ew-ein-ok' }[r.feld];
+    if (feld) $(feld).focus();
+    return;
+  }
+  $('#ew-ein-done-text').textContent = `Danke! „${r.eintrag?.titel || t}“ wartet jetzt auf meine Freigabe. Ich schaue ihn mir an und gebe dir per Mail Bescheid, sobald er in der Galerie steht. Den Stand siehst du im Konto unter „Meine Entwürfe in der Galerie“.`;
+  $('#ew-ein-form').hidden = true; $('#ew-ein-done').hidden = false;
+  $('#ew-ein-t').value = ''; $('#ew-ein-b').value = ''; $('#ew-ein-ok').checked = false;
+  $('#ew-ein-done-close').focus();
+}
+
+// ---------------------------------------------------------------------------
+// Konto: „Meine Entwürfe in der Galerie“ (auth.js meldet das Öffnen des Kontos mit ovju:konto)
+// ---------------------------------------------------------------------------
+const STATUS_ICON = { wartet: '⏳', frei: '✅', abgelehnt: '✖️', versteckt: '🙈' };
+async function kontoRender() {
+  const box = $('#acc-galerie');
+  if (!box || !getUser()) return;
+  const r = await api('/api/galerie/meine');
+  if (!r.ok) { box.hidden = true; return; }
+  const eig = r.eintraege || [];
+  box.hidden = false;
+  box.innerHTML = `<h3>🖼️ Meine Entwürfe in der Galerie</h3>` + (eig.length ? eig.map((e) => `
+    <div class="acc-order ew-acc" data-ew-acc="${esc(e.id)}">
+      <img src="${esc(e.bild)}" alt="" width="48" height="48" loading="lazy" data-ew-img>
+      <div class="ew-acc-main"><b>${esc(e.titel)}</b><br><small>${STATUS_ICON[e.status] || ''} ${esc(e.statusText)} · ♥ ${e.likes} · ${e.bestellt}-mal bestellt · als „${esc(e.alias || '')}“</small>
+        ${e.status === 'abgelehnt' && e.ablehnGrund ? `<br><small class="warn-msg">Grund: ${esc(e.ablehnGrund)}</small>` : ''}</div>
+      <div class="ew-acc-btns">
+        ${e.teilenUrl ? `<button type="button" class="linkbtn" data-ew-acc-share="${esc(e.id)}">↗ Teilen</button> <button type="button" class="linkbtn" data-ew-acc-open="${esc(e.id)}">Ansehen</button>` : ''}
+        <button type="button" class="linkbtn" data-ew-acc-weg="${esc(e.id)}" data-titel="${esc(e.titel)}">Zurückziehen</button>
+      </div>
+    </div>`).join('') : '<p class="tiny" style="text-align:left">Noch keine Entwürfe. Gefällt dir eine Vase, die du gestaltet hast? Im Konfigurator unter „↗ Design-Code“ → „In der Galerie zeigen“ – andere können sie dann liken und direkt bestellen.</p>') +
+    (eig.length ? '<p class="tiny" style="text-align:left">Weitere Entwürfe zeigst du im Konfigurator unter „↗ Design-Code“ → „In der Galerie zeigen“. Zurückziehen löscht den Eintrag; Bestellungen bleiben.</p>' : '');
+  bildFallback(box);
+}
+async function zurueckziehen(id, titel) {
+  if (!confirm(`„${titel}“ aus der Galerie zurückziehen? Der Eintrag samt Herzen wird gelöscht; Bestellungen bleiben.`)) return;
+  const r = await api(`/api/galerie/${encodeURIComponent(id)}/zurueckziehen`, { method: 'POST', body: {} });
+  if (!r.ok) { alert(r.error); return; }
+  liste = liste.filter((x) => x.id !== id);
+  render();
+  kontoRender();
+}
+
+// ---------------------------------------------------------------------------
+export function initGalerie(opts = {}) {
+  hooks = opts;
+  if (!$('#entwuerfe')) return;
+  document.addEventListener('click', (ev) => {
+    const t = ev.target.closest?.('[data-ew-like],[data-ew-cart],[data-ew-anpassen],[data-ew-share],[data-ew-open],[data-ew-sort],[data-galerie-einreichen],[data-ew-acc-share],[data-ew-acc-weg],[data-ew-acc-open]');
+    if (!t) return;
+    const d = t.dataset;
+    if (d.ewLike) return herz(d.ewLike);
+    if (d.ewCart) return inDenWarenkorb(d.ewCart);
+    if (d.ewAnpassen) return anpassen(d.ewAnpassen);
+    if (d.ewShare) return teilen(d.ewShare, t);
+    if (d.ewOpen) { const e = finde(d.ewOpen); if (e) detailOeffnen(e); return; }
+    if (d.ewSort) { if (d.ewSort !== sortierung) { sortierung = d.ewSort === 'neu' ? 'neu' : 'beliebt'; laden({ neu: true }); } return; }
+    if (t.hasAttribute('data-galerie-einreichen')) return einreichenOeffnen();
+    if (d.ewAccShare) return teilen(d.ewAccShare, t);
+    if (d.ewAccWeg) return zurueckziehen(d.ewAccWeg, d.titel || '');
+    if (d.ewAccOpen) {
+      $('#account-modal')?.close();
+      api(`/api/galerie/${encodeURIComponent(d.ewAccOpen)}`).then((r) => { if (r.ok) { $('#entwuerfe')?.scrollIntoView(); detailOeffnen(r.eintrag); } else showToast(r.error, 4000); });
+    }
+  });
+  $('#ew-mehr')?.addEventListener('click', () => laden());
+  $('#ew-m-close')?.addEventListener('click', detailSchliessen);
+  $('#ew-modal')?.addEventListener('close', () => {
+    offen = null;
+    const u = new URL(location.href);
+    if (u.searchParams.has('entwurf')) { u.searchParams.delete('entwurf'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+  });
+  $('#ew-ein-form')?.addEventListener('submit', einreichen);
+  $('#ew-ein-close')?.addEventListener('click', () => $('#ew-ein-modal').close());
+  $('#ew-ein-cancel')?.addEventListener('click', () => $('#ew-ein-modal').close());
+  $('#ew-ein-done-close')?.addEventListener('click', () => $('#ew-ein-modal').close());
+  $('#ew-ein-modal')?.addEventListener('input', () => { if (!$('#ew-ein-err').hidden && getUser()?.emailVerified) einFehler(''); });
+  window.addEventListener('ovju:konto', () => kontoRender());
+  window.addEventListener('ovju:angemeldet', () => neuLaden());
+  window.addEventListener('ovju:abgemeldet', () => neuLaden());
+  // Aktion beginnt/endet (aktion.js): Kartenpreise neu zeichnen
+  onAktionEnde(() => render());
+  laden({ neu: true }).then(async () => {
+    const ausLink = await ausAdresse();
+    // /entwuerfe (Link aus Fußzeile, Mails, sozialen Netzwerken): direkt zum Bereich
+    if (!ausLink && /^\/entwuerfe\/?$/.test(location.pathname)) $('#entwuerfe')?.scrollIntoView();
+  });
+  if (IS_PHONE) $('#entwuerfe')?.classList.add('ew-phone');
+}

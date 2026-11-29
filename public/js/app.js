@@ -27,6 +27,7 @@ import { aktionFor, aktionMuster, musterListLabel, aktionText, aktionTextKurz, o
   itemLieferzeit, itemAnfrageFarbe, lieferzeitStandard, farbLieferzeit, mitFarbschrift, colorByRef } from './pricing.js';
 import { initAktionBar } from './aktion.js';
 import { initAnfrage, openAnfrage } from './anfrage.js';
+import { initGalerie, galerieIdFuer } from './galerie.js';   // Entwürfe zum Nachbestellen (Galerie aus Kundenkonten und vom Shop)
 
 // ---------------------------------------------------------------------------
 // State
@@ -1522,6 +1523,7 @@ function initControls() {
         ? `${state.colorName} (${FINISH_LABEL[state.colorFinish]})` : state.colorName,
       colorHex: state.colorHex,
       thumb: captureThumb(),
+      galerieId: galerieIdFuer(designConfig(), state.color),   // aus der Galerie geöffnet und unverändert → zählt für den Entwurf
     });
     bumpCart();
     if (IS_MOBILE) showToast('✓ Im Warenkorb – weiter gestalten oder zur Kasse');
@@ -1940,6 +1942,21 @@ warmUp(); // Hintergrund-Thread lädt den Geometrie-Code, während die Seite noc
     colorInfo: (id) => (content.colors || []).find((c) => c.id === id) || null,
   });
   $('#cart-to-list')?.addEventListener('click', () => createListFromCart(getCart()).catch((e) => showToast(e.message)));
+  // Entwürfe zum Nachbestellen: Karten, Detail-Dialog (?entwurf=), Einreichen aus dem Design-Code-Dialog, Konto-Liste — „Anpassen“ lädt
+  // den Entwurf wie einen Design-Code; getDesign speichert das aktuelle Design samt Vorschaubild (wie bei Listen)
+  initGalerie({
+    applyDesign,
+    getThumb: () => { zeichne(); return captureThumb(); },
+    getDesign: async () => {
+      await modelReady();
+      zeichne();
+      const config = designConfig();
+      if (config.product !== 'vase') throw new Error('In der Galerie stehen nur Vasen.');
+      const code = await saveDesign(config);
+      await uploadThumb(code, captureThumb());
+      return { code, config };
+    },
+  });
   // Anfrageformular („Farbe anfragen“ / „Individuelles Angebot“): das aktuelle Design geht als Design-Code mit (wie „Design-Code anzeigen“)
   initAnfrage({
     getDesign: async () => {

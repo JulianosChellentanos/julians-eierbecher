@@ -330,6 +330,19 @@
   </div>
 </section>
 
+<!-- Entwürfe zum Nachbestellen (js/galerie.js, /api/galerie): freigegebene Entwürfe aus Kundenkonten und vom Shop — Herz, Teilen,
+     direkt bestellen oder im Konfigurator anpassen. Erst sichtbar, wenn es Einträge gibt; /entwuerfe springt hierher -->
+<section id="entwuerfe" class="entwuerfe-band" aria-labelledby="ew-titel" hidden>
+  <div class="wrap">
+    <h2 class="section-title" id="ew-titel">Entwürfe zum Nachbestellen</h2>
+    <p class="section-sub">Im Konfigurator gestaltet – von der Community und von mir. So bestellen oder nach deinem Geschmack anpassen.</p>
+    <div class="seg ew-sort" role="group" aria-label="Entwürfe sortieren"><button type="button" class="pattern-btn active" data-ew-sort="beliebt" aria-pressed="true">Beliebt</button><button type="button" class="pattern-btn" data-ew-sort="neu" aria-pressed="false">Neu</button></div>
+    <div class="ew-grid" id="ew-grid"></div>
+    <p class="ew-fuss"><button type="button" class="btn btn-ghost" id="ew-mehr" hidden>Mehr zeigen</button></p>
+    <p class="tiny ew-hinweis">Dein eigener Entwurf soll hier stehen? Gestalte ihn im <a href="#konfigurator">Konfigurator</a> und wähle unter „↗ Design-Code“ → „In der Galerie zeigen“.</p>
+  </div>
+</section>
+
 <!-- Über formsam: Geschichte in Julians Worten (Desktop und Handy an derselben Stelle: nach der Galerie, vor „So geht's“) -->
 <section id="story" class="story-band" aria-labelledby="story-title">
   <div class="wrap story-grid">
@@ -380,6 +393,7 @@
       <h4>Direkt hin</h4>
       <p><a href="#konfigurator">Konfigurator</a></p>
       <p><a href="#galerie">Galerie</a></p>
+      <p><a href="/entwuerfe">Entwürfe zum Nachbestellen</a></p>
       <p><a href="#faq">Häufige Fragen</a></p>
       <p><a href="#story">Über formsam</a></p>
       <p><a href="#angebot" data-anfrage="angebot">Individuelles Angebot</a></p>
@@ -520,6 +534,8 @@
     <p class="tiny" style="text-align:left" id="acc-email"></p>
     <h3>📦 Meine Bestellungen</h3>
     <div id="acc-orders"></div>
+    <!-- Entwürfe-Galerie: „Meine Entwürfe in der Galerie“ (js/galerie.js füllt es beim Öffnen des Kontos) -->
+    <div id="acc-galerie" class="acc-galerie" hidden></div>
     <h3>📍 Standard-Lieferadresse</h3>
     <div class="co-grid">
       <label class="wide">Straße &amp; Hausnummer <input type="text" id="acc-street" maxlength="120" autocomplete="address-line1" enterkeyhint="next"></label>
@@ -546,7 +562,7 @@
         <button type="button" class="btn btn-ghost" id="acc-del-start">Konto löschen …</button>
       </div>
       <form id="acc-del-form" hidden>
-        <p class="tiny left">Dein Konto und alle Anmeldungen werden gelöscht. Deine Bestellungen und Rechnungen bewahre ich wegen der gesetzlichen Aufbewahrungspflicht weiter auf – ohne Verbindung zu einem Konto.</p>
+        <p class="tiny left">Dein Konto, alle Anmeldungen und deine Entwürfe in der Galerie werden gelöscht. Deine Bestellungen und Rechnungen bewahre ich wegen der gesetzlichen Aufbewahrungspflicht weiter auf – ohne Verbindung zu einem Konto.</p>
         <label>Passwort zur Bestätigung <input type="password" id="acc-del-pw" required autocomplete="current-password"></label>
         <button class="btn btn-primary" type="submit">Konto endgültig löschen</button>
       </form>
@@ -574,6 +590,7 @@
         <button class="btn btn-ghost" id="dc-share">📤 Teilen</button>
       </div>
       <button class="btn btn-ghost dc-tolist" data-add-to-list>📋 Zu einer Liste hinzufügen</button>
+      <button class="btn btn-ghost dc-tolist" data-galerie-einreichen title="Dein Design bei den „Entwürfen zum Nachbestellen“ zeigen – andere können es liken und bestellen">🖼️ In der Galerie zeigen</button>
       <input id="dc-link" class="dc-link" readonly aria-label="Link zum Design">
     </div>
     <div class="dc-enter">
@@ -613,6 +630,38 @@
     <h2>Anfrage gesendet</h2>
     <p id="anf-done-text" role="status"></p>
     <button type="button" class="btn btn-primary" id="anf-done-close">Schließen</button>
+  </div>
+</dialog>
+<!-- Entwürfe-Galerie (js/galerie.js): Entwurf ansehen (Klick aufs Bild, /?entwurf=<id>) und eigenen Entwurf einreichen -->
+<dialog id="ew-modal" aria-labelledby="ew-m-titel">
+  <div class="confirm ew-m">
+    <div class="co-head"><h2 id="ew-m-titel">Entwurf</h2><button type="button" class="btn btn-ghost" id="ew-m-close" aria-label="Schließen">✕</button></div>
+    <div class="ew-m-grid" id="ew-m-body"></div>
+  </div>
+</dialog>
+<dialog id="ew-ein-modal" aria-labelledby="ew-ein-titel">
+  <form id="ew-ein-form" class="co-wrap anf-wrap" novalidate>
+    <div class="cart-head co-head"><h2 id="ew-ein-titel">🖼️ In der Galerie zeigen</h2><button type="button" class="btn btn-ghost" id="ew-ein-close" aria-label="Schließen">✕</button></div>
+    <div class="ew-ein-kopf"><img id="ew-ein-bild" alt="Vorschau deines aktuellen Designs" width="88" height="88" hidden>
+      <p class="dc-lead">Zeig dein aktuelles Design bei den „Entwürfen zum Nachbestellen“: Andere können ihm ein Herz geben und es direkt bestellen. Ich sehe mir jeden Entwurf an, bevor er erscheint.</p></div>
+    <div class="co-grid">
+      <label class="wide">Titel <input type="text" id="ew-ein-t" required minlength="2" maxlength="60" placeholder="z. B. Sommerwiese" autocomplete="off" enterkeyhint="next"></label>
+      <label class="wide">Beschreibung (optional) <textarea id="ew-ein-b" maxlength="200" rows="2" placeholder="Was macht deine Vase besonders?"></textarea></label>
+      <label class="wide">Anzeigename <input type="text" id="ew-ein-a" required minlength="2" maxlength="30" autocomplete="nickname" enterkeyhint="done"></label>
+    </div>
+    <label class="co-check"><input type="checkbox" id="ew-ein-ok"><span>Ich habe die <a href="/mitmachen" target="_blank" rel="noopener">Teilnahmebedingungen</a> gelesen und bin einverstanden, dass formsam diesen Entwurf mit Titel und Anzeigenamen zeigt und auf Bestellung druckt.</span></label>
+    <p class="co-legal">Provisionen für Bestellungen über deinen Entwurf laufen über „Empfehlen &amp; verdienen“ in deinem Konto. Zurückziehen kannst du ihn dort jederzeit.</p>
+    <p class="tiny warn-msg" id="ew-ein-err" role="alert" style="text-align:left" hidden></p>
+    <div class="modal-btns">
+      <button type="button" class="btn btn-ghost" id="ew-ein-cancel">Abbrechen</button>
+      <button type="submit" class="btn btn-primary" id="ew-ein-submit">Einreichen</button>
+    </div>
+  </form>
+  <div class="confirm" id="ew-ein-done" hidden>
+    <div class="confirm-icon">🖼️</div>
+    <h2>Eingereicht</h2>
+    <p id="ew-ein-done-text" role="status"></p>
+    <button type="button" class="btn btn-primary" id="ew-ein-done-close">Schließen</button>
   </div>
 </dialog>
 <div class="mobile-bar" id="mobile-bar" hidden>
