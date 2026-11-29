@@ -430,6 +430,11 @@ Name immer klein: **formsam**. Leitfaden (Schreibweise, Claim, Tonalität, Farbe
 | `og.jpg` | Social-Vorschau 1200 × 630 (Open Graph / Twitter Card) |
 
 Home-Screen-Icons: `public/img/icons/` (apple-touch-icon, icon-192, icon-512, icon-maskable-512).
+Bewegung: In der Story „Über formsam“ wird das Bildzeichen beim ersten Hereinscrollen einmal von unten nach oben „gedruckt“ — ein
+kleiner Druckkopf fährt jede der fünf Schichten abwechselnd nach rechts und nach links ab, die Schicht wächst hinter der Düse
+(knapp 3 s, nur `transform`/`opacity`/`clip-path`, `public/css/studio.css` Keyframes `sm-*`; Zeitplan und Prüfung:
+`node tools/check-story-druck.mjs`, neu erzeugen mit `--css`). Ladeanzeige und Druck-Pille im Konfigurator bauen es im Kreis
+genauso Schicht für Schicht auf (`fs-print1…5`). Bei reduzierter Bewegung und ohne JavaScript steht das Zeichen sofort vollständig.
 Interne Kennungen (`localStorage`-Schlüssel `ovju-*`, Events `ovju:*`, `window.__ovju`, Design-Code-Format) heißen aus
 Kompatibilitätsgründen weiter so — für Kundschaft sind sie unsichtbar.
 
