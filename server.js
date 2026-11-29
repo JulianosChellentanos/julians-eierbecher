@@ -2294,7 +2294,7 @@ function belegPraefixAusPatch(key, raw, label) {
 //   Mindestens ein aktiver Inhaber bleibt immer (letzten Inhaber nicht löschen, herabstufen, deaktivieren).
 // Je Benutzer: { id, name, email, rolle, pwHash (scrypt$salt$hash wie das bisherige Admin-Passwort, optional), passkeys: [{ id
 // (Credential-ID, base64url), publicKey (JWK), alg, signCount, transports, name, createdAt, lastUsedAt, rpId, aaguid }], aktiv,
-// createdAt, lastLoginAt, userHandle (zufällige, stabile Kennung für Passkeys — keine E-Mail), einladung: { hash, exp, von } | null }.
+// createdAt, lastLoginAt, userHandle (zufällige, stabile Kennung für Passkeys — keine E-Mail), einladung: { hash, exp, von, email } | null }.
 // Migration: Fehlt die Datei, entsteht EIN Inhaber-Konto „Inhaber“ (E-Mail aus den Firmendaten) mit dem bisherigen Admin-Passwort.
 // Haupt-Inhaber = erster aktiver Inhaber der Liste. Sein Passwort-Hash steht zusätzlich in settings.adminKeyHash (Rückweg auf eine
 // ältere Fassung, ältere Werkzeuge); settings.adminsSync merkt sich den zuletzt abgeglichenen Hash. Weicht adminKeyHash beim Start
@@ -2308,6 +2308,8 @@ const ADMIN_PASSKEYS_MAX = 20;
 let admins = [];
 const saveAdmins = speicherKette(ADMINS_FILE, () => JSON.stringify({ admins }, null, 2));
 const neueBenutzerkennung = () => crypto.randomBytes(16).toString('base64url');
+/** Eingabe aus einem JSON-Körper als Text — alles andere (Zahl, Objekt, Liste) wird '' (String() auf {"toString":1} wirft sonst) */
+const nurText = (v) => (typeof v === 'string' ? v : '');
 // Haupt-Inhaber ohne Passwort (nur Passkeys): settings.adminKeyHash bekommt einen gültig aussehenden Hash mit Null-Salz, zu dem es kein
 // Passwort gibt — eine ältere Fassung und der Kopf x-admin-key lassen dann niemanden herein
 const LEER_SALZ = '0'.repeat(32);
@@ -2339,7 +2341,8 @@ function adminNormal(a) {
     userHandle: typeof a.userHandle === 'string' && /^[A-Za-z0-9_-]{16,86}$/.test(a.userHandle) ? a.userHandle : neueBenutzerkennung(),
     createdAt: iso(a.createdAt) || new Date().toISOString(),
     lastLoginAt: iso(a.lastLoginAt),
-    einladung: e && typeof e === 'object' && /^[0-9a-f]{64}$/.test(String(e.hash || '')) ? { hash: e.hash, exp: Number(e.exp) || 0, von: oneLine(e.von, 64) } : null,
+    einladung: e && typeof e === 'object' && typeof e.hash === 'string' && /^[0-9a-f]{64}$/.test(e.hash)
+      ? { hash: e.hash, exp: Number(e.exp) || 0, von: oneLine(nurText(e.von), 64), email: nurText(e.email).trim().toLowerCase() } : null,
   };
   // bekannte Felder zuerst (lesbare Datei), unbekannte (z. B. aus einer neueren Fassung) bleiben dahinter erhalten
   return { ...bekannt, ...Object.fromEntries(Object.entries(a).filter(([k]) => !(k in bekannt))) };
@@ -2397,34 +2400,40 @@ function adminOeffentlich(a) {
   const now = Date.now();
   return {
     id: a.id, name: a.name, email: a.email, rolle: a.rolle, aktiv: a.aktiv, hatPasswort: !!a.pwHash, passkeys: a.passkeys.map(passkeyOeffentlich),
-    eingerichtet: !!(a.pwHash || a.passkeys.length), einladungBis: a.einladung && a.einladung.exp > now ? new Date(a.einladung.exp).toISOString() : null,
+    eingerichtet: !!(a.pwHash || a.passkeys.length),
+    einladungBis: a.einladung && a.einladung.exp > now && a.einladung.email === a.email ? new Date(a.einladung.exp).toISOString() : null,
     createdAt: a.createdAt, lastLoginAt: a.lastLoginAt || null,
     sitzungen: Object.values(adminSitzungen).filter((s) => s.adminId === a.id && adminSitzungGueltig(s, now)).length,
   };
 }
 
 // --- Admin-Sitzungen: nach der Anmeldung (Passkey, E-Mail + Passwort, Einladung) gibt der Server ein zufälliges Token aus; der Browser
-//   schickt es wie bisher das Passwort im Kopf x-admin-key („s.<Token>“, kein Cookie → keine CSRF-Fläche). Gespeichert wird nur der
-//   SHA-256 (data/admin-sitzungen.json). Gültig 12 Stunden, nach 2 Stunden ohne Anfrage vorbei; „Abmelden“ beendet sie, Passwortwechsel
-//   und Deaktivieren beenden alle Sitzungen des Benutzers. Die letzte Benutzung wird gebündelt (höchstens einmal je Minute) gespeichert.
+//   schickt es wie bisher das Passwort im Kopf x-admin-key („s.<Token>“, kein Cookie; die Anmelde-POSTs ohne Kopf nimmt der Server nur als
+//   JSON aus der eigenen Seite an, siehe fremdeAnfrage). Gespeichert wird nur der SHA-256 (data/admin-sitzungen.json). Gültig 12 Stunden,
+//   nach 2 Stunden ohne Anfrage vorbei; „Abmelden“ beendet sie, Passwortwechsel und Deaktivieren beenden alle Sitzungen des Benutzers.
+//   Die letzte Benutzung wird gebündelt (höchstens einmal je Minute) gespeichert.
+//   Neue Zugänge (Passkey hinzufügen, Benutzer einladen, neue Einladung) verlangen eine „frische“ Sitzung: höchstens ADMIN_FRISCH_MS nach
+//   der Anmeldung oder nach einer Bestätigung mit Passwort bzw. Passkey (ich/bestaetigen) — ein gestohlenes Token wird so nicht zum
+//   dauerhaften Zugang. Eine Passkey-Sitzung merkt sich den Passkey (passkeyId): Widerruf bzw. Löschen beendet sie.
 const ADMIN_SITZUNG_MS = 12 * STUNDE_MS;
 const ADMIN_LEERLAUF_MS = 2 * STUNDE_MS;
 const ADMIN_SITZUNGEN_JE_BENUTZER = 20;
+const ADMIN_FRISCH_MS = 10 * 60e3;
 const SITZUNG_KOPF = /^s\.([A-Za-z0-9_-]{43})$/;
-let adminSitzungen = {};   // SHA-256(Token) → { adminId, createdAt, lastUsedAt, via }
+let adminSitzungen = {};   // SHA-256(Token) → { adminId, createdAt, lastUsedAt, via, passkeyId?, bestaetigtAt? }
 let adminSitzungenOffen = false;
 const saveAdminSitzungen = speicherKette(ADMIN_SITZUNGEN_FILE, () => JSON.stringify(adminSitzungen));
 const adminSitzungGueltig = (s, now = Date.now()) => s && s.createdAt > now - ADMIN_SITZUNG_MS && s.lastUsedAt > now - ADMIN_LEERLAUF_MS;
-function adminSitzungStarten(a, via) {
+function adminSitzungStarten(a, via, passkeyId = null) {
   const token = crypto.randomBytes(32).toString('base64url');
   const now = Date.now();
-  adminSitzungen[sha256(token)] = { adminId: a.id, createdAt: now, lastUsedAt: now, via };
+  adminSitzungen[sha256(token)] = { adminId: a.id, createdAt: now, lastUsedAt: now, via, ...(passkeyId ? { passkeyId } : {}) };
   const eigene = Object.entries(adminSitzungen).filter(([, s]) => s.adminId === a.id).sort((x, y) => x[1].createdAt - y[1].createdAt);
   for (const [h] of eigene.slice(0, Math.max(0, eigene.length - ADMIN_SITZUNGEN_JE_BENUTZER))) delete adminSitzungen[h];
   saveAdminSitzungen().catch(speicherFehler('admin-sitzungen.json'));
   return `s.${token}`;
 }
-/** Token → { admin, hash } oder null (unbekannt, abgelaufen, Benutzer gelöscht oder deaktiviert) */
+/** Token → { admin, hash, daten } oder null (unbekannt, abgelaufen, Benutzer gelöscht oder deaktiviert) */
 function adminSitzungPruefen(token) {
   const hash = sha256(token);
   const s = Object.hasOwn(adminSitzungen, hash) ? adminSitzungen[hash] : null;
@@ -2438,12 +2447,14 @@ function adminSitzungPruefen(token) {
   }
   s.lastUsedAt = now;
   adminSitzungenOffen = true;
-  return { admin: a, hash };
+  return { admin: a, hash, daten: s };
 }
-/** Alle Sitzungen eines Benutzers beenden (außer der mit SHA-256 ausser) → Anzahl */
-function adminSitzungenBeenden(adminId, ausser = null) {
+/** Alle Sitzungen eines Benutzers beenden (außer der mit SHA-256 ausser; mit passkeyId nur die mit diesem Passkey geöffneten) → Anzahl */
+function adminSitzungenBeenden(adminId, ausser = null, passkeyId = null) {
   let n = 0;
-  for (const [h, s] of Object.entries(adminSitzungen)) if (s.adminId === adminId && h !== ausser) { delete adminSitzungen[h]; n++; }
+  for (const [h, s] of Object.entries(adminSitzungen)) {
+    if (s.adminId === adminId && h !== ausser && (!passkeyId || s.passkeyId === passkeyId)) { delete adminSitzungen[h]; n++; }
+  }
   if (n) saveAdminSitzungen().catch(speicherFehler('admin-sitzungen.json'));
   return n;
 }
@@ -2511,10 +2522,13 @@ function passkeyRegistrieren(a, c, antwort, name) {
  */
 function passkeyAssertionPruefen(c, antwort, erlaubt = null) {
   if (!c) throw new WebAuthnFehler('challenge', 'Anfrage abgelaufen oder schon benutzt – bitte noch einmal versuchen.');
-  const t = passkeyFinden(String(antwort?.rawId ?? antwort?.id ?? ''));
+  const t = passkeyFinden(antwort?.rawId ?? antwort?.id);   // nur Text (passkeyFinden prüft den Typ)
   if (!t || (erlaubt && t.admin !== erlaubt)) throw new WebAuthnFehler('unbekannt', 'Dieser Passkey ist hier nicht (mehr) hinterlegt.');
   try {
     const erg = anmeldungPruefen({ antwort, challenge: c.challenge, origins: c.origins, rpId: c.rpId, passkey: t.passkey, userHandle: t.admin.userHandle });
+    // Zähler 0 nach gespeichertem Zähler > 0: angenommen (Vorgabe: abgelehnt wird nur, wenn beide zählen), aber gemeldet — so meldet sich
+    // z. B. eine Kopie, die keinen Zähler führt; der gespeicherte Zähler bleibt stehen
+    if (erg.zaehlerNull) console.warn(`🔐 Hinweis: Passkey „${t.passkey.name}“ von „${t.admin.name}“ meldet den Zähler 0 (gespeichert ${t.passkey.signCount}) – ungewöhnlich für diesen Passkey. Wenn das nicht an einem Gerätewechsel liegt: den Passkey unter Benutzer bzw. Mein Zugang prüfen und ggf. löschen.`);
     t.passkey.signCount = erg.signCount;
   } catch (err) {
     if (err?.code === 'zaehler') console.warn(`🔐 ACHTUNG: Passkey „${t.passkey.name}“ von „${t.admin.name}“ meldet einen Zähler-Rückschritt (gespeichert ${t.passkey.signCount}) – womöglich kopiert. Anmeldung abgelehnt; den Passkey unter Benutzer bzw. Mein Zugang prüfen und ggf. löschen.`);
@@ -2526,24 +2540,26 @@ function passkeyAssertionPruefen(c, antwort, erlaubt = null) {
 
 // --- Einladungen: einmaliger Link (Token nur als SHA-256 gespeichert, EINLADUNG_STUNDEN gültig, nach Benutzung ungültig) auf die
 //   Einrichtungsseite im Admin (/admin?einladung=…): Passwort setzen und/oder Passkey anlegen. Fehlgriffe je IP gebremst.
+//   Die Einladung hängt an der Adresse, an die sie ging: Ändert der Inhaber die E-Mail oder deaktiviert er den Zugang, ist sie weg
+//   (benutzer/aendern) — und ein Link gilt ohnehin nur, solange die Adresse im Konto noch dieselbe ist (einladungPruefen).
 const EINLADUNG_MS = EINLADUNG_STUNDEN * STUNDE_MS;
 const EINLADUNG_FEHL_IP = 20;
 function einladungAusstellen(a, von) {
   const token = crypto.randomBytes(32).toString('base64url');
-  a.einladung = { hash: sha256(token), exp: Date.now() + EINLADUNG_MS, von: von?.id || '' };
+  a.einladung = { hash: sha256(token), exp: Date.now() + EINLADUNG_MS, von: von?.id || '', email: a.email };
   return `${baseUrlFor(settings)}/admin?einladung=${token}`;
 }
 /** Token → Benutzer (aktiv, Einladung offen) | null | 'gebremst' — alle Benutzer werden durchgesehen (keine Zeitmessung) */
 function einladungPruefen(ip, token) {
   const key = `admin-einladung:${ip}`;
   if (rateLimitReached(key, EINLADUNG_FEHL_IP)) return 'gebremst';
-  const t = String(token || '');
+  const t = nurText(token);
   let found = null;
   if (/^[A-Za-z0-9_-]{43}$/.test(t)) {
     const h = Buffer.from(sha256(t), 'hex'), now = Date.now();
     for (const a of admins) {
       const e = a.einladung;
-      if (e && /^[0-9a-f]{64}$/.test(e.hash) && crypto.timingSafeEqual(h, Buffer.from(e.hash, 'hex')) && e.exp > now && a.aktiv) found = a;
+      if (e && /^[0-9a-f]{64}$/.test(e.hash) && crypto.timingSafeEqual(h, Buffer.from(e.hash, 'hex')) && e.exp > now && a.aktiv && !!a.email && e.email === a.email) found = a;
     }
   }
   if (!found) forgotLimited(key, EINLADUNG_FEHL_IP);
@@ -2581,7 +2597,7 @@ const ADMIN_FEHL_GESAMT = 100;
 const ADMIN_CACHE_MS = 5 * 60e3;
 const adminCache = new Map();        // SHA-256(Passwort) → { bis, id, pwHash } (gilt nur, solange Haupt-Inhaber und Hash gleich sind)
 const adminPruefungen = new Map();   // IP|SHA-256(Passwort) → laufende Prüfung (gleichzeitige Anfragen eines Tabs rechnen nur einmal)
-const adminAnfragen = new WeakMap(); // Anfrage → { admin, via: 'sitzung' | 'kopf', sitzung?: SHA-256 des Tokens }
+const adminAnfragen = new WeakMap(); // Anfrage → { admin, via: 'sitzung' | 'kopf', sitzung?: SHA-256 des Tokens, daten?: Sitzungseintrag }
 /** → 'ok' | 'falsch' | 'gebremst' | 'ueberlast' | 'ohne' (kein Kopf) */
 async function adminAnmeldung(req) {
   const k = req.headers['x-admin-key'];
@@ -2590,7 +2606,7 @@ async function adminAnmeldung(req) {
   if (sm) {
     const s = adminSitzungPruefen(sm[1]);
     if (!s) return 'falsch';
-    adminAnfragen.set(req, { admin: s.admin, via: 'sitzung', sitzung: s.hash });
+    adminAnfragen.set(req, { admin: s.admin, via: 'sitzung', sitzung: s.hash, daten: s.daten });
     return 'ok';
   }
   const ip = clientIp(req), kIp = `admin-fehl:${ip}`;
@@ -2644,7 +2660,7 @@ async function adminAnmeldung(req) {
 /** Grenze der Fehlversuche einer IP gerade erreicht → einmal laut melden */
 function adminFehlMelden(ip) {
   if (rateLimitReached(`admin-fehl:${ip}`, ADMIN_FEHL_IP) && !forgotLimited(`admin-warn:${ip}`, 1)) {
-    console.warn(`🔐 Admin: ${ADMIN_FEHL_IP} falsche Passwörter von ${ip} – Anmeldung von dort 15 Minuten gesperrt`);
+    console.warn(`🔐 Admin: ${ADMIN_FEHL_IP} Fehlversuche (Passwort/Passkey) von ${ip} – Anmeldung von dort 15 Minuten gesperrt`);
   }
 }
 /**
@@ -2653,11 +2669,28 @@ function adminFehlMelden(ip) {
  */
 function adminFehlPlatz(ip) {
   const kIp = `admin-fehl:${ip}`, breit = rateLimitReached('admin-fehl', ADMIN_FEHL_GESAMT);
-  if (rateLimitReached(kIp, breit ? 1 : ADMIN_FEHL_IP)) return null;
+  if (adminGebremst(ip)) return null;
   const tIp = bremsePlatz(kIp, breit ? 1 : ADMIN_FEHL_IP);
   if (!tIp) return null;
   const tAlle = bremsePlatz('admin-fehl', ADMIN_FEHL_GESAMT);
   return { frei: () => { bremseFrei(kIp, tIp); bremseFrei('admin-fehl', tAlle); }, fehl: () => adminFehlMelden(ip) };
+}
+/** Nur nachsehen (ohne zu zählen): ist die Admin-Anmeldung von dieser IP gerade gebremst? */
+function adminGebremst(ip) {
+  return rateLimitReached(`admin-fehl:${ip}`, rateLimitReached('admin-fehl', ADMIN_FEHL_GESAMT) ? 1 : ADMIN_FEHL_IP);
+}
+/**
+ * POSTs der Admin-Zugangsrouten nur als JSON aus der eigenen Seite. Content-Type application/json ist keine „einfache“ Anfrage: Eine
+ * fremde Seite bekäme dafür einen CORS-Preflight, den der Shop nicht erlaubt — ohne diese Prüfung könnte sie per no-cors-POST (text/plain)
+ * Fehlversuche auslösen und so die Admin-Anmeldung der IP ihres Besuchers sperren. Sec-Fetch-Site (moderne Browser) zusätzlich: nur
+ * same-origin bzw. none; Werkzeuge ohne diesen Kopf gehen durch. → null oder { status, error }
+ */
+function fremdeAnfrage(req) {
+  const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (ct !== 'application/json') return { status: 415, error: 'Bitte als JSON senden (Content-Type: application/json).' };
+  const sfs = req.headers['sec-fetch-site'];
+  if (sfs !== undefined && sfs !== 'same-origin' && sfs !== 'none') return { status: 403, error: 'Anfrage von einer fremden Seite abgelehnt.' };
+  return null;
 }
 const isAdmin = (req) => adminAnfragen.has(req);
 const adminVon = (req) => adminAnfragen.get(req)?.admin || null;
@@ -2674,12 +2707,14 @@ const NUR_INHABER_FEHLER = { ok: false, code: 'rolle', error: 'Das darf nur der 
  */
 /** Vorprüfung am rohen Patch (vor allen anderen Prüfungen — sonst käme z. B. „SMTP-Passwort neu eingeben“ statt der Rollen-Meldung) */
 function adminZugangImPatch(patch) {
-  const t = (v) => String(v ?? '').trim(), url = (v) => t(v).replace(/\/+$/, '');
+  // Objekte/Listen (aus JSON) gelten als Änderung — String()/Number() darauf könnten werfen ({"toString":1})
+  const obj = (v) => v !== null && typeof v === 'object';
+  const t = (v) => (obj(v) ? '\u0000' : String(v ?? '').trim()), url = (v) => t(v).replace(/\/+$/, '');
   const m = patch.mail, pp = patch.paypal, w = patch.wartung;
   if (m && typeof m === 'object') {
     const cur = mailSettings(settings.mail);
     if ((m.pass !== undefined && m.pass !== '') || ['host', 'user', 'secure'].some((k) => m[k] !== undefined && t(m[k]) !== t(cur[k]))
-      || (m.port !== undefined && Number(m.port) !== Number(cur.port)) || (m.allowSelfSigned !== undefined && !!m.allowSelfSigned !== !!cur.allowSelfSigned)) return 'E-Mail-Zugang (SMTP)';
+      || (m.port !== undefined && (obj(m.port) || Number(m.port) !== Number(cur.port))) || (m.allowSelfSigned !== undefined && !!m.allowSelfSigned !== !!cur.allowSelfSigned)) return 'E-Mail-Zugang (SMTP)';
     if (m.publicUrl !== undefined && url(m.publicUrl) !== url(cur.publicUrl)) return 'Öffentliche Shop-Adresse';
   }
   if (pp && typeof pp === 'object') {
@@ -5040,14 +5075,17 @@ function dankeAngaben(order) {
 //   ohne Anmeldung:  GET anmeldung-info · POST anmelden { email, passwort } · POST passkey/start · POST passkey/anmelden { challengeId, antwort }
 //                    POST einladung { token } · einladung/passwort { token, passwort } · einladung/passkey/start { token } ·
 //                    einladung/passkey/fertig { token, challengeId, antwort, name }
-//   angemeldet:      GET ich · POST abmelden · ich/passwort { neu, alt | bestaetigung } · ich/passkey/start · ich/passkey/fertig
+//   angemeldet:      GET ich · POST abmelden · ich/passwort { neu, alt | bestaetigung } · ich/passkey/start (frisch) · ich/passkey/fertig
 //                    { challengeId, antwort, name } · ich/passkey/umbenennen { id, name } · ich/passkey/loeschen { id } ·
-//                    ich/bestaetigen/start · ich/sitzungen-beenden
-//   nur Inhaber:     GET benutzer · POST benutzer/einladen { name, email, rolle } · benutzer/erneut { id } ·
+//                    ich/bestaetigen/start · ich/bestaetigen { alt | bestaetigung } (Sitzung wird frisch) · ich/sitzungen-beenden
+//   nur Inhaber:     GET benutzer · POST benutzer/einladen { name, email, rolle } (frisch) · benutzer/erneut { id } (frisch) ·
 //                    benutzer/aendern { id, name?, email?, rolle?, aktiv? } · benutzer/loeschen { id } · benutzer/passkey-widerrufen { id, passkeyId }
 // Antworten mit Sitzung: { ok, sitzung: 's.<Token>', ich } — die Oberfläche schickt das Token danach im Kopf x-admin-key.
+// „frisch“: höchstens ADMIN_FRISCH_MS nach Anmeldung oder Bestätigung, sonst 403 { code: 'bestaetigen' } (Kopf-Passwort gilt immer als frisch).
+// Alle POSTs hier nur als JSON aus der eigenen Seite (fremdeAnfrage).
 // ---------------------------------------------------------------------------
 const ADMIN_GEBREMST = { ok: false, error: 'Zu viele Fehlversuche – bitte in 15 Minuten noch einmal versuchen.' };
+const ZUGANG_POST = /^(anmelden|passkey\/(start|anmelden)|einladung(\/passwort|\/passkey\/(start|fertig))?|abmelden|ich\/.+|benutzer\/.+)$/;
 async function adminZugangRoute(req, res, p) {
   const r = p.slice('/api/admin/'.length);
   const post = req.method === 'POST', get = req.method === 'GET';
@@ -5056,21 +5094,23 @@ async function adminZugangRoute(req, res, p) {
   const ja = (body = {}) => { send(res, 200, { ok: true, ...body }); return true; };
   const rpInfo = () => { const rp = passkeyRp(req); return { passkey: rp ? { rpId: rp.rpId } : null, adresse: passkeyAdresse() }; };
   /** Anmeldung gelungen: Sitzung ausgeben, protokollieren, im Wartungsmodus die Freigabe des Browsers erneuern (Shop testen) */
-  const angemeldet = (a, via) => {
+  const angemeldet = (a, via, passkeyId = null) => {
     a.lastLoginAt = new Date().toISOString();
     saveAdmins().catch(speicherFehler('admins.json'));
-    const sitzung = adminSitzungStarten(a, via);
+    const sitzung = adminSitzungStarten(a, via, passkeyId);
     adminAnmeldeLog(true, via, ip, a);
     if (wartungAktiv()) res.setHeader('Set-Cookie', wartungCookie(req));
     return ja({ sitzung, ich: adminOeffentlich(a) });
   };
   const webauthnFehler = (err, code = 400) => { if (!(err instanceof WebAuthnFehler)) throw err; return nein(code, err.message, { grund: err.code }); };
+  if (post && ZUGANG_POST.test(r)) { const f = fremdeAnfrage(req); if (f) return nein(f.status, f.error, { code: 'herkunft' }); }
 
   // --- ohne Anmeldung
   if (r === 'anmeldung-info' && get) return ja(rpInfo());
   if (r === 'anmelden' && post) {
     const b = await readJson(req, 16 * 1024);
-    const mail = String(b.email || '').trim().toLowerCase().slice(0, 254);
+    if (b.email != null && typeof b.email !== 'string') return nein(400, 'Ungültige Anfrage');
+    const mail = nurText(b.email).trim().toLowerCase().slice(0, 254);
     const pw = typeof b.passwort === 'string' ? b.passwort.trim() : '';
     if (!pw) return nein(400, 'Bitte das Passwort eingeben.');
     const platz = adminFehlPlatz(ip);
@@ -5103,10 +5143,15 @@ async function adminZugangRoute(req, res, p) {
   }
   if (r === 'passkey/anmelden' && post) {
     const b = await readJson(req, 64 * 1024);
+    if (adminGebremst(ip)) { res.setHeader('Retry-After', '900'); return nein(429, ADMIN_GEBREMST.error); }
+    // Ohne gültige Challenge wird nichts geprüft (kein Schlüssel, keine Signatur) → kein Fehlversuch. Challenges gibt passkey/start nur
+    // gebremst aus (PASSKEY_START_IP_MAX je IP); gezählt wird jede Antwort, die gegen einen gespeicherten Schlüssel geprüft wird.
+    const c = challengeNehmen(b.challengeId, 'anmelden');
+    if (!c) return nein(401, 'Anfrage abgelaufen oder schon benutzt – bitte noch einmal versuchen.', { grund: 'challenge' });
     const platz = adminFehlPlatz(ip);
     if (!platz) { res.setHeader('Retry-After', '900'); return nein(429, ADMIN_GEBREMST.error); }
     let t;
-    try { t = passkeyAssertionPruefen(challengeNehmen(b.challengeId, 'anmelden'), b.antwort); } catch (err) {
+    try { t = passkeyAssertionPruefen(c, b.antwort); } catch (err) {
       if (!(err instanceof WebAuthnFehler)) { platz.frei(); throw err; }
       platz.fehl();
       adminAnmeldeLog(false, 'Passkey', ip, err.admin || null, err.code);
@@ -5114,7 +5159,7 @@ async function adminZugangRoute(req, res, p) {
     }
     platz.frei();
     if (!t.admin.aktiv) { adminAnmeldeLog(false, 'Passkey', ip, t.admin, 'deaktiviert'); return nein(403, 'Dieser Zugang ist deaktiviert – bitte wende dich an den Inhaber.'); }
-    return angemeldet(t.admin, 'Passkey');
+    return angemeldet(t.admin, 'Passkey', t.passkey.id);
   }
   if (r.startsWith('einladung') && ['einladung', 'einladung/passwort', 'einladung/passkey/start', 'einladung/passkey/fertig'].includes(r) && post) {
     const b = await readJson(req, 64 * 1024);
@@ -5146,12 +5191,12 @@ async function adminZugangRoute(req, res, p) {
     const c = challengeNehmen(b.challengeId, 'einladung');
     if (!c || c.adminId !== e.id) return nein(400, 'Anfrage abgelaufen oder schon benutzt – bitte noch einmal versuchen.', { grund: 'challenge' });
     let pk;
-    try { pk = passkeyRegistrieren(e, c, b.antwort, b.name); } catch (err) { return webauthnFehler(err); }
+    try { pk = passkeyRegistrieren(e, c, b.antwort, nurText(b.name)); } catch (err) { return webauthnFehler(err); }
     e.einladung = null;
     adminSitzungenBeenden(e.id);
     await saveAdmins();
     console.log(`👤 Admin-Zugang eingerichtet: „${e.name}“ (${e.rolle}) hat den Passkey „${pk.name}“ angelegt`);
-    return angemeldet(e, 'Einladung');
+    return angemeldet(e, 'Einladung', pk.id);
   }
 
   // --- angemeldet
@@ -5160,6 +5205,35 @@ async function adminZugangRoute(req, res, p) {
   if (!ichRoute && !benutzerRoute) return false;
   const ich = adminVon(req), info = adminAnfragen.get(req);
   if (!ich) return nein(401, 'Nicht angemeldet');
+  /** Sitzung frisch (kurz nach Anmeldung oder Bestätigung)? Das Kopf-Passwort beweist sich bei jeder Anfrage neu */
+  const frisch = () => info.via === 'kopf' || Math.max(info.daten?.createdAt || 0, info.daten?.bestaetigtAt || 0) > Date.now() - ADMIN_FRISCH_MS;
+  const frischVerlangt = () => nein(403, 'Bitte kurz bestätigen, dass du es bist (Passwort oder Passkey) – danach geht das 10 Minuten lang ohne Nachfrage.',
+    { code: 'bestaetigen', hatPasswort: !!ich.pwHash, passkeys: ich.passkeys.length });
+  /**
+   * Frische Bestätigung prüfen — { bestaetigung: { challengeId, antwort } } (eigener Passkey, Challenge aus ich/bestaetigen/start) oder
+   * { alt } (aktuelles Passwort, zählt in der Admin-Bremse) → true = abgelehnt (Antwort ist schon raus), false = bestätigt
+   */
+  const bestaetigungAbgelehnt = async (b) => {
+    if (b.bestaetigung && typeof b.bestaetigung === 'object') {
+      const c = challengeNehmen(b.bestaetigung.challengeId, 'bestaetigen');
+      try { passkeyAssertionPruefen(c && c.adminId === ich.id ? c : null, b.bestaetigung.antwort, ich); } catch (err) { return webauthnFehler(err); }
+      return false;
+    }
+    if (!ich.pwHash) return nein(400, 'Bitte mit deinem Passkey bestätigen.');
+    const platz = adminFehlPlatz(ip);
+    if (!platz) return nein(429, ADMIN_GEBREMST.error);
+    const pp = await pruefPlatz(ip);
+    if (!pp) { platz.frei(); return nein(503, UEBERLAST.error, { code: 'ueberlast' }); }
+    let ok = false;
+    try { ok = typeof b.alt === 'string' && b.alt.trim().length <= 200 && await pwHashStimmt(b.alt.trim(), ich.pwHash, true); } catch (err) {
+      platz.frei();
+      if (err?.code === 'ueberlast') return nein(503, UEBERLAST.error, { code: 'ueberlast' });
+      throw err;
+    } finally { pp(); }
+    if (!ok) { platz.fehl(); return nein(400, 'Das aktuelle Passwort stimmt nicht.', { feld: 'alt' }); }
+    platz.frei();
+    return false;
+  };
   if (r === 'ich' && get) return ja({ ich: adminOeffentlich(ich), via: info.via, haupt: ich === hauptInhaber(), ...rpInfo() });
   if (r === 'abmelden' && post) {
     if (info.via === 'sitzung' && Object.hasOwn(adminSitzungen, info.sitzung)) { delete adminSitzungen[info.sitzung]; await saveAdminSitzungen(); }
@@ -5171,8 +5245,16 @@ async function adminZugangRoute(req, res, p) {
     console.log(`🔐 Admin: „${ich.name}“ hat alle eigenen Sitzungen beendet (${n})`);
     return ja({ beendet: n });
   }
+  if (r === 'ich/bestaetigen' && post) {
+    const b = await readJson(req, 64 * 1024);
+    if (await bestaetigungAbgelehnt(b)) return true;
+    if (info.daten) { info.daten.bestaetigtAt = Date.now(); saveAdminSitzungen().catch(speicherFehler('admin-sitzungen.json')); }
+    await saveAdmins();   // Passkey-Zähler
+    return ja({ frischBis: new Date(Date.now() + ADMIN_FRISCH_MS).toISOString() });
+  }
   if (r === 'ich/passkey/start' || r === 'ich/bestaetigen/start') {
     if (!post) return false;
+    if (r === 'ich/passkey/start' && !frisch()) return frischVerlangt();
     const rp = passkeyRp(req);
     if (!rp) return nein(400, passkeyNichtHier(), { code: 'kein-passkey' });
     if (forgotLimited(`admin-pk:${ip}`, PASSKEY_START_IP_MAX)) return nein(429, ADMIN_GEBREMST.error);
@@ -5189,7 +5271,7 @@ async function adminZugangRoute(req, res, p) {
     const c = challengeNehmen(b.challengeId, 'registrieren');
     if (!c || c.adminId !== ich.id) return nein(400, 'Anfrage abgelaufen oder schon benutzt – bitte noch einmal versuchen.', { grund: 'challenge' });
     let pk;
-    try { pk = passkeyRegistrieren(ich, c, b.antwort, b.name); } catch (err) { return webauthnFehler(err); }
+    try { pk = passkeyRegistrieren(ich, c, b.antwort, nurText(b.name)); } catch (err) { return webauthnFehler(err); }
     await saveAdmins();
     console.log(`🔐 Admin: „${ich.name}“ hat den Passkey „${pk.name}“ hinzugefügt`);
     return ja({ passkey: passkeyOeffentlich(pk), ich: adminOeffentlich(ich) });
@@ -5199,13 +5281,15 @@ async function adminZugangRoute(req, res, p) {
     const pk = ich.passkeys.find((x) => x.id === b.id);
     if (!pk) return nein(404, 'Diesen Passkey gibt es nicht (mehr).');
     if (r === 'ich/passkey/umbenennen') {
-      const name = oneLine(b.name, 60);
+      const name = oneLine(nurText(b.name), 60);
       if (!name) return nein(400, 'Bitte einen Namen eingeben.');
       pk.name = name;
     } else {
       if (!ich.pwHash && ich.passkeys.length === 1) return nein(400, 'Das ist deine einzige Anmeldung – lege vorher ein Passwort oder einen weiteren Passkey an.');
       ich.passkeys = ich.passkeys.filter((x) => x !== pk);
-      console.log(`🔐 Admin: „${ich.name}“ hat den Passkey „${pk.name}“ gelöscht`);
+      // mit diesem Passkey geöffnete Sitzungen enden (verlorenes Gerät) — die eigene, gerade benutzte bleibt
+      const n = adminSitzungenBeenden(ich.id, info.sitzung || null, pk.id);
+      console.log(`🔐 Admin: „${ich.name}“ hat den Passkey „${pk.name}“ gelöscht${n ? ` (${n} Sitzung${n === 1 ? '' : 'en'} damit beendet)` : ''}`);
     }
     await saveAdmins();
     return ja({ ich: adminOeffentlich(ich) });
@@ -5214,25 +5298,8 @@ async function adminZugangRoute(req, res, p) {
     const b = await readJson(req, 64 * 1024);
     const f = adminPwRegel(b.neu);
     if (f) return nein(400, f);
-    if (b.bestaetigung && typeof b.bestaetigung === 'object') {
-      // frische Passkey-Bestätigung (Challenge aus ich/bestaetigen/start, nur eigene Passkeys)
-      const c = challengeNehmen(b.bestaetigung.challengeId, 'bestaetigen');
-      try { passkeyAssertionPruefen(c && c.adminId === ich.id ? c : null, b.bestaetigung.antwort, ich); } catch (err) { return webauthnFehler(err); }
-    } else {
-      if (!ich.pwHash) return nein(400, 'Bitte mit deinem Passkey bestätigen.');
-      const platz = adminFehlPlatz(ip);
-      if (!platz) return nein(429, ADMIN_GEBREMST.error);
-      const pp = await pruefPlatz(ip);
-      if (!pp) { platz.frei(); return nein(503, UEBERLAST.error, { code: 'ueberlast' }); }
-      let ok = false;
-      try { ok = typeof b.alt === 'string' && b.alt.trim().length <= 200 && await pwHashStimmt(b.alt.trim(), ich.pwHash, true); } catch (err) {
-        platz.frei();
-        if (err?.code === 'ueberlast') return nein(503, UEBERLAST.error, { code: 'ueberlast' });
-        throw err;
-      } finally { pp(); }
-      if (!ok) { platz.fehl(); return nein(400, 'Das aktuelle Passwort stimmt nicht.', { feld: 'alt' }); }
-      platz.frei();
-    }
+    // mit dem aktuellen Passwort oder einer frischen Passkey-Bestätigung (nur eigene Passkeys)
+    if (await bestaetigungAbgelehnt(b)) return true;
     ich.pwHash = await pwHash(b.neu.trim());
     const n = adminSitzungenBeenden(ich.id, info.via === 'sitzung' ? info.sitzung : null);
     if (ich === hauptInhaber()) { adminHashSpiegeln(); adminStandardPw = false; }
@@ -5255,8 +5322,10 @@ async function adminZugangRoute(req, res, p) {
   if (!post) return false;
   const b = await readJson(req, 16 * 1024);
   const mailOk = (m) => isEmail(m) && m.length <= 254;
+  // neue Zugänge (Einladungslink) nur aus einer frischen Sitzung
+  if ((r === 'benutzer/einladen' || r === 'benutzer/erneut') && !frisch()) return frischVerlangt();
   if (r === 'benutzer/einladen') {
-    const name = oneLine(b.name, 60), email = String(b.email || '').trim().toLowerCase();
+    const name = oneLine(nurText(b.name), 60), email = nurText(b.email).trim().toLowerCase();
     if (name.length < 2) return nein(400, 'Bitte einen Namen eingeben (mindestens 2 Zeichen).', { feld: 'name' });
     if (!mailOk(email)) return nein(400, 'Bitte eine gültige E-Mail-Adresse angeben.', { feld: 'email' });
     if (!ADMIN_ROLLEN.includes(b.rolle)) return nein(400, 'Rolle muss „inhaber“ oder „admin“ sein.', { feld: 'rolle' });
@@ -5284,9 +5353,9 @@ async function adminZugangRoute(req, res, p) {
   }
   if (r === 'benutzer/aendern') {
     const neu = { name: a.name, email: a.email, rolle: a.rolle, aktiv: a.aktiv };
-    if (b.name !== undefined) { neu.name = oneLine(b.name, 60); if (neu.name.length < 2) return nein(400, 'Bitte einen Namen eingeben (mindestens 2 Zeichen).', { feld: 'name' }); }
+    if (b.name !== undefined) { neu.name = oneLine(nurText(b.name), 60); if (neu.name.length < 2) return nein(400, 'Bitte einen Namen eingeben (mindestens 2 Zeichen).', { feld: 'name' }); }
     if (b.email !== undefined) {
-      neu.email = String(b.email || '').trim().toLowerCase();
+      neu.email = nurText(b.email).trim().toLowerCase();
       if (!mailOk(neu.email)) return nein(400, 'Bitte eine gültige E-Mail-Adresse angeben.', { feld: 'email' });
       if (admins.some((x) => x !== a && x.email === neu.email)) return nein(400, 'Für diese E-Mail-Adresse gibt es schon einen Zugang.', { feld: 'email' });
     }
@@ -5294,14 +5363,18 @@ async function adminZugangRoute(req, res, p) {
     if (b.aktiv !== undefined) { if (typeof b.aktiv !== 'boolean') return nein(400, 'aktiv muss true oder false sein.'); neu.aktiv = b.aktiv; }
     if (a.rolle === 'inhaber' && a.aktiv && !(neu.rolle === 'inhaber' && neu.aktiv) && aktiveInhaber() <= 1) return nein(400, 'Es muss immer mindestens ein aktiver Inhaber bleiben.', { code: 'letzter-inhaber' });
     if (a === ich && (neu.rolle !== a.rolle || neu.aktiv !== a.aktiv)) return nein(400, 'Deine eigene Rolle und deinen eigenen Zugang änderst du nicht selbst – so sperrst du dich nicht versehentlich aus.', { code: 'selbst' });
+    // Eine offene Einladung ging an die bisherige Adresse: Bei neuer E-Mail (Tippfehler korrigiert) oder Deaktivieren verfällt sie —
+    // sonst richtete sich, wer die Mail an die alte Adresse bekam, den Zugang ein (auch nach erneutem Aktivieren)
+    const einladungWeg = !!a.einladung && (neu.email !== a.email || !neu.aktiv);
     const was = [neu.name !== a.name && `Name „${a.name}“ → „${neu.name}“`, neu.email !== a.email && 'E-Mail geändert', neu.rolle !== a.rolle && `Rolle ${a.rolle} → ${neu.rolle}`,
-      neu.aktiv !== a.aktiv && (neu.aktiv ? 'aktiviert' : 'deaktiviert')].filter(Boolean);
+      neu.aktiv !== a.aktiv && (neu.aktiv ? 'aktiviert' : 'deaktiviert'), einladungWeg && 'offene Einladung verworfen'].filter(Boolean);
     Object.assign(a, neu);
+    if (einladungWeg) a.einladung = null;
     if (!a.aktiv) adminSitzungenBeenden(a.id);
     adminHashSpiegeln();   // anderer Haupt-Inhaber? → settings.adminKeyHash folgt
     await saveAdmins();
     if (was.length) console.log(`👤 Admin-Benutzer „${a.name}“: ${was.join(', ')} (von „${ich.name}“)`);
-    return ja({ benutzer: adminOeffentlich(a) });
+    return ja({ benutzer: adminOeffentlich(a), einladungVerworfen: einladungWeg });
   }
   if (r === 'benutzer/loeschen') {
     if (a.rolle === 'inhaber' && a.aktiv && aktiveInhaber() <= 1) return nein(400, 'Es muss immer mindestens ein aktiver Inhaber bleiben.', { code: 'letzter-inhaber' });
@@ -5318,9 +5391,11 @@ async function adminZugangRoute(req, res, p) {
     if (!pk) return nein(404, 'Diesen Passkey gibt es nicht (mehr).');
     if (a === ich && !a.pwHash && a.passkeys.length === 1) return nein(400, 'Das ist deine einzige Anmeldung – lege vorher ein Passwort oder einen weiteren Passkey an.');
     a.passkeys = a.passkeys.filter((x) => x !== pk);
+    // Widerruf (verlorenes Gerät): alle Sitzungen des Benutzers enden — beim eigenen Passkey nur die damit geöffneten, die eigene bleibt
+    const n = a === ich ? adminSitzungenBeenden(a.id, info.sitzung || null, pk.id) : adminSitzungenBeenden(a.id);
     await saveAdmins();
-    console.log(`🔐 Admin-Benutzer „${a.name}“: Passkey „${pk.name}“ widerrufen von „${ich.name}“`);
-    return ja({ benutzer: adminOeffentlich(a) });
+    console.log(`🔐 Admin-Benutzer „${a.name}“: Passkey „${pk.name}“ widerrufen von „${ich.name}“${n ? ` (${n} Sitzung${n === 1 ? '' : 'en'} beendet)` : ''}`);
+    return ja({ benutzer: adminOeffentlich(a), beendet: n });
   }
   return false;
 }
