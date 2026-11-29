@@ -356,6 +356,9 @@
  .story-copy>p:not(.eyebrow){font-size:13px;line-height:1.6;margin:0 0 10px;max-width:none}
  .story-copy>p.story-lead{font-size:19px;margin-top:16px}
  .story-copy>p.story-sign{font-size:23px;margin-top:8px}
+ .story-copy>ul.story-facts{margin:2px 0 12px;gap:6px;max-width:none}
+ .story-facts li{font-size:13px;line-height:1.6;padding-left:20px}
+ .story-facts li::before{top:.8em;width:10px}
  /* KI-Kennzeichnung: Hero-Poster oben rechts (Kapsel und Pause-Knopf erscheinen erst mit der 3D), Katalog-Fotos unten rechts, Sheet unten links */
  .form-world .ki-world{top:14px;right:14px}.form-world.fallback .ki-world{opacity:1}
  .design-image .ki-tag{top:10px;right:10px;font-size:9.5px;padding:5px 7px}
