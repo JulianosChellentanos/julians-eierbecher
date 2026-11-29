@@ -620,6 +620,10 @@ Zurück auf den Stand vor dem letzten Update (nur Code, Daten bleiben): `bash /s
 - Eine Fassung von vor den Gutschein-Grenzen kennt „gültig bis“ und „höchstens n Einlösungen“ nicht: Dort gilt ein abgelaufener
   oder schon vergebener Code wieder unbegrenzt. Solche Codes für die Dauer des Rückwegs im Admin unter Gutscheine auf inaktiv
   setzen. Die Felder bleiben in `settings.json` stehen (auch wenn der alte Admin speichert) und gelten nach dem erneuten Update wieder.
+- Eine Fassung von vor dem Empfehlungsprogramm ignoriert `settings.empfehlung`, `user.empfehlung`, `data/auszahlungen.json` und
+  `order.empfehlung`/`order.provisionen` (alles bleibt stehen und gilt nach dem erneuten Update wieder); in dieser Zeit entstehen keine
+  Zuordnungen und Provisionen. Den Schalter `shop.stlDownload` schreibt sie beim Start heraus — nach dem erneuten Update ist der
+  Druckdatei-Download wieder **an**; bei Bedarf im Admin unter System wieder ausschalten.
 Nur prüfen: `bash /srv/formsam/deploy/prod-update.sh --pruefen`. Test der Skripte (Attrappe, ohne Server): `node tools/test-betrieb.mjs`.
 
 ### Sicherung
