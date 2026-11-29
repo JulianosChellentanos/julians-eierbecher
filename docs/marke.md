@@ -39,6 +39,11 @@ Julian spricht als **„ich“**, nie als „wir“. Ehrlich bis ins Kleingedruc
 | Imprägniert und in der Regel wasserdicht — eine Garantie gebe ich darauf nicht. | 100 % wasserdicht! |
 | Ich prüfe jede Datei vor dem Druck. | Wir garantieren höchste Qualität. |
 
+**Umweltaussagen** (UWG seit 27.09.2026, EU-Richtlinie 2024/825): nur konkret, wahr und belegbar — z. B. „Gedruckt wird erst, wenn du bestellst“,
+„PLA aus Maisstärke oder Zuckerrohr“, „Gedruckt in Deutschland, verschickt an Adressen in Deutschland“. Nie allgemein: ~~nachhaltig~~,
+~~umweltfreundlich~~, ~~klimafreundlich~~, ~~grün~~, ~~öko~~, ~~klimaneutral~~, ~~CO₂-sparend~~, ~~biologisch abbaubar~~, ~~kompostierbar~~,
+~~plastikfrei~~, ~~ressourcenschonend~~ — auch nicht in Überschriften, Bildtexten oder Social Media. Vorbild: Story „Über formsam“ auf der Startseite.
+
 Wortfeld: Form, Schicht, Linie, Rippe, Welle, Kupferton, matt, gedruckt, geprüft, sorgsam, deine.
 Emojis sparsam — im Shop als Bedien-Symbole, in Texten der Marke nicht.
 
