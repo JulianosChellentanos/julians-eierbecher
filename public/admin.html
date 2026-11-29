@@ -380,6 +380,8 @@
   dialog iframe { width: 100%; height: 60vh; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
   dialog pre { white-space: pre-wrap; font-size: .8rem; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 12px; max-height: 50vh; overflow: auto; }
   dialog input, dialog textarea { width: 100%; }
+  dialog .best-err { color: var(--red); font-weight: 600; font-size: .86rem; margin-top: 10px; min-height: 1.2em; }
+  #dlg-bestaetigen { width: min(460px, calc(100vw - 32px)); }
 
   /* ---------- Responsive ---------- */
   @media (max-width: 1240px) {
@@ -980,6 +982,21 @@
     <button class="ghost del" id="dlg-bn-del" onclick="benutzerLoeschen()">🗑 Löschen</button>
     <button class="ghost" id="dlg-bn-erneut" onclick="benutzerErneut()">✉️ Neue Einladung</button>
     <button onclick="benutzerSpeichern()">Speichern</button>
+  </div>
+</dialog>
+
+<!-- Frische Bestätigung (Passkey hinzufügen, Benutzer einladen): Passwort oder eigener Passkey -->
+<dialog id="dlg-bestaetigen">
+  <div class="dlg-head"><h2 id="dlg-best-titel">🔐 Kurz bestätigen</h2><button class="ghost mini" data-best-abbruch>✕</button></div>
+  <div class="dlg-body">
+    <p class="muted" id="dlg-best-text"></p>
+    <label id="dlg-best-pw-l" style="margin-top:12px">Dein Passwort<input type="password" id="dlg-best-pw" autocomplete="current-password"></label>
+    <p class="best-err" id="dlg-best-err" role="alert"></p>
+  </div>
+  <div class="dlg-foot">
+    <button class="ghost" data-best-abbruch>Abbrechen</button>
+    <button class="ghost" id="dlg-best-pk">🔑 Mit Passkey bestätigen</button>
+    <button id="dlg-best-ok">Bestätigen</button>
   </div>
 </dialog>
 

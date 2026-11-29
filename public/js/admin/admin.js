@@ -229,7 +229,7 @@ async function anmeldeInfoLaden() {
   $('#pk-login').hidden = !geht; $('#login-oder').hidden = !geht;
   const hint = $('#pk-hint');
   hint.hidden = geht || !ANMELDE_INFO;
-  hint.textContent = geht ? '' : passkeyHinweis(ANMELDE_INFO);
+  hint.textContent = geht ? '' : passkeyHinweis(ANMELDE_INFO, 'anmelden');
 }
 /** Sitzung übernehmen und die Oberfläche aufbauen (bzw. nach einer Abmeldung mitten in der Arbeit nur nachladen) */
 async function sitzungStarten(sitzung) {
@@ -315,15 +315,20 @@ function passkeyGeht(info) {
   const rp = info?.passkey?.rpId;
   return !!(window.PublicKeyCredential && window.isSecureContext && rp && (location.hostname === rp || location.hostname.endsWith(`.${rp}`)));
 }
-function passkeyHinweis(info) {
-  if (!window.PublicKeyCredential) return 'Dieser Browser kann keine Passkeys – bitte mit Passwort anmelden.';
-  return `Passkeys gehen nur über ${info?.adresse || 'https://www.formsam.com'} – hier bitte mit Passwort anmelden.`;
+/** Hinweis, wenn Passkeys hier nicht gehen — je Ort: 'anmelden' (Anmeldeseite), 'einrichtung' (Einladung), 'zugang' (Mein Zugang), '' (allgemein) */
+function passkeyHinweis(info, wo = '') {
+  const adresse = info?.adresse || 'https://www.formsam.com';
+  const grund = window.PublicKeyCredential ? `Passkeys gehen nur über ${adresse}` : 'Dieser Browser kann keine Passkeys';
+  if (wo === 'anmelden') return `${grund} – hier bitte mit Passwort anmelden.`;
+  if (wo === 'einrichtung') return window.PublicKeyCredential ? `${grund} – einen Passkey legst du dort später unter „Mein Zugang“ an.` : `${grund} – einen Passkey legst du später in einem aktuellen Browser unter „Mein Zugang“ an.`;
+  if (wo === 'zugang') return window.PublicKeyCredential ? `Passkeys anlegen und damit anmelden geht nur über ${adresse}.` : `${grund} – anlegen und damit anmelden geht in einem aktuellen Browser über ${adresse}.`;
+  return `${grund}.`;
 }
 /** Meldung, wenn navigator.credentials abbricht (Nutzer bricht ab, kein passender Passkey, schon vorhanden …) */
 function passkeyAbbruch(e) {
   if (e?.name === 'InvalidStateError') return 'Dieser Passkey ist für dein Konto schon auf dem Gerät hinterlegt.';
   if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return 'Abgebrochen – oder kein passender Passkey gefunden. Bitte noch einmal versuchen.';
-  if (e?.name === 'SecurityError') return passkeyHinweis(ANMELDE_INFO);
+  if (e?.name === 'SecurityError') return passkeyHinweis(ANMELDE_INFO);   // allgemein (Anmeldung, Mein Zugang, Einrichtung)
   return `Passkey nicht möglich (${e?.name || e?.message || 'Fehler'}).`;
 }
 /** Vorschlag für den Namen eines neuen Passkeys (Gerät) */
@@ -2683,18 +2688,21 @@ function renderZugang() {
       <span class="pk-aktionen"><button class="ghost mini" data-pk-umbenennen="${esc(x.id)}">Umbenennen</button>
       <button class="ghost mini del" data-pk-loeschen="${esc(x.id)}" ${einzig ? 'disabled title="Deine einzige Anmeldung – erst ein Passwort oder einen weiteren Passkey anlegen"' : ''}>Löschen</button></span>
       <span class="pk-meta">angelegt ${fmtDT(x.createdAt)} · zuletzt benutzt ${datumKurz(x.lastUsedAt)}${x.rpId && x.rpId !== ANMELDE_INFO?.passkey?.rpId ? ` · für ${esc(x.rpId)}` : ''}</span>
-    </div>`).join('') : '<p class="muted">Noch kein Passkey – leg einen an, dann meldest du dich ohne Passwort an.</p>';
+    </div>`).join('') : `<p class="muted">Noch kein Passkey${passkeyGeht(ANMELDE_INFO) ? ' – leg einen an, dann meldest du dich ohne Passwort an' : ''}.</p>`;
   const geht = passkeyGeht(ANMELDE_INFO);
   $('#zg-pk-neu').hidden = !geht;
   $('#zg-pk-hint').hidden = geht;
-  $('#zg-pk-hint').textContent = geht ? '' : passkeyHinweis(ANMELDE_INFO);
+  $('#zg-pk-hint').textContent = geht ? '' : passkeyHinweis(ANMELDE_INFO, 'zugang');
   if (geht && !$('#zg-pk-name').value) $('#zg-pk-name').value = passkeyNameVorschlag(pk);
+  // Bestätigung mit Passkey nur anbieten, wo Passkeys gehen
+  const pkBest = !!pk.length && geht;
   $('#zg-pw-info').textContent = ICH.hatPasswort
-    ? 'Zum Ändern das aktuelle Passwort eingeben – oder mit deinem Passkey bestätigen. Deine anderen Sitzungen enden dabei.'
-    : 'Du hast noch kein Passwort (Anmeldung nur mit Passkey). Ein Passwort ist der Ausweg, falls der Passkey einmal fehlt – zum Festlegen mit dem Passkey bestätigen.';
+    ? `Zum Ändern das aktuelle Passwort eingeben${pkBest ? ' – oder mit deinem Passkey bestätigen' : ''}. Deine anderen Sitzungen enden dabei.`
+    : pkBest ? 'Du hast noch kein Passwort (Anmeldung nur mit Passkey). Ein Passwort ist der Ausweg, falls der Passkey einmal fehlt – zum Festlegen mit dem Passkey bestätigen.'
+      : `Du hast noch kein Passwort (Anmeldung nur mit Passkey). Festlegen geht mit Passkey-Bestätigung über ${ANMELDE_INFO?.adresse || 'https://www.formsam.com'}.`;
   $('#zg-pw-alt-l').hidden = !ICH.hatPasswort;
   $('#zg-pw-btn').hidden = !ICH.hatPasswort;
-  $('#zg-pw-pk').hidden = !(pk.length && geht);
+  $('#zg-pw-pk').hidden = !pkBest;
   const n = ICH.sitzungen || 0;
   $('#zg-sitz').textContent = `${n} aktive Sitzung${n === 1 ? '' : 'en'} (je Gerät bzw. Browser eine). Eine Sitzung gilt 12 Stunden, nach 2 Stunden ohne Klick ist Schluss. Zuletzt angemeldet: ${datumKurz(ICH.lastLoginAt)}.`;
   $('#s-meinpw-text').textContent = `Angemeldet als ${ICH.name} (${ICH.rolle === 'inhaber' ? 'Inhaber' : 'Admin'}). Passwort, Passkeys und Sitzungen verwaltest du unter „Mein Zugang“.`;
@@ -2704,7 +2712,13 @@ async function passkeyHinzufuegen() {
   const btn = $('#zg-pk-btn');
   btn.disabled = true;
   try {
-    const s = await api('/api/admin/ich/passkey/start', { method: 'POST', body: '{}' });
+    let s = await api('/api/admin/ich/passkey/start', { method: 'POST', body: '{}' });
+    // länger als 10 Minuten nach der Anmeldung: erst bestätigen — danach ein eigener Klick, denn der Browser verlangt für den neuen
+    // Passkey eine frische Nutzeraktion (nach einer Passkey-Bestätigung wäre sie schon verbraucht)
+    if (s.code === 'bestaetigen') {
+      if (!await bestaetigen('Ein neuer Passkey ist ein weiterer Zugang zu deinem Konto', 'Passkey jetzt anlegen')) return;
+      s = await api('/api/admin/ich/passkey/start', { method: 'POST', body: '{}' });
+    }
     if (!s.ok) return toast(s.error || 'Passkey nicht möglich', 'err', 6000);
     let cred;
     try { cred = await navigator.credentials.create({ publicKey: erstellOptionen(s.optionen) }); } catch (e) { return toast(passkeyAbbruch(e), 'err', 6000); }
@@ -2715,6 +2729,65 @@ async function passkeyHinzufuegen() {
     renderZugang();
     toast(`Passkey „${r.passkey.name}“ angelegt – ab jetzt geht „Mit Passkey anmelden“.`, 'ok', 5000);
   } catch (e) { if (e?.message !== 'auth') toast(e?.message || 'Passkey nicht möglich', 'err'); } finally { btn.disabled = false; }
+}
+/**
+ * Frische Bestätigung (Server: 403 code 'bestaetigen', die Sitzung ist älter als 10 Minuten): mit dem Passwort oder einem eigenen
+ * Passkey — danach ist die Sitzung wieder 10 Minuten „frisch“. weiter = Text eines Knopfs, über den es danach weitergeht (für
+ * navigator.credentials.create, das einen eigenen Klick braucht). → Promise<boolean> (true = bestätigt)
+ */
+function bestaetigen(zweck, weiter = '') {
+  return new Promise((fertig) => {
+    const d = $('#dlg-bestaetigen'), err = $('#dlg-best-err'), pw = $('#dlg-best-pw'), ok = $('#dlg-best-ok'), pkBtn = $('#dlg-best-pk');
+    const mitPw = !!ICH?.hatPasswort, mitPk = !!ICH?.passkeys?.length && passkeyGeht(ANMELDE_INFO);
+    let erledigt = false;
+    const ende = (v) => { if (erledigt) return; erledigt = true; if (d.open) d.close(); pw.value = ''; fertig(v); };
+    $('#dlg-best-titel').textContent = '🔐 Kurz bestätigen';
+    $('#dlg-best-text').textContent = mitPw || mitPk
+      ? `${zweck}. Bitte bestätige kurz, dass du es bist – ${mitPw && mitPk ? 'mit deinem Passwort oder Passkey' : mitPw ? 'mit deinem Passwort' : 'mit deinem Passkey'}. Danach fragt der Admin 10 Minuten lang nicht noch einmal.`
+      : `${zweck}. Bitte bestätige kurz, dass du es bist: Melde dich dazu ab und neu an (mit Passkey über ${ANMELDE_INFO?.adresse || 'https://www.formsam.com'}) – danach geht es 10 Minuten lang ohne Nachfrage.`;
+    err.textContent = ''; pw.value = '';
+    $('#dlg-best-pw-l').hidden = !mitPw; ok.hidden = !mitPw; pkBtn.hidden = !mitPk;
+    ok.textContent = 'Bestätigen'; ok.disabled = false; pkBtn.disabled = false;
+    /** bestätigt: gleich fertig — oder (weiter) noch ein Klick auf den Weiter-Knopf */
+    const bestaetigt = () => {
+      if (!weiter) return ende(true);
+      $('#dlg-best-titel').textContent = '✓ Bestätigt';
+      $('#dlg-best-text').textContent = 'Danke – jetzt geht es weiter.';
+      $('#dlg-best-pw-l').hidden = true; pkBtn.hidden = true;
+      ok.hidden = false; ok.disabled = false; ok.textContent = weiter;
+      ok.onclick = () => ende(true);
+      ok.focus();
+    };
+    const senden = async (body, knopf) => {
+      knopf.disabled = true; err.textContent = '';
+      try {
+        const r = await api('/api/admin/ich/bestaetigen', { method: 'POST', body: JSON.stringify(body) });
+        if (!r.ok) { err.textContent = r.error || 'Nicht bestätigt'; if (r.feld === 'alt') pw.focus(); return; }
+        bestaetigt();
+      } finally { knopf.disabled = false; }
+    };
+    ok.onclick = () => { if (!pw.value) { err.textContent = 'Bitte dein Passwort eingeben.'; return pw.focus(); } senden({ alt: pw.value }, ok); };
+    pw.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } };
+    pkBtn.onclick = async () => {
+      err.textContent = '';
+      const s = await api('/api/admin/ich/bestaetigen/start', { method: 'POST', body: '{}' });
+      if (!s.ok) { err.textContent = s.error || 'Bestätigung nicht möglich'; return; }
+      let cred;
+      try { cred = await navigator.credentials.get({ publicKey: holOptionen(s.optionen) }); } catch (e) { err.textContent = passkeyAbbruch(e); return; }
+      await senden({ bestaetigung: { challengeId: s.challengeId, antwort: credZuJson(cred) } }, pkBtn);
+    };
+    for (const b of d.querySelectorAll('[data-best-abbruch]')) b.onclick = () => ende(false);
+    // geschlossen von außen (Esc, Abmeldung mitten in der Arbeit) → nicht bestätigt
+    d.addEventListener('close', () => ende(false), { once: true });
+    d.showModal();
+    if (mitPw) pw.focus(); else if (mitPk) pkBtn.focus();
+  });
+}
+/** Aufruf, der eine frische Sitzung braucht: bei 403 'bestaetigen' erst bestätigen, dann noch einmal */
+async function mitBestaetigung(zweck, aufruf) {
+  const r = await aufruf();
+  if (r?.code !== 'bestaetigen') return r;
+  return (await bestaetigen(zweck)) ? aufruf() : { ok: false, abgebrochen: true, error: 'Nicht bestätigt – nichts geändert.' };
 }
 /** Kleiner Eingabedialog (die Admin-Seite nutzt sonst keine Browser-prompts) — Name eines Passkeys */
 function nameAbfragen(titel, wert) {
@@ -2744,7 +2817,7 @@ async function passkeyUmbenennen(id) {
 }
 async function passkeyLoeschen(id) {
   const pk = ICH?.passkeys?.find((x) => x.id === id);
-  if (!pk || !confirm(`Passkey „${pk.name}“ löschen? Mit ihm kannst du dich danach nicht mehr anmelden (auf dem Gerät bleibt er liegen – dort bei Bedarf selbst entfernen).`)) return;
+  if (!pk || !confirm(`Passkey „${pk.name}“ löschen? Mit ihm kannst du dich danach nicht mehr anmelden, und damit geöffnete Sitzungen auf anderen Geräten enden (auf dem Gerät bleibt er liegen – dort bei Bedarf selbst entfernen).`)) return;
   const r = await api('/api/admin/ich/passkey/loeschen', { method: 'POST', body: JSON.stringify({ id }) });
   if (!r.ok) return toast(r.error || 'Nicht gelöscht', 'err', 6000);
   ICH = r.ich; renderZugang(); toast('Passkey gelöscht', 'ok');
@@ -2831,7 +2904,7 @@ async function benutzerEinladen(btn) {
   if (body.rolle === 'inhaber' && !confirm(`${body.name} als Inhaber einladen? Inhaber dürfen alles – auch Benutzer verwalten und Zugangsdaten ändern.`)) return;
   btn.disabled = true;
   try {
-    const r = await api('/api/admin/benutzer/einladen', { method: 'POST', body: JSON.stringify(body) });
+    const r = await mitBestaetigung('Eine Einladung ist ein neuer Zugang zum Admin', () => api('/api/admin/benutzer/einladen', { method: 'POST', body: JSON.stringify(body) }));
     if (!r.ok) { if (r.feld) $(`#bn-${r.feld}`)?.focus(); return toast(r.error || 'Nicht eingeladen', 'err', 6000); }
     $('#bn-name').value = ''; $('#bn-email').value = ''; $('#bn-rolle').value = 'admin';
     einladungslinkZeigen(r);
@@ -2856,7 +2929,8 @@ function benutzerOeffnen(id) {
   $('#dlg-benutzer').showModal();
 }
 async function benutzerAktion(pfad, body, okText) {
-  const r = await api(pfad, { method: 'POST', body: JSON.stringify(body) });
+  // neue Einladung verlangt eine frische Sitzung (Server 403 'bestaetigen') — die übrigen Aktionen nie
+  const r = await mitBestaetigung('Ein neuer Einladungslink ist ein Zugang zum Admin', () => api(pfad, { method: 'POST', body: JSON.stringify(body) }));
   if (!r.ok) { toast(r.error || 'Nicht gespeichert', 'err', 6000); return null; }
   if (okText) toast(okText, 'ok');
   await loadBenutzer();
@@ -2868,8 +2942,17 @@ async function benutzerSpeichern() {
   if (!b) return;
   const body = { id: b.id, name: $('#dlg-bn-name').value.trim(), email: $('#dlg-bn-email').value.trim() };
   if (!b.ich) { body.rolle = $('#dlg-bn-rolle').value; body.aktiv = $('#dlg-bn-aktiv').checked; }
-  if (!b.ich && b.aktiv && !body.aktiv && !confirm(`Zugang von ${b.name} deaktivieren? Alle Sitzungen enden sofort; Passkeys und Passwort bleiben gespeichert.`)) return;
-  if (await benutzerAktion('/api/admin/benutzer/aendern', body, 'Gespeichert')) $('#dlg-benutzer').close();
+  if (!b.ich && b.aktiv && !body.aktiv && !confirm(`Zugang von ${b.name} deaktivieren? Alle Sitzungen enden sofort; Passkeys und Passwort bleiben gespeichert${b.einladungBis ? ', die offene Einladung verfällt' : ''}.`)) return;
+  const r = await benutzerAktion('/api/admin/benutzer/aendern', body, '');
+  if (r) $('#dlg-benutzer').close();
+  if (r && !r.einladungVerworfen) toast('Gespeichert', 'ok');
+  // Die offene Einladung ging an die bisherige Adresse und gilt nicht mehr (Server) → gleich eine neue an die neue Adresse anbieten
+  if (r?.einladungVerworfen) {
+    if (r.benutzer.aktiv && confirm(`Gespeichert. Die offene Einladung ging an die bisherige Adresse und gilt nicht mehr.\n\nJetzt eine neue Einladung an ${r.benutzer.email} schicken?`)) {
+      const n = await benutzerAktion('/api/admin/benutzer/erneut', { id: r.benutzer.id }, 'Neue Einladung verschickt');
+      if (n) einladungslinkZeigen(n);
+    } else toast('Gespeichert – die offene Einladung gilt nicht mehr.', 'ok', 5000);
+  }
   if (b.ich) await ichLaden().then(renderNav);
 }
 async function benutzerErneut() {
@@ -2886,8 +2969,9 @@ async function benutzerLoeschen() {
 async function benutzerPasskeyWiderrufen(passkeyId) {
   const b = BENUTZER?.benutzer?.find((x) => x.id === BN_CUR);
   const pk = b?.passkeys?.find((x) => x.id === passkeyId);
-  if (!pk || !confirm(`Passkey „${pk.name}“ von ${b.name} widerrufen? Damit ist keine Anmeldung mehr möglich.`)) return;
-  await benutzerAktion('/api/admin/benutzer/passkey-widerrufen', { id: b.id, passkeyId }, 'Passkey widerrufen');
+  if (!pk || !confirm(`Passkey „${pk.name}“ von ${b.name} widerrufen? Damit ist keine Anmeldung mehr möglich, und ${b.ich ? 'damit geöffnete Sitzungen auf anderen Geräten' : `alle offenen Sitzungen von ${b.name}`} enden sofort.`)) return;
+  const r = await benutzerAktion('/api/admin/benutzer/passkey-widerrufen', { id: b.id, passkeyId }, '');
+  if (r) toast(`Passkey widerrufen${r.beendet ? ` – ${r.beendet} Sitzung${r.beendet === 1 ? '' : 'en'} beendet` : ''}`, 'ok');
 }
 
 // ---------------------------------------------------------------------------
@@ -2907,11 +2991,12 @@ function einrichtungStarten(token) {
     }
     ANMELDE_INFO = { passkey: r.passkey, adresse: r.adresse };
     $('#er-titel').textContent = `Willkommen, ${r.name}!`;
-    $('#er-text').textContent = `Richte deinen Zugang zum formsam-Admin ein (${r.email}, Rolle: ${r.rolle === 'inhaber' ? 'Inhaber' : 'Admin'}). Am bequemsten mit einem Passkey – ein Passwort ist der Ausweg, falls der Passkey einmal fehlt.`;
     const geht = passkeyGeht(ANMELDE_INFO);
+    $('#er-text').textContent = `Richte deinen Zugang zum formsam-Admin ein (${r.email}, Rolle: ${r.rolle === 'inhaber' ? 'Inhaber' : 'Admin'}). `
+      + (geht ? 'Am bequemsten mit einem Passkey – ein Passwort ist der Ausweg, falls der Passkey einmal fehlt.' : 'Leg dafür ein Passwort fest.');
     $('#er-pk-block').hidden = !geht;
     $('#er-pk-hint').hidden = geht;
-    $('#er-pk-hint').textContent = geht ? '' : passkeyHinweis(ANMELDE_INFO);
+    $('#er-pk-hint').textContent = geht ? '' : passkeyHinweis(ANMELDE_INFO, 'einrichtung');
     $('#er-pk-name').value = passkeyNameVorschlag();
     $('#er-form').hidden = false;
   });
