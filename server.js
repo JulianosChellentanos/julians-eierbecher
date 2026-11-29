@@ -17,7 +17,7 @@ import { isEmail, emailLokalFehler, ohneFinish, kontoName, kontoAdresse, pruefeK
 // Preisregel der Kasse (reine Rechnung ohne DOM) — der Server nimmt sie für den 30-Tage-Bezugspreis der Belege (aktionsBezug)
 import * as preisRegel from './public/js/pricing.js';
 // Entwürfe-Galerie (Abschnitt „Entwürfe-Galerie“): Vergleichsregel wie im Browser, Hilfen, Startbestand aus der Formenwelt, Mails
-import { galerieSig, KONF_STANDARD } from './public/js/galerie-regel.js';
+import { galerieSig, formSig, KONF_STANDARD } from './public/js/galerie-regel.js';
 import * as galerieLib from './lib/galerie.js';
 import { STUDIO_DESIGNS, designImage } from './public/js/studio-designs.js';
 import { adminGalerieEintrag, galerieEntscheidung } from './lib/mail-templates.js';
@@ -1062,6 +1062,7 @@ function loadGalerie() {
   // Eigenes Bild weg (Handarbeit, Sicherung ohne den Ordner) → gilt als ohne Bild
   for (const e of galerie) if (e.bildAt && !existsSync(galerieBildDatei(e.id))) delete e.bildAt;
   if (leer) galerieStartbestand();
+  erstellerKennungenNachholen();
   galerieBilderNachholen().catch((err) => console.error('Galerie: Bilder nicht übernommen:', err?.message || err));
 }
 /** Bestand ohne jedes Bild (vor den eigenen Bildern eingereicht): einmal das Vorschaubild des Codes als festes eigenes Bild übernehmen */
@@ -1136,7 +1137,47 @@ function galerieStartbestand() {
 }
 /** Öffentlich sichtbar: freigegeben, Design-Code vorhanden, Produkt bestellbar */
 const galerieSichtbar = (e) => e?.status === 'frei' && !!designs[e.code] && produktAktiv(designs[e.code].config?.product || 'vase');
-const galerieFuerAlle = (e, u = null) => galerieLib.galerieOeffentlich(e, { config: designs[e.code]?.config || null, viewerId: u?.id || null, geliked: !!u && (galerieLikes[e.id] || []).includes(u.id) });
+// Ersteller-Seiten („Mehr von <Anzeigename>“, /von/<Kennung>): je Konto eine zufällige öffentliche Kennung (user.erstellerKennung, 8 Zeichen
+// wie die Eintrag-IDs), angelegt mit der ersten Einreichung (Bestand: beim Start für Konten mit Einträgen). Sie verrät weder Konto-ID noch
+// E-Mail-Adresse; mit dem Konto gelöscht, ist auch die Seite weg. Name auf der Seite = Anzeigename des neuesten freigegebenen Entwurfs.
+// Nimmt der Ersteller am Empfehlungsprogramm teil (empfehlerVon: aktiv, nicht gesperrt, bestätigt, Programm an), geben Teilen-Seite
+// (/e/<id>), Ersteller-Seite und Einzelabruf seinen Empfehlungscode weiter — wie ein ?ref-Link (Galerie-Provision für den unveränderten
+// Entwurf, Link-Provision für die übrigen Positionen derselben Bestellung, lib/empfehlung.js provisionenBerechnen).
+function erstellerKennung(userId, { anlegen = false } = {}) {
+  const u = userId ? users.find((x) => x.id === userId) : null;
+  if (!u) return null;
+  if (galerieLib.ERSTELLER_RE.test(u.erstellerKennung || '')) return u.erstellerKennung;
+  if (!anlegen) return null;
+  let k;
+  do { k = ''; for (let i = 0; i < 8; i++) k += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)]; } while (users.some((x) => x.erstellerKennung === k));
+  u.erstellerKennung = k;
+  saveUsers().catch(speicherFehler('users.json'));
+  return k;
+}
+const erstellerMitKennung = (roh) => { const k = String(roh ?? '').trim().toUpperCase(); return galerieLib.ERSTELLER_RE.test(k) ? users.find((u) => u.erstellerKennung === k) || null : null; };
+/** Öffentlich sichtbare Entwürfe eines Kontos (neueste Freigabe zuerst) */
+const erstellerEintraege = (userId) => galerie.filter((e) => e.ownerUserId === userId && galerieSichtbar(e))
+  .sort((a, b) => String(b.freigegebenAt || '').localeCompare(String(a.freigegebenAt || '')));
+/** Empfehlungscode des Erstellers für Teilen-Links — nur, wenn er am Programm teilnimmt (sonst null) */
+const erstellerRef = (userId) => (userId ? empfehlerVon(userId)?.code || null : null);
+/** Ersteller-Seite eines Kontos → { kennung, name, anzahl, eintraege } oder null (ohne Kennung oder ohne freigegebenen Entwurf) */
+function erstellerInfo(u) {
+  if (!u || !galerieLib.ERSTELLER_RE.test(u.erstellerKennung || '')) return null;
+  const eintraege = erstellerEintraege(u.id);
+  if (!eintraege.length) return null;
+  return { kennung: u.erstellerKennung, name: eintraege[0].alias || 'formsam-Kundin', anzahl: eintraege.length, eintraege };
+}
+/** Bestand ohne Kennung (Einträge von vor den Ersteller-Seiten): einmal beim Start anlegen */
+function erstellerKennungenNachholen() {
+  let n = 0;
+  for (const id of new Set(galerie.filter((e) => e.ownerUserId).map((e) => e.ownerUserId))) {
+    const u = users.find((x) => x.id === id);
+    if (u && !galerieLib.ERSTELLER_RE.test(u.erstellerKennung || '')) { erstellerKennung(id, { anlegen: true }); n++; }
+  }
+  if (n) console.log(`🖼️  Galerie: ${n} Ersteller-Seite(n) für vorhandene Einträge angelegt (/von/<Kennung>)`);
+}
+const galerieFuerAlle = (e, u = null, { mitRef = false } = {}) => galerieLib.galerieOeffentlich(e, { config: designs[e.code]?.config || null, viewerId: u?.id || null,
+  geliked: !!u && (galerieLikes[e.id] || []).includes(u.id), ersteller: erstellerKennung(e.ownerUserId), ref: mitRef ? erstellerRef(e.ownerUserId) : null });
 /** Eintrag aus Sicht der Einreicherin (Konto): mit Status und Ablehnungsgrund, Teilen-Adresse nur freigegeben (relativ, der Browser setzt seine Adresse davor) */
 const galerieMein = (e) => ({
   id: e.id, code: e.code, titel: e.titel, beschreibung: e.beschreibung, alias: e.alias, status: e.status, statusText: galerieLib.STATUS_LABEL[e.status] || e.status,
@@ -1254,7 +1295,9 @@ async function galerieMailEntscheidung(e, ergebnis) {
   if (!u || !isEmail(u.email)) return;
   const baseUrl = baseUrlFor(settings);
   const name = kontoMailName(u.name);
-  const m = galerieEntscheidung({ eintrag: e, user: { name }, ergebnis, settings, baseUrl, teilenLink: ergebnis === 'frei' ? `${baseUrl}/e/${e.id}` : '' });
+  const info = ergebnis === 'frei' ? erstellerInfo(u) : null;
+  const m = galerieEntscheidung({ eintrag: e, user: { name }, ergebnis, settings, baseUrl, teilenLink: ergebnis === 'frei' ? `${baseUrl}/e/${e.id}` : '',
+    erstellerLink: info ? `${baseUrl}/von/${info.kennung}` : '' });
   await mailer.queue({ to: { name, email: u.email }, subject: m.subject, text: m.text, html: m.html, kind: `galerie-${ergebnis}`, ref: e.id });
 }
 const methodeFalsch = (res, allow) => { res.setHeader('Allow', allow); return send(res, 405, { ok: false, error: 'Methode nicht erlaubt' }); };
@@ -1288,7 +1331,11 @@ async function galerieAdminWerte(b, { mitAlias = false } = {}) {
 const galerieAdminSicht = (e) => {
   const u = e.ownerUserId ? users.find((x) => x.id === e.ownerUserId) : null;
   const gleich = codeSig(e.code) ? galerieGleiche(codeSig(e.code), e.id).map((x) => ({ id: x.id, titel: x.titel, status: x.status, wer: galerieWer(x) })) : [];
-  return { ...e, bildUrl: galerieLib.galerieBild(e), ki: galerieLib.kiBild(e.bild), config: designs[e.code]?.config || null, teilenUrl: `/e/${e.id}`, gleich,
+  // gleiche Form in anderer Farbe (bloß umgefärbter fremder oder formsam-Entwurf?) — nur ein Hinweis für die Moderation
+  const form = designs[e.code] ? formSig(designs[e.code].config) : null;
+  const gleicheForm = form ? galerie.filter((x) => x.id !== e.id && x.status !== 'abgelehnt' && designs[x.code] && codeSig(x.code) !== codeSig(e.code) && formSig(designs[x.code].config) === form)
+    .map((x) => ({ id: x.id, titel: x.titel, status: x.status, wer: galerieWer(x) })) : [];
+  return { ...e, bildUrl: galerieLib.galerieBild(e), ki: galerieLib.kiBild(e.bild), config: designs[e.code]?.config || null, teilenUrl: `/e/${e.id}`, gleich, gleicheForm,
     konto: e.ownerUserId ? (u ? { name: u.name, email: u.email, bestaetigt: !!u.emailVerifiedAt } : { geloescht: true }) : null };
 };
 
@@ -1302,15 +1349,25 @@ async function galerieRoute(req, res, p, url) {
     const sort = url.searchParams.get('sort') === 'neu' ? 'neu' : 'beliebt';
     const von = ganzzahl(url.searchParams.get('von'), 0, 100000, 0), anzahl = ganzzahl(url.searchParams.get('anzahl'), 1, GALERIE_SEITE_MAX, 12);
     const u = userFromReq(req);
-    const liste = galerieLib.galerieSortieren(galerie.filter(galerieSichtbar), sort);
-    return send(res, 200, { ok: true, sort, von, gesamt: liste.length, mehr: von + anzahl < liste.length, eintraege: liste.slice(von, von + anzahl).map((e) => galerieFuerAlle(e, u)) });
+    // ?ersteller=<Kennung>: nur die Entwürfe einer Person (Ersteller-Seite /von/<Kennung>, „Mehr von …“) — mit Name und ggf. Empfehlungscode
+    let ersteller = null;
+    if (url.searchParams.has('ersteller')) {
+      const info = erstellerInfo(erstellerMitKennung(url.searchParams.get('ersteller')));
+      if (!info) return send(res, 404, { ok: false, code: 'ersteller', error: 'Diese Entwürfe gibt es nicht (mehr) in der Galerie.' });
+      const k = erstellerMitKennung(info.kennung);
+      ersteller = { kennung: info.kennung, name: info.name, anzahl: info.anzahl, ...(erstellerRef(k.id) ? { ref: erstellerRef(k.id) } : {}), eigene: !!u && u.id === k.id };
+    }
+    const liste = galerieLib.galerieSortieren(galerie.filter((e) => galerieSichtbar(e) && (!ersteller || e.ownerUserId === erstellerMitKennung(ersteller.kennung)?.id)), sort);
+    return send(res, 200, { ok: true, sort, von, gesamt: liste.length, mehr: von + anzahl < liste.length, ...(ersteller ? { ersteller } : {}), eintraege: liste.slice(von, von + anzahl).map((e) => galerieFuerAlle(e, u)) });
   }
   // --- Konto: eigene Einträge
   if (p === '/api/galerie/meine') {
     if (!lesen) return methodeFalsch(res, 'GET, HEAD');
     const u = userFromReq(req);
     if (!u) return send(res, 401, { ok: false, code: 'anmelden', error: 'Nicht angemeldet' });
-    return send(res, 200, { ok: true, eintraege: galerie.filter((e) => e.ownerUserId === u.id).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map(galerieMein) });
+    const info = erstellerInfo(u);   // eigene Seite (/von/<Kennung>), sobald ein Entwurf freigegeben ist
+    return send(res, 200, { ok: true, eintraege: galerie.filter((e) => e.ownerUserId === u.id).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map(galerieMein),
+      seite: info ? { url: `/von/${info.kennung}`, name: info.name, anzahl: info.anzahl } : null, empfehlung: !!erstellerRef(u.id) });
   }
   // --- Konto: Entwurf einreichen (nur mit bestätigter E-Mail-Adresse); wartet auf die Freigabe, der Shop bekommt eine Mail
   if (p === '/api/galerie/einreichen') {
@@ -1326,6 +1383,9 @@ async function galerieRoute(req, res, p, url) {
     if (beschreibung.error) return send(res, 400, { ok: false, feld: 'beschreibung', error: beschreibung.error });
     const alias = galerieLib.aliasAus(b.alias);
     if (alias.error) return send(res, 400, { ok: false, feld: 'alias', error: alias.error });
+    // öffentlicher Name wie im Empfehlungsprogramm: nicht der Shopname, keine Web-/E-Mail-Adressen (sähe sonst aus wie ein formsam-Entwurf)
+    const aliasMarke = empf.aliasAus(alias.text, { marken: [BRAND] });
+    if (aliasMarke.error) return send(res, 400, { ok: false, feld: 'alias', error: aliasMarke.error });
     const bild = galerieLib.galerieBildAus(b.bild);   // im Browser gerendertes Bild des Entwurfs (fehlt es: Vorschaubild des Codes)
     if (bild.error) return send(res, 400, { ok: false, feld: 'bild', error: bild.error });
     const cfg = b.config;
@@ -1355,6 +1415,7 @@ async function galerieRoute(req, res, p, url) {
     const e = { id: newGalerieId(), code: dc.code, titel: titel.text, beschreibung: beschreibung.text, alias: alias.text, ownerUserId: u.id, status: 'wartet', ablehnGrund: '',
       hervorgehoben: false, sort: 0, bild: null, likes: 0, bestellt: 0, createdAt: jetzt, freigegebenAt: null, einverstandenAt: jetzt, einverstandenFassung: galerieLib.EINWILLIGUNG_FASSUNG };
     galerie.push(e);
+    erstellerKennung(u.id, { anlegen: true });   // Ersteller-Seite /von/<Kennung> (öffentlich erst mit dem ersten freigegebenen Entwurf)
     // Bild fest am Eintrag: das mitgeschickte, sonst eine Kopie des Vorschaubilds des Codes; ohne Bild wartet der Eintrag (der Admin wählt eins)
     try { if (bild.jpeg) await galerieBildSchreiben(e, bild.jpeg); else await galerieBildVomCode(e); } catch (err) { console.error(`Galerie: Bild zu ${e.id} nicht gespeichert:`, err?.message || err); }
     await saveGalerie();
@@ -1381,7 +1442,7 @@ async function galerieRoute(req, res, p, url) {
     if (!m[2]) {
       if (!lesen) return methodeFalsch(res, 'GET, HEAD');
       if (!e || !galerieSichtbar(e)) return send(res, 404, { ok: false, error: 'Diesen Entwurf gibt es nicht (mehr) in der Galerie.' });
-      return send(res, 200, { ok: true, eintrag: galerieFuerAlle(e, u) });
+      return send(res, 200, { ok: true, eintrag: galerieFuerAlle(e, u, { mitRef: true }) });
     }
     if (req.method !== 'POST') return methodeFalsch(res, 'POST');
     if (m[2] === 'zurueckziehen') {
@@ -1444,14 +1505,18 @@ async function galerieRoute(req, res, p, url) {
         const w = await galerieAdminWerte(b, { mitAlias: !!e.ownerUserId });
         if (w.error) return send(res, 400, { ok: false, error: w.error });
         const { bildVomCode, ...werte } = w.werte;
+        // freigegeben heißt: mit Bild (wie bei der Freigabe) — „kein Bild“ nur, wenn das eigene Bild des Eintrags bleibt
+        if (e.status === 'frei' && werte.bild === null && !bildVomCode && !e.bildAt) return send(res, 400, { ok: false, feld: 'bild', error: 'Ein freigegebener Entwurf braucht ein Bild – bitte eines aus der Liste wählen (oder das Vorschaubild des Design-Codes übernehmen), sonst erst verstecken.' });
         if (bildVomCode && !(await galerieBildVomCode(e))) return send(res, 400, { ok: false, feld: 'bild', error: 'Für diesen Design-Code gibt es kein Vorschaubild – bitte ein Bild aus der Liste wählen.' });
         Object.assign(e, werte);
         break;
       }
-      case 'loeschen': galerieEntfernen(e.id); console.log(`🖼️  Galerie: Eintrag ${e.id} im Admin gelöscht`); return send(res, 200, { ok: true, geloescht: true });
+      case 'loeschen': galerieEntfernen(e.id); console.log(`🖼️  Galerie: Eintrag ${e.id} von ${adminName(req)} gelöscht`); return send(res, 200, { ok: true, geloescht: true });
       default: return send(res, 400, { ok: false, error: 'Unbekannte Aktion (freigeben | ablehnen | verstecken | bearbeiten | loeschen)' });
     }
     await saveGalerie();
+    if (e.status !== vorher) console.log(`🖼️  Galerie: Eintrag ${e.id} von ${adminName(req)} ${{ frei: 'freigegeben', abgelehnt: 'abgelehnt', versteckt: 'versteckt' }[e.status] || e.status}`);
+    else if (b.aktion === 'bearbeiten') console.log(`🖼️  Galerie: Eintrag ${e.id} von ${adminName(req)} bearbeitet`);
     send(res, 200, { ok: true, eintrag: galerieAdminSicht(e) });
     // Mail an die Einreicherin: Freigabe einmal (nicht beim erneuten Einblenden), Ablehnung bei jedem Wechsel nach „abgelehnt“
     if (b.aktion === 'freigeben' && vorher !== 'frei' && e.ownerUserId && !e.freigabeMailAt) {
@@ -1481,12 +1546,13 @@ async function galerieRoute(req, res, p, url) {
     if (!e.bild && !(await galerieBildVomCode(e))) return send(res, 400, { ok: false, feld: 'bild', error: 'Für diesen Design-Code gibt es noch kein Vorschaubild – bitte ein Bild wählen oder den Code einmal im Shop öffnen (dann entsteht es).' });
     galerie.push(e);
     await saveGalerie();
+    console.log(`🖼️  Galerie: formsam-Entwurf ${e.id} (${code}) von ${adminName(req)} angelegt`);
     return send(res, 200, { ok: true, eintrag: galerieAdminSicht(e) });
   }
   return false;
 }
 
-/** Seiten der Galerie: /entwuerfe (Startseite, js/galerie.js springt zum Bereich) und Teilen-Seiten /e/<id> → false, wenn nicht zuständig */
+/** Seiten der Galerie: /entwuerfe (Startseite, js/galerie.js springt zum Bereich), Teilen-Seiten /e/<id> und Ersteller-Seiten /von/<Kennung> → false, wenn nicht zuständig */
 async function galerieSeite(req, res, p, url) {
   if (p === '/entwuerfe/') { res.writeHead(301, { Location: `/entwuerfe${url.search}`, 'Cache-Control': 'no-cache' }); return res.end(); }
   if (p === '/entwuerfe') {
@@ -1494,15 +1560,28 @@ async function galerieSeite(req, res, p, url) {
     if (!sp) return false;
     return sendeGepackt(req, res, 200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' }, 'startseite', sp.html, { etagBasis: sp.basis });
   }
+  // Empfehlungscode für die Weiterleitung: ein ?ref an der aufgerufenen Adresse (jemand teilt mit seinem eigenen Link) geht vor, sonst der
+  // des Erstellers, falls er am Empfehlungsprogramm teilnimmt — geprüft wird er im Shop wie jeder ?ref-Link (und noch einmal in der Kasse)
+  const refAus = (userId) => (empfehlungAktiv() ? empf.codeNorm(url.searchParams.get('ref')) || erstellerRef(userId) : null);
+  const vorschau = (html) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex, follow', 'Content-Length': Buffer.byteLength(html) });
+    return res.end(req.method === 'HEAD' ? undefined : html);
+  };
+  const base = oeffentlicheAdresse();
+  const mv = p.match(/^\/von\/([A-Za-z0-9]{8})\/?$/);
+  if (mv) {
+    const u = erstellerMitKennung(mv[1]);
+    const info = erstellerInfo(u);
+    if (!info) return sendNichtGefunden(req, res, p, url);
+    const bild = galerieLib.galerieBild(info.eintraege[0]) || '/img/brand/og.jpg';
+    return vorschau(galerieLib.erstellerSeite(info, { base, bild: `${base}${bild}`, bildLokal: bild, masse: await galerieBildMasse(info.eintraege[0], bild), ref: refAus(u.id) }));
+  }
   const m = p.match(/^\/e\/([A-Za-z0-9]{8})\/?$/);
   if (!m) return false;
   const e = galerie.find((x) => x.id === galerieIdAus(m[1]));
   if (!e || !galerieSichtbar(e)) return sendNichtGefunden(req, res, p, url);
-  const base = oeffentlicheAdresse();
   const bild = galerieLib.galerieBild(e) || '/img/brand/og.jpg';   // ohne Bild (nur Handarbeit) das Vorschaubild der Startseite
-  const html = galerieLib.teilenSeite(e, { base, bild: `${base}${bild}`, bildLokal: bild, masse: await galerieBildMasse(e, bild) });
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex, follow', 'Content-Length': Buffer.byteLength(html) });
-  return res.end(req.method === 'HEAD' ? undefined : html);
+  return vorschau(galerieLib.teilenSeite(e, { base, bild: `${base}${bild}`, bildLokal: bild, masse: await galerieBildMasse(e, bild), ref: refAus(e.ownerUserId) }));
 }
 
 const saveSessions = speicherKette(SESS_FILE, () => JSON.stringify(sessions));
@@ -1587,6 +1666,7 @@ const userByResetToken = (token) => userByToken(token, 'reset');
  * → Zahl der Bestellungen, die zum Konto gehörten
  */
 async function kontoLoeschen(u, wer) {
+  await empfSperreMerken(u).catch(speicherFehler('empfehlung-sperren.json'));   // Empfehlungsprogramm: Sperre ohne Kontodaten behalten
   const i = users.indexOf(u);
   if (i >= 0) users.splice(i, 1);
   sitzungenBeenden(u.id);
@@ -3229,11 +3309,17 @@ function fremdeAnfrage(req) {
   return null;
 }
 const isAdmin = (req) => adminAnfragen.has(req);
+/** Admin-Sitzung frisch (kurz nach Anmeldung oder Bestätigung, ADMIN_FRISCH_MS) — das Kopf-Passwort beweist sich bei jeder Anfrage neu */
+const adminFrisch = (req) => { const info = adminAnfragen.get(req); return !!info && (info.via === 'kopf' || Math.max(info.daten?.createdAt || 0, info.daten?.bestaetigtAt || 0) > Date.now() - ADMIN_FRISCH_MS); };
 const adminVon = (req) => adminAnfragen.get(req)?.admin || null;
 const isInhaber = (req) => adminVon(req)?.rolle === 'inhaber';
 // Routen nur für den Inhaber — zentral oben im Request-Handler geprüft (403 für die Rolle „admin“). Neue Admin-Routen mit
 // Zugangsdaten, Benutzern oder Komplett-Exporten von Kundendaten hier eintragen (Felder der Einstellungen: adminZugangsdatenGeaendert)
-const NUR_INHABER = [/^\/api\/admin\/benutzer(\/|$)/, /^\/api\/admin\/export$/, /^\/api\/admin\/orders\.csv$/];
+// Empfehlungsprogramm: Einstellungen (Sätze), Auszahlungen (erledigen, Guthaben-Code, selbst anlegen) und ihr CSV-Export sind Geld und
+// Bankdaten → nur der Inhaber; eigene Sätze und Sperren einzelner Teilnehmer prüft die Route /api/admin/empfehlung/teilnehmer selbst
+// (den Anzeigenamen ändern darf auch ein Admin, wie die Galerie-Moderation)
+const NUR_INHABER = [/^\/api\/admin\/benutzer(\/|$)/, /^\/api\/admin\/export$/, /^\/api\/admin\/orders\.csv$/,
+  /^\/api\/admin\/empfehlung\/(einstellungen|anlegen|auszahlung|auszahlungen\.csv)$/];
 const NUR_INHABER_FEHLER = { ok: false, code: 'rolle', error: 'Das darf nur der Inhaber.' };
 /**
  * Einstellungen speichern mit Rolle „admin“: ändert der (geprüfte) Patch Zugangsdaten? → Bereich als Text, sonst ''.
@@ -4956,6 +5042,20 @@ let auszahlungen = [];
 /** Beim Start: data/auszahlungen.json (fehlt → leer; unlesbar → Startabbruch wie users.json, es geht um Geld) */
 function loadAuszahlungen() {
   auszahlungen = ladeDatei(AUSZAHLUNG_FILE, { pruefe: (v) => { if (!Array.isArray(v)) throw new Error('keine Liste'); return v.filter((a) => a && typeof a === 'object'); } }) || [];
+  empfSperrenGeloescht = ladeDatei(EMPF_SPERREN_FILE, { pruefe: (v) => { if (!Array.isArray(v)) throw new Error('keine Liste'); return v.filter((x) => x && typeof x.userId === 'string'); }, beiseite: true }) || [];
+}
+// Gesperrte Teilnehmer, deren Konto danach gelöscht wurde: [{ userId, code, gesperrtAt, geloeschtAt }] — ohne Namen und E-Mail-Adresse.
+// So zeigt der Admin an der Zeile „Konto gelöscht“ weiter, dass Provision aus einem Verstoß dabei sein kann (vor einer Auszahlung auf
+// Nachricht prüfen). Fehlt die Datei, ist sie leer; eine beschädigte wird beiseitegelegt (es geht nur um den Hinweis).
+const EMPF_SPERREN_FILE = path.join(DATA, 'empfehlung-sperren.json');
+let empfSperrenGeloescht = [];
+const saveEmpfSperren = speicherKette(EMPF_SPERREN_FILE, () => JSON.stringify(empfSperrenGeloescht, null, 2));
+/** Konto wird gelöscht (kontoLoeschen): war die Teilnahme gesperrt, die Sperre ohne Kontodaten vermerken */
+async function empfSperreMerken(u) {
+  const e = u?.empfehlung;
+  if (!e || typeof e !== 'object' || e.gesperrt !== true || empfSperrenGeloescht.some((x) => x.userId === u.id)) return;
+  empfSperrenGeloescht.push({ userId: u.id, code: String(e.code || ''), gesperrtAt: e.gesperrtAt || null, geloeschtAt: new Date().toISOString() });
+  await saveEmpfSperren();
 }
 const saveAuszahlungen = speicherKette(AUSZAHLUNG_FILE, () => JSON.stringify(auszahlungen, null, 2));
 // Änderungen an den Auszahlungen nacheinander (Anforderung prüft den verfügbaren Betrag und legt im selben Schritt an — zwei
@@ -5016,7 +5116,7 @@ function provisionenFesthalten(order) {
   if (!empfehlungAktiv() || (!order.empfehlung && !galerie)) return;
   const empfaenger = (id) => {
     const e = empfehlerVon(id);
-    return e ? { userId: e.userId, email: users.find((u) => u.id === id)?.email || '', prozent: e.prozent } : null;
+    return e ? { userId: e.userId, email: users.find((u) => u.id === id)?.email || '', code: e.code, prozent: e.prozent } : null;
   };
   order.provisionen = empf.provisionenBerechnen(order, { empfaenger, prozentLink: settings.empfehlung.prozent, prozentGalerie: settings.empfehlung.prozentGalerie,
     halteTage: settings.empfehlung.halteTage });   // Haltefrist steht wie Satz und Grundlage ab jetzt fest (/mitmachen § 4, § 10)
@@ -5079,7 +5179,7 @@ async function kontoEmpfehlung(u) {
   };
 }
 /** Bereich „Empfehlungen“ im Admin: Einstellungen, Teilnehmer mit Summen, Auszahlungen (mit vollständigem Ziel), Provisionen je Bestellung */
-async function adminEmpfehlung() {
+async function adminEmpfehlung({ inhaber = true } = {}) {
   const orders = await listOrders();
   const opts = provisionOpts();
   const teilnehmer = users.filter((u) => u.empfehlung && typeof u.empfehlung === 'object').map((u) => ({
@@ -5095,14 +5195,16 @@ async function adminEmpfehlung() {
   for (const o of orders) {
     for (const p of Array.isArray(o.provisionen) ? o.provisionen : []) {
       if (!p?.userId || bekannt.has(p.userId)) continue;
-      const code = o.empfehlung?.userId === p.userId ? o.empfehlung.code : '';
+      // Code: seit dem Zusammenführen mit der Galerie in jeder Provision (auch einer reinen Galerie-Provision), ältere über den Link
+      const code = empf.codeNorm(p.code) || (o.empfehlung?.userId === p.userId ? o.empfehlung.code : '');
       if (!geloescht.has(p.userId) || code) geloescht.set(p.userId, code || geloescht.get(p.userId) || '');
     }
   }
   for (const a of auszahlungen) if (a.userId && !bekannt.has(a.userId)) geloescht.set(a.userId, a.code || geloescht.get(a.userId) || '');
   for (const [userId, code] of geloescht) {
     const summen = empf.teilnehmerSummen(userId, orders, auszahlungen, opts);
-    if (summenOffen(summen)) teilnehmer.push({ userId, geloescht: true, name: '', email: '', emailVerified: false, code, alias: '', aktiv: false, gesperrt: false, prozent: null, beigetretenAt: null, beendetAt: null, bedingungenFassung: '', summen });
+    const sperre = empfSperrenGeloescht.find((x) => x.userId === userId);   // vor dem Löschen gesperrt (Verstoß) → im Admin sichtbar lassen
+    if (summenOffen(summen)) teilnehmer.push({ userId, geloescht: true, name: '', email: '', emailVerified: false, code: code || sperre?.code || '', alias: '', aktiv: false, gesperrt: !!sperre, ...(sperre?.gesperrtAt ? { gesperrtAt: sperre.gesperrtAt } : {}), prozent: null, beigetretenAt: null, beendetAt: null, bedingungenFassung: '', summen });
   }
   const bestellungen = {};
   for (const o of orders) {
@@ -5116,7 +5218,12 @@ async function adminEmpfehlung() {
   return {
     ok: true, einstellungen: settings.empfehlung, rev: settings.rev, teilnehmer, bestellungen,
     auszahlungen: auszahlungen.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))
-      .map((a) => ({ ...a, ...(a.ziel && a.art === 'ueberweisung' ? { ziel: empf.ibanGruppiert(a.ziel) } : {}), name: konto(a.userId)?.name || '', email: konto(a.userId)?.email || '', kontoGeloescht: !konto(a.userId) })),
+      .map((a) => {
+        // Rolle „admin“ erledigt keine Auszahlungen (nur der Inhaber) → sieht IBAN bzw. PayPal-Adresse nur maskiert, ohne Kontoinhaber
+        const { ziel, kontoinhaber, ...rest } = a;
+        const bank = inhaber ? { ...(ziel ? { ziel: a.art === 'ueberweisung' ? empf.ibanGruppiert(ziel) : ziel } : {}), ...(kontoinhaber ? { kontoinhaber } : {}) } : {};
+        return { ...rest, ...bank, name: konto(a.userId)?.name || '', email: konto(a.userId)?.email || '', kontoGeloescht: !konto(a.userId) };
+      }),
   };
 }
 /**
@@ -5145,15 +5252,16 @@ function auszahlungAnfordern(u, angaben) {
  * Betrag höchstens der verfügbare (Teilbetrag erlaubt, etwa ohne Provisionen aus einem Verstoß), höchstens eine offene Anforderung;
  * erledigt wird sie wie eine Anforderung (Guthaben-Code, „Ausgezahlt …“, „Ablehnen …“). Ohne IBAN/PayPal-Adresse — die kennt der Admin.
  */
-function auszahlungAnlegen(userId, { betrag, art, notiz }) {
+function auszahlungAnlegen(userId, { betrag, art, notiz, von = '' }) {
   return mitAuszahlungen(async () => {
     if (auszahlungen.some((a) => a.userId === userId && a.status === 'offen')) return { status: 409, error: 'Für dieses Konto ist schon eine Auszahlung angefordert – bitte die zuerst erledigen.' };
     const s = summenFuer(userId, await listOrders());
     if (!(s.verfuegbar > 0)) return { status: 409, error: 'Für dieses Konto ist gerade nichts auszahlbar.' };
     if (betrag > s.verfuegbar + 0.005) return { status: 400, error: `Höchstens ${money(s.verfuegbar)} (auszahlbar).` };
     const u = users.find((x) => x.id === userId) || null;
-    const code = u?.empfehlung?.code || auszahlungen.filter((a) => a.userId === userId).map((a) => a.code).filter(Boolean).pop() || '';
-    const a = { id: newAuszahlungId(), userId, code, at: new Date().toISOString(), betrag, art, status: 'offen', angelegt: 'admin', ...(notiz ? { notiz } : {}) };
+    const code = u?.empfehlung?.code || auszahlungen.filter((a) => a.userId === userId).map((a) => a.code).filter(Boolean).pop()
+      || (await listOrders()).flatMap((o) => (Array.isArray(o.provisionen) ? o.provisionen : []).filter((x) => x?.userId === userId).map((x) => empf.codeNorm(x.code))).filter(Boolean).pop() || '';
+    const a = { id: newAuszahlungId(), userId, code, at: new Date().toISOString(), betrag, art, status: 'offen', angelegt: 'admin', ...(von ? { angelegtVon: von } : {}), ...(notiz ? { notiz } : {}) };
     auszahlungen.push(a);
     await saveAuszahlungen();
     return { auszahlung: a };
@@ -5228,10 +5336,11 @@ function robotsTxt() {
   return ['User-agent: *', 'Disallow: /admin', 'Disallow: /orders/', 'Disallow: /api/admin/', 'Disallow: /api/auth/', '',
     `Sitemap: ${oeffentlicheAdresse()}/sitemap.xml`, ''].join('\n');
 }
-/** sitemap.xml: Startseite und die Rechtsseiten aus LEGAL_ROUTES (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
+/** sitemap.xml: Startseite, /entwuerfe und die Rechtsseiten aus LEGAL_ROUTES (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
 function sitemapXml() {
   const base = oeffentlicheAdresse();
-  const urls = ['/', ...LEGAL_ROUTES.map((r) => `/${r}`)].map((u) => `  <url><loc>${esc(base + u)}</loc></url>`);
+  // /entwuerfe (Startseite mit Sprung zu „Entwürfe zum Nachbestellen“), solange dort etwas steht; Teilen- und Ersteller-Seiten nicht (noindex)
+  const urls = ['/', ...(galerie.some(galerieSichtbar) ? ['/entwuerfe'] : []), ...LEGAL_ROUTES.map((r) => `/${r}`)].map((u) => `  <url><loc>${esc(base + u)}</loc></url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 /**
@@ -6267,6 +6376,8 @@ async function anfrageBearbeiten(req, res) {
         anbieter: (({ name, owner, street, zip, city, country, email }) => ({ name: name || BRAND, owner, street, zip, city, country, email }))(settings.company || {}),
         // Druckdatei-Download im Konfigurator (Admin → System; false = keine Download-Knöpfe) und Empfehlungsprogramm an/aus
         stlDownload: settings.shop?.stlDownload !== false, empfehlung: empfehlungAktiv(),
+        // Sätze für den Abschnitt „Mit formsam Geld verdienen“ der Startseite (nur bei laufendem Programm): Galerie-Entwürfe und Link
+        empfehlungSaetze: empfehlungAktiv() ? { galerie: settings.empfehlung.prozentGalerie, link: settings.empfehlung.prozent } : null,
       });
     }
     // --- Kundenkonten
@@ -6570,7 +6681,7 @@ async function anfrageBearbeiten(req, res) {
         }
         // Auszahlung anfordern: als Guthaben-Code oder per Überweisung/PayPal (IBAN bzw. Adresse nur in dieser Anforderung)
         if (!e) return send(res, 409, { ok: false, error: 'Du nimmst nicht am Empfehlungsprogramm teil.' });
-        const art = typeof body.art === 'string' && empf.AUSZAHLUNG_ARTEN[body.art] ? body.art : null;
+        const art = empf.auszahlungsArt(body.art);   // nur eigene Schlüssel — „toString“, „__proto__“ … sind keine Art
         if (!art) return send(res, 400, { ok: false, feld: 'art', error: 'Bitte wähle, wie du dein Geld bekommen möchtest.' });
         const angaben = { art };
         if (art === 'ueberweisung') {
@@ -6606,7 +6717,10 @@ async function anfrageBearbeiten(req, res) {
     // Admin: Bereich „Empfehlungen“ (Einstellungen, Teilnehmer, Auszahlungen, CSV)
     if (p === '/api/admin/empfehlung' || p.startsWith('/api/admin/empfehlung/')) {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
-      if (req.method === 'GET' && p === '/api/admin/empfehlung') return send(res, 200, await adminEmpfehlung());
+      // Rollen: Einstellungen, Auszahlungen und CSV nur Inhaber (NUR_INHABER, oben im Request-Handler); Protokollzeilen nennen den Benutzer
+      const inhaber = isInhaber(req), wer = adminName(req);
+      const uebersicht = () => adminEmpfehlung({ inhaber });
+      if (req.method === 'GET' && p === '/api/admin/empfehlung') return send(res, 200, await uebersicht());
       if (req.method === 'GET' && p === '/api/admin/empfehlung/auszahlungen.csv') {
         const konto = (id) => { const u = users.find((x) => x.id === id); return u ? { name: u.name, email: u.email, code: u.empfehlung?.code } : null; };
         const datum = (iso) => (iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleString('de-DE', { timeZone: TZ }) : '');
@@ -6619,9 +6733,13 @@ async function anfrageBearbeiten(req, res) {
         if (body.baseRev !== undefined && body.baseRev !== settings.rev) return send(res, 409, { ok: false, code: 'stand', error: 'Inzwischen geändert – bitte neu laden', rev: settings.rev });
         let neu;
         try { neu = empf.einstellungenAus(body.einstellungen, settings.empfehlung); } catch (err) { return send(res, err.httpCode || 400, { ok: false, error: err.message }); }
+        const vorher = settings.empfehlung;
         settings.empfehlung = neu;
         settings.rev = (settings.rev || 0) + 1;
         await saveSettings();
+        if (JSON.stringify(vorher) !== JSON.stringify(neu)) {
+          console.log(`🤝 Empfehlungsprogramm: Einstellungen von ${wer} gespeichert – ${neu.aktiv ? 'an' : 'aus'}, Link ${neu.prozent} %, Galerie ${neu.prozentGalerie} %, Haltefrist ${neu.halteTage} Tage, Auszahlung ab ${money(neu.mindestAuszahlung)}`);
+        }
         return send(res, 200, { ok: true, einstellungen: settings.empfehlung, rev: settings.rev });
       }
       if (req.method === 'POST' && p === '/api/admin/empfehlung/teilnehmer') {
@@ -6634,6 +6752,8 @@ async function anfrageBearbeiten(req, res) {
           else { try { prozent = empf.prozentAus(body.prozent, 'Eigener Satz'); } catch (err) { return send(res, 400, { ok: false, error: err.message }); } }
         }
         if (body.gesperrt !== undefined && typeof body.gesperrt !== 'boolean') return send(res, 400, { ok: false, error: 'Sperre: an oder aus (true/false)' });
+        // Eigener Satz und Sperre sind Geld → nur der Inhaber; den Anzeigenamen ändern (Moderation) darf auch ein Admin
+        if ((body.prozent !== undefined || body.gesperrt !== undefined) && !inhaber) return send(res, 403, NUR_INHABER_FEHLER);
         // Anzeigename ändern (unpassender Name — /mitmachen § 2): dieselbe Prüfung wie bei der Teilnahme
         let alias;
         if (body.alias !== undefined) {
@@ -6641,15 +6761,16 @@ async function anfrageBearbeiten(req, res) {
           if (a.error) return send(res, 400, { ok: false, feld: 'alias', error: a.error });
           alias = a.alias;
         }
-        if (alias !== undefined && alias !== u.empfehlung.alias) { console.log(`🤝 Empfehlungsprogramm: Anzeigename von Teilnehmer ${u.id} geändert`); u.empfehlung.alias = alias; }
+        if (alias !== undefined && alias !== u.empfehlung.alias) { console.log(`🤝 Empfehlungsprogramm: Anzeigename von Teilnehmer ${u.id} von ${wer} geändert`); u.empfehlung.alias = alias; }
+        if (prozent !== undefined && prozent !== empf.eigenerSatz(u.empfehlung.prozent)) console.log(`🤝 Empfehlungsprogramm: eigener Satz von Teilnehmer ${u.id} von ${wer} auf ${prozent === null ? 'Standard' : `${prozent} %`} gesetzt`);
         if (prozent !== undefined) u.empfehlung.prozent = prozent;
         if (body.gesperrt !== undefined && body.gesperrt !== (u.empfehlung.gesperrt === true)) {
           u.empfehlung.gesperrt = body.gesperrt;
           if (body.gesperrt) u.empfehlung.gesperrtAt = new Date().toISOString(); else delete u.empfehlung.gesperrtAt;
-          console.log(`🤝 Empfehlungsprogramm: Teilnehmer ${u.id} ${body.gesperrt ? 'gesperrt' : 'entsperrt'}`);
+          console.log(`🤝 Empfehlungsprogramm: Teilnehmer ${u.id} von ${wer} ${body.gesperrt ? 'gesperrt' : 'entsperrt'}`);
         }
         await saveUsers();
-        return send(res, 200, await adminEmpfehlung());
+        return send(res, 200, await uebersicht());
       }
       if (req.method === 'POST' && p === '/api/admin/empfehlung/anlegen') {
         const body = await readJson(req, 16 * 1024);
@@ -6659,15 +6780,15 @@ async function anfrageBearbeiten(req, res) {
         const bekannt = (u && u.empfehlung) || auszahlungen.some((a) => a.userId === userId)
           || (userId && (await listOrders()).some((o) => Array.isArray(o.provisionen) && o.provisionen.some((x) => x?.userId === userId)));
         if (!userId || !bekannt) return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
-        const art = typeof body.art === 'string' && empf.AUSZAHLUNG_ARTEN[body.art] ? body.art : null;
+        const art = empf.auszahlungsArt(body.art);
         if (!art) return send(res, 400, { ok: false, error: 'Bitte die Art wählen (Guthaben-Code, Überweisung oder PayPal).' });
         if (art === 'guthaben' && !u) return send(res, 400, { ok: false, error: 'Das Konto gibt es nicht mehr – einen Guthaben-Code kann ich niemandem schicken. Bitte Überweisung oder PayPal wählen.' });
         const n = typeof body.betrag === 'string' ? Number(body.betrag.replace(',', '.')) : body.betrag;
         if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n > 100000 || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return send(res, 400, { ok: false, error: 'Betrag: über 0 €, höchstens zwei Nachkommastellen' });
-        const r = await auszahlungAnlegen(userId, { betrag: empf.cent(n), art, notiz: clipText(body.notiz, 300) });
+        const r = await auszahlungAnlegen(userId, { betrag: empf.cent(n), art, notiz: clipText(body.notiz, 300), von: adminVon(req)?.name || '' });
         if (r.error) return send(res, r.status || 409, { ok: false, error: r.error });
-        console.log(`🤝 Empfehlungsprogramm: Auszahlung ${r.auszahlung.id} über ${money(r.auszahlung.betrag)} vom Shop angelegt (${art})`);
-        return send(res, 200, await adminEmpfehlung());
+        console.log(`🤝 Empfehlungsprogramm: Auszahlung ${r.auszahlung.id} über ${money(r.auszahlung.betrag)} von ${wer} angelegt (${art})`);
+        return send(res, 200, await uebersicht());
       }
       if (req.method === 'POST' && p === '/api/admin/empfehlung/auszahlung') {
         const body = await readJson(req, 16 * 1024);
@@ -6690,6 +6811,8 @@ async function anfrageBearbeiten(req, res) {
           if (!a) return { status: 404, error: 'Auszahlung unbekannt' };
           if (a.status !== 'offen') return { status: 409, error: `Diese Auszahlung ist schon ${empf.AUSZAHLUNG_STATUS[a.status] || a.status} – bitte neu laden.` };
           let u = null;
+          const von = adminVon(req)?.name || '';
+          if (von) a.erledigtVon = von;   // wer die Auszahlung erledigt hat (Admin-Benutzer) — steht im Admin und im CSV
           if (aktion === 'ablehnen') { a.status = 'abgelehnt'; a.abgelehntAt = am; a.notiz = notiz; }
           else if (aktion === 'ausgezahlt') { a.status = 'ausgezahlt'; a.ausgezahltAt = am; a.ausgezahltArt = art; if (notiz) a.notiz = notiz; }
           else {
@@ -6705,8 +6828,8 @@ async function anfrageBearbeiten(req, res) {
           return { a, u };
         });
         if (r.error) return send(res, r.status, { ok: false, error: r.error });
-        console.log(`🤝 Empfehlungsprogramm: Auszahlung ${r.a.id} ${r.a.status}${r.a.guthabenCode ? ` als Guthaben ${r.a.guthabenCode}` : ''}`);
-        send(res, 200, await adminEmpfehlung());
+        console.log(`🤝 Empfehlungsprogramm: Auszahlung ${r.a.id} von ${wer} als ${r.a.status} markiert${r.a.guthabenCode ? ` (Guthaben ${r.a.guthabenCode})` : ''}`);
+        send(res, 200, await uebersicht());
         if (r.a.guthabenCode && r.u) {
           try {
             const name = kontoMailName(r.u.name);
@@ -7186,6 +7309,14 @@ async function anfrageBearbeiten(req, res) {
       if (!isInhaber(req)) {
         const zugang = adminZugangsdatenGeaendert({ mailNeu, paypalNeu, wartungNeu });
         if (zugang) return send(res, 403, { ok: false, code: 'rolle', error: `${zugang}: das darf nur der Inhaber – nichts gespeichert.` });
+      } else {
+        // Inhaber: Zugangsdaten nur mit frischer Sitzung (wie Passkeys und Einladungen) — ein altes, gestohlenes Token kann so weder die
+        // öffentliche Adresse (Ziel künftiger Einladungs- und Reset-Links) noch den SMTP-Zugang umbiegen; die Oberfläche fragt dann nach
+        const zugang = adminZugangsdatenGeaendert({ mailNeu, paypalNeu, wartungNeu });
+        if (zugang && !adminFrisch(req)) {
+          const a = adminVon(req);
+          return send(res, 403, { ok: false, code: 'bestaetigen', error: `${zugang}: Bitte kurz bestätigen, dass du es bist (Passwort oder Passkey) – nichts gespeichert.`, hatPasswort: !!a?.pwHash, passkeys: a?.passkeys?.length || 0 });
+        }
       }
       // Noch einmal unmittelbar vor der Übernahme (zwischendurch lief die Passwort-Prüfung): ein gleichzeitig gespeicherter Tab gewinnt
       if (veraltet()) return send(res, 409, { ok: false, code: 'stand', error: 'Inzwischen geändert – bitte neu laden', rev: settings.rev });
@@ -7788,8 +7919,8 @@ async function anfrageBearbeiten(req, res) {
       res.writeHead(200, { 'Content-Type': MIME[path.extname(p)], 'Cache-Control': cache, 'Content-Length': Buffer.byteLength(txt) });
       return res.end(req.method === 'HEAD' ? undefined : txt);
     }
-    // --- Entwürfe-Galerie: /entwuerfe (Startseite, springt zum Bereich) und Teilen-Seiten /e/<id> (Vorschau für soziale Netzwerke)
-    if ((p === '/entwuerfe' || p === '/entwuerfe/' || p.startsWith('/e/')) && (req.method === 'GET' || req.method === 'HEAD')) {
+    // --- Entwürfe-Galerie: /entwuerfe (Startseite, springt zum Bereich), Teilen-Seiten /e/<id> und Ersteller-Seiten /von/<Kennung> (Vorschau für soziale Netzwerke)
+    if ((p === '/entwuerfe' || p === '/entwuerfe/' || p.startsWith('/e/') || p.startsWith('/von/')) && (req.method === 'GET' || req.method === 'HEAD')) {
       if (await galerieSeite(req, res, p, url) !== false) return;
     }
     // --- Startseite: Canonical und Vorschau-Adressen aus der öffentlichen Adresse (sonst wie eine statische HTML-Datei)

@@ -59,3 +59,9 @@ export function galerieSig(cfg, farbe) {
 
 /** Gleiche Vase? (a = Position, b = Konfiguration des Galerie-Entwurfs) */
 export const gleicherEntwurf = (a, farbeA, b) => galerieSig(a, farbeA) === galerieSig(b);
+
+/**
+ * Schlüssel nur der Form (ohne Farbe und Schriftfarbe): gleich ⇔ dieselbe Vase in einer anderen Farbe. Kein Ausschlussgrund — der Admin
+ * sieht bei der Moderation „⚠️ Gleiche Form wie …, andere Farbe“ (ein bloß umgefärbter fremder oder formsam-Entwurf ist kein eigener).
+ */
+export const formSig = (cfg) => galerieSig({ ...(istObjekt(cfg) ? cfg : {}), color: '', textColor: '' });
