@@ -421,7 +421,67 @@ PDF/A. Schriften: `lib/pdf-fonts/` (feste Schnitte aus den Originalen von google
 Tests: `node tools/test-pdf.mjs` (PDF-Kern), `node tools/test-html-pdf.mjs` (Satz), `node tools/test-legal-pdf.mjs` (Druckfassung),
 `node tools/test-pdf-einbau.mjs` (Shop: Mails, Route, Rückfälle).
 
+## Admin-Benutzer und Passkeys
+
+Den Admin können mehrere Personen nutzen, jede mit eigenem Zugang (`data/admins.json`, atomar geschrieben wie `users.json`; eine
+beschädigte Datei bricht den Start ab). Je Benutzer: Name, E-Mail, Rolle, optional ein Passwort (scrypt-Hash wie bisher) und beliebig
+viele **Passkeys** (Anmeldung mit Fingerabdruck, Gesicht oder Geräte-PIN; gespeichert wird nur der öffentliche Schlüssel).
+
+- **Umstellung (automatisch):** Fehlt `admins.json`, legt der Start ein Inhaber-Konto „Inhaber“ an — E-Mail aus den Firmendaten, Passwort
+  = das bisherige Admin-Passwort. Es gilt also weiter: auf der Anmeldeseite mit dieser E-Mail **oder ohne E-Mail** nur mit dem Passwort.
+  Werkzeuge, Prüfskripte und alte Admin-Tabs, die das Passwort im Kopf `x-admin-key` schicken, laufen unverändert weiter (als Inhaber).
+- **Rollen:** **Inhaber** darf alles. **Admin** darf alles außer Benutzerverwaltung, Zugangsdaten (SMTP-Zugang samt öffentlicher
+  Shop-Adresse, PayPal-Client-ID/-Secret/-Sandbox, Wartungs-Kennwort) und Sicherung/Export kompletter Kundendaten (JSON-Backup,
+  Bestell-CSV). Schalter wie „E-Mail-Versand aktiv“, „PayPal anbieten“ oder „Wartungsmodus an/aus“ darf auch ein Admin. Der Server prüft
+  das selbst (403) — Routen in `NUR_INHABER`, Felder der Einstellungen in `adminZugangImPatch`/`adminZugangsdatenGeaendert` (server.js).
+  Mindestens ein aktiver Inhaber bleibt immer; die eigene Rolle und den eigenen Zugang ändert niemand selbst.
+- **Anmeldung:** „Mit Passkey anmelden“ (auffindbare Passkeys, Nutzerprüfung Pflicht) oder E-Mail + Passwort. Danach gibt der Server eine
+  **Admin-Sitzung** aus: zufälliges Token, gespeichert nur als SHA-256 (`data/admin-sitzungen.json`), 12 Stunden gültig, nach 2 Stunden
+  ohne Klick vorbei. Die Oberfläche schickt es im Kopf `x-admin-key` als `s.<Token>` (kein Cookie); steht im Tab noch ein Passwort,
+  tauscht sie es nach dem Laden gegen eine Sitzung. Die Anmelde-, Passkey- und Einladungs-POSTs (und alle übrigen unter Mein Zugang/
+  Benutzer) nimmt der Server nur als `Content-Type: application/json` an und nicht, wenn der Browser `Sec-Fetch-Site` mit einer fremden
+  Seite meldet — eine fremde Webseite kann so keine Fehlversuche auslösen und die Admin-Anmeldung ihres Besuchers sperren.
+  „Abmelden“ beendet die Sitzung, ein Passwortwechsel die anderen Sitzungen des Benutzers, Deaktivieren und Löschen alle. **Neue Zugänge**
+  (Passkey hinzufügen, Benutzer einladen, neue Einladung) gehen nur in den ersten 10 Minuten nach der Anmeldung ohne Nachfrage, danach
+  fragt der Admin kurz nach Passwort oder Passkey — ein gestohlenes Sitzungs-Token wird so nicht zum dauerhaften Zugang. Im Wartungsmodus
+  bleibt der Admin hinter dem Tor; eine Anmeldung erneuert die Freigabe (30 Tage) des Browsers.
+- **Passkeys gehen nur über `https://` unter der öffentlichen Shop-Adresse** (Admin → E-Mail → Öffentliche Shop-Adresse, auf dem
+  Produktivserver `https://www.formsam.com` → Passkey-Domain `www.formsam.com`). Über http mit IP-Adresse (Testserver) zeigt die Anmeldung
+  nur E-Mail + Passwort und einen Hinweis. Direkt über `http://localhost:<port>` ohne Proxy (Entwicklung, Prüfung) gilt die Domain `localhost`.
+  Umgesetzt ohne Fremdpakete in `lib/webauthn.js`: CBOR lesen, COSE-Schlüssel ES256/EdDSA/RS256, Attestation „none“ (Format egal,
+  Statement nicht geprüft), Prüfung von Typ, einmaliger Challenge (5 Minuten), Herkunft, rpId-Hash, Flags (UP+UV), Signatur,
+  Benutzerkennung (zufällig, keine E-Mail) und Zähler (läuft er rückwärts, wird abgelehnt und protokolliert — kopierter Schlüssel?;
+  meldet ein Passkey, der bisher gezählt hat, plötzlich 0, wird angemeldet, aber im Protokoll gewarnt). Die Felder der Browser-Antwort
+  (clientDataJSON) werden typstreng geprüft: challenge und origin als Text, crossOrigin fehlt oder ist `false`.
+- **Benutzer einladen** (Admin → Benutzer, nur Inhaber): Name, E-Mail, Rolle → Einladungsmail mit einmaligem Link
+  (`/admin?einladung=…`, Token nur als SHA-256 gespeichert, 48 Stunden gültig). Dort legt die Person gleich einen Passkey an und/oder ein
+  Passwort fest (8–200 Zeichen) und ist danach angemeldet. Ist der Versand aus, zeigt der Admin den Link zum Weitergeben. Im Wartungsmodus
+  braucht die eingeladene Person zusätzlich das Zugangskennwort. Weiter: Rolle ändern, deaktivieren/aktivieren, löschen, Passkeys
+  widerrufen (alle Sitzungen des Benutzers enden), „Neue Einladung“ (frischer Link, ältere gelten nicht mehr). Eine Einladung gilt nur
+  für die Adresse, an die sie ging: Ändert der Inhaber die E-Mail (Tippfehler) oder deaktiviert er den Zugang, verfällt der offene Link —
+  die Oberfläche bietet nach einer neuen Adresse gleich eine neue Einladung an.
+- **Mein Zugang** (jeder Benutzer): eigene Passkeys hinzufügen, umbenennen, löschen (damit geöffnete Sitzungen auf anderen Geräten enden);
+  eigenes Passwort ändern (mit dem aktuellen Passwort oder einer frischen Passkey-Bestätigung); alle eigenen Sitzungen beenden.
+  System → „Mein Passwort“ führt dorthin.
+- **Nachvollziehbarkeit:** Einträge der Bestellhistorie aus dem Admin (Status, Zahlung, Storno, Reklamation, Druck, Widerruf) tragen den
+  Namen des Benutzers (`wer`); „Einstellungen gespeichert von …“ (mit den Bereichen), Anmeldungen (gelungen/fehlgeschlagen, Passkey/
+  Passwort), Einladungen, Rollen- und Passwortwechsel stehen im Protokoll (`journalctl -u formsam`) — ohne Passwörter, Tokens oder Schlüssel.
+- **Bremsen:** wie beim Admin-Passwort — Passwort- und Passkey-Fehlversuche teilen sich den Zähler (10 je IP in 15 Minuten, dann 429,
+  Gesamtbremse 100); eine gültige Sitzung kommt auch aus einer gebremsten IP durch. Eine Passkey-Antwort ohne gültige Challenge zählt
+  nicht (geprüft wird dabei nichts). Einladungslinks: 20 Fehlgriffe je IP in 15 Minuten.
+  Neue Passkey-Vorgänge: 60 je IP in 15 Minuten. Einladungen: 30 je Inhaber und Stunde.
+- **Passkey verloren:** mit E-Mail + Passwort anmelden (Ausweg) und unter „Mein Zugang“ den alten Passkey löschen, einen neuen anlegen.
+  Kein Passwort mehr? Ein Inhaber schickt unter Benutzer eine „Neue Einladung“.
+- **Inhaber-Zugang verloren** (kein Passkey, kein Passwort, kein anderer Inhaber): Shop stoppen, `node tools/admin-passwort.mjs <neues-passwort>`
+  (setzt das Passwort des ersten Inhabers in `admins.json`, aktiviert ihn, beendet seine Sitzungen), Shop starten, anmelden.
+
 ## Admin-Passwort
+
+Seit den Admin-Benutzern (oben) ist das „Admin-Passwort“ das Passwort des **Haupt-Inhabers** (erster aktiver Inhaber in `admins.json`). Sein
+Hash steht zusätzlich in `settings.adminKeyHash` (für den Kopf `x-admin-key`, ältere Werkzeuge und den Rückweg auf eine ältere Fassung);
+`settings.adminsSync` merkt sich den letzten Abgleich. Ändert eine ältere Fassung oder ein Klartext-`adminKey` den Hash, übernimmt der
+nächste Start ihn als neues Passwort des Haupt-Inhabers (Protokoll „Admin-Passwort aus settings.json übernommen“). Hat der Haupt-Inhaber
+nur Passkeys, steht dort ein Hash ohne Passwort. Das Folgende beschreibt das Verfahren, das dafür weiter gilt.
 
 Gespeichert wird nur ein scrypt-Hash (`settings.adminKeyHash`), nie das Passwort selbst; an den Browser geht weder Passwort noch Hash
 (auch nicht im JSON-Backup). Die Admin-Oberfläche hält das Passwort nur im `sessionStorage` des Tabs (ein alter
@@ -448,7 +508,9 @@ Passwort beim nächsten Start wieder in den Hash.
 - **Umstellung:** Steht in `settings.json` noch ein Klartext-`adminKey` (ältere Fassung, Sandbox- und Prüfskripte), wird er beim Start in
   den Hash umgestellt; an seiner Stelle steht danach der Platzhalter — das Passwort bleibt dasselbe.
 - **Vergessen / neu setzen:** Shop-Server stoppen, `node tools/admin-passwort.mjs <neues-passwort>` (oder `--zufall`), wieder starten.
-  Datenordner wie beim Server über `DATA_DIR=…`.
+  Setzt das Passwort des ersten Inhabers (siehe [Admin-Benutzer](#admin-benutzer-und-passkeys)). Datenordner wie beim Server über `DATA_DIR=…`.
+- **Ändern:** jeder Benutzer unter „Mein Zugang“ (mit dem aktuellen Passwort oder Passkey). `adminKey` in `POST /api/admin/settings`
+  nimmt der Server nur noch mit dem Kopf-Passwort an (Werkzeuge, Tabs von vor dem Update) — es ändert dann das des Haupt-Inhabers.
 - **Bremse:** 10 falsche Passwörter je IP (IPv6: je /64) in 15 Minuten → 429 für diese IP, auch mit richtigem Passwort. Jeder Versuch zählt
   schon beim Start der Prüfung (ein richtiges Passwort gibt den Platz wieder frei) — auch gleichzeitig abgeschickte Versuche kommen also
   nicht darüber hinaus. Liegen insgesamt 100 Fehlversuche im Fenster (verteilter Angriff aus mindestens 10 Netzen), hat jede IP nur noch
@@ -513,7 +575,7 @@ Kontonamen, der wie ein Name aussieht (siehe Kundenkonten), sonst „Hallo!“ b
 
 ## Daten, Sicherung und defekte Dateien
 
-`settings.json`, `users.json`, `sessions.json`, `designs.json`, `lists.json`, `paypal-captures.json` und `auszahlungen.json` (Empfehlungsprogramm) werden atomar geschrieben
+`settings.json`, `users.json`, `sessions.json`, `admins.json`, `admin-sitzungen.json`, `designs.json`, `lists.json`, `paypal-captures.json` und `auszahlungen.json` (Empfehlungsprogramm) werden atomar geschrieben
 (Temp-Datei + Umbenennen) und je Datei nacheinander — ein Absturz oder zwei gleichzeitige Anfragen hinterlassen nie eine halbe Datei.
 
 Ist beim Start eine dieser Dateien vorhanden, aber beschädigt oder nicht lesbar, **startet der Shop nicht** (Meldung „❌ Start
@@ -521,7 +583,7 @@ abgebrochen: … ist beschädigt“ im Protokoll; mit systemd `Restart=always` w
 mit leeren Konten oder Standard-Einstellungen weiter und überschreibt nichts. Abhilfe: Datei aus der täglichen Sicherung
 `/var/backups/formsam` (14 Tage) zurückholen oder von Hand reparieren (`node -e "JSON.parse(require('fs').readFileSync('data/users.json','utf8'))"`
 zeigt die Stelle), dann neu starten. Ausnahme `sessions.json` (nur Anmeldungen): wird als `sessions.json.defekt-<Zeit>` beiseitegelegt,
-alle melden sich neu an. Eine beschädigte `orders/<ID>/order.json` erscheint als Hinweis in der Admin-Übersicht.
+alle melden sich neu an; ebenso `admin-sitzungen.json` (Admins melden sich neu an). Eine beschädigte `orders/<ID>/order.json` erscheint als Hinweis in der Admin-Übersicht.
 
 ## Starten
 
@@ -533,7 +595,7 @@ node server.js          # → http://localhost:4488
 |---|---|
 | `/` | Landingpage + Konfigurator; Canonical und Vorschau-Adressen (og:url, og:image, twitter:image) setzt der Server aus der öffentlichen Shop-Adresse ein (leer/lokal → `https://www.formsam.com`), dazu strukturierte Daten (JSON-LD: Organization aus den Firmendaten — Anschrift/Telefon/E-Mail nur, wenn eingetragen und kein Platzhalter —, WebSite und, solange die Startseite den FAQ-Bereich zeigt, FAQPage aus `content.json`; bewusst kein Product/Offer, die Preise hängen von der Gestaltung ab), ETag aus dem Ergebnis |
 | `/robots.txt`, `/sitemap.xml` | vom Server aus der öffentlichen Adresse: gesperrt sind `/admin`, `/orders/`, `/api/admin/`, `/api/auth/` (Preise, Farben, Texte, JS, CSS bleiben frei); Sitemap = Startseite + sechs Rechtsseiten (mit `/mitmachen`). Im Wartungsmodus `Disallow: /` |
-| `/admin` | Admin: Bestellungen, Status, Einstellungen (Passwort: siehe [Admin-Passwort](#admin-passwort)) |
+| `/admin` | Admin: Bestellungen, Status, Einstellungen (Anmeldung mit Passkey oder E-Mail + Passwort, siehe [Admin-Benutzer](#admin-benutzer-und-passkeys)); `/admin?einladung=…` = Einrichtung über einen Einladungslink |
 | `/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand`, `/mitmachen` | Rechtsseiten, aus den Einstellungen gerendert (`lib/legal.js`); `/mitmachen` = Teilnahmebedingungen Galerie + Empfehlungsprogramm |
 | `/api/pricing`, `/api/quote` | Preise, Rabatte, Lieferzeit/Liefergebiet (Server = einzige Preisquelle); `/api/pricing` liefert während einer Aktion unter `preisHistorie` die Momentaufnahmen für den 30-Tage-Tiefstpreis |
 | `/api/checkout` + STL-Upload | Warenkorb-Bestellung anlegen (Antwort mit `accessKey`), Modelle binär hochladen, Rechnung erzeugen — `/api/order/<ID>/stl/<i>` und `/complete` nur mit Header `x-order-key`. Pflicht: `beschaffenheit: true` (Vereinbarung Wasser/Standfestigkeit) und `expectedTotal` (angezeigter Gesamtbetrag — weicht er ab, 409 `code: 'preis'`; Kassen-Tabs ohne `kasseStand: 2`, also von vor der Versandregel „Freigrenze vor Gutschein“, bekommen dann „bitte lade die Seite neu“), 1–20 Positionen, keine aus dem Shop genommene oder unbekannte Farbe, Konfiguration wie im Konfigurator (sonst 400 mit Hinweis auf die Position), PLZ nach dem Liefergebiet (Deutschland: 5 Ziffern; Fehler je Feld mit `feld`), Zahlart `vorkasse` oder `paypal` (dieselbe PayPal-Zahlung noch einmal: die noch offene Bestellung dazu kommt zurück, nur für dieselbe E-Mail-Adresse). `GET /api/order/<ID>/stand` (mit `x-order-key`) → `{ abgeschlossen, storniert }` für die Kasse nach einem Abschluss ohne Antwort. Design-Codes der Zeilen werden gespeichert (`lines[].code`). Eine nie abgeschlossene Kasse hält ein Guthaben nur 2 Stunden fest (gegenüber derselben E-Mail-Adresse gar nicht, Nachprüfung beim Abschluss). Druckdateien siehe [Uploads](#druckdateien-uploads) |
@@ -562,7 +624,7 @@ mkdir -p tmp-tests/sandbox/data tmp-tests/sandbox/orders
 PORT=4490 DATA_DIR=tmp-tests/sandbox/data ORDERS_DIR=tmp-tests/sandbox/orders node server.js
 ```
 
-`DATA_DIR` enthält `settings.json`, Preis-Historie, Konten, Sessions, Designs, Listen, Widerrufe, Anfragen, Auszahlungen (Empfehlungsprogramm) und das Mail-Protokoll, `ORDERS_DIR` die
+`DATA_DIR` enthält `settings.json`, Admin-Benutzer und -Sitzungen, Preis-Historie, Konten, Sessions, Designs, Listen, Widerrufe, Anfragen, Auszahlungen (Empfehlungsprogramm), Galerie-Einträge, Herzen und -Bilder und das Mail-Protokoll, `ORDERS_DIR` die
 Bestellordner (`tmp-tests/` ist nicht im Git). Ein leerer Ordner startet mit den Standard-Einstellungen (Mail aus) und einem
 zufälligen Admin-Passwort, das einmal im Protokoll steht; wer ein bestimmtes will, legt vorher `settings.json` mit
 `{"adminKey": "…"}` an (wird beim Start in einen Hash umgestellt). Wer echte Einstellungen kopiert (`cp data/settings.json …`), schaltet dort vorher den
@@ -636,6 +698,7 @@ lib/
   lieferfrist.js           Lieferzeit, Fristbeginn, Zahlungsfrist (14 Tage) und Nachfrist — eine Quelle für AGB, Mails, Rechnung, Kasse
   empfehlung.js            Empfehlungsprogramm: Einstellungen, Codes, Provision je Position, Status aus der Bestellung, Summen (ohne Server-Zustand)
   galerie.js               Entwürfe-Galerie: Texte und Bilder prüfen, öffentliche Felder, Sortierung, Teilen-Seite /e/<id>, Wortlaut des Häkchens
+  webauthn.js              Passkeys für den Admin: CBOR, COSE → JWK (ES256/EdDSA/RS256), Prüfung von Registrierung und Anmeldung (nur node:crypto)
 public/
   index.html               Landing + Konfigurator
   css/style.css            Design (warm-minimal, Fraunces/Inter lokal)
@@ -660,7 +723,7 @@ public/
   content.json             Texte, Farben, Preise (Marketing)
   img/brand/               Logos, Favicon, Mail-Logo, Social-Vorschau
   vendor/, fonts/          Three.js r160 + Schriften, lokal
-data/                      Einstellungen, Preis-Historie, Konten, Widerrufe, Anfragen, Mail-Protokoll (nicht im Git)
+data/                      Einstellungen, Admin-Benutzer und -Sitzungen, Preis-Historie, Konten, Widerrufe, Anfragen, Mail-Protokoll (nicht im Git)
 orders/                    Eingegangene Bestellungen mit Rechnungen (nicht im Git)
 tools/
   check-stl.mjs            STL-Validator (watertight, Volumen, BBox …)
@@ -674,8 +737,9 @@ tools/
   test-kasse-ui.mjs        Kassen-/Konto-Oberfläche serverseitig: Farbschrift, Meldungen je Feld, PLZ, Konto-Adresse, Aktions-Bezugspreis auf Belegen, Danke-Angaben, Widerruf im Konto
   test-admin.mjs           Admin: Reihenfolge, veraltete Tabs (409), Statuswechsel; Kompression, ETag, JSON-LD (eigene Instanz)
   generate-stl.mjs         STL per CLI erzeugen (Tests/Repro)
-  admin-passwort.mjs       Admin-Passwort bei gestopptem Server setzen (nur Hash)
+  admin-passwort.mjs       Passwort des ersten Inhabers bei gestopptem Server setzen (nur Hash, admins.json + settings.json)
   test-daten.mjs           Prüfung Datenhaltung, Admin-Passwort, Bremsen, Uploads, Aufräumen, Konto (eigene Instanz)
+  test-admins.mjs          Admin-Benutzer, Rollen je Route, Sitzungen, Einladungen, Passkeys (nachgebauter Authenticator, eigene Instanz)
   mail-test.mjs            Mail-Versand und Vorlagen testen
   test-mail.mjs            Wiederholung, Outbox, Vermerke, Vorlagen-Texte — mit eigener Shop-Instanz und Fake-SMTP
   test-referenzpreis.mjs   Unit-Test 30-Tage-Tiefstpreis (§ 11 PAngV) in public/js/pricing.js
@@ -900,6 +964,7 @@ node tools/test-recht.mjs                          # Rechtstexte, Wartungstor, S
 node tools/test-betrieb.mjs                        # deploy/: Sicherung und prod-update.sh in einer Attrappe
 node tools/test-eingaben.mjs                       # Eingaben, 400/404/405/413, Kopfzeilen, Dateirechte (eigene Instanz, Port 4545–4549)
 node tools/test-daten.mjs                          # Dateien, Admin-Passwort, Bremsen, Uploads, Aufräumen, Konto (eigene Instanz)
+node tools/test-admins.mjs                         # Admin-Benutzer, Rollen, Sitzungen, Einladungen, Passkeys mit nachgebautem Authenticator (eigene Instanz + Fake-SMTP)
 node tools/test-paypal.mjs                         # PayPal-Einzug gegen eine Attrappe (kein Aufruf bei PayPal, eigene Instanz)
 node tools/test-anfrage.mjs                        # Lieferzeit je Farbe, „auf Anfrage“, Anfrageformular und -liste (eigene Instanz + Fake-SMTP)
 node tools/test-empfehlung.mjs                     # Empfehlungsprogramm, Auszahlungen, /mitmachen, Druckdatei-Download aus (eigene Instanz + Fake-SMTP)

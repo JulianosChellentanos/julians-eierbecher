@@ -1,7 +1,9 @@
 // formsam Studio — Admin-Oberfläche (klassisches Skript, wird von /admin geladen)
-// Bereiche: Übersicht (+ Pflichtangaben, Widerrufe) · Bestellungen (+ Drawer) · Druck · Kunden · Anfragen · Farben · Bilder · Preise · Aktionen · Firma · PayPal · E-Mail · System
-// Admin-Passwort nur für diesen Tab im sessionStorage „ovju-admin-key“ (interne Kennung mit altem Präfix) — nicht mehr dauerhaft im
-// localStorage; ein dort noch liegendes Passwort (ältere Fassung) wird beim Laden übernommen und gelöscht.
+// Bereiche: Übersicht (+ Pflichtangaben, Widerrufe) · Bestellungen (+ Drawer) · Druck · Kunden · Anfragen · Farben · Bilder · Preise · Aktionen · Firma · PayPal · E-Mail · Mein Zugang · Benutzer (Inhaber) · System
+// Anmeldung: Passkey (WebAuthn) oder E-Mail + Passwort → der Server gibt eine Admin-Sitzung aus („s.<Token>“, 12 h, 2 h Leerlauf).
+// Das Token liegt nur für diesen Tab im sessionStorage „ovju-admin-key“ (interne Kennung mit altem Präfix) und geht im Kopf x-admin-key
+// mit. Steht dort noch ein Passwort (Tab von vor dem Update, älterer localStorage-Eintrag), gilt es weiter (Haupt-Inhaber) und wird nach
+// dem Laden gegen eine Sitzung getauscht. Rollen: „inhaber“ alles, „admin“ ohne Benutzer, Zugangsdaten und Komplett-Export.
 'use strict';
 
 try {
@@ -10,6 +12,9 @@ try {
 } catch { /* Speicher gesperrt */ }
 const KEY = () => { try { return sessionStorage.getItem('ovju-admin-key') || ''; } catch { return ''; } };
 const setKey = (k) => { try { if (k) sessionStorage.setItem('ovju-admin-key', k); else sessionStorage.removeItem('ovju-admin-key'); } catch { /* Speicher gesperrt */ } };
+let ICH = null;           // angemeldeter Admin-Benutzer { id, name, email, rolle, hatPasswort, passkeys, sitzungen, … } (GET /api/admin/ich)
+let ANMELDE_INFO = null;  // { passkey: { rpId } | null, adresse } — gehen Passkeys über diese Adresse?
+const istInhaber = () => ICH?.rolle === 'inhaber';
 let DATA = null;          // { settings, orders, statuses, statusLabels, carriers, normalHeight, info, aktionen, aktion, serverNow }
 let USERS = [];           // Kundenkonten (ohne Hash/Salt)
 let tiers = { egg: [], vase: [] };
@@ -172,7 +177,7 @@ async function api(path, opts = {}) {
 }
 // Abgewiesenes Passwort bzw. Bremse: api() zeigt schon die Anmeldung — der Abbruch der laufenden Aktion ist kein Fehler
 window.addEventListener('unhandledrejection', (e) => { if (e.reason?.message === 'auth' || e.reason?.message === 'gebremst') e.preventDefault(); });
-const LOGIN_TEXT = 'Bitte mit dem Admin-Passwort anmelden.';
+const LOGIN_TEXT = 'Bitte anmelden.';
 let NACH_LOGIN = null;    // { orderId, eingaben } — bei einer Abmeldung mitten in der Arbeit offener Drawer samt getippter Eingaben
 let ABGEMELDET = false;   // selbst abgemeldet (kein Hinweis „Passwort geändert“)
 /**
@@ -192,30 +197,88 @@ function showLogin(grund = '') {
     hint.textContent = grund === 'gebremst' ? 'Zu viele falsche Versuche – bitte in 15 Minuten noch einmal.'
       : grund === 'ueberlast' ? 'Gerade ist sehr viel los – bitte gleich noch einmal versuchen.'   // 503 beim Start (load)
       : grund === 'abgemeldet' ? 'Abgemeldet.'
-        : grund === 'auth' && DATA && !ABGEMELDET ? 'Abgemeldet – das Admin-Passwort wurde geändert oder gilt nicht mehr. Bitte neu anmelden; deine Eingaben bleiben erhalten.'
+        : grund === 'auth' && DATA && !ABGEMELDET ? 'Abgemeldet – die Sitzung ist abgelaufen oder beendet (z. B. Passwort geändert). Bitte neu anmelden; deine Eingaben bleiben erhalten.'
           : grund && grund !== 'auth' ? grund : LOGIN_TEXT;
     // Hervorgehoben nur, was die Anmeldung erklärt (Bremse, Abmeldung mitten in der Arbeit, keine Verbindung) — der normale Text bleibt grau
     hint.classList.toggle('warn', hint.textContent !== LOGIN_TEXT && grund !== 'abgemeldet');
   }
   $('#pw').value = '';   // nach dem Abmelden steht das Passwort nicht mehr im Feld
   $('#login').hidden = false; $('#app').hidden = true;
+  $('#login-card').hidden = false; $('#einrichtung').hidden = true;
+  anmeldeInfoLaden();
+}
+/** Anfragen ohne Anmeldung (Anmeldung, Passkey, Einladung): JSON rein, JSON raus — ohne x-admin-key, ohne Abmelde-Automatik */
+async function oeffentlich(path, body) {
+  let r;
+  try {
+    r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  } catch { return { ok: false, status: 0, error: `${KEINE_VERBINDUNG}. Bitte Netz prüfen und noch einmal versuchen.` }; }
+  const j = await r.json().catch(() => null);
+  if (istWartung(r, j)) return { ok: false, status: r.status, error: wartungFehler(false) };
+  return j && typeof j === 'object' ? { ...j, status: r.status } : { ok: false, status: r.status, error: serverFehler(r.status, false) };
+}
+/** Passkey-Knopf nur, wenn der Browser es kann (sicherer Kontext) und die Seite unter der Passkey-Adresse läuft — sonst ein Hinweis */
+let ANMELDE_INFO_LAEUFT = null;
+async function anmeldeInfoLaden() {
+  if (!ANMELDE_INFO) {
+    ANMELDE_INFO_LAEUFT ||= oeffentlich('/api/admin/anmeldung-info').finally(() => { ANMELDE_INFO_LAEUFT = null; });
+    const r = await ANMELDE_INFO_LAEUFT;
+    if (r.ok) ANMELDE_INFO = r;
+  }
+  const geht = passkeyGeht(ANMELDE_INFO);
+  $('#pk-login').hidden = !geht; $('#login-oder').hidden = !geht;
+  const hint = $('#pk-hint');
+  hint.hidden = geht || !ANMELDE_INFO;
+  hint.textContent = geht ? '' : passkeyHinweis(ANMELDE_INFO, 'anmelden');
+}
+/** Sitzung übernehmen und die Oberfläche aufbauen (bzw. nach einer Abmeldung mitten in der Arbeit nur nachladen) */
+async function sitzungStarten(sitzung) {
+  setKey(sitzung);
+  $('#pw').value = '';
+  if (DATA) await nachLoginWeiter(); else await load();
 }
 async function login() {
-  setKey($('#pw').value);
-  $('#login-err').textContent = '';
+  const err = $('#login-err');
+  err.textContent = '';
+  const pw = $('#pw').value;
+  if (!pw) { err.textContent = 'Bitte das Passwort eingeben.'; return $('#pw').focus(); }
+  $('#login-btn').disabled = true;
   try {
-    // Nach einer Abmeldung mitten in der Arbeit nur nachladen (Formulareingaben bleiben), sonst die Oberfläche aufbauen
-    if (DATA) await nachLoginWeiter(); else await load();
+    const r = await oeffentlich('/api/admin/anmelden', { email: $('#login-email').value.trim(), passwort: pw });
+    if (!r.ok) {
+      err.textContent = r.status === 429 ? 'Zu viele falsche Versuche – bitte in 15 Minuten noch einmal.' : (r.error || 'Anmeldung fehlgeschlagen');
+      return;
+    }
+    await sitzungStarten(r.sitzung);
   } catch (e) {
-    setKey('');   // gespeichert bleibt nur ein angenommenes Passwort
-    $('#login-err').textContent = e?.message === 'gebremst' ? 'Zu viele falsche Versuche – bitte in 15 Minuten noch einmal.'
-      : e?.message === 'auth' ? 'Falsches Passwort'
-        : e?.message === 'ueberlast' ? 'Gerade ist sehr viel los – bitte gleich noch einmal versuchen.'   // 503: kein falsches Passwort
-          : (e?.message || 'Anmeldung fehlgeschlagen');
-  }
+    setKey('');
+    err.textContent = e?.message === 'ueberlast' ? 'Gerade ist sehr viel los – bitte gleich noch einmal versuchen.' : (e?.message === 'auth' ? 'Anmeldung fehlgeschlagen' : (e?.message || 'Anmeldung fehlgeschlagen'));
+  } finally { $('#login-btn').disabled = false; }
+}
+async function passkeyLogin() {
+  const err = $('#login-err');
+  err.textContent = '';
+  $('#pk-login').disabled = true;
+  try {
+    const s = await oeffentlich('/api/admin/passkey/start', {});
+    if (!s.ok) { err.textContent = s.error || 'Passkey-Anmeldung nicht möglich'; return; }
+    let cred;
+    try { cred = await navigator.credentials.get({ publicKey: holOptionen(s.optionen) }); } catch (e) { err.textContent = passkeyAbbruch(e); return; }
+    const r = await oeffentlich('/api/admin/passkey/anmelden', { challengeId: s.challengeId, antwort: credZuJson(cred) });
+    if (!r.ok) { err.textContent = r.status === 429 ? 'Zu viele Fehlversuche – bitte in 15 Minuten noch einmal.' : (r.error || 'Passkey nicht erkannt'); return; }
+    await sitzungStarten(r.sitzung);
+  } catch (e) {
+    setKey('');
+    err.textContent = e?.message || 'Anmeldung fehlgeschlagen';
+  } finally { $('#pk-login').disabled = false; }
 }
 async function nachLoginWeiter() {
-  await aktualisieren();   // prüft das Passwort (401 → 'auth') und holt den neuesten Stand
+  await aktualisieren();   // prüft die Anmeldung (401 → 'auth') und holt den neuesten Stand
+  // angemeldet ist vielleicht ein anderer Benutzer (andere Rolle) → Zugang, Rolle und Bereiche neu
+  const ich = await api('/api/admin/ich');
+  if (ich.ok) { ICH = ich.ich; ANMELDE_INFO = { passkey: ich.passkey, adresse: ich.adresse }; }
+  rolleAnwenden(); renderZugang(); renderNav();
+  show(navListe().some(([id]) => id === PANE) ? PANE : 'dash');
   $('#pw').value = '';     // angenommen (liegt jetzt nur im sessionStorage) — nicht im Feld stehen lassen
   $('#login').hidden = true; $('#app').hidden = false;
   ABGEMELDET = false;
@@ -223,8 +286,60 @@ async function nachLoginWeiter() {
   NACH_LOGIN = null;
   if (n && DATA.orders.some((o) => o.orderId === n.orderId)) { openOrder(n.orderId); drawerEingabenSetzen(n.eingaben); }
 }
-// Abmelden leert auch das Passwortfeld (showLogin) — sonst genügte ein Klick auf „Anmelden“ (load() leert es nach jeder Anmeldung)
-function logout() { setKey(''); NACH_LOGIN = null; ABGEMELDET = true; showLogin('abgemeldet'); }
+// Abmelden beendet die Sitzung auf dem Server und leert auch das Passwortfeld (showLogin)
+function logout() {
+  if (KEY().startsWith('s.')) api('/api/admin/abmelden', { method: 'POST', body: '{}' }).catch(() => {});
+  setKey(''); NACH_LOGIN = null; ABGEMELDET = true; ICH = null; showLogin('abgemeldet');
+}
+
+// ---------------------------------------------------------------------------
+// Passkeys im Browser (WebAuthn): Optionen vom Server kommen mit base64url-Zeichenketten, der Browser braucht ArrayBuffer — und zurück
+// ---------------------------------------------------------------------------
+const b64uZuBuf = (s) => { const b = atob(String(s).replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(String(s).length / 4) * 4, '=')); return Uint8Array.from(b, (c) => c.charCodeAt(0)).buffer; };
+const bufZuB64u = (buf) => { let t = ''; for (const x of new Uint8Array(buf)) t += String.fromCharCode(x); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const erstellOptionen = (o) => ({ ...o, challenge: b64uZuBuf(o.challenge), user: { ...o.user, id: b64uZuBuf(o.user.id) }, excludeCredentials: (o.excludeCredentials || []).map((c) => ({ ...c, id: b64uZuBuf(c.id) })) });
+const holOptionen = (o) => ({ ...o, challenge: b64uZuBuf(o.challenge), allowCredentials: (o.allowCredentials || []).map((c) => ({ ...c, id: b64uZuBuf(c.id) })) });
+function credZuJson(c) {
+  const r = c.response;
+  const out = { id: c.id, rawId: bufZuB64u(c.rawId), type: c.type, response: { clientDataJSON: bufZuB64u(r.clientDataJSON) } };
+  if (r.attestationObject) { out.response.attestationObject = bufZuB64u(r.attestationObject); out.response.transports = r.getTransports?.() || []; }
+  if (r.authenticatorData) {
+    out.response.authenticatorData = bufZuB64u(r.authenticatorData);
+    out.response.signature = bufZuB64u(r.signature);
+    out.response.userHandle = r.userHandle ? bufZuB64u(r.userHandle) : null;
+  }
+  return out;
+}
+/** Passkeys gehen hier: Browser kann WebAuthn, sicherer Kontext (https oder localhost), Seite läuft unter der Passkey-Adresse */
+function passkeyGeht(info) {
+  const rp = info?.passkey?.rpId;
+  return !!(window.PublicKeyCredential && window.isSecureContext && rp && (location.hostname === rp || location.hostname.endsWith(`.${rp}`)));
+}
+/** Hinweis, wenn Passkeys hier nicht gehen — je Ort: 'anmelden' (Anmeldeseite), 'einrichtung' (Einladung), 'zugang' (Mein Zugang), '' (allgemein) */
+function passkeyHinweis(info, wo = '') {
+  const adresse = info?.adresse || 'https://www.formsam.com';
+  const grund = window.PublicKeyCredential ? `Passkeys gehen nur über ${adresse}` : 'Dieser Browser kann keine Passkeys';
+  if (wo === 'anmelden') return `${grund} – hier bitte mit Passwort anmelden.`;
+  if (wo === 'einrichtung') return window.PublicKeyCredential ? `${grund} – einen Passkey legst du dort später unter „Mein Zugang“ an.` : `${grund} – einen Passkey legst du später in einem aktuellen Browser unter „Mein Zugang“ an.`;
+  if (wo === 'zugang') return window.PublicKeyCredential ? `Passkeys anlegen und damit anmelden geht nur über ${adresse}.` : `${grund} – anlegen und damit anmelden geht in einem aktuellen Browser über ${adresse}.`;
+  return `${grund}.`;
+}
+/** Meldung, wenn navigator.credentials abbricht (Nutzer bricht ab, kein passender Passkey, schon vorhanden …) */
+function passkeyAbbruch(e) {
+  if (e?.name === 'InvalidStateError') return 'Dieser Passkey ist für dein Konto schon auf dem Gerät hinterlegt.';
+  if (e?.name === 'NotAllowedError' || e?.name === 'AbortError') return 'Abgebrochen – oder kein passender Passkey gefunden. Bitte noch einmal versuchen.';
+  if (e?.name === 'SecurityError') return passkeyHinweis(ANMELDE_INFO);   // allgemein (Anmeldung, Mein Zugang, Einrichtung)
+  return `Passkey nicht möglich (${e?.name || e?.message || 'Fehler'}).`;
+}
+/** Vorschlag für den Namen eines neuen Passkeys (Gerät) */
+function passkeyNameVorschlag(vorhanden = []) {
+  const ua = navigator.userAgent;
+  const basis = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Passkey';
+  const namen = new Set(vorhanden.map((p) => p.name));
+  let name = basis, i = 2;
+  while (namen.has(name)) name = `${basis} ${i++}`;
+  return name;
+}
 function toast(msg, type = '', ms = 3200) {
   const box = $('#toasts');
   // Gleicher Text ersetzt den alten Toast; höchstens drei gleichzeitig (der älteste weicht)
@@ -245,15 +360,17 @@ const NAV = [
   ['dash', '📊', 'Übersicht'], ['orders', '📦', 'Bestellungen'], ['print', '🖨️', 'Druck'], ['customers', '👥', 'Kunden'], ['anfragen', '💬', 'Anfragen'],
   ['galerie', '🌟', 'Galerie-Entwürfe'],   // Entwürfe-Galerie (Abschnitt „Galerie-Entwürfe“ unten)
   ['colors', '🎨', 'Farben'], ['images', '🖼️', 'Bilder'], ['pricing', '💰', 'Preise & Gutscheine'], ['aktionen', '🔥', 'Aktionen'], ['company', '🏢', 'Firma'],
-  ['paypal', '💙', 'PayPal'], ['mail', '✉️', 'E-Mail'], ['system', '⚙️', 'System'],
+  ['paypal', '💙', 'PayPal'], ['mail', '✉️', 'E-Mail'], ['zugang', '🔑', 'Mein Zugang'], ['benutzer', '👤', 'Benutzer', 'inhaber'], ['system', '⚙️', 'System'],
 ];
+/** Bereiche für die Rolle des angemeldeten Benutzers (4. Feld = nur für diese Rolle; der Server prüft ohnehin selbst) */
+const navListe = () => NAV.filter(([, , , rolle]) => !rolle || ICH?.rolle === rolle);
 const SETTINGS_PANES = ['colors', 'pricing', 'aktionen', 'company', 'paypal', 'mail', 'system'];
 function renderNav() {
-  $('#nav').innerHTML = NAV.map(([id, ic, l]) => `<button data-pane="${id}" onclick="show('${id}')"><span class="ic">${ic}</span>${l}<span class="cnt" id="nav-cnt-${id}"></span></button>`).join('');
-  $('#tabbar').innerHTML = NAV.map(([id, ic, l]) => `<button data-pane="${id}" onclick="show('${id}')">${ic} ${l}</button>`).join('');
+  $('#nav').innerHTML = navListe().map(([id, ic, l]) => `<button data-pane="${id}" onclick="show('${id}')"><span class="ic">${ic}</span>${l}<span class="cnt" id="nav-cnt-${id}"></span></button>`).join('');
+  $('#tabbar').innerHTML = navListe().map(([id, ic, l]) => `<button data-pane="${id}" onclick="show('${id}')">${ic} ${l}</button>`).join('');
 }
 function show(pane) {
-  if (!NAV.some(([id]) => id === pane)) pane = 'dash';
+  if (!navListe().some(([id]) => id === pane)) pane = 'dash';
   PANE = pane;
   for (const [id] of NAV) $(`#pane-${id}`).hidden = id !== pane;
   $$('[data-pane]').forEach((b) => b.classList.toggle('on', b.dataset.pane === pane));
@@ -267,6 +384,8 @@ function show(pane) {
   if (pane === 'colors') renderColors();
   if (pane === 'aktionen') aktionen.forEach((_, i) => akRefresh(i));   // Status-Chips/Countdown sofort frisch (Ticker läuft sonst nur sekündlich)
   if (pane === 'mail') loadMailLog();
+  if (pane === 'zugang') ichLaden();
+  if (pane === 'benutzer') loadBenutzer();
   if (pane === 'dash' || pane === 'mail') loadMailProbleme();   // nicht zugestellte Mails: Hinweis in der Übersicht + Zähler
   if (location.hash.replace('#', '').split('/')[0] !== pane) history.replaceState(null, '', `#${pane}`);
   const tab = $(`#tabbar [data-pane="${pane}"]`);
@@ -722,7 +841,7 @@ function renderDrawer() {
       const click = cls === 'next' && !kasseAbgebrochen(o) ? ` onclick="setStatus('${esc(o.orderId)}','${x}')" title="Weiter zu „${esc(stLabel(x))}“"` : '';
       return `<span class="step ${cls}"${click}>${i < idx ? '✓ ' : ''}${esc(stLabel(x))}</span>`;
     }).join('<span class="step-arrow">›</span>');
-  const hist = [...(o.history || [])].reverse().map((h) => `<li class="${h.by === 'system' ? 'sys' : ''}"><time>${fmtDT(h.at)} · ${esc(h.by)}</time><span class="badge st-${esc(h.status)}" style="margin-right:6px">${esc(stLabel(h.status))}</span>${esc(h.note || '')}</li>`).join('');
+  const hist = [...(o.history || [])].reverse().map((h) => `<li class="${h.by === 'system' ? 'sys' : ''}"><time>${fmtDT(h.at)} · ${esc(h.by)}${h.wer ? ` · ${esc(h.wer)}` : ''}</time><span class="badge st-${esc(h.status)}" style="margin-right:6px">${esc(stLabel(h.status))}</span>${esc(h.note || '')}</li>`).join('');
 
   // Positionen
   const lines = (o.lines || []).map((l, i) => {
@@ -2492,7 +2611,6 @@ function fillSettings() {
   const p = s.printing || {};
   $('#p-min-egg').value = p.minutesEgg ?? 75; $('#p-g-egg').value = p.gramsEgg ?? 22;
   $('#p-min-vase').value = p.minutesVase ?? 210; $('#p-g-vase').value = p.gramsVase ?? 110;
-  $('#s-adminkey').value = ''; if ($('#s-adminkey2')) $('#s-adminkey2').value = '';
   $('#s-wartung').checked = !!s.wartung?.aktiv; $('#s-wartung-kw').value = '';
   $('#s-wartung-hint').textContent = s.wartung?.kennwortGesetzt
     ? 'Besucher sehen eine Wartungsseite — Rechtsseiten, „Vertrag widerrufen“ und Rechnungslinks bleiben erreichbar; mit dem Kennwort sieht man den Shop 30 Tage lang normal. Ein neues Kennwort sperrt alle bisherigen Freigaben.'
@@ -2605,13 +2723,7 @@ async function saveSettings() {
     ...(couponsLoeschen.length ? { couponsLoeschen: [...couponsLoeschen] } : {}),
   };
   const produktWechsel = patch.produkte.eierbecher !== produktAn('eierbecher');
-  // Neues Admin-Passwort zweimal (Tippfehler sperren sonst aus) — die Wiederholung geht nicht an den Server
-  const pw2 = $('#s-adminkey2');
-  if (($('#s-adminkey').value || pw2?.value) && pw2 && $('#s-adminkey').value !== pw2.value) {
-    show('system'); pw2.focus();
-    return toast('Die beiden Passwörter stimmen nicht überein – bitte das neue Admin-Passwort zweimal gleich eingeben.', 'err', 6000);
-  }
-  if ($('#s-adminkey').value) patch.adminKey = $('#s-adminkey').value;
+  // Das eigene Passwort ändert jeder unter „Mein Zugang“ (mit aktuellem Passwort oder Passkey) — nicht mehr über die Einstellungen
   // Stand, auf dem die Eingaben beruhen — der Server lehnt mit 409 ab, wenn inzwischen anderswo gespeichert wurde
   if (Number.isInteger(DATA.settings.rev)) patch.baseRev = DATA.settings.rev;
   // Wartungsmodus nur mitschicken, wenn sich etwas geändert hat (Kennwort nie zurück an die Oberfläche)
@@ -2625,7 +2737,6 @@ async function saveSettings() {
     if (!r.ok && r.code === 'stand') return einstellungenKonflikt(r);
     if (!r.ok) throw new Error(r.error || 'Speichern fehlgeschlagen');
     delete patch.baseRev;
-    if (patch.adminKey) { setKey(patch.adminKey.trim()); $('#s-adminkey').value = ''; if (pw2) pw2.value = ''; delete patch.adminKey; }
     if (patch.wartung) {
       const neuesKw = !!patch.wartung.kennwort;
       $('#s-wartung-kw').value = '';
@@ -2709,6 +2820,389 @@ async function downloadBackup() {
 }
 
 // ---------------------------------------------------------------------------
+// Mein Zugang (jeder Benutzer): Passkeys, Passwort, Sitzungen — und Rolle in der Oberfläche
+// ---------------------------------------------------------------------------
+/** Rolle anwenden: Bereiche/Knöpfe nur für den Inhaber ausblenden, Zugangsdaten-Felder für Admins sperren (der Server prüft selbst) */
+function rolleAnwenden() {
+  const admin = !istInhaber();
+  document.body.classList.toggle('rolle-admin', admin);
+  for (const el of $$('[data-zugang]')) el.disabled = admin;
+  $('#ich-name').textContent = ICH?.name || '';
+  $('#ich-chip').title = ICH ? `Mein Zugang – ${ICH.name}${ICH.email ? ` (${ICH.email})` : ''}, ${ICH.rolle === 'inhaber' ? 'Inhaber' : 'Admin'}` : 'Mein Zugang';
+}
+async function ichLaden() {
+  const r = await api('/api/admin/ich');
+  if (!r.ok) return toast(r.error || 'Zugang nicht geladen', 'err');
+  ICH = r.ich;
+  ANMELDE_INFO = { passkey: r.passkey, adresse: r.adresse };
+  rolleAnwenden();
+  renderZugang();
+}
+const datumKurz = (iso) => (iso ? fmtDT(iso) : 'noch nie');
+function renderZugang() {
+  if (!ICH) return;
+  $('#zg-sub').textContent = `${ICH.name}${ICH.email ? ` · ${ICH.email}` : ''} · ${ICH.rolle === 'inhaber' ? 'Inhaber (alle Rechte)' : 'Admin'}`;
+  const pk = ICH.passkeys || [];
+  const einzig = !ICH.hatPasswort && pk.length === 1;
+  $('#zg-pk-liste').innerHTML = pk.length ? pk.map((x) => `<div class="pk-item">
+      <span class="pk-name">🔑 ${esc(x.name)}</span>
+      <span class="pk-aktionen"><button class="ghost mini" data-pk-umbenennen="${esc(x.id)}">Umbenennen</button>
+      <button class="ghost mini del" data-pk-loeschen="${esc(x.id)}" ${einzig ? 'disabled title="Deine einzige Anmeldung – erst ein Passwort oder einen weiteren Passkey anlegen"' : ''}>Löschen</button></span>
+      <span class="pk-meta">angelegt ${fmtDT(x.createdAt)} · zuletzt benutzt ${datumKurz(x.lastUsedAt)}${x.rpId && x.rpId !== ANMELDE_INFO?.passkey?.rpId ? ` · für ${esc(x.rpId)}` : ''}</span>
+    </div>`).join('') : `<p class="muted">Noch kein Passkey${passkeyGeht(ANMELDE_INFO) ? ' – leg einen an, dann meldest du dich ohne Passwort an' : ''}.</p>`;
+  const geht = passkeyGeht(ANMELDE_INFO);
+  $('#zg-pk-neu').hidden = !geht;
+  $('#zg-pk-hint').hidden = geht;
+  $('#zg-pk-hint').textContent = geht ? '' : passkeyHinweis(ANMELDE_INFO, 'zugang');
+  if (geht && !$('#zg-pk-name').value) $('#zg-pk-name').value = passkeyNameVorschlag(pk);
+  // Bestätigung mit Passkey nur anbieten, wo Passkeys gehen
+  const pkBest = !!pk.length && geht;
+  $('#zg-pw-info').textContent = ICH.hatPasswort
+    ? `Zum Ändern das aktuelle Passwort eingeben${pkBest ? ' – oder mit deinem Passkey bestätigen' : ''}. Deine anderen Sitzungen enden dabei.`
+    : pkBest ? 'Du hast noch kein Passwort (Anmeldung nur mit Passkey). Ein Passwort ist der Ausweg, falls der Passkey einmal fehlt – zum Festlegen mit dem Passkey bestätigen.'
+      : `Du hast noch kein Passwort (Anmeldung nur mit Passkey). Festlegen geht mit Passkey-Bestätigung über ${ANMELDE_INFO?.adresse || 'https://www.formsam.com'}.`;
+  $('#zg-pw-alt-l').hidden = !ICH.hatPasswort;
+  $('#zg-pw-btn').hidden = !ICH.hatPasswort;
+  $('#zg-pw-pk').hidden = !pkBest;
+  const n = ICH.sitzungen || 0;
+  $('#zg-sitz').textContent = `${n} aktive Sitzung${n === 1 ? '' : 'en'} (je Gerät bzw. Browser eine). Eine Sitzung gilt 12 Stunden, nach 2 Stunden ohne Klick ist Schluss. Zuletzt angemeldet: ${datumKurz(ICH.lastLoginAt)}.`;
+  $('#s-meinpw-text').textContent = `Angemeldet als ${ICH.name} (${ICH.rolle === 'inhaber' ? 'Inhaber' : 'Admin'}). Passwort, Passkeys und Sitzungen verwaltest du unter „Mein Zugang“.`;
+}
+async function passkeyHinzufuegen() {
+  const name = $('#zg-pk-name').value.trim() || passkeyNameVorschlag(ICH?.passkeys);
+  const btn = $('#zg-pk-btn');
+  btn.disabled = true;
+  try {
+    let s = await api('/api/admin/ich/passkey/start', { method: 'POST', body: '{}' });
+    // länger als 10 Minuten nach der Anmeldung: erst bestätigen — danach ein eigener Klick, denn der Browser verlangt für den neuen
+    // Passkey eine frische Nutzeraktion (nach einer Passkey-Bestätigung wäre sie schon verbraucht)
+    if (s.code === 'bestaetigen') {
+      if (!await bestaetigen('Ein neuer Passkey ist ein weiterer Zugang zu deinem Konto', 'Passkey jetzt anlegen')) return;
+      s = await api('/api/admin/ich/passkey/start', { method: 'POST', body: '{}' });
+    }
+    if (!s.ok) return toast(s.error || 'Passkey nicht möglich', 'err', 6000);
+    let cred;
+    try { cred = await navigator.credentials.create({ publicKey: erstellOptionen(s.optionen) }); } catch (e) { return toast(passkeyAbbruch(e), 'err', 6000); }
+    const r = await api('/api/admin/ich/passkey/fertig', { method: 'POST', body: JSON.stringify({ challengeId: s.challengeId, antwort: credZuJson(cred), name }) });
+    if (!r.ok) return toast(r.error || 'Passkey nicht gespeichert', 'err', 6000);
+    ICH = r.ich;
+    $('#zg-pk-name').value = '';
+    renderZugang();
+    toast(`Passkey „${r.passkey.name}“ angelegt – ab jetzt geht „Mit Passkey anmelden“.`, 'ok', 5000);
+  } catch (e) { if (e?.message !== 'auth') toast(e?.message || 'Passkey nicht möglich', 'err'); } finally { btn.disabled = false; }
+}
+/**
+ * Frische Bestätigung (Server: 403 code 'bestaetigen', die Sitzung ist älter als 10 Minuten): mit dem Passwort oder einem eigenen
+ * Passkey — danach ist die Sitzung wieder 10 Minuten „frisch“. weiter = Text eines Knopfs, über den es danach weitergeht (für
+ * navigator.credentials.create, das einen eigenen Klick braucht). → Promise<boolean> (true = bestätigt)
+ */
+function bestaetigen(zweck, weiter = '') {
+  return new Promise((fertig) => {
+    const d = $('#dlg-bestaetigen'), err = $('#dlg-best-err'), pw = $('#dlg-best-pw'), ok = $('#dlg-best-ok'), pkBtn = $('#dlg-best-pk');
+    const mitPw = !!ICH?.hatPasswort, mitPk = !!ICH?.passkeys?.length && passkeyGeht(ANMELDE_INFO);
+    let erledigt = false;
+    const ende = (v) => { if (erledigt) return; erledigt = true; if (d.open) d.close(); pw.value = ''; fertig(v); };
+    $('#dlg-best-titel').textContent = '🔐 Kurz bestätigen';
+    $('#dlg-best-text').textContent = mitPw || mitPk
+      ? `${zweck}. Bitte bestätige kurz, dass du es bist – ${mitPw && mitPk ? 'mit deinem Passwort oder Passkey' : mitPw ? 'mit deinem Passwort' : 'mit deinem Passkey'}. Danach fragt der Admin 10 Minuten lang nicht noch einmal.`
+      : `${zweck}. Bitte bestätige kurz, dass du es bist: Melde dich dazu ab und neu an (mit Passkey über ${ANMELDE_INFO?.adresse || 'https://www.formsam.com'}) – danach geht es 10 Minuten lang ohne Nachfrage.`;
+    err.textContent = ''; pw.value = '';
+    $('#dlg-best-pw-l').hidden = !mitPw; ok.hidden = !mitPw; pkBtn.hidden = !mitPk;
+    ok.textContent = 'Bestätigen'; ok.disabled = false; pkBtn.disabled = false;
+    /** bestätigt: gleich fertig — oder (weiter) noch ein Klick auf den Weiter-Knopf */
+    const bestaetigt = () => {
+      if (!weiter) return ende(true);
+      $('#dlg-best-titel').textContent = '✓ Bestätigt';
+      $('#dlg-best-text').textContent = 'Danke – jetzt geht es weiter.';
+      $('#dlg-best-pw-l').hidden = true; pkBtn.hidden = true;
+      ok.hidden = false; ok.disabled = false; ok.textContent = weiter;
+      ok.onclick = () => ende(true);
+      ok.focus();
+    };
+    const senden = async (body, knopf) => {
+      knopf.disabled = true; err.textContent = '';
+      try {
+        const r = await api('/api/admin/ich/bestaetigen', { method: 'POST', body: JSON.stringify(body) });
+        if (!r.ok) { err.textContent = r.error || 'Nicht bestätigt'; if (r.feld === 'alt') pw.focus(); return; }
+        bestaetigt();
+      } finally { knopf.disabled = false; }
+    };
+    ok.onclick = () => { if (!pw.value) { err.textContent = 'Bitte dein Passwort eingeben.'; return pw.focus(); } senden({ alt: pw.value }, ok); };
+    pw.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } };
+    pkBtn.onclick = async () => {
+      err.textContent = '';
+      const s = await api('/api/admin/ich/bestaetigen/start', { method: 'POST', body: '{}' });
+      if (!s.ok) { err.textContent = s.error || 'Bestätigung nicht möglich'; return; }
+      let cred;
+      try { cred = await navigator.credentials.get({ publicKey: holOptionen(s.optionen) }); } catch (e) { err.textContent = passkeyAbbruch(e); return; }
+      await senden({ bestaetigung: { challengeId: s.challengeId, antwort: credZuJson(cred) } }, pkBtn);
+    };
+    for (const b of d.querySelectorAll('[data-best-abbruch]')) b.onclick = () => ende(false);
+    // geschlossen von außen (Esc, Abmeldung mitten in der Arbeit) → nicht bestätigt
+    d.addEventListener('close', () => ende(false), { once: true });
+    d.showModal();
+    if (mitPw) pw.focus(); else if (mitPk) pkBtn.focus();
+  });
+}
+/** Aufruf, der eine frische Sitzung braucht: bei 403 'bestaetigen' erst bestätigen, dann noch einmal */
+async function mitBestaetigung(zweck, aufruf) {
+  const r = await aufruf();
+  if (r?.code !== 'bestaetigen') return r;
+  return (await bestaetigen(zweck)) ? aufruf() : { ok: false, abgebrochen: true, error: 'Nicht bestätigt – nichts geändert.' };
+}
+/** Kleiner Eingabedialog (die Admin-Seite nutzt sonst keine Browser-prompts) — Name eines Passkeys */
+function nameAbfragen(titel, wert) {
+  return new Promise((ok) => {
+    const d = document.createElement('dialog');
+    d.innerHTML = `<div class="dlg-head"><h2></h2></div><div class="dlg-body"><input maxlength="60"></div><div class="dlg-foot"><button class="ghost" value="">Abbrechen</button><button value="ok">Speichern</button></div>`;
+    d.querySelector('h2').textContent = titel;
+    const inp = d.querySelector('input');
+    inp.value = wert;
+    document.body.appendChild(d);
+    const fertig = (v) => { d.close(); d.remove(); ok(v); };
+    d.addEventListener('cancel', () => fertig(null));
+    d.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => fertig(b.value ? inp.value.trim() : null)));
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fertig(inp.value.trim()); } });
+    d.showModal();
+    inp.select();
+  });
+}
+async function passkeyUmbenennen(id) {
+  const pk = ICH?.passkeys?.find((x) => x.id === id);
+  if (!pk) return;
+  const name = await nameAbfragen('Passkey umbenennen', pk.name);
+  if (!name || name === pk.name) return;
+  const r = await api('/api/admin/ich/passkey/umbenennen', { method: 'POST', body: JSON.stringify({ id, name }) });
+  if (!r.ok) return toast(r.error || 'Nicht gespeichert', 'err');
+  ICH = r.ich; renderZugang(); toast('Passkey umbenannt', 'ok');
+}
+async function passkeyLoeschen(id) {
+  const pk = ICH?.passkeys?.find((x) => x.id === id);
+  if (!pk || !confirm(`Passkey „${pk.name}“ löschen? Mit ihm kannst du dich danach nicht mehr anmelden, und damit geöffnete Sitzungen auf anderen Geräten enden (auf dem Gerät bleibt er liegen – dort bei Bedarf selbst entfernen).`)) return;
+  const r = await api('/api/admin/ich/passkey/loeschen', { method: 'POST', body: JSON.stringify({ id }) });
+  if (!r.ok) return toast(r.error || 'Nicht gelöscht', 'err', 6000);
+  ICH = r.ich; renderZugang(); toast('Passkey gelöscht', 'ok');
+}
+/** Eigenes Passwort ändern — mit dem aktuellen Passwort oder (mitPasskey) einer frischen Passkey-Bestätigung */
+async function passwortAendern(mitPasskey) {
+  const neu = $('#zg-pw-neu').value, neu2 = $('#zg-pw-neu2').value;
+  if (neu.trim().length < 8 || neu.trim().length > 200) { $('#zg-pw-neu').focus(); return toast('Neues Passwort: 8 bis 200 Zeichen.', 'err'); }
+  if (neu !== neu2) { $('#zg-pw-neu2').focus(); return toast('Die beiden neuen Passwörter stimmen nicht überein.', 'err'); }
+  const body = { neu };
+  if (mitPasskey) {
+    const s = await api('/api/admin/ich/bestaetigen/start', { method: 'POST', body: '{}' });
+    if (!s.ok) return toast(s.error || 'Bestätigung nicht möglich', 'err', 6000);
+    let cred;
+    try { cred = await navigator.credentials.get({ publicKey: holOptionen(s.optionen) }); } catch (e) { return toast(passkeyAbbruch(e), 'err', 6000); }
+    body.bestaetigung = { challengeId: s.challengeId, antwort: credZuJson(cred) };
+  } else {
+    body.alt = $('#zg-pw-alt').value;
+    if (!body.alt) { $('#zg-pw-alt').focus(); return toast('Bitte das aktuelle Passwort eingeben (oder mit Passkey bestätigen).', 'err'); }
+  }
+  const r = await api('/api/admin/ich/passwort', { method: 'POST', body: JSON.stringify(body) });
+  if (!r.ok) { if (r.feld === 'alt') $('#zg-pw-alt').focus(); return toast(r.error || 'Passwort nicht geändert', 'err', 6000); }
+  for (const id of ['#zg-pw-alt', '#zg-pw-neu', '#zg-pw-neu2']) $(id).value = '';
+  ICH = r.ich; renderZugang();
+  toast(`Passwort geändert${r.beendet ? ` – ${r.beendet} andere Sitzung${r.beendet === 1 ? '' : 'en'} beendet` : ''}.`, 'ok', 5000);
+}
+async function sitzungenBeenden() {
+  if (!confirm('Alle deine Sitzungen beenden – auf allen Geräten, auch hier? Du meldest dich danach neu an.')) return;
+  const r = await api('/api/admin/ich/sitzungen-beenden', { method: 'POST', body: '{}' });
+  if (!r.ok) return toast(r.error || 'Nicht beendet', 'err');
+  setKey(''); NACH_LOGIN = null; ABGEMELDET = true; ICH = null;
+  showLogin(`Alle Sitzungen beendet (${r.beendet}). Bitte neu anmelden.`);
+}
+
+// ---------------------------------------------------------------------------
+// Benutzer (nur Inhaber): Liste, einladen, Rolle/aktiv/Name/E-Mail ändern, neue Einladung, löschen, Passkeys widerrufen
+// ---------------------------------------------------------------------------
+let BENUTZER = null;      // { benutzer: [...], mailAktiv, wartung, einladungStunden }
+let BN_CUR = null;        // im Dialog geöffneter Benutzer (id)
+async function loadBenutzer() {
+  if (!istInhaber()) return;
+  const r = await api('/api/admin/benutzer');
+  if (!r.ok) return toast(r.error || 'Benutzer nicht geladen', 'err');
+  BENUTZER = r;
+  renderBenutzer();
+}
+const rolleBadge = (r) => `<span class="badge rolle-${r === 'inhaber' ? 'inhaber' : 'admin'}">${r === 'inhaber' ? 'Inhaber' : 'Admin'}</span>`;
+function bnStatus(b) {
+  if (!b.aktiv) return '<span class="badge bn-aus">deaktiviert</span>';
+  if (!b.eingerichtet) return b.einladungBis ? `<span class="badge bn-offen">eingeladen bis ${fmtDT(b.einladungBis)}</span>` : '<span class="badge bn-offen">Einladung abgelaufen</span>';
+  return `<span class="badge wr-erledigt">aktiv</span>${b.einladungBis ? ` <span class="badge bn-offen">neue Einladung bis ${fmtDT(b.einladungBis)}</span>` : ''}`;
+}
+function renderBenutzer() {
+  if (!BENUTZER) return;
+  const liste = BENUTZER.benutzer;
+  $('#bn-hinweis').textContent = `Die Einladung kommt per E-Mail mit einem Link, der ${BENUTZER.einladungStunden || 48} Stunden und nur einmal gilt. Darüber legt die Person ein Passwort fest oder richtet gleich einen Passkey ein.`
+    + (BENUTZER.mailAktiv ? '' : ' Der E-Mail-Versand ist aus – den Link zeigt der Admin nach dem Einladen zum Weitergeben an.')
+    + (BENUTZER.wartung ? ' Der Wartungsmodus ist an: Gib der Person zusätzlich das Zugangskennwort.' : '');
+  $('#bn-liste').innerHTML = `<thead><tr><th>Benutzer</th><th>Rolle</th><th>Status</th><th>Anmeldung</th><th>Letzte Anmeldung</th><th></th></tr></thead><tbody>` +
+    liste.map((b) => `<tr>
+      <td data-l="Benutzer"><b>${esc(b.name)}</b>${b.ich ? ' <span class="muted">(du)</span>' : ''}<br><span class="muted">${esc(b.email || '– keine E-Mail –')}</span></td>
+      <td data-l="Rolle">${rolleBadge(b.rolle)}</td>
+      <td data-l="Status">${bnStatus(b)}</td>
+      <td data-l="Anmeldung">${b.passkeys.length ? `🔑 ${b.passkeys.length} Passkey${b.passkeys.length === 1 ? '' : 's'}` : '<span class="muted">kein Passkey</span>'}${b.hatPasswort ? ' · Passwort' : ''}</td>
+      <td data-l="Zuletzt">${b.lastLoginAt ? fmtDT(b.lastLoginAt) : '—'}</td>
+      <td data-l=""><div class="bn-aktionen"><button class="ghost mini" data-bn-edit="${esc(b.id)}">Bearbeiten</button></div></td>
+    </tr>`).join('') + '</tbody>';
+}
+/** Einladungslink nach dem Einladen zeigen (zum Weitergeben, falls die Mail nicht ankommt oder der Versand aus ist) */
+function einladungslinkZeigen(r) {
+  const box = $('#bn-link');
+  const mailOk = ['gesendet', 'eingereiht', 'wartet', 'queued'].includes(r.mail?.status);
+  box.hidden = false;
+  box.className = `hint ${mailOk ? 'info' : ''}`;
+  box.innerHTML = `<b></b><div class="bn-link"><input readonly><button class="ghost mini">Link kopieren</button></div><p class="muted" style="margin-top:6px">Der Link gilt nur einmal – gib ihn nur der eingeladenen Person.</p>`;
+  box.querySelector('b').textContent = mailOk ? `Einladung an ${r.benutzer.email} ist unterwegs.` : `E-Mail nicht verschickt (${r.mail?.error || r.mail?.status || 'Versand aus'}) – gib den Link selbst weiter:`;
+  box.querySelector('input').value = r.link;
+  box.querySelector('button').addEventListener('click', () => copyText(r.link));
+}
+async function benutzerEinladen(btn) {
+  const body = { name: $('#bn-name').value.trim(), email: $('#bn-email').value.trim(), rolle: $('#bn-rolle').value };
+  if (body.name.length < 2) { $('#bn-name').focus(); return toast('Bitte einen Namen eingeben.', 'err'); }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) { $('#bn-email').focus(); return toast('Bitte eine gültige E-Mail-Adresse eingeben.', 'err'); }
+  if (body.rolle === 'inhaber' && !confirm(`${body.name} als Inhaber einladen? Inhaber dürfen alles – auch Benutzer verwalten und Zugangsdaten ändern.`)) return;
+  btn.disabled = true;
+  try {
+    const r = await mitBestaetigung('Eine Einladung ist ein neuer Zugang zum Admin', () => api('/api/admin/benutzer/einladen', { method: 'POST', body: JSON.stringify(body) }));
+    if (!r.ok) { if (r.feld) $(`#bn-${r.feld}`)?.focus(); return toast(r.error || 'Nicht eingeladen', 'err', 6000); }
+    $('#bn-name').value = ''; $('#bn-email').value = ''; $('#bn-rolle').value = 'admin';
+    einladungslinkZeigen(r);
+    toast(`${r.benutzer.name} eingeladen`, 'ok');
+    await loadBenutzer();
+  } finally { btn.disabled = false; }
+}
+function benutzerOeffnen(id) {
+  const b = BENUTZER?.benutzer?.find((x) => x.id === id);
+  if (!b) return;
+  BN_CUR = id;
+  $('#dlg-bn-titel').textContent = b.ich ? `${b.name} (du)` : b.name;
+  $('#dlg-bn-name').value = b.name; $('#dlg-bn-email').value = b.email;
+  $('#dlg-bn-rolle').value = b.rolle; $('#dlg-bn-aktiv').checked = b.aktiv;
+  $('#dlg-bn-rolle').disabled = b.ich; $('#dlg-bn-aktiv').disabled = b.ich;
+  $('#dlg-bn-del').hidden = b.ich;
+  $('#dlg-bn-hinweis').textContent = b.ich ? 'Deine eigene Rolle und deinen Zugang änderst du nicht selbst – so sperrst du dich nicht versehentlich aus. Passkeys und Passwort: „Mein Zugang“.'
+    : `Angelegt ${fmtDT(b.createdAt)} · ${b.hatPasswort ? 'mit Passwort' : 'ohne Passwort'} · ${bnStatus(b).replace(/<[^>]+>/g, '')}. „Neue Einladung“ schickt einen frischen Link (ältere gelten nicht mehr) – auch der Weg zurück, wenn Passkey und Passwort fehlen.`;
+  $('#dlg-bn-pk').innerHTML = b.passkeys.length ? b.passkeys.map((x) => `<div class="pk-item"><span class="pk-name">🔑 ${esc(x.name)}</span>
+      <button class="ghost mini del" data-bn-pk-widerruf="${esc(x.id)}">Widerrufen</button>
+      <span class="pk-meta">angelegt ${fmtDT(x.createdAt)} · zuletzt benutzt ${datumKurz(x.lastUsedAt)}</span></div>`).join('') : '<p class="muted">Keine Passkeys.</p>';
+  $('#dlg-benutzer').showModal();
+}
+async function benutzerAktion(pfad, body, okText) {
+  // neue Einladung verlangt eine frische Sitzung (Server 403 'bestaetigen') — die übrigen Aktionen nie
+  const r = await mitBestaetigung('Ein neuer Einladungslink ist ein Zugang zum Admin', () => api(pfad, { method: 'POST', body: JSON.stringify(body) }));
+  if (!r.ok) { toast(r.error || 'Nicht gespeichert', 'err', 6000); return null; }
+  if (okText) toast(okText, 'ok');
+  await loadBenutzer();
+  if (BN_CUR && BENUTZER?.benutzer?.some((x) => x.id === BN_CUR) && $('#dlg-benutzer').open) benutzerOeffnen(BN_CUR);
+  return r;
+}
+async function benutzerSpeichern() {
+  const b = BENUTZER?.benutzer?.find((x) => x.id === BN_CUR);
+  if (!b) return;
+  const body = { id: b.id, name: $('#dlg-bn-name').value.trim(), email: $('#dlg-bn-email').value.trim() };
+  if (!b.ich) { body.rolle = $('#dlg-bn-rolle').value; body.aktiv = $('#dlg-bn-aktiv').checked; }
+  if (!b.ich && b.aktiv && !body.aktiv && !confirm(`Zugang von ${b.name} deaktivieren? Alle Sitzungen enden sofort; Passkeys und Passwort bleiben gespeichert${b.einladungBis ? ', die offene Einladung verfällt' : ''}.`)) return;
+  const r = await benutzerAktion('/api/admin/benutzer/aendern', body, '');
+  if (r) $('#dlg-benutzer').close();
+  if (r && !r.einladungVerworfen) toast('Gespeichert', 'ok');
+  // Die offene Einladung ging an die bisherige Adresse und gilt nicht mehr (Server) → gleich eine neue an die neue Adresse anbieten
+  if (r?.einladungVerworfen) {
+    if (r.benutzer.aktiv && confirm(`Gespeichert. Die offene Einladung ging an die bisherige Adresse und gilt nicht mehr.\n\nJetzt eine neue Einladung an ${r.benutzer.email} schicken?`)) {
+      const n = await benutzerAktion('/api/admin/benutzer/erneut', { id: r.benutzer.id }, 'Neue Einladung verschickt');
+      if (n) einladungslinkZeigen(n);
+    } else toast('Gespeichert – die offene Einladung gilt nicht mehr.', 'ok', 5000);
+  }
+  if (b.ich) await ichLaden().then(renderNav);
+}
+async function benutzerErneut() {
+  const b = BENUTZER?.benutzer?.find((x) => x.id === BN_CUR);
+  if (!b || !confirm(`${b.name} einen neuen Einladungslink an ${b.email} schicken? Ältere Links gelten dann nicht mehr.`)) return;
+  const r = await benutzerAktion('/api/admin/benutzer/erneut', { id: b.id }, 'Neue Einladung verschickt');
+  if (r) { $('#dlg-benutzer').close(); einladungslinkZeigen(r); }
+}
+async function benutzerLoeschen() {
+  const b = BENUTZER?.benutzer?.find((x) => x.id === BN_CUR);
+  if (!b || !confirm(`Zugang von ${b.name} endgültig löschen? Passkeys, Passwort und Sitzungen sind dann weg (Einträge in Bestellhistorien bleiben).`)) return;
+  if (await benutzerAktion('/api/admin/benutzer/loeschen', { id: b.id }, 'Benutzer gelöscht')) $('#dlg-benutzer').close();
+}
+async function benutzerPasskeyWiderrufen(passkeyId) {
+  const b = BENUTZER?.benutzer?.find((x) => x.id === BN_CUR);
+  const pk = b?.passkeys?.find((x) => x.id === passkeyId);
+  if (!pk || !confirm(`Passkey „${pk.name}“ von ${b.name} widerrufen? Damit ist keine Anmeldung mehr möglich, und ${b.ich ? 'damit geöffnete Sitzungen auf anderen Geräten' : `alle offenen Sitzungen von ${b.name}`} enden sofort.`)) return;
+  const r = await benutzerAktion('/api/admin/benutzer/passkey-widerrufen', { id: b.id, passkeyId }, '');
+  if (r) toast(`Passkey widerrufen${r.beendet ? ` – ${r.beendet} Sitzung${r.beendet === 1 ? '' : 'en'} beendet` : ''}`, 'ok');
+}
+
+// ---------------------------------------------------------------------------
+// Einrichtung über den Einladungslink (/admin?einladung=…): Passkey anlegen und/oder Passwort festlegen → angemeldet
+// ---------------------------------------------------------------------------
+let EINLADUNG = null;     // Token aus dem Link (verlässt die Adresszeile sofort, siehe einrichtungStarten)
+function einrichtungStarten(token) {
+  EINLADUNG = token;
+  history.replaceState(null, '', '/admin');   // Token nicht in Verlauf/Lesezeichen behalten
+  $('#login').hidden = false; $('#app').hidden = true;
+  $('#login-card').hidden = true; $('#einrichtung').hidden = false;
+  oeffentlich('/api/admin/einladung', { token }).then((r) => {
+    if (!r.ok) {
+      $('#er-titel').textContent = 'Link nicht (mehr) gültig';
+      $('#er-text').textContent = r.status === 429 ? 'Zu viele Versuche – bitte in 15 Minuten noch einmal.' : (r.error || 'Diese Einladung gilt nicht.');
+      return;
+    }
+    ANMELDE_INFO = { passkey: r.passkey, adresse: r.adresse };
+    $('#er-titel').textContent = `Willkommen, ${r.name}!`;
+    const geht = passkeyGeht(ANMELDE_INFO);
+    $('#er-text').textContent = `Richte deinen Zugang zum formsam-Admin ein (${r.email}, Rolle: ${r.rolle === 'inhaber' ? 'Inhaber' : 'Admin'}). `
+      + (geht ? 'Am bequemsten mit einem Passkey – ein Passwort ist der Ausweg, falls der Passkey einmal fehlt.' : 'Leg dafür ein Passwort fest.');
+    $('#er-pk-block').hidden = !geht;
+    $('#er-pk-hint').hidden = geht;
+    $('#er-pk-hint').textContent = geht ? '' : passkeyHinweis(ANMELDE_INFO, 'einrichtung');
+    $('#er-pk-name').value = passkeyNameVorschlag();
+    $('#er-form').hidden = false;
+  });
+}
+function einrichtungAbbrechen(e) {
+  e?.preventDefault?.();
+  EINLADUNG = null;
+  showLogin();
+}
+async function einrichtungFertig(r, wie) {
+  EINLADUNG = null;
+  await sitzungStarten(r.sitzung);
+  show('zugang');
+  toast(wie === 'passkey' ? 'Passkey angelegt – du bist angemeldet.' : 'Passwort festgelegt – du bist angemeldet.', 'ok', 5000);
+  if (wie !== 'passkey' && passkeyGeht(ANMELDE_INFO)) toast('Tipp: Unter „Mein Zugang“ legst du jetzt noch einen Passkey an.', 'info', 7000);
+}
+async function einrichtungPasswort() {
+  const err = $('#er-err'), pw = $('#er-pw').value;
+  err.textContent = '';
+  if (pw.trim().length < 8 || pw.trim().length > 200) { err.textContent = 'Passwort: 8 bis 200 Zeichen.'; return $('#er-pw').focus(); }
+  if (pw !== $('#er-pw2').value) { err.textContent = 'Die beiden Passwörter stimmen nicht überein.'; return $('#er-pw2').focus(); }
+  $('#er-pw-btn').disabled = true;
+  try {
+    const r = await oeffentlich('/api/admin/einladung/passwort', { token: EINLADUNG, passwort: pw });
+    if (!r.ok) { err.textContent = r.error || 'Nicht gespeichert'; return; }
+    $('#er-pw').value = ''; $('#er-pw2').value = '';
+    await einrichtungFertig(r, 'passwort');
+  } finally { $('#er-pw-btn').disabled = false; }
+}
+async function einrichtungPasskey() {
+  const err = $('#er-err');
+  err.textContent = '';
+  $('#er-pk').disabled = true;
+  try {
+    const s = await oeffentlich('/api/admin/einladung/passkey/start', { token: EINLADUNG });
+    if (!s.ok) { err.textContent = s.error || 'Passkey nicht möglich'; return; }
+    let cred;
+    try { cred = await navigator.credentials.create({ publicKey: erstellOptionen(s.optionen) }); } catch (e) { err.textContent = passkeyAbbruch(e); return; }
+    const r = await oeffentlich('/api/admin/einladung/passkey/fertig', { token: EINLADUNG, challengeId: s.challengeId, antwort: credZuJson(cred), name: $('#er-pk-name').value.trim() });
+    if (!r.ok) { err.textContent = r.error || 'Passkey nicht gespeichert'; return; }
+    await einrichtungFertig(r, 'passkey');
+  } finally { $('#er-pk').disabled = false; }
+}
+
+// ---------------------------------------------------------------------------
 // Start, Tastatur, Routing
 // ---------------------------------------------------------------------------
 async function load() {
@@ -2721,8 +3215,18 @@ async function load() {
   sortiereBestellungen();
   DATA.statuses ||= ['neu', 'bezahlt', 'im-druck', 'gedruckt', 'versendet', 'abgeschlossen', 'storniert'];
   try { USERS = (await api('/api/admin/users')).users || []; } catch { USERS = []; }
+  const ich = await api('/api/admin/ich');
+  if (ich.ok) { ICH = ich.ich; ANMELDE_INFO = { passkey: ich.passkey, adresse: ich.adresse }; }
+  // Passwort im Tab (vor dem Update geöffnet bzw. Kopf-Anmeldung): gegen eine Sitzung tauschen — dann liegt kein Passwort mehr im Tab
+  const k = KEY();
+  if (k && !k.startsWith('s.')) {
+    const r = await oeffentlich('/api/admin/anmelden', { email: '', passwort: k });
+    if (r.ok && r.sitzung) setKey(r.sitzung);
+  }
   $('#login').hidden = true;
   $('#app').hidden = false;
+  rolleAnwenden();
+  renderZugang();
   renderNav();
   fillSettings();
   updateCounters();
@@ -2770,6 +3274,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const af = e.target.closest?.('[data-af-id]');
     if (af) return af.dataset.afDel !== undefined ? afLoeschen(af.dataset.afId) : afSetStatus(af.dataset.afId, af.dataset.afStatus);
     if (e.target.closest?.('[data-af-toggle]')) { AF_ALL = !AF_ALL; return renderAnfragen(); }
+    // Mein Zugang und Benutzer (Kennungen nur in data-Attributen)
+    const pu = e.target.closest?.('[data-pk-umbenennen]');
+    if (pu) return passkeyUmbenennen(pu.dataset.pkUmbenennen);
+    const pl = e.target.closest?.('[data-pk-loeschen]');
+    if (pl) return passkeyLoeschen(pl.dataset.pkLoeschen);
+    const be = e.target.closest?.('[data-bn-edit]');
+    if (be) return benutzerOeffnen(be.dataset.bnEdit);
+    const bw = e.target.closest?.('[data-bn-pk-widerruf]');
+    if (bw) return benutzerPasskeyWiderrufen(bw.dataset.bnPkWiderruf);
   });
   document.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
@@ -2799,5 +3312,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (document.visibilityState !== 'visible' || !DATA || $('#app').hidden || Date.now() - GELADEN_AM < 60e3) return;
     aktualisieren().catch(() => { /* 401 → Anmeldung (api); keine Verbindung → beim nächsten Mal */ });
   });
+  // Einladungslink (/admin?einladung=…): Einrichtung statt Anmeldung
+  const einladung = new URLSearchParams(location.search).get('einladung');
+  if (einladung) return einrichtungStarten(einladung);
   load().catch((e) => showLogin(e?.message));
 });
