@@ -82,7 +82,7 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
   „Weiter: Oberfläche →“ wechselt den Tab ohne eigenen Sprung und scrollt einmal absolut: Abschnittsanfang unter der Tab-Leiste, wie sie bei angedockter Bühne steht (`--stage-h-stuck`; läuft das Andocken gerade, zählt der Zielwert des Übergangs, nicht der Zwischenstand). Handy quer (≤ 500 px hoch): kleinere Bühne (52 vh, angedockt 36 vh) und kompakte Tab-Leiste, die Bedienung darunter scrollt. Vollbild-3D legt einen eigenen History-Eintrag an: Android-Zurück und Escape schließen es, ✕ nimmt den Eintrag wieder weg. Das Hero-Poster wird nur eingeblendet, wenn es beim Aufbau noch lädt; bis zum 3D-Start steht darunter neutral „Vasen ab …“
 - **Preise auf der Startseite**: Beispielpreise stehen als „ab …“ — Hero-Preiszeile am Handy („Hammerschlag ab 24,90 €“), „Vasen ab …“ im Hero-Hinweis, Pille, Produktkarten und Detailblätter. Gerechnet wird mit `pricing.js` `abPreis(produkt, muster?)`: günstigste tatsächlich bestellbare Variante (Normalgröße oder kleiner, also ohne Größenaufschlag; bestellbare Farbe mit dem niedrigsten Aufpreis, nicht „auf Anfrage“; ohne Gravur; mit Muster-Aufpreis und der Aktion, die der Warenkorb für diese Zeile rechnet; ohne Muster das Minimum über alle Muster). Streichpreis dazu nur nach § 11 PAngV: niedrigster Preis irgendeiner Variante dieses „ab“ in den 30 Tagen vor der Aktion (`node tools/test-referenzpreis.mjs`, Abschnitt 11). Den genauen Preis einer konkreten Gestaltung zeigen der Konfigurator und im Detailblatt die Zeile „So wie gezeigt: …“ (genau die Vase, die dessen Knopf öffnet). Kundenbegriff für Rippen, Wellen, Hammerschlag … ist durchgehend „Oberfläche“ (Startseite, Hero-Kapsel, Konfigurator-Reiter „02 Oberfläche“); Belege, Mails und Rechtstexte nennen das Positionsmerkmal weiter „Muster“
 - **PWA**: Manifest („formsam – Vasen selbst gestalten“), Service Worker (`public/sw.js`), Home-Screen-Icons mit dem formsam-Zeichen, Theme-Color folgt dem Darkmode (Farbe des Seitengrunds). Kein Install-Banner — wer mag, legt die Seite selbst über das Browser-Menü auf den Home-Bildschirm.
-  Service Worker: `/vendor`, `/fonts`, `/env`, `/img/gallery` cache-first (geänderte Dateien bekommen einen neuen Namen); `/img/studio`, `/img/brand`, `/img/icons` stale-while-revalidate (sofort aus dem Cache, im Hintergrund nachgefragt — ein unter gleichem Namen getauschtes Bild ist beim nächsten Aufruf da); CSS/JS network-first mit Kopie. Seitenaufrufe gehen immer ans Netz (ohne Zeitlimit); ohne Netz kommt die Offline-Seite „Du bist offline“ — auch für die Startseite (vorher eine gespeicherte Hülle mit endlosem „Lade 3D-Studio …“). **Bei Änderungen an `sw.js` `VERSION` erhöhen** (verwirft alte Caches; zuletzt `formsam-v3`)
+  Service Worker: `/vendor`, `/fonts`, `/env`, `/img/gallery` cache-first (geänderte Dateien bekommen einen neuen Namen); `/img/studio`, `/img/brand`, `/img/icons` stale-while-revalidate (sofort aus dem Cache, im Hintergrund nachgefragt — ein unter gleichem Namen getauschtes Bild ist beim nächsten Aufruf da); CSS/JS network-first mit Kopie. Seitenaufrufe gehen immer ans Netz (ohne Zeitlimit); ohne Netz kommt die Offline-Seite „Du bist offline“ — auch für die Startseite (vorher eine gespeicherte Hülle mit endlosem „Lade 3D-Studio …“). **Bei Änderungen an `sw.js` `VERSION` erhöhen** (verwirft alte Caches; zuletzt `formsam-v4`: `/mitmachen` wie die übrigen Rechtsseiten network-first unter eigener Adresse, `/entwuerfe`, `/e/<id>` und `/von/<Kennung>` nur übers Netz)
 - **Ohne WebGL** (abgeschaltete Hardwarebeschleunigung, alte Treiber, Suchmaschinen-Renderer): Inhalte, Preise, Warenkorb und Konto laden normal; die Bühne erklärt statt „Lade 3D-Studio …“, was fehlt (Hardwarebeschleunigung/aktueller Browser, Kontakt über das Impressum). Der Renderer wird abgesichert erzeugt, alles Zeichnende prüft ihn
 - **Barrierefreiheit**: Auswahlknöpfe (Bereiche, Formen, Muster, Verlauf, Rand, Farben, Schriften, Stile, Szenen) melden ihren Zustand per `aria-pressed`; Symbolknöpfe (auch 🗑/−/+ im Warenkorb, dort mit der Position im Namen: „Eins mehr: Vase „Flasche““, bei gleich benannten Vasen samt Nummer), 3D-Fläche, Gravurfeld und Dialoge haben Namen (Kasse/Konto ergänzt `app.js` `initBedienhilfen`, nur wo das Markup nichts angibt); Fehler (Gravur, Design-Code, Anmeldung, Gutschein) und Fortschritt als Live-Region (eine alte Fehlermeldung im Anmelde-Dialog verschwindet beim Weitertippen); Nebentexte (`--ink-soft`) ≥ 4,5:1, Fehler- und Erfolgstext (Gutschein, Design-Code) im Dunkelmodus hell. Desktop: Ist „In den Warenkorb“ des Preisbereichs nicht ganz im Panel zu sehen, liegt unten im Panel eine kompakte Leiste (Preis, „/ Stück · zzgl. Versand“, In den Warenkorb, ≈ 70 px; `#cta-mini`, `app.js` `initPanelCta`) — außer der Preis steht ganz und der Kaufknopf mindestens zur Hälfte (samt Aufschrift) im Panel: Dann bleibt der Preisbereich wie abgenommen stehen, unten leicht angeschnitten. Solange die Leiste anliegt, ist der Preisbereich ausgeblendet (nie ein halber oder doppelter Preis über der Leiste; per Tastatur fokussiert erscheint er). Der Preisbereich selbst bleibt unverändert im Fluss; „↺ Zurücksetzen“ steht im Panel-Kopf neben „↗ Design-Code“, damit der Kopf zweizeilig bleibt. Bei 1440×900 stehen Preis und Kaufknopf damit in den Reitern Gravur und Farbe ganz da, im Reiter Form (Produkthinweis in 11 px, dreizeilig) ist der Kaufknopf unten angeschnitten, im Reiter Oberfläche liegt die Leiste an. Hinweise sowie Preis-, Versand- und Aufpreiszeilen im Panel mindestens 11 px; die kleinen Aufpreis-Marken an Muster-, Stil- und Farbknöpfen bleiben (abgenommene Optik), derselbe Betrag steht nach der Wahl in der Aufpreiszeile unter dem Preis
 - **Darkmode**: Umschalter im Header (🌙/☀️), merkt sich die Wahl, folgt sonst der Systemeinstellung
@@ -207,7 +207,23 @@ allgemeine Lieferzeit und sind normal bestellbar — es ist nichts nachzutragen.
 
 Kundenkonten mit **bestätigter E-Mail-Adresse** bekommen einen persönlichen Link und eine Provision auf Bestellungen darüber — und auf
 ihre eigenen Entwürfe aus der Galerie. Regeln ohne Server-Zustand in `lib/empfehlung.js`, Server-Teil im Abschnitt „Empfehlungsprogramm“
-von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlung.js`, Bedingungen auf `/mitmachen`. Test: `node tools/test-empfehlung.mjs`.
+von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlung.js`, Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlung.mjs`,
+Zusammenspiel mit Galerie und Admin-Rollen `node tools/test-mitmachen.mjs`.
+
+- **„Mit formsam Geld verdienen“** (Zusammenspiel mit der Galerie): Nimmt die Person, die einen Galerie-Entwurf eingereicht hat, am Programm
+  teil, gibt der Teilen-Link des Entwurfs ihren Code weiter — `/e/<id>` leitet auf `/?entwurf=<id>&ref=<CODE>`, ebenso die Ersteller-Seite
+  `/von/<Kennung>` → `/?von=<Kennung>&ref=<CODE>`; wer `/?entwurf=<id>` bzw. `/?von=…` ohne `?ref` öffnet, bekommt den Code über die
+  Galerie-API (`ref`, nur bei Teilnahme) und `js/empfehlung.js empfehlungAusLink` — gleiche Prüfung, Speicherung und „Empfohlen von …“ wie
+  ein `?ref`-Link. Ein `?ref` in der Adresse geht vor (jemand teilt mit seinem eigenen Link). Folge in der Bestellung: Positionen mit dem
+  unveränderten Entwurf → Galerie-Provision (`prozentGalerie`), alle anderen Positionen derselben Bestellung → Link-Provision (`prozent`).
+  Ohne Teilnahme enthalten die Links keinen Code. Startseite: Abschnitt **„Mit formsam Geld verdienen“** (`#geld-verdienen`, nach den
+  Entwürfen, vor der Story) mit drei Schritten, den Sätzen aus den Einstellungen (`/api/pricing` → `empfehlungSaetze`), Hinweis auf die
+  Werbe-Kennzeichnung, Links zu `/mitmachen` und zum Konto — nur sichtbar, solange das Programm läuft (sonst `hidden`, nichts verschiebt sich).
+- **Rollen** (siehe [Admin-Benutzer](#admin-benutzer-und-passkeys)): Einstellungen und Sätze, eigene Sätze und Sperren einzelner Teilnehmer,
+  Auszahlungen (erledigen, Guthaben-Code, selbst anlegen) und der CSV-Export nur für den **Inhaber** (`NUR_INHABER` bzw. Prüfung in der
+  Route, 403 `code: 'rolle'`). Die Rolle **Admin** sieht den Bereich zum Nachschauen — IBAN/PayPal-Adresse nur maskiert, ohne Kontoinhaber —
+  und darf Anzeigenamen ändern (Moderation wie in der Galerie). Protokollzeilen nennen den Admin-Benutzer; Auszahlungen speichern
+  `erledigtVon` bzw. `angelegtVon` (im Admin und im CSV „Erledigt von“).
 
 - **Schalter und Sätze** (Admin → 🤝 Empfehlungen, eigener Speichern-Knopf, `settings.empfehlung`): `aktiv` (Vorgabe **aus**), `prozent`
   (Empfehlungslink, Vorgabe 10), `prozentGalerie` (Galerie-Entwürfe, Vorgabe 10), `halteTage` (Vorgabe 30), `mindestAuszahlung` (Vorgabe 25 €).
@@ -216,7 +232,9 @@ von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlu
   und Auszahlungen bleiben (Admin zeigt sie weiter). Wer schon Provision oder Auszahlungen hat, sieht im Konto einen verkürzten
   Abschnitt (Beträge, „Auszahlung anfordern“) — verdiente Provisionen bleiben auszahlbar (`/mitmachen` § 5); alle anderen sehen keinen.
 - **Teilnahme** (Konto-Dialog „🤝 Empfehlen & verdienen“): Anzeigename (2–30 Zeichen, wie der Kontoname, ohne Links, Web-/E-Mail-Adressen
-  wie `@`, `www.`, `name.de` und ohne „formsam“ — auch nicht getrennt geschrieben; der Admin kann ihn ändern) und Häkchen
+  wie `@`, `www.`, `name.de`, `name . de`, `name(.)de` — Abkürzungen wie „Dr.Med“, „M.Sc.“, „St.Pauli“ gehen — und ohne „formsam“ am
+  Wortanfang, auch getrennt („Form Sam“, „f.o.r.m.s.a.m“) oder mit Doppelgängern („f0rmsam“, kyrillisches о), eigene Meldung; „Uniformsammler“
+  geht; der Admin kann ihn ändern) und Häkchen
   „Teilnahmebedingungen gelesen, mindestens 18“ → Code aus 7 Zeichen (Alphabet der Design-Codes, ohne I/L/O/0/1) und Link
   `<öffentliche Adresse>/?ref=CODE` mit „Kopieren“ und „Teilen“ (Web Share API, sonst Kopieren). `user.empfehlung = { code, aktiv, prozent|null,
   beigetretenAt, bedingungenFassung, alias, gesperrt, beendetAt?, alteCodes? }`. „Teilnahme beenden“ macht den Code sofort ungültig;
@@ -233,7 +251,8 @@ von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlu
   gleiches Konto **oder** dieselbe Mailbox: E-Mail-Adresse ohne `+Zusatz`, bei Gmail ohne Punkte, `mailKern`) und speichert
   `order.empfehlung = { code, userId }`. Ein ungültiger Code hält nie eine Bestellung auf. Keine Klickzählung, keine weiteren Daten.
 - **Provision** beim **Abschluss** der Kasse (`/complete`, `provisionenFesthalten`), Satz, Grundlage und Haltefrist danach fest:
-  `order.provisionen = [{ zeile, userId, art: 'link'|'galerie', prozent, basis, betrag, halteTage }]`. Grundlage je Position: `line.line` (nach Aktion
+  `order.provisionen = [{ zeile, userId, code, art: 'link'|'galerie', prozent, basis, betrag, halteTage }]` (`code` = Code der Empfängerin
+  beim Abschluss — Nachweis für eine Auszahlung nach dem Löschen ihres Kontos, auch bei reiner Galerie-Provision). Grundlage je Position: `line.line` (nach Aktion
   und Mengenrabatt) minus anteiliger **Rabatt**-Gutschein (Rest des Rundens auf der letzten Position), **ohne Versand, vor Guthaben**
   (Guthaben ist ein Zahlungsmittel); bei Regelbesteuerung (`order.steuer.kleinunternehmer === false`) netto (÷ 1 + Satz). Je Position
   höchstens eine Provision: `lines[].galerie.ownerUserId` (vom Galerie-Teil gesetzt, nur für unveränderte, freigegebene Entwürfe) eines
@@ -248,8 +267,10 @@ von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlu
 - **Konto:** Code/Link, Sätze, Anzahl zugeordneter Bestellungen und Beträge je Status (nie Daten der Besteller), bisherige Auszahlungen
   (mit Guthaben-Code). „Auszahlung anfordern“ ab `mindestAuszahlung`, immer der ganze verfügbare Betrag (auszahlbar − angefordert −
   ausgezahlt), höchstens eine offene Anforderung: als **Guthaben-Code** oder per **Überweisung** (IBAN mit Prüfziffer + Kontoinhaber) bzw.
-  **PayPal** (E-Mail). Das Konto zeigt IBAN/PayPal-Adresse nur maskiert; die Meldung an die Admin-Adresse ebenso. Ist noch Provision
-  offen, weist das Formular „Konto löschen“ darauf hin (vorher anfordern; danach nur auf Nachricht, mit dem eigenen Code als Nachweis).
+  **PayPal** (E-Mail). Die Art prüft der Server nur gegen eigene Schlüssel (`empf.auszahlungsArt` — nie „toString“, „__proto__“ …). Das Konto
+  zeigt IBAN/PayPal-Adresse nur maskiert; die Meldung an die Admin-Adresse ebenso. Ist noch Provision offen, weist das Formular „Konto löschen“
+  darauf hin — mit „vorher anfordern“ nur, wenn eine Auszahlung gerade möglich ist, sonst „am besten erst nach der Auszahlung löschen, sonst
+  später mit deinem Code melden“. Die Haltefrist steht dort ohne feste Zahl („Haltefrist nach Versand“) — jede Provision hält ihre eigene fest.
 - **Auszahlungen** in `data/auszahlungen.json` (atomar, nacheinander; unlesbar → Startabbruch wie `users.json`): `[{ id 'AZ-JJMMTT-XXXX',
   userId, code, at, betrag, art, ziel?, zielMaskiert, kontoinhaber?, status: offen|ausgezahlt|abgelehnt, ausgezahltAt, ausgezahltArt, notiz,
   guthabenCode?, zielGeloeschtAt? }]`. Admin: „🎟️ Guthaben-Code erzeugen & senden“ (legt einen Guthaben-Gutschein wie aus einer
@@ -260,15 +281,18 @@ von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlu
   über höchstens den verfügbaren Betrag an (Teilbetrag möglich, `angelegt: 'admin'`), erledigt wird sie wie eine Anforderung — für gesperrte
   Teilnehmer, gelöschte Konten (Guthaben-Code dann nicht möglich) oder ein beendetes Programm.
 - **Gelöschte Konten:** Provisionen und Auszahlungen behalten die Konto-ID. Solange noch etwas offen ist (vorgemerkt, Haltefrist, auszahlbar,
-  angefordert), zeigt Admin → Empfehlungen sie als Zeile „Konto gelöscht“ mit dem zuletzt bekannten Code.
+  angefordert), zeigt Admin → Empfehlungen sie als Zeile „Konto gelöscht“ mit dem Code aus der Provision (ältere: aus dem Link bzw. der
+  Auszahlung). War die Teilnahme beim Löschen gesperrt, vermerkt der Shop das ohne Kontodaten in `data/empfehlung-sperren.json`
+  (`[{ userId, code, gesperrtAt, geloeschtAt }]`; fehlt → leer, beschädigt → beiseitegelegt) und die Zeile zeigt „gesperrt seit …“ —
+  vor einer Auszahlung auf Nachricht prüfen, welche Provision auf dem Verstoß beruht.
 - **Datenauskunft** (`/api/admin/user-export`): Bestellungen der Bestellerin enthalten von der Empfehlung nur `{ code }` — keine Konto-ID
   der empfehlenden Person, keine `provisionen`, Galerie-Positionen ohne `ownerUserId`. Die Auskunft eines Teilnehmers enthält seine
   Teilnahme (`konto.empfehlung`), Auszahlungen und die Summen je Status (`empfehlungSummen`).
 - **Bestell-Drawer** im Admin: Abschnitt „🤝 Empfehlung“ mit Code, Empfänger, Satz, Grundlage, Betrag und Status je Position.
   Rechnung, Kundenmails und das Konto der Bestellenden erwähnen die Empfehlung nicht.
 - **Für den Galerie-Teil:** `empfehlerVon(userId)` → `{ userId, code, alias, prozent, satzLink, satzGalerie }` nur für aktive, nicht gesperrte
-  Teilnehmer mit bestätigter E-Mail-Adresse bei eingeschaltetem Programm, sonst `null` (keine Kontodaten). Eigene Seiten außerhalb von
-  `index.html` (etwa Teilen-Seiten) müssen `?ref` beim Weiterleiten in den Shop mitgeben (`/?…&ref=CODE`), sonst geht die Empfehlung verloren.
+  Teilnehmer mit bestätigter E-Mail-Adresse bei eingeschaltetem Programm, sonst `null` (keine Kontodaten). Teilen- und Ersteller-Seiten
+  geben `?ref` beim Weiterleiten mit (oben, „Mit formsam Geld verdienen“); die serverseitigen Rechtsseiten werten `?ref` nicht aus.
 - **Recht:** `/mitmachen` (Teilnahmebedingungen Galerie + Empfehlungsprogramm, mit den Sätzen aus den Einstellungen, PDF-fähig),
   Datenschutzerklärung Abschnitte `#galerie` und `#empfehlung`, Speicherdauer, Browser-Speicher. Offene Punkte: [docs/rechtstexte.md](docs/rechtstexte.md).
 
@@ -296,6 +320,15 @@ Entwürfe gibt, und springen auf der Seite (kein Neuladen des 3D-Studios). Der S
 und führt einige Sekunden nach, solange darüber noch Inhalt nachlädt — bis man selbst scrollt. Preis und Kaufknopf im Panel bleiben, wo sie
 sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
 
+- **Ersteller-Seiten:** Jedes Konto mit eingereichtem Entwurf bekommt eine zufällige öffentliche Kennung (`user.erstellerKennung`, 8 Zeichen
+  wie die Eintrag-IDs; Bestand: beim Start nachgeholt) — nie die Konto-ID oder E-Mail. `/von/<Kennung>` ist eine Vorschau-Seite wie `/e/<id>`
+  („Entwürfe von <Anzeigename> | formsam“, Bild des neuesten Entwurfs, noindex) und leitet auf `/?von=<Kennung>` (mit `&ref=`, siehe
+  Empfehlungsprogramm); dort zeigt der Bereich nur die freigegebenen Entwürfe dieser Person („Entwürfe von …“, Teilen, „Alle Entwürfe
+  zeigen“). Name = Anzeigename des neuesten freigegebenen Entwurfs; ohne freigegebenen Entwurf → 404. Jede Karte eines Kundenentwurfs hat
+  „Mehr von <Anzeigename> →“ (filtert auf der Seite, ohne Neuladen), ebenso der Detail-Dialog; im Konto steht unter „Meine Entwürfe“ „Deine
+  Seite“ mit Teilen. Die Freigabe-Mail nennt sie. API: `GET /api/galerie?ersteller=<Kennung>` → zusätzlich `ersteller: { kennung, name,
+  anzahl, ref?, eigene }`, unbekannt → 404. Der Anzeigename beim Einreichen durchläuft zusätzlich die Prüfung des Empfehlungsprogramms
+  (kein „formsam“, keine Web-/E-Mail-Adressen).
 - **Karten** (Desktop 4 bzw. 3/2 Spalten, Handy als Wischreihe): Bild, Titel, „von <Anzeigename>“ bzw. „formsam-Entwurf“, Form · Muster ·
   Höhe, Preis „ab …“ für ein Stück über `public/js/pricing.js` (während einer Aktion mit dem niedrigsten Preis der letzten 30 Tage),
   „zzgl. Versand“, Herz mit Zahl, Teilen, „x-mal bestellt“, Knöpfe „In den Warenkorb“ (genau dieser Entwurf: Form, Farbe, Gravur — bei
@@ -335,8 +368,12 @@ sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
   mit Bild und nur, wenn dieselbe Vase nicht schon freigegeben ist → 409), Ablehnen mit Grund (Mail mit Grund), Verstecken/Wieder zeigen,
   Hervorheben, Bearbeiten (Titel, Beschreibung, Anzeigename, Reihenfolge, Bild: eigenes Bild, Kopie des Vorschaubilds des Codes, eine
   Formenkarte oder ein Foto der Foto-Galerie), Löschen, „Entwurf von formsam anlegen“ per Design-Code (Bild: gewählt oder Kopie des
-  Vorschaubilds; ein Design, das schon in der Galerie steht → 400). Jede Karte zeigt eine Gravur („wird öffentlich gezeigt“), „⚠️ kein
-  Bild“ und „⚠️ Gleicher Entwurf wie …“ (andere Einträge mit derselben Vase).
+  Vorschaubilds; ein Design, das schon in der Galerie steht → 400). Jede Karte zeigt die Merkmale (Form · Oberfläche · Höhe · Farbe) zum
+  Abgleich mit dem Bild (bei Kundenbildern mit dem Hinweis, dass es aus dem Browser der Einreicherin stammt), eine Gravur („wird öffentlich
+  gezeigt“), „⚠️ kein Bild“, „⚠️ Gleicher Entwurf wie …“ (dieselbe Vase) und „⚠️ Gleiche Form wie …, nur in anderer Farbe“
+  (`galerie-regel.js formSig` — ein bloß umgefärbter fremder oder formsam-Entwurf ist kein eigener). Einem freigegebenen Eintrag lässt sich
+  das Bild nicht nehmen (Speichern ohne Bild → 400, die Option „— noch kein Bild —“ fehlt dann). Moderation steht für **beide Rollen** offen;
+  Protokollzeilen nennen den Admin-Benutzer („Eintrag … von „Name“ freigegeben“).
   Mails (`lib/mail-templates.js` `adminGalerieEintrag`, `galerieEntscheidung`) kommen über die Warteschlange mit `Auto-Submitted`; im
   Betreff der Kundenmail steht kein eingegebener Text.
 - **Herzen:** nur angemeldet (sonst öffnet sich die Anmeldung mit Hinweis) und mit bestätigter E-Mail-Adresse (sonst 403 mit Hinweis —
@@ -346,8 +383,8 @@ sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
 - **Teilen:** `/e/<id>` ist eine kleine Seite nur für die Vorschau in Messengern und sozialen Netzwerken — `og:title` „<Titel> – Vase von
   <Anzeigename> | formsam“, `og:description`, `og:image` (absolute Adresse des Bildes aus der öffentlichen Shop-Adresse), `twitter:card`
   `summary_large_image`, Canonical, `noindex`, Schutz-Kopfzeilen — und leitet sofort auf `/?entwurf=<id>` weiter (Bereich mit geöffnetem
-  Entwurf). „Teilen“ nutzt die Web-Share-Funktion des Geräts, sonst wird der Link kopiert. Kein zusätzlicher `?ref`: eine Provision für
-  den Ersteller läuft über die Bestellposition (unten).
+  Entwurf), bei teilnehmendem Ersteller mit `&ref=<CODE>` (ein `?ref` an `/e/<id>` selbst geht vor). „Teilen“ nutzt die Web-Share-Funktion des
+  Geräts, sonst wird der Link kopiert. Die Galerie-Provision läuft unabhängig davon über die Bestellposition (unten).
 - **Bestellung:** Warenkorb-Zeilen aus der Galerie tragen `galerieId` (auch nach „Anpassen“, solange das Design unverändert ist). Der
   Server übernimmt sie nie blind: `handleCheckout` setzt `lines[].galerie = { id, ownerUserId }` (`null` = formsam-Entwurf) nur, wenn der
   Eintrag freigegeben ist **und** die Position genau seiner Vase entspricht (`public/js/galerie-regel.js` `galerieSig`, gemeinsam mit dem
@@ -367,9 +404,9 @@ sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
   (eigene Bilder; mit dem Eintrag gelöscht); alles in der täglichen Sicherung mit `data/`. Einträge ohne jedes Bild (Bestand) bekommen beim
   Start einmal eine Kopie des Vorschaubilds ihres Codes.
 - **Grenzen:** Eine abgewandelte Kopie eines fremden Entwurfs (z. B. 1 mm höher) ist ein anderes Design — das fängt nur die Moderation
-  (Teilnahmebedingungen: nur eigene Entwürfe). Die Teilnahmebedingungen (`/mitmachen`) und die Datenschutz-Abschnitte zur Galerie kommen
-  mit dem Empfehlungsprogramm (`lib/legal.js`).
-- Test: `node tools/test-galerie.mjs`.
+  (Teilnahmebedingungen § 7: nur eigene Entwürfe; ein Farbwechsel wird im Admin gemeldet). Teilnahmebedingungen `/mitmachen` § 7 und
+  Datenschutz `#galerie` beschreiben genau dieses Verhalten (Bild, Gravur öffentlich, Ersteller-Seite, Herzen, Teilen-Link mit Code).
+- Tests: `node tools/test-galerie.mjs`, Zusammenspiel mit dem Empfehlungsprogramm `node tools/test-mitmachen.mjs`.
 
 ## Rechnungen und Rechtstexte als PDF
 
@@ -435,6 +472,11 @@ viele **Passkeys** (Anmeldung mit Fingerabdruck, Gesicht oder Geräte-PIN; gespe
   Bestell-CSV). Schalter wie „E-Mail-Versand aktiv“, „PayPal anbieten“ oder „Wartungsmodus an/aus“ darf auch ein Admin. Der Server prüft
   das selbst (403) — Routen in `NUR_INHABER`, Felder der Einstellungen in `adminZugangImPatch`/`adminZugangsdatenGeaendert` (server.js).
   Mindestens ein aktiver Inhaber bleibt immer; die eigene Rolle und den eigenen Zugang ändert niemand selbst.
+  **Empfehlungsprogramm und Galerie:** Programm-Einstellungen und Sätze, eigene Sätze und Sperren von Teilnehmern, Auszahlungen (als
+  ausgezahlt markieren, Guthaben-Code erzeugen, selbst anlegen) und der Auszahlungs-CSV nur **Inhaber** (`/api/admin/empfehlung/einstellungen|
+  anlegen|auszahlung|auszahlungen.csv` in `NUR_INHABER`, Satz/Sperre in der Route `…/teilnehmer`); ein Admin sieht den Bereich ohne diese
+  Knöpfe, IBAN/PayPal-Adressen nur maskiert, und darf Anzeigenamen ändern. Galerie-Moderation (`/api/admin/galerie`, `…/galerie-neu`)
+  dürfen **beide** Rollen. Protokollzeilen dieser Aktionen nennen den Admin-Benutzer, Auszahlungen speichern ihn (`erledigtVon`/`angelegtVon`).
 - **Anmeldung:** „Mit Passkey anmelden“ (auffindbare Passkeys, Nutzerprüfung Pflicht) oder E-Mail + Passwort. Danach gibt der Server eine
   **Admin-Sitzung** aus: zufälliges Token, gespeichert nur als SHA-256 (`data/admin-sitzungen.json`), 12 Stunden gültig, nach 2 Stunden
   ohne Klick vorbei. Die Oberfläche schickt es im Kopf `x-admin-key` als `s.<Token>` (kein Cookie); steht im Tab noch ein Passwort,
@@ -442,8 +484,10 @@ viele **Passkeys** (Anmeldung mit Fingerabdruck, Gesicht oder Geräte-PIN; gespe
   Benutzer) nimmt der Server nur als `Content-Type: application/json` an und nicht, wenn der Browser `Sec-Fetch-Site` mit einer fremden
   Seite meldet — eine fremde Webseite kann so keine Fehlversuche auslösen und die Admin-Anmeldung ihres Besuchers sperren.
   „Abmelden“ beendet die Sitzung, ein Passwortwechsel die anderen Sitzungen des Benutzers, Deaktivieren und Löschen alle. **Neue Zugänge**
-  (Passkey hinzufügen, Benutzer einladen, neue Einladung) gehen nur in den ersten 10 Minuten nach der Anmeldung ohne Nachfrage, danach
-  fragt der Admin kurz nach Passwort oder Passkey — ein gestohlenes Sitzungs-Token wird so nicht zum dauerhaften Zugang. Im Wartungsmodus
+  (Passkey hinzufügen, Benutzer einladen, neue Einladung) und **Zugangsdaten des Inhabers** (SMTP-Zugang, öffentliche Shop-Adresse, PayPal-
+  Zugang, Wartungs-Kennwort in den Einstellungen — 403 `code: 'bestaetigen'`, die Oberfläche fragt und speichert dann denselben Stand) gehen
+  nur in den ersten 10 Minuten nach der Anmeldung ohne Nachfrage, danach fragt der Admin kurz nach Passwort oder Passkey — ein gestohlenes,
+  älteres Sitzungs-Token wird so nicht zum dauerhaften Zugang und kann Einladungs- und Reset-Links nicht auf eine fremde Adresse umbiegen. Im Wartungsmodus
   bleibt der Admin hinter dem Tor; eine Anmeldung erneuert die Freigabe (30 Tage) des Browsers.
 - **Passkeys gehen nur über `https://` unter der öffentlichen Shop-Adresse** (Admin → E-Mail → Öffentliche Shop-Adresse, auf dem
   Produktivserver `https://www.formsam.com` → Passkey-Domain `www.formsam.com`). Über http mit IP-Adresse (Testserver) zeigt die Anmeldung
@@ -457,7 +501,8 @@ viele **Passkeys** (Anmeldung mit Fingerabdruck, Gesicht oder Geräte-PIN; gespe
   (`/admin?einladung=…`, Token nur als SHA-256 gespeichert, 48 Stunden gültig). Dort legt die Person gleich einen Passkey an und/oder ein
   Passwort fest (8–200 Zeichen) und ist danach angemeldet. Ist der Versand aus, zeigt der Admin den Link zum Weitergeben. Im Wartungsmodus
   braucht die eingeladene Person zusätzlich das Zugangskennwort. Weiter: Rolle ändern, deaktivieren/aktivieren, löschen, Passkeys
-  widerrufen (alle Sitzungen des Benutzers enden), „Neue Einladung“ (frischer Link, ältere gelten nicht mehr). Eine Einladung gilt nur
+  widerrufen (beim Passkey eines **anderen** Benutzers enden alle seine Sitzungen, beim **eigenen** nur die mit diesem Passkey geöffneten —
+  für alle anderen unter Mein Zugang „Alle meine Sitzungen beenden“), „Neue Einladung“ (frischer Link, ältere gelten nicht mehr). Eine Einladung gilt nur
   für die Adresse, an die sie ging: Ändert der Inhaber die E-Mail (Tippfehler) oder deaktiviert er den Zugang, verfällt der offene Link —
   die Oberfläche bietet nach einer neuen Adresse gleich eine neue Einladung an.
 - **Mein Zugang** (jeder Benutzer): eigene Passkeys hinzufügen, umbenennen, löschen (damit geöffnete Sitzungen auf anderen Geräten enden);
@@ -594,7 +639,7 @@ node server.js          # → http://localhost:4488
 | Route | Zweck |
 |---|---|
 | `/` | Landingpage + Konfigurator; Canonical und Vorschau-Adressen (og:url, og:image, twitter:image) setzt der Server aus der öffentlichen Shop-Adresse ein (leer/lokal → `https://www.formsam.com`), dazu strukturierte Daten (JSON-LD: Organization aus den Firmendaten — Anschrift/Telefon/E-Mail nur, wenn eingetragen und kein Platzhalter —, WebSite und, solange die Startseite den FAQ-Bereich zeigt, FAQPage aus `content.json`; bewusst kein Product/Offer, die Preise hängen von der Gestaltung ab), ETag aus dem Ergebnis |
-| `/robots.txt`, `/sitemap.xml` | vom Server aus der öffentlichen Adresse: gesperrt sind `/admin`, `/orders/`, `/api/admin/`, `/api/auth/` (Preise, Farben, Texte, JS, CSS bleiben frei); Sitemap = Startseite + sechs Rechtsseiten (mit `/mitmachen`). Im Wartungsmodus `Disallow: /` |
+| `/robots.txt`, `/sitemap.xml` | vom Server aus der öffentlichen Adresse: gesperrt sind `/admin`, `/orders/`, `/api/admin/`, `/api/auth/` (Preise, Farben, Texte, JS, CSS bleiben frei); Sitemap = Startseite, `/entwuerfe` (solange die Galerie Einträge zeigt) und sechs Rechtsseiten (mit `/mitmachen`); Teilen- und Ersteller-Seiten nicht (noindex). Im Wartungsmodus `Disallow: /` |
 | `/admin` | Admin: Bestellungen, Status, Einstellungen (Anmeldung mit Passkey oder E-Mail + Passwort, siehe [Admin-Benutzer](#admin-benutzer-und-passkeys)); `/admin?einladung=…` = Einrichtung über einen Einladungslink |
 | `/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand`, `/mitmachen` | Rechtsseiten, aus den Einstellungen gerendert (`lib/legal.js`); `/mitmachen` = Teilnahmebedingungen Galerie + Empfehlungsprogramm |
 | `/api/pricing`, `/api/quote` | Preise, Rabatte, Lieferzeit/Liefergebiet (Server = einzige Preisquelle); `/api/pricing` liefert während einer Aktion unter `preisHistorie` die Momentaufnahmen für den 30-Tage-Tiefstpreis |
@@ -605,7 +650,7 @@ node server.js          # → http://localhost:4488
 | `/api/widerruf` | Widerrufsfunktion (Eingangsbestätigung per Mail, Eintrag in `data/widerrufe.json`) |
 | `/api/anfrage` | Anfrageformular („Farbe anfragen“, „Individuelles Angebot“): Meldung an den Shop, Eintrag in `data/anfragen.json` — keine Mail an die Kundin (siehe [Anfragen](#farben-lieferzeit-auf-anfrage-und-anfragen)) |
 | `/api/empfehlung/<CODE>`, `/api/auth/empfehlung…`, `/api/admin/empfehlung…` | Empfehlungsprogramm: Code-Prüfung für `?ref` (nur gültig + Anzeigename), Konto (Teilnahme, Auszahlung), Admin (siehe [Empfehlungsprogramm](#empfehlungsprogramm-empfehlen--verdienen)) |
-| `/entwuerfe`, `/e/<id>`, `/api/galerie…` | Entwürfe zum Nachbestellen: Startseite mit Sprung zum Bereich, Teilen-Seite (Vorschau für soziale Netzwerke → `/?entwurf=<id>`), Liste/Herzen/Einreichen (siehe [Entwürfe zum Nachbestellen](#entwürfe-zum-nachbestellen-galerie)) |
+| `/entwuerfe`, `/e/<id>`, `/von/<Kennung>`, `/api/galerie…` | Entwürfe zum Nachbestellen: Startseite mit Sprung zum Bereich, Teilen-Seite (Vorschau für soziale Netzwerke → `/?entwurf=<id>`, bei teilnehmendem Ersteller `&ref=`), Ersteller-Seite (→ `/?von=<Kennung>`), Liste/Herzen/Einreichen (siehe [Entwürfe zum Nachbestellen](#entwürfe-zum-nachbestellen-galerie)) |
 
 **Auslieferung:** Text-Dateien (HTML, CSS, JS, JSON, SVG, Manifest), Startseite und Rechtsseiten packt der Shop einmal mit gzip (Stufe 9)
 und Brotli (Qualität 11, sofern `node:zlib` es kann) und hält sie im Speicher (Schlüssel Pfad + Änderungszeit + Größe bzw. Inhalt;
@@ -750,6 +795,7 @@ tools/
   test-anfrage.mjs         Lieferzeit je Farbe, Farben „auf Anfrage“, Anfrageformular, Anfrageliste, Rechtstexte (eigene Instanz + Fake-SMTP)
   test-empfehlung.mjs      Empfehlungsprogramm (Provision, Status, Auszahlung, Rechtstexte) und abschaltbarer Druckdatei-Download (eigene Instanz + Fake-SMTP)
   test-galerie.mjs         Entwürfe-Galerie: Startbestand, Einreichen, eigene Bilder, ein Design nur einmal, Moderation, Mails, Herzen, Teilen-Seite, line.galerie, „bestellt“ (eigene Instanz + Fake-SMTP)
+  test-mitmachen.mjs       Zusammenspiel Galerie + Empfehlungsprogramm + Admin-Rollen: Teilen-Link mit Code, Ersteller-Seiten, Provision X/Y, Rollen, Sitemap, Service Worker (eigene Instanz + Fake-SMTP)
   test-pdf.mjs, test-html-pdf.mjs, test-legal-pdf.mjs   PDF-Kern, PDF-Satz, Druckfassung der Rechtstexte
   test-pdf-einbau.mjs      PDF-Belege/-Rechtstexte im Shop: Mail-Anhänge, Route, Erneut, Rückfälle (eigene Instanz + Fake-SMTP)
   test-konfigurator.mjs    Maßangabe Ø, Entwürfe in Reglerbereichen, Service Worker (nachgebaut), Startseite/CSS/Bedienhilfen (ohne Browser)
@@ -969,6 +1015,7 @@ node tools/test-paypal.mjs                         # PayPal-Einzug gegen eine At
 node tools/test-anfrage.mjs                        # Lieferzeit je Farbe, „auf Anfrage“, Anfrageformular und -liste (eigene Instanz + Fake-SMTP)
 node tools/test-empfehlung.mjs                     # Empfehlungsprogramm, Auszahlungen, /mitmachen, Druckdatei-Download aus (eigene Instanz + Fake-SMTP)
 node tools/test-galerie.mjs                        # Entwürfe zum Nachbestellen: Einreichen, Moderation, Herzen, Teilen, line.galerie (eigene Instanz + Fake-SMTP)
+node tools/test-mitmachen.mjs                      # Galerie × Empfehlungsprogramm × Admin-Rollen: Teilen-Link mit Code, Ersteller-Seiten, Provision X/Y, Rollen (eigene Instanz)
 node tools/test-pdf.mjs && node tools/test-html-pdf.mjs && node tools/test-legal-pdf.mjs   # PDF-Kern, Satz, Druckfassung
 node tools/test-pdf-einbau.mjs                     # PDF-Belege und -Rechtstexte in Mails, Route, Erneut, Rückfälle (eigene Instanz)
 node tools/test-konfigurator.mjs                   # Ø-Angabe, Entwürfe, Service Worker, Startseite/Bedienhilfen (ohne Server, ohne Browser)

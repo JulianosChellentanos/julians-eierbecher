@@ -134,7 +134,7 @@ check(['/admin', '/orders/', '/api/admin/', '/api/auth/'].every((p) => r.text.in
 check(!/Disallow: (\/\n|\/api\/pricing|\/api\/colors|\/content\.json|\/js\/|\/css\/)/.test(r.text), 'robots.txt lässt Preise, Farben, Texte, JS und CSS frei');
 r = await req('GET', '/sitemap.xml');
 const locs = [...r.text.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
-check(r.status === 200 && /^application\/xml/.test(r.headers['content-type']) && locs.join() === ['/', '/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].map((p) => 'https://shop.example.test' + p).join(), 'sitemap.xml mit Startseite und sechs Rechtsseiten (mit /mitmachen)', locs);
+check(r.status === 200 && /^application\/xml/.test(r.headers['content-type']) && locs.join() === ['/', '/entwuerfe', '/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].map((p) => 'https://shop.example.test' + p).join(), 'sitemap.xml mit Startseite, /entwuerfe (Galerie mit Einträgen) und sechs Rechtsseiten (mit /mitmachen)', locs);
 const stlKopf = (readFileSync(path.join(ROOT, 'public/js/exporter.js'), 'utf8').match(/const header = '([^']*)'/) || [])[1] || '';
 check(stlKopf.includes('https://www.formsam.com') && Buffer.byteLength(stlKopf, 'ascii') <= 80 && /^[\x20-\x7e]+$/.test(stlKopf), 'STL-Kopf nennt www.formsam.com (ASCII, ≤ 80 Byte)', stlKopf);
 

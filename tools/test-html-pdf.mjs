@@ -728,8 +728,9 @@ check('Rechtstexte: legalPdf für alle Seiten und Einstellungen (Kleinunternehme
   }
   // Seitenzahlen wie Chrome mit denselben Druckfassungen (±1 je nach Einstellung); AGB deutlich unter 150 KB.
   // Datenschutz seit dem Abschnitt „Anfrageformular“ (Stand 26.11.2026) eine Seite länger, seit Galerie und Empfehlungsprogramm (29.11.2026)
-  // zwei weitere; /mitmachen (Teilnahmebedingungen) vier Seiten
-  const want = { agb: [4, 4], widerruf: [3, 3], datenschutz: [9, 10], impressum: [1, 1], versand: [2, 2], mitmachen: [4, 4] };
+  // zwei weitere, mit der zusammengeführten Galerie (Ersteller-Seiten, Teilen-Link mit Code, Herzen, Löschen) noch eine; /mitmachen
+  // (Teilnahmebedingungen) seitdem fünf Seiten (Galerie § 7 ausführlicher, Beispiel zur Provision in § 4)
+  const want = { agb: [4, 4], widerruf: [3, 3], datenschutz: [10, 11], impressum: [1, 1], versand: [2, 2], mitmachen: [4, 5] };
   for (const [slug, [lo, hi]] of Object.entries(want)) ok([...pages[slug]].every((p) => p >= lo && p <= hi), `${slug}: ${[...pages[slug]]} Seiten statt ${lo}–${hi}`);
   ok(sizes.agb < 150 * 1024, `AGB ${Math.round(sizes.agb / 1024)} KB`);
   ok(maxMs < 1000, `${maxMs.toFixed(0)} ms für eine Seite`);
