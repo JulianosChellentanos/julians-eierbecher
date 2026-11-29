@@ -434,6 +434,9 @@
     table.cards td:not([data-l]) { padding-left: 0; }
     table.cards td:not([data-l])::before { display: none; }
     #orders-table .mail { max-width: 100%; }
+    /* Empfehlungen: leere Aktionszelle weg, Formulare in Zeilen (Anzeigename, Satz, Ausgezahlt …) umbrechen statt über den Rand */
+    #empf-admin table.cards td.empf-aktion:empty { display: none; }
+    #empf-admin table.cards .row { flex-wrap: wrap !important; }
     .drawer-head h2 { font-size: 1.05rem; }
     .top-actions .opt { display: none; }
     .brand-m { font-size: .98rem; }

@@ -19,6 +19,8 @@ let EMPF_LAEDT = null;    // laufendes Laden (gleichzeitige Aufrufe teilen es)
 let EMPF_AUS_FORM = '';   // Auszahlung, deren Formular „ausgezahlt/ablehnen“ offen ist: '<ID>|ausgezahlt' bzw. '<ID>|ablehnen'
 let EMPF_ALIAS_FORM = '';   // Teilnehmer (userId), dessen Anzeigename gerade geändert wird
 let EMPF_ANLEGEN_FORM = ''; // Teilnehmer (userId), für den das Formular „Auszahlung anlegen“ offen ist
+let EMPF_FUER = '';       // für wen EMPF geladen ist (Benutzer-ID|Rolle) — meldet sich im selben Tab jemand anderes an, wird neu geladen
+let EMPF_GEN = 0;         // zählt beim Vergessen hoch: eine noch laufende Antwort für den vorigen Benutzer wird dann verworfen
 const EMPF_ART = { guthaben: 'Guthaben-Code', ueberweisung: 'Überweisung', paypal: 'PayPal' };
 const EMPF_AUS_STATUS = { offen: 'angefordert', ausgezahlt: 'ausgezahlt', abgelehnt: 'abgelehnt' };
 const EMPF_PROV_STATUS = { vorgemerkt: 'vorgemerkt', wartet: 'Haltefrist', auszahlbar: 'auszahlbar', entfaellt: 'entfällt' };
@@ -27,16 +29,27 @@ const empfCode = (c) => String(c || '').replace(/^(.{3})(?=.)/, '$1-');
 const empfHeute = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
 const empfKonto = (id) => (EMPF?.teilnehmer || []).find((t) => t.userId === id && !t.geloescht) || (typeof USERS !== 'undefined' ? USERS.find((u) => u.id === id) : null) || null;
 
+const empfWer = () => (typeof ICH !== 'undefined' && ICH ? `${ICH.id}|${ICH.rolle}` : '');
+/** Stand vergessen (abgemeldet, anderer Benutzer): volle Bankdaten und Inhaber-Knöpfe bleiben nicht für den Nächsten im Tab stehen */
+function empfVergessen() {
+  EMPF = null; EMPF_ERR = ''; EMPF_FUER = ''; EMPF_LAEDT = null; EMPF_GEN++;
+  EMPF_AUS_FORM = ''; EMPF_ALIAS_FORM = ''; EMPF_ANLEGEN_FORM = '';
+  empfZeigen();
+}
 /** Daten laden (Bereich öffnen, Drawer mit Provisionen, nach jeder Änderung) — leise = ohne Fehler-Toast */
 function empfLaden(leise = false) {
   if (EMPF_LAEDT) return EMPF_LAEDT;
-  EMPF_LAEDT = (async () => {
+  const gen = EMPF_GEN;
+  EMPF_FUER = empfWer();   // geladen bzw. gerade geladen für diesen Benutzer
+  const lauf = EMPF_LAEDT = (async () => {
     try {
       const r = await api('/api/admin/empfehlung');
+      if (gen !== EMPF_GEN) return;   // inzwischen abgemeldet bzw. anderer Benutzer
       if (!r.ok) { EMPF_ERR = r.error || 'Laden fehlgeschlagen'; if (!leise) toast(`❌ ${EMPF_ERR}`, 'err'); }
       else { EMPF = r; EMPF_ERR = ''; }
-    } catch (e) { if (e?.message !== 'auth' && e?.message !== 'gebremst') EMPF_ERR = e?.message || 'Laden fehlgeschlagen'; }
-    finally { EMPF_LAEDT = null; }
+    } catch (e) { if (gen === EMPF_GEN && e?.message !== 'auth' && e?.message !== 'gebremst') EMPF_ERR = e?.message || 'Laden fehlgeschlagen'; }
+    finally { if (EMPF_LAEDT === lauf) EMPF_LAEDT = null; }
+    if (gen !== EMPF_GEN) return;
     empfZeigen();
     if (typeof CUR !== 'undefined' && CUR && EMPF?.bestellungen?.[CUR] && typeof renderDrawer === 'function') renderDrawer();
   })();
@@ -45,7 +58,7 @@ function empfLaden(leise = false) {
 /** Antwort einer Änderung übernehmen (die Routen liefern den neuen Stand mit) */
 function empfUebernehmen(r, ok) {
   if (!r.ok) { toast(`❌ ${r.error || 'Speichern fehlgeschlagen'}`, 'err', 6000); return false; }
-  if (r.teilnehmer) { EMPF = r; EMPF_ERR = ''; }
+  if (r.teilnehmer) { EMPF = r; EMPF_ERR = ''; EMPF_FUER = empfWer(); }
   if (ok) toast(ok, 'ok');
   empfZeigen();
   return true;
@@ -89,14 +102,15 @@ function empfAuszahlungenHTML(liste) {
           : `<div class="row">${a.kontoGeloescht ? '' : `<button class="mini acc" onclick="empfAuszahlung('${esc(a.id)}','guthaben')" title="Erzeugt einen Guthaben-Code über den Betrag und schickt ihn an die Konto-E-Mail">🎟️ Guthaben-Code erzeugen &amp; senden</button>`}
               <button class="mini" onclick="empfAusForm('${esc(a.id)}|ausgezahlt')">✓ Ausgezahlt …</button><button class="mini ghost" onclick="empfAusForm('${esc(a.id)}|ablehnen')">Ablehnen …</button></div>`;
     }
-    return `<tr><td>${esc(a.id)}<br><small class="muted">${fmtDT(a.at)}</small></td><td>${konto}<br><small class="muted">Code ${esc(empfCode(a.code))}</small></td>
-      <td class="num"><b>${money(a.betrag)}</b></td><td>${esc(EMPF_ART[a.art] || a.art)}${a.angelegt === 'admin' ? ` <small class="muted">(vom Shop angelegt${a.angelegtVon ? ` von ${esc(a.angelegtVon)}` : ''})</small>` : ''}<br>${ziel}</td>
-      <td><span class="badge ${a.status === 'offen' ? 'wr-offen' : a.status === 'ausgezahlt' ? 'wr-erledigt' : 'wr-nicht'}">${esc(EMPF_AUS_STATUS[a.status] || a.status)}</span>${erledigt ? `<br><small>${erledigt}</small>` : ''}${a.status !== 'offen' ? von : ''}${a.notiz ? `<br><small class="muted">${esc(a.notiz)}</small>` : ''}</td>
-      <td>${aktion}</td></tr>`;
+    // data-l: Beschriftung, wenn die Tabelle auf dem Handy zu Karten wird (table.cards, wie Bestellungen und Kunden)
+    return `<tr><td data-l="Auszahlung">${esc(a.id)}<br><small class="muted">${fmtDT(a.at)}</small></td><td data-l="Teilnehmer">${konto}<br><small class="muted">Code ${esc(empfCode(a.code))}</small></td>
+      <td class="num" data-l="Betrag"><b>${money(a.betrag)}</b></td><td data-l="Gewünscht">${esc(EMPF_ART[a.art] || a.art)}${a.angelegt === 'admin' ? ` <small class="muted">(vom Shop angelegt${a.angelegtVon ? ` von ${esc(a.angelegtVon)}` : ''})</small>` : ''}<br>${ziel}</td>
+      <td data-l="Status"><span class="badge ${a.status === 'offen' ? 'wr-offen' : a.status === 'ausgezahlt' ? 'wr-erledigt' : 'wr-nicht'}">${esc(EMPF_AUS_STATUS[a.status] || a.status)}</span>${erledigt ? `<br><small>${erledigt}</small>` : ''}${a.status !== 'offen' ? von : ''}${a.notiz ? `<br><small class="muted">${esc(a.notiz)}</small>` : ''}</td>
+      <td class="empf-aktion">${aktion}</td></tr>`;
   };
   return `<div class="card"><div class="row" style="margin-bottom:10px"><h2 style="margin:0">💶 Auszahlungen</h2><span class="muted">${offen.length ? `${offen.length} offen` : 'keine offenen'}</span>
       ${empfInhaber() ? '<button class="ghost mini right" onclick="empfCsv()">⬇ CSV</button>' : ''}</div>
-    ${liste.length ? `<div class="tbl-wrap"><table class="tight"><thead><tr><th>Auszahlung</th><th>Teilnehmer</th><th class="num">Betrag</th><th>Gewünscht</th><th>Status</th><th></th></tr></thead>
+    ${liste.length ? `<div class="tbl-wrap"><table class="tight cards"><thead><tr><th>Auszahlung</th><th>Teilnehmer</th><th class="num">Betrag</th><th>Gewünscht</th><th>Status</th><th></th></tr></thead>
       <tbody>${[...offen, ...rest].map(zeile).join('')}</tbody></table></div>
       <p class="muted" style="margin-top:8px">„Guthaben-Code“ legt einen Guthaben-Gutschein (wie aus einer Reklamation) über den Betrag an und schickt ihn an die Konto-E-Mail. IBAN bzw. PayPal-Adresse löscht der Shop 30 Tage nach der Auszahlung; Betrag und Datum bleiben (Beleg).</p>`
       : '<p class="empty">Noch keine Auszahlung angefordert.</p>'}</div>`;
@@ -123,13 +137,13 @@ function empfTeilnehmerHTML(liste, e) {
       empfInhaber() && s.verfuegbar > 0 && !offeneAz.has(t.userId) && EMPF_ANLEGEN_FORM !== t.userId
         ? `<button class="mini ghost" onclick="empfAnlegenForm('${id}')" title="Offene Auszahlung für diesen Teilnehmer anlegen (z. B. gesperrt, Konto gelöscht, Programm beendet)">💶 Auszahlung …</button>` : '',
     ].filter(Boolean).join(' ');
-    let html = `<tr><td>${konto}</td>
-      <td><code>${esc(empfCode(t.code))}</code>${alias}${t.beigetretenAt ? `<br><small class="muted">seit ${fmtDate(t.beigetretenAt)}</small>` : ''}</td>
-      <td>${status}</td>
-      <td>${satz}</td>
-      <td class="num">${s.bestellungen || 0}</td>
-      <td class="num"><small>vorgemerkt ${money(s.vorgemerkt)}<br>Haltefrist ${money(s.wartet)}<br><b>auszahlbar ${money(s.verfuegbar)}</b><br>ausgezahlt ${money(s.ausgezahlt)}${s.angefordert ? `<br>angefordert ${money(s.angefordert)}` : ''}${s.entfaellt ? `<br>entfallen ${money(s.entfaellt)}` : ''}</small></td>
-      <td><div class="row" style="gap:6px">${knoepfe}</div></td></tr>`;
+    let html = `<tr><td data-l="Konto">${konto}</td>
+      <td data-l="Code"><code>${esc(empfCode(t.code))}</code>${alias}${t.beigetretenAt ? `<br><small class="muted">seit ${fmtDate(t.beigetretenAt)}</small>` : ''}</td>
+      <td data-l="Status">${status}</td>
+      <td data-l="Eigener Satz">${satz}</td>
+      <td class="num" data-l="Bestellungen">${s.bestellungen || 0}</td>
+      <td class="num" data-l="Provisionen"><small>vorgemerkt ${money(s.vorgemerkt)}<br>Haltefrist ${money(s.wartet)}<br><b>auszahlbar ${money(s.verfuegbar)}</b><br>ausgezahlt ${money(s.ausgezahlt)}${s.angefordert ? `<br>angefordert ${money(s.angefordert)}` : ''}${s.entfaellt ? `<br>entfallen ${money(s.entfaellt)}` : ''}</small></td>
+      <td class="empf-aktion">${knoepfe ? `<div class="row" style="gap:6px">${knoepfe}</div>` : ''}</td></tr>`;
     if (EMPF_ANLEGEN_FORM === t.userId && empfInhaber()) {
       html += `<tr><td colspan="7"><div class="row" style="gap:8px;align-items:center">
           <label class="inline">Betrag (€) <input type="number" id="empf-anl-betrag" min="0.01" max="${esc(s.verfuegbar)}" step="0.01" style="width:100px" value="${esc(s.verfuegbar)}"></label>
@@ -141,7 +155,7 @@ function empfTeilnehmerHTML(liste, e) {
     return html;
   };
   return `<div class="card"><h2>👥 Teilnehmer <small class="muted">${liste.length}</small></h2>
-    <div class="tbl-wrap"><table class="tight"><thead><tr><th>Konto</th><th>Code</th><th>Status</th><th>Eigener Satz %</th><th class="num">Bestellungen</th><th class="num">Provisionen</th><th></th></tr></thead>
+    <div class="tbl-wrap"><table class="tight cards"><thead><tr><th>Konto</th><th>Code</th><th>Status</th><th>Eigener Satz %</th><th class="num">Bestellungen</th><th class="num">Provisionen</th><th></th></tr></thead>
     <tbody>${liste.map(zeile).join('')}</tbody></table></div>
     <p class="muted" style="margin-top:8px">${empfInhaber()
     ? 'Eigener Satz gilt für Link und Galerie (leer = Standard). Gesperrte Teilnehmer bekommen keine neuen Provisionen und können keine Auszahlung selbst anfordern; ihr Link gilt nicht – Provisionen, die nicht auf dem Verstoß beruhen, zahlst du über „💶 Auszahlung …“ aus (Teilbetrag möglich). „Konto gelöscht“: Provisionen bleiben an der Bestellung; auszahlen auf Nachricht hin (Nachweis: Code).'
@@ -237,7 +251,15 @@ function empfDrawerHTML(o) {
 document.addEventListener('DOMContentLoaded', () => {
   const pane = $('#pane-empfehlung');
   if (pane) new MutationObserver(() => { if (!pane.hidden) empfLaden(); }).observe(pane, { attributes: true, attributeFilter: ['hidden'] });
-  // Nach der Anmeldung (#app sichtbar) einmal leise für den Zähler laden
+  // Nach der Anmeldung (#app sichtbar) einmal leise laden (Zähler; ist der Bereich schon offen, auch seine Ansicht). Meldet sich im selben
+  // Tab ein anderer Benutzer bzw. eine andere Rolle an, zuerst den alten Stand vergessen; beim Abmelden sofort (die Ansicht des Inhabers
+  // mit vollen Bankdaten bleibt nicht im Tab). Läuft nur die Sitzung ab und derselbe Benutzer meldet sich neu an, bleiben offene Formulare.
   const app = $('#app');
-  if (app) new MutationObserver(() => { if (!app.hidden && !EMPF && !EMPF_LAEDT) empfLaden(true); }).observe(app, { attributes: true, attributeFilter: ['hidden'] });
+  if (app) {
+    new MutationObserver(() => {
+      if (app.hidden) { if (typeof ABGEMELDET !== 'undefined' && ABGEMELDET) empfVergessen(); return; }
+      if ((EMPF || EMPF_LAEDT) && EMPF_FUER !== empfWer()) empfVergessen();
+      if (!EMPF && !EMPF_LAEDT) empfLaden(true);
+    }).observe(app, { attributes: true, attributeFilter: ['hidden'] });
+  }
 });

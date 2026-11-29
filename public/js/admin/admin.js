@@ -1581,7 +1581,7 @@ function gaItemHTML(e) {
   // Merkmale zum Abgleich mit dem Bild (das eigene Bild kommt aus dem Browser der Einreicherin und kann etwas anderes zeigen)
   const c = e.config || {};
   const farbe = (colors || []).find((x) => x.id === c.color)?.name || c.color || '';
-  const merkmale = [PRESETS[c.preset] || c.preset, PATTERNS[c.pattern] || c.pattern, c.height ? `${String(Math.round(c.height) / 10).replace('.', ',')} cm` : '', farbe].filter(Boolean).map(esc).join(' · ');
+  const merkmale = [PRESETS[c.preset] || c.preset, PATTERNS[c.pattern] || c.pattern, c.height ? `${String(Math.round(c.height) / 10).replace('.', ',')}\u00a0cm` : '', farbe].filter(Boolean).map(esc).join(' · ');
   return `<div class="wr-item ga-item ${esc(e.status)}" id="ga-${id}">
       ${e.bildUrl ? `<img src="${esc(e.bildUrl)}" alt="" loading="lazy">` : '<div class="ga-ohne-bild">⚠️ kein Bild</div>'}
       <div>
