@@ -40,6 +40,7 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
 - **Gravur**: zuschaltbares Extra (Aufpreis im Admin einstellbar, Standard 3 €), 7 Schriftarten (inkl. „Edel" Marcellus & „Kalligrafie" Great Vibes, OFL → Lizenzen in docs/LICENSES.md), Größe & Höhen-Position einstellbar; der Text folgt der Silhouette (Taille/Bauch) und wird um die Wand gebogen. Das Feld zeigt den Text genau so, wie er graviert wird (keine Versalien-Darstellung). Häkchen aus = keine Gravur in Preis, Code und Bestellung, der getippte Text bleibt aber im Feld und kommt mit dem Häkchen zurück. Farbschrift in derselben Farbe wie die Vase: nur ein Hinweis, keine Sperre. Die Gravurschriften (≈ 150 kB) lädt der Konfigurator erst, wenn jemand die Gravur ansteuert
 - **16 PLA-Farben mit Finishes**: matt (Bambu-Matte-Palette), glänzend (Glossy) und metallic/Silk (Gold, Silber, Kupfer, Perlmutt) — Finish pro Farbe im Admin einstellbar, gerendert mit MeshPhysicalMaterial (Clearcoat/Metalness) + RoomEnvironment-Reflexionen im Studio. Je Farbe eine eigene **Lieferzeit** und das Häkchen **„auf Anfrage“** (siehe [Farben: Lieferzeit, „auf Anfrage“ und Anfragen](#farben-lieferzeit-auf-anfrage-und-anfragen))
 - **Galerie & Produktfotos**: Im Admin (Produktfotos & Galerie) hochgeladene Fotos erscheinen sofort in der „Zuhause bei formsam“-Galerie; Fotos der Kategorie Vase ersetzen die Render-Bilder der Produktkarten
+- **Entwürfe zum Nachbestellen** (Entwürfe-Galerie): freigegebene Entwürfe aus Kundenkonten und von formsam mit Herzen, Teilen-Seite und Direktbestellung — siehe [Entwürfe zum Nachbestellen](#entwürfe-zum-nachbestellen-galerie)
 - **Szenen-Vorschau**: Studio + 4 fotoreale CC0-HDRI-Szenen von Poly Haven (Esstisch mit echter Holztisch-Textur, Fensterbrett mit Ausblick, Café, Abend) — Environment-Beleuchtung, Trockengräser in der Vase
 - **📸 Foto-Shooting**: rendert das aktuelle Design in 4 Szenen als speicherbare PNGs
 - **Design-Codes & Listen**: jedes Design als kurzer Code zum Teilen und Nachbestellen (alte Codes bleiben gültig; ein unbekannter Code im Link `?d=`/`?l=` meldet sich mit „Diesen Design-Code gibt es nicht …“ bzw. „Diese Liste gibt es nicht …“ und verschwindet aus der Adresse, statt still das Standard-Design zu zeigen; bei vorübergehenden Fehlern — Netz weg, Neustart, Fehlerseite von nginx — kommt „… ließ sich gerade nicht laden – bitte versuch es gleich noch einmal“ und der Code bleibt in der Adresse; dasselbe deutsch im Code-Dialog und bei „Original-Design laden“. Ein Listen-Code im Code-Dialog schließt den Dialog erst, wenn die Liste geladen ist — sonst steht der Grund im Dialog), Design-Listen (z. B. für eine Hochzeit) mit Vorschau, Code und Menge — teilbar per Link. Neue Codes nur mit Werten, die der Konfigurator erzeugen kann (siehe „Eingaben & Schutz“), Eierbecher-Codes nur mit eingeschaltetem Produkt. Vorschaubild je Code: nur das erste (echtes JPEG) gilt, spätere Uploads ändern nichts — ein verunglücktes oder vorab fremd belegtes Bild entfernt der Admin unter Produktfotos & Galerie → „Vorschaubild eines Design-Codes“ (`DELETE /api/design/<CODE>/thumb` mit Admin-Passwort); sobald der Code im Shop geöffnet (Link `?d=`, Code eingeben, Listeneintrag) oder das Design gespeichert wird, lädt der Browser ein neues hoch — auch für ältere Codes, deren Konfiguration der heutige Konfigurator anders speichert. Grenzen: Wer nach dem Entfernen zuerst hochlädt, belegt den Platz wieder (dann noch einmal entfernen); frühere Betrachter sehen das alte Bild bis zu 1 Stunde aus ihrem Browser-Cache
@@ -197,6 +198,70 @@ allgemeine Lieferzeit und sind normal bestellbar — es ist nichts nachzutragen.
   „oder schreib an <Adresse>“; jeder Link auf `#angebot` (z. B. `https://www.formsam.com/#angebot`) öffnet das Formular.
 - Test: `node tools/test-anfrage.mjs`.
 
+## Entwürfe zum Nachbestellen (Galerie)
+
+Eigener Bereich auf der Startseite direkt nach der Foto-Galerie „Zuhause bei formsam“ (`#entwuerfe`, `public/js/galerie.js`), Sprungadresse
+**`/entwuerfe`** (liefert die Startseite und springt zum Bereich; `/entwuerfe/` → 301). In der Kopfzeile steht bewusst kein weiterer Eintrag —
+er verschöbe die abgenommene Navigation (bis 1100 px blendet sie schon die letzten zwei Links aus); stattdessen „Entwürfe zum Nachbestellen“ in der
+Fußzeile („Direkt hin“) und im Design-Code-Dialog des Konfigurators der Knopf „🖼️ In der Galerie zeigen“. Preis und Kaufknopf im Panel
+bleiben, wo sie sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
+
+- **Karten** (Desktop 4 bzw. 3/2 Spalten, Handy als Wischreihe): Bild, Titel, „von <Anzeigename>“ bzw. „formsam-Entwurf“, Form · Muster ·
+  Höhe, Preis „ab …“ für ein Stück über `public/js/pricing.js` (während einer Aktion mit dem niedrigsten Preis der letzten 30 Tage),
+  „zzgl. Versand“, Herz mit Zahl, Teilen, „x-mal bestellt“, Knöpfe „In den Warenkorb“ (genau dieser Entwurf: Form, Farbe, Gravur — bei
+  einer Farbe „auf Anfrage“ heißt er „Farbe anfragen“, ohne verfügbare Farbe ist er gesperrt) und „Anpassen“ (öffnet den Entwurf im
+  Konfigurator wie einen Design-Code). Klick aufs Bild öffnet den Entwurf groß (`#ew-modal`, mit allen Merkmalen wie im Warenkorb).
+  Sortierung „Beliebt“ (hervorgehobene zuerst, untereinander nach „Reihenfolge“; dann Herzen, dann Bestellungen) und „Neu“ (Freigabe);
+  12 je Abruf, „Mehr zeigen“. Bilder der Formenwelt tragen wie überall die Marke „KI-Inszenierung“; fehlt ein Vorschaubild, steht das
+  formsam-Zeichen in der Farbe der Vase da.
+- **Startbestand:** Fehlt `data/galerie.json` (oder ist sie leer), legt der Start die neun Entwürfe der Formenwelt
+  (`public/js/studio-designs.js`) als freigegebene formsam-Entwürfe an — mit den Formenkarten (700-px-Fassung) als Bild und Design-Codes,
+  die der Konfigurator genauso erzeugt (vollständige Konfiguration samt Standardwerten und Schriftfarbe). Eine Farbe, die es nicht gibt,
+  überspringt den Entwurf. Eine leere Liste `[]` (alles gelöscht) bleibt leer; eine beschädigte Datei wird als `galerie.json.defekt-<Zeit>`
+  beiseitegelegt, der Shop läuft ohne Galerie weiter (für Bestellungen ist sie nicht nötig).
+- **Einreichen** (nur angemeldet mit bestätigter E-Mail-Adresse): Konfigurator → „↗ Design-Code“ → „In der Galerie zeigen“ → Titel (2–60),
+  Beschreibung (optional, ≤ 200), Anzeigename (2–30, Vorgabe Vorname), Pflicht-Häkchen „Teilnahmebedingungen (/mitmachen) gelesen und
+  einverstanden …“, Hinweis auf „Empfehlen & verdienen“ für Provisionen. Der Browser speichert das Design als Code samt Vorschaubild (wie
+  bei Listen), `POST /api/galerie/einreichen` prüft die Konfiguration wie neue Design-Codes (nur Vasen, aktive Farbe), die Texte (ohne
+  Steuer-/Format-Zeichen, ohne `< >` und Links) und den Zeitpunkt des Häkchens (`einverstandenAt`). Status „wartet“; der Shop bekommt eine
+  Mail (`admin-galerie`, Reply-To Kundin). Derselbe Entwurf nicht doppelt (außer nach einer Ablehnung).
+- **Konto** → „🖼️ Meine Entwürfe in der Galerie“: Status (wartet/freigegeben/abgelehnt mit Grund/versteckt), Herzen, „bestellt“, Teilen,
+  Ansehen, „Zurückziehen“ (löscht den Eintrag samt Herzen; Bestellungen bleiben). Konto löschen entfernt auch die Einträge und Herzen des
+  Kontos; die Datenauskunft (Admin → Kunden) enthält sie.
+- **Moderation** (Admin → 🌟 Galerie-Entwürfe, Zähler = wartende): Filter nach Status, Freigeben (Mail an die Konto-Adresse, einmal),
+  Ablehnen mit Grund (Mail mit Grund), Verstecken/Wieder zeigen, Hervorheben, Bearbeiten (Titel, Beschreibung, Anzeigename, Reihenfolge,
+  Bild: Vorschaubild des Codes, eine Formenkarte oder ein Foto der Foto-Galerie), Löschen, „Entwurf von formsam anlegen“ per Design-Code.
+  Mails (`lib/mail-templates.js` `adminGalerieEintrag`, `galerieEntscheidung`) kommen über die Warteschlange mit `Auto-Submitted`; im
+  Betreff der Kundenmail steht kein eingegebener Text.
+- **Herzen:** nur angemeldet (sonst öffnet sich die Anmeldung mit Hinweis), je Konto eines je Eintrag (`{ an: true|false }`, ohne Angabe
+  umschalten), nicht für den eigenen Entwurf. Gespeichert wird nur die Konto-ID je Eintrag (`data/galerie-likes.json`), keine IP;
+  öffentlich ist nur die Zahl.
+- **Teilen:** `/e/<id>` ist eine kleine Seite nur für die Vorschau in Messengern und sozialen Netzwerken — `og:title` „<Titel> – Vase von
+  <Anzeigename> | formsam“, `og:description`, `og:image` (absolute Adresse des Bildes aus der öffentlichen Shop-Adresse), `twitter:card`
+  `summary_large_image`, Canonical, `noindex`, Schutz-Kopfzeilen — und leitet sofort auf `/?entwurf=<id>` weiter (Bereich mit geöffnetem
+  Entwurf). „Teilen“ nutzt die Web-Share-Funktion des Geräts, sonst wird der Link kopiert. Kein zusätzlicher `?ref`: eine Provision für
+  den Ersteller läuft über die Bestellposition (unten).
+- **Bestellung:** Warenkorb-Zeilen aus der Galerie tragen `galerieId` (auch nach „Anpassen“, solange das Design unverändert ist). Der
+  Server übernimmt sie nie blind: `handleCheckout` setzt `lines[].galerie = { id, ownerUserId }` (`null` = formsam-Entwurf) nur, wenn der
+  Eintrag freigegeben ist **und** die Position genau seiner Vase entspricht (`public/js/galerie-regel.js` `galerieSig`, gemeinsam mit dem
+  Browser: gleiche Konfiguration samt Farbe wie der Design-Code; Angaben ohne Wirkung auf die Vase — Gravur-Einstellungen ohne Text,
+  Schriftfarbe ohne Farbschrift, eigene Silhouette bei fester Form — zählen nicht). Beim Abschluss zählt „bestellt“ je Bestellung einmal
+  (ein wiederholter Abschluss und nie abgeschlossene Kassen zählen nicht; ein späteres Storno zählt nicht zurück). Die Provision dazu rechnet das
+  Empfehlungsprogramm.
+- **Schnittstellen:** `GET /api/galerie?sort=beliebt|neu&von=&anzahl=` (≤ 24; öffentliche Felder: `id, code, titel, beschreibung, von,
+  kuratiert, hervorgehoben, likes, bestellt, bild, ki, freigegebenAt, config`, angemeldet zusätzlich `geliked, eigener` — nie Konto-ID oder
+  E-Mail), `GET /api/galerie/<id>`, `POST /api/galerie/<id>/like`, `POST /api/galerie/einreichen`, `GET /api/galerie/meine`,
+  `POST /api/galerie/<id>/zurueckziehen`; Admin `GET|POST /api/admin/galerie`, `POST /api/admin/galerie-neu`. Falsche Methode → 405,
+  kaputtes JSON → 400, zu großer Body → 413; im Wartungsmodus gesperrt wie alle Seiten und APIs.
+- **Daten:** `data/galerie.json` = Liste `{ id, code, titel, beschreibung, alias, ownerUserId, status, ablehnGrund, hervorgehoben, sort,
+  bild, likes, bestellt, createdAt, freigegebenAt, einverstandenAt?, freigabeMailAt? }`, `data/galerie-likes.json` = `{ <id>: [Konto-ID, …] }`
+  — beide atomar über die Schreibkette wie `users.json`; in der täglichen Sicherung mit `data/`.
+- **Grenzen:** Das Vorschaubild eines eingereichten Entwurfs ist die Momentaufnahme der 3D-Bühne beim Einreichen (wie bei Listen; das
+  erste Bild je Code gilt) — passt es nicht, im Admin ein anderes Bild wählen oder unter Bilder → „Vorschaubild eines Design-Codes“
+  entfernen. Die Teilnahmebedingungen (`/mitmachen`) und die Datenschutz-Abschnitte zur Galerie kommen mit dem Empfehlungsprogramm
+  (`lib/legal.js`).
+- Test: `node tools/test-galerie.mjs`.
+
 ## Rechnungen und Rechtstexte als PDF
 
 Belege und Rechtstexte setzt der Shop selbst als PDF (`lib/html-pdf.js` + `lib/pdf.js`, ohne Fremdpakete, ohne Browser): aus
@@ -310,6 +375,8 @@ aus einer IP teilen sich die laufende Prüfung (kein zusätzlicher Versuch, kein
 | PayPal-Einzug | nur bei aktivem PayPal und nur für Zahlungen, die der Shop in den letzten 3 Stunden selbst angelegt hat (`/api/paypal/create`, zählt bei der Kasse); Zugriffstoken bis zum Ablauf wiederverwendet, jeder Aufruf mit 30 s Zeitlimit | 400 (aus) bzw. 404 ohne Aufruf bei PayPal |
 | Vorschaubilder / Listen | 600 je IP/Stunde · 30 neue Listen, 600 Änderungen je IP/Stunde | 429 |
 | Anfrageformular | 5 je IP/Stunde · 10 je IPv6-/48 · 50 insgesamt/Stunde (nur gültige Anfragen zählen; gefülltes Fallen-Feld → 200 ohne Mail, ohne Eintrag) | 429 mit Hinweis auf die Kontaktadresse |
+| Galerie: Einreichen | 10 je IP/Tag · 5 je Konto/Tag · 60 insgesamt/Stunde (nur gültige zählen) · höchstens 20 wartende/freigegebene je Konto | 429 bzw. 400 („zieh einen zurück“) |
+| Galerie: Herzen | 300 Klicks je IP, 120 je Konto und Stunde | 429 |
 
 Normaler Gebrauch bleibt weit darunter (der Konfigurator speichert bei jeder Code-Anzeige ein Design und ein Vorschaubild). Der
 Abrufzähler der Design-Codes wird gebündelt höchstens einmal pro Minute gespeichert. Mails an die Kontoadresse übernehmen nur einen
@@ -363,6 +430,7 @@ node server.js          # → http://localhost:4488
 | `/api/auth/verify`, `/api/auth/verify-resend` | E-Mail-Adresse des Kontos bestätigen (Token aus der Mail + Anmeldung) bzw. Link erneut senden |
 | `/api/widerruf` | Widerrufsfunktion (Eingangsbestätigung per Mail, Eintrag in `data/widerrufe.json`) |
 | `/api/anfrage` | Anfrageformular („Farbe anfragen“, „Individuelles Angebot“): Meldung an den Shop, Eintrag in `data/anfragen.json` — keine Mail an die Kundin (siehe [Anfragen](#farben-lieferzeit-auf-anfrage-und-anfragen)) |
+| `/entwuerfe`, `/e/<id>`, `/api/galerie…` | Entwürfe zum Nachbestellen: Startseite mit Sprung zum Bereich, Teilen-Seite (Vorschau für soziale Netzwerke → `/?entwurf=<id>`), Liste/Herzen/Einreichen (siehe [Entwürfe zum Nachbestellen](#entwürfe-zum-nachbestellen-galerie)) |
 
 **Auslieferung:** Text-Dateien (HTML, CSS, JS, JSON, SVG, Manifest), Startseite und Rechtsseiten packt der Shop einmal mit gzip (Stufe 9)
 und Brotli (Qualität 11, sofern `node:zlib` es kann) und hält sie im Speicher (Schlüssel Pfad + Änderungszeit + Größe bzw. Inhalt;
@@ -447,6 +515,7 @@ lib/
   pdf-fonts/               Inter und Fraunces als feste Schnitte für die PDFs (OFL, LIESMICH.md)
   eingaben.js              Eingabeprüfung (E-Mail, Konto, Konfiguration, Farben) — linear, ohne ReDoS
   lieferfrist.js           Lieferzeit, Fristbeginn, Zahlungsfrist (14 Tage) und Nachfrist — eine Quelle für AGB, Mails, Rechnung, Kasse
+  galerie.js               Entwürfe-Galerie: Texte prüfen, öffentliche Felder, Sortierung, Teilen-Seite /e/<id>
 public/
   index.html               Landing + Konfigurator
   css/style.css            Design (warm-minimal, Fraunces/Inter lokal)
@@ -460,6 +529,8 @@ public/
   js/pricing.js            Preislogik des Browsers — dieselbe Regel wie der Server (der lädt sie für den Aktions-Bezugspreis mit)
   js/cart.js, js/auth.js   Warenkorb und Kasse bzw. Kundenkonto
   js/anfrage.js            Anfrageformular („Farbe anfragen“, „Individuelles Angebot“)
+  js/galerie.js            Entwürfe zum Nachbestellen: Karten, Herz, Teilen, Detail, Einreichen, „Meine Entwürfe“ im Konto
+  js/galerie-regel.js      „Position = Galerie-Entwurf?“ — gemeinsame Vergleichsregel für Browser und Server
   js/designcode.js, js/lists.js   Design-Codes und Listen (Links ?d= / ?l=)
   js/studio.js, js/mobile*.js     3D-Formenwelt der Startseite; Handy-Oberfläche (mobile-home.js lädt nur unter 700 px)
   sw.js                    Service Worker (VERSION bei Änderungen erhöhen)
@@ -491,6 +562,7 @@ tools/
   test-eingaben.mjs        Eingaben, Fehlerantworten, Schutz-Kopfzeilen, 404, Dateirechte (startet eine eigene Instanz)
   test-paypal.mjs          PayPal-Einzug gegen eine PayPal-Attrappe (ohne Netz, eigene Instanz)
   test-anfrage.mjs         Lieferzeit je Farbe, Farben „auf Anfrage“, Anfrageformular, Anfrageliste, Rechtstexte (eigene Instanz + Fake-SMTP)
+  test-galerie.mjs         Entwürfe-Galerie: Startbestand, Einreichen, Moderation, Mails, Herzen, Teilen-Seite, line.galerie, „bestellt“ (eigene Instanz + Fake-SMTP)
   test-pdf.mjs, test-html-pdf.mjs, test-legal-pdf.mjs   PDF-Kern, PDF-Satz, Druckfassung der Rechtstexte
   test-pdf-einbau.mjs      PDF-Belege/-Rechtstexte im Shop: Mail-Anhänge, Route, Erneut, Rückfälle (eigene Instanz + Fake-SMTP)
   test-konfigurator.mjs    Maßangabe Ø, Entwürfe in Reglerbereichen, Service Worker (nachgebaut), Startseite/CSS/Bedienhilfen (ohne Browser)
@@ -703,6 +775,7 @@ node tools/test-eingaben.mjs                       # Eingaben, 400/404/405/413, 
 node tools/test-daten.mjs                          # Dateien, Admin-Passwort, Bremsen, Uploads, Aufräumen, Konto (eigene Instanz)
 node tools/test-paypal.mjs                         # PayPal-Einzug gegen eine Attrappe (kein Aufruf bei PayPal, eigene Instanz)
 node tools/test-anfrage.mjs                        # Lieferzeit je Farbe, „auf Anfrage“, Anfrageformular und -liste (eigene Instanz + Fake-SMTP)
+node tools/test-galerie.mjs                        # Entwürfe zum Nachbestellen: Einreichen, Moderation, Herzen, Teilen, line.galerie (eigene Instanz + Fake-SMTP)
 node tools/test-pdf.mjs && node tools/test-html-pdf.mjs && node tools/test-legal-pdf.mjs   # PDF-Kern, Satz, Druckfassung
 node tools/test-pdf-einbau.mjs                     # PDF-Belege und -Rechtstexte in Mails, Route, Erneut, Rückfälle (eigene Instanz)
 node tools/test-konfigurator.mjs                   # Ø-Angabe, Entwürfe, Service Worker, Startseite/Bedienhilfen (ohne Server, ohne Browser)
