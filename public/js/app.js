@@ -281,6 +281,9 @@ function renderPrices() {
   // currentConfig() leert den Text, wenn die Gravur per Regel deaktiviert ist → dann auch kein Gravur-Aufpreis.
   const item = { product: state.product, saucer: state.saucer, config: currentConfig(), color: state.color, colorName: state.colorName };
   renderVerfuegbarkeit(item);
+  // Stand für die Desktop-Startseite (js/ss-konfigurator.js: Zusammenfassung, Werte der Schritte, Lieferzeit am Preis) — dieselbe Position
+  // wie Preis und Lieferzeit hier; am Handy hört niemand zu
+  window.dispatchEvent(new CustomEvent('ovju:zustand', { detail: { item, anfrage: !!anfrageFarbe } }));
   const q = unitParts(item);
   const total = q.unit; // = unitPrice(item): während einer Aktion der reduzierte Stückpreis
   // Aktion je Konfiguration (Produkt + Muster): Streichpreis/Badge nur, wenn genau diese Konfiguration rabattiert ist — und nur
@@ -682,6 +685,26 @@ window.addEventListener('ovju:studio-design', (e) => {
   if (studioReady) { onStudioDesign(e.detail); return; }
   pendingStudioDesign = e.detail; // letzter Klick gewinnt
   $('#konfigurator')?.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+});
+// Haken für die Form-Kacheln der Desktop-Startseite (js/ss-konfigurator.js, nur ab 701 px): NUR die Grundform übernehmen —
+// detail = { preset, height?, width?, customPoints? }. Oberfläche, Farbe und Gravur bleiben; Höhe/Breite in den Reglerbereichen
+// (geklemmt wie applyDesign), „eigene“ nimmt customPoints nur, solange es noch keine eigene Linie gibt (die eigene bleibt erhalten).
+// Ein Neuaufbau, Preis und Entwurf wie bei jeder Änderung. Das Handy löst das Ereignis nie aus.
+window.addEventListener('ovju:form', (e) => {
+  if (!studioReady) return;
+  const d = e.detail || {}, prod = PRODUCTS[state.product];
+  if (!prod || (d.preset !== 'eigene' && !prod.presets[d.preset])) return;
+  if (d.preset === 'eigene' && !customByProduct[state.product] && Array.isArray(d.customPoints) && d.customPoints.length >= 3) {
+    customByProduct[state.product] = d.customPoints.map((p) => [Math.min(1, Math.max(0, +p[0] || 0)), Math.min(1.08, Math.max(0.12, +p[1] || 0.12))]);
+  }
+  const h = parseFloat(d.height), w = parseFloat(d.width);
+  if (Number.isFinite(h)) state.height = Math.round(Math.min(prod.heightRange[1], Math.max(prod.heightRange[0], h)));
+  if (Number.isFinite(w)) state.width = Math.min(1.15, Math.max(0.85, w));
+  $('#s-height').value = state.height; $('#s-height-val').textContent = `${state.height} mm`;
+  $('#s-width').value = state.width; $('#s-width-val').textContent = `${Math.round(state.width * 100)} %`;
+  sliderFill($('#s-height')); sliderFill($('#s-width'));
+  selectPreset(d.preset);   // markiert, zeigt bei „eigene“ den Formen-Editor, baut neu (rebuild sichert den Entwurf)
+  renderPrices();           // Größenzuschlag sofort (wie die Regler)
 });
 
 // ---------------------------------------------------------------------------
