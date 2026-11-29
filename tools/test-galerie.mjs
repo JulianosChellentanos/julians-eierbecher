@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // formsam — Prüfung der Entwürfe-Galerie („Entwürfe zum Nachbestellen“): Startbestand, Einreichen (Prüfungen, Bremsen, nur bestätigte
 // Konten), Moderation samt Mails, Herzen, Liste/Sortierung, öffentliche Felder, Teilen-Seite (og-Tags, Maskierung), line.galerie in der
-// Bestellung (nur unverändert und freigegeben), Zähler „bestellt“, Zurückziehen, Konto löschen, beschädigte Datei.
+// Bestellung (nur unverändert und freigegeben), Zähler „bestellt“ (bezahlt, ohne Storno und Eigenbestellungen), eigenes Bild je Eintrag (nicht
+// über das Vorschaubild des Codes austauschbar), ein Design nur einmal, Herzen nur mit bestätigter Adresse, Zurückziehen, Konto löschen,
+// beschädigte Datei.
 //   node tools/test-galerie.mjs   → Exit 0/1
 //
 // Teil 1 ohne Server: public/js/galerie-regel.js (Vergleich), lib/galerie.js (Texte, öffentliche Felder, Sortierung, Teilen-Seite),
@@ -26,6 +28,13 @@ function check(ok, label, detail) {
   return false;
 }
 
+/** Kleines „JPEG“ mit gültigem Kopf (SOI, APP0, SOF0 mit Maßen, EOI) — der Server prüft Kennung und Maße, dekodiert nicht; fuell = Füllbytes */
+function fakeJpeg(w, h, fuell = 64, kennung = 1) {
+  const app0 = Buffer.from([0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]);
+  const sof = Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08, h >> 8, h & 255, w >> 8, w & 255, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01]);
+  const com = Buffer.concat([Buffer.from([0xff, 0xfe, 0x00, 0x06]), Buffer.from([kennung & 255, 0x47, 0x41, 0x4c])]);   // Kommentar: unterscheidbare Bilder
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), app0, com, sof, Buffer.alloc(fuell, 0x55), Buffer.from([0xff, 0xd9])]);
+}
 const R = await import(path.join(ROOT, 'public/js/galerie-regel.js'));
 const G = await import(path.join(ROOT, 'lib/galerie.js'));
 const T = await import(path.join(ROOT, 'lib/mail-templates.js'));
@@ -66,7 +75,9 @@ console.log('\n— Hilfen (lib/galerie.js)');
   const e = { id: 'ABCDEFGH', code: 'K7P3QX', titel: 'Vase', beschreibung: '', alias: 'Anna', ownerUserId: 'konto-1', status: 'frei', ablehnGrund: 'geheim', likes: 3, bestellt: 1, email: 'x@example.invalid' };
   const o = G.galerieOeffentlich(e, { config: { product: 'vase' } });
   check(!('ownerUserId' in o) && !('status' in o) && !('ablehnGrund' in o) && !JSON.stringify(o).includes('konto-1') && !JSON.stringify(o).includes('@') && o.von === 'Anna' && o.kuratiert === false
-    && o.bild === '/api/design/K7P3QX/thumb' && !('geliked' in o), 'öffentliche Felder: ohne Konto-ID, E-Mail, Status, Grund; Bild = Vorschaubild des Codes');
+    && o.bild === null && !('geliked' in o), 'öffentliche Felder: ohne Konto-ID, E-Mail, Status, Grund; ohne eigenes Bild kein Bild (nie das Vorschaubild des Codes)');
+  check(G.galerieBild({ ...e, bildAt: '2026-11-29T10:00:00.000Z' }) === `/api/galerie/ABCDEFGH/bild?v=${Date.parse('2026-11-29T10:00:00.000Z').toString(36)}`
+    && G.galerieBild({ ...e, bildAt: '2026-11-29T10:00:00.000Z', bild: '/img/studio/x-700.webp' }) === '/img/studio/x-700.webp', 'Bild: gewähltes vor eigenem (mit ?v= je Bildstand)');
   const ok = G.galerieOeffentlich({ ...e, ownerUserId: null, alias: 'Shop', bild: '/img/studio/fdm-card-twist-700.webp' }, { viewerId: 'konto-2', geliked: true });
   check(ok.von === null && ok.kuratiert && ok.ki && ok.geliked === true && ok.eigener === false, 'Shop-Entwurf: von null (formsam-Entwurf), KI-Bild gekennzeichnet; angemeldet mit geliked/eigener');
   const L = [
@@ -75,6 +86,16 @@ console.log('\n— Hilfen (lib/galerie.js)');
     { id: 'E5', likes: 0, bestellt: 0, hervorgehoben: true, sort: 1, freigegebenAt: '2025-01-01T00:00:00Z' }];
   check(G.galerieSortieren(L, 'beliebt').map((x) => x.id).join() === 'E5,D4,B2,A1,C3', 'beliebt: hervorgehobene (nach Reihenfolge), dann Herzen, dann bestellt', G.galerieSortieren(L).map((x) => x.id));
   check(G.galerieSortieren(L, 'neu').map((x) => x.id).join() === 'E5,D4,C3,B2,A1', 'neu: hervorgehobene, dann neueste Freigabe');
+  const j = fakeJpeg(640, 640);
+  check(JSON.stringify(G.bildMasse(j)) === JSON.stringify({ w: 640, h: 640, typ: 'image/jpeg' }) && G.bildMasse(readFileSync(path.join(ROOT, 'public/img/studio/fdm-card-twist-700.webp')))?.w === 700
+    && G.bildMasse(readFileSync(path.join(ROOT, 'public/img/brand/og.jpg')))?.h === 630 && G.bildMasse(Buffer.from('kein Bild, nur Text …………')) === null, 'Bildmaße aus dem Kopf: JPEG, WebP, unbekannt → null');
+  const du = (b) => `data:image/jpeg;base64,${b.toString('base64')}`;
+  check(G.galerieBildAus(du(j)).jpeg?.length === j.length && G.galerieBildAus(undefined).jpeg === undefined && !G.galerieBildAus('').error, 'Bild aus dem Browser: JPEG 640 × 640 angenommen, fehlend erlaubt');
+  for (const [b, was] of [[du(fakeJpeg(640, 320)), 'nicht quadratisch'], [du(fakeJpeg(100, 100)), 'zu klein'], [du(fakeJpeg(4000, 4000)), 'zu groß (Pixel)'], [du(fakeJpeg(640, 640, 500 * 1024)), 'zu groß (Bytes)'],
+    [`data:image/png;base64,${Buffer.from('x').toString('base64')}`, 'PNG'], ['data:image/jpeg;base64,AAAA', 'kein JPEG'], [42, 'keine Zeichenkette']]) check(!!G.galerieBildAus(b).error, `Bild abgelehnt: ${was}`);
+  const mitMass = G.teilenSeite({ id: 'ABCDEFGH', titel: 'T', alias: 'A', ownerUserId: 'k' }, { base: 'https://s.example', bild: 'https://s.example/x.jpg', masse: { w: 640, h: 640, typ: 'image/jpeg' } });
+  check(mitMass.includes('<meta property="og:image:width" content="640">') && mitMass.includes('<meta property="og:image:height" content="640">') && mitMass.includes('<meta property="og:image:type" content="image/jpeg">'),
+    'Teilen-Seite: og:image:width/height/type, wenn die Maße bekannt sind');
   const boese = { id: 'ABCDEFGH', titel: '</title><script>alert(1)</script>', alias: '"><img src=x onerror=alert(2)>', ownerUserId: 'k', beschreibung: "Anna's \"Vase\" & Co" };
   const html = G.teilenSeite(boese, { base: 'https://shop.example', bild: 'https://shop.example/api/design/K7P3QX/thumb', bildLokal: '/api/design/K7P3QX/thumb' });
   check(!html.includes('<script>alert') && !html.includes('<img src=x') && html.includes('&lt;/title&gt;&lt;script&gt;') && html.includes('Anna&#39;s &quot;Vase&quot; &amp; Co'),
@@ -223,9 +244,9 @@ const VASE = { product: 'vase', preset: 'tropfen', height: 160, width: 1, rim: '
 const einreichen = (k, cfg = {}, extra = {}, ip) => als(k, ip)('POST', '/api/galerie/einreichen', { config: { ...VASE, ...cfg }, titel: 'Sommerwiese', beschreibung: 'Für Trockenblumen vom Feldrand.', alias: k.name.split(' ')[0], einverstanden: true, ...extra });
 const farbName = (id) => FARBEN.find((f) => f.id === id)?.name || id;
 const position = (e, extra = {}) => ({ product: 'vase', qty: 1, saucer: false, config: { ...e.config }, color: e.config.color, colorName: farbName(e.config.color), code: e.code, galerieId: e.id, ...extra });
-async function bestellung(items, { kontoHeader = {}, abschliessen = true } = {}) {
+async function bestellung(items, { kontoHeader = {}, abschliessen = true, kunde = KUNDE } = {}) {
   const q = await req('POST', '/api/quote', { items });
-  const co = await req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'vorkasse', paypalOrderId: null, couponCode: null, beschaffenheit: true, mitSchluessel: true,
+  const co = await req('POST', '/api/checkout', { customer: kunde, items, payment: 'vorkasse', paypalOrderId: null, couponCode: null, beschaffenheit: true, mitSchluessel: true,
     expectedTotal: q.json?.total, expectedLieferzeit: '5–8 Werktage', kasseStand: 2 }, kontoHeader);
   if (!co.json?.ok) throw new Error(`Kasse: ${co.status} ${co.text.slice(0, 300)}`);
   const { orderId, accessKey, itemCount } = co.json;
@@ -236,6 +257,11 @@ async function bestellung(items, { kontoHeader = {}, abschliessen = true } = {})
   return { orderId, accessKey, complete: c };
 }
 const oeffentlich = async (q = '') => (await req('GET', `/api/galerie${q}`)).json;
+const du = (b) => `data:image/jpeg;base64,${b.toString('base64')}`;
+const bildDatei = (id) => path.join(DATA, 'galerie-bilder', `${id}.jpg`);
+const holeBild = async (adr) => { const r = await fetch(`http://127.0.0.1:${port}${adr}`); return { status: r.status, cache: r.headers.get('cache-control'), buf: Buffer.from(await r.arrayBuffer()) }; };
+const bezahlt = (orderId) => admin('POST', '/api/admin/order-update', { orderId, status: 'bezahlt', paymentStatus: 'bezahlt', notify: false });
+const bestelltZahl = (id) => lies('galerie.json').find((e) => e.id === id)?.bestellt;
 
 async function main() {
   rmSync(DIR, { recursive: true, force: true });
@@ -262,7 +288,8 @@ async function main() {
   const A = await konto('Anna Beispiel', 'anna@formsam.example');
   const B = await konto('Bernd Probe', 'bernd@formsam.example');
   const C = await konto('Cara Unbestätigt', 'cara@formsam.example', { bestaetigt: false });
-  check(!!(A.id && B.id && C.id), 'drei Konten (zwei mit bestätigter Adresse)');
+  const D = await konto('Dora Herz', 'dora@formsam.example');
+  check(!!(A.id && B.id && C.id && D.id), 'vier Konten (drei mit bestätigter Adresse)');
 
   console.log('\n— Einreichen: Prüfungen');
   let r = await req('POST', '/api/galerie/einreichen', { config: VASE, titel: 'X1', alias: 'Anna', einverstanden: true });
@@ -291,25 +318,46 @@ async function main() {
   check(r.status === 400 && /nur Vasen/.test(r.json?.error || ''), 'Eierbecher → 400 (nur Vasen)');
   r = await als(A)('POST', '/api/galerie/einreichen', '{kaputt');
   check(r.status === 400 && r.json?.error === 'Ungültige Anfrage', 'kaputtes JSON → 400');
-  r = await als(A)('POST', '/api/galerie/einreichen', JSON.stringify({ config: VASE, titel: 'x'.repeat(70 * 1024) }));
-  check(r.status === 413, 'zu großer Body → 413', r.status);
+  r = await als(A)('POST', '/api/galerie/einreichen', JSON.stringify({ config: VASE, titel: 'x'.repeat(700 * 1024) }));
+  check(r.status === 413, 'zu großer Body (über 640 KB) → 413', r.status);
+  for (const [b, was] of [['data:image/png;base64,AAAA', 'PNG'], [du(fakeJpeg(640, 300)), 'nicht quadratisch'], [du(fakeJpeg(64, 64)), 'zu klein']]) {
+    r = await einreichen(A, {}, { bild: b });
+    check(r.status === 400 && r.json?.feld === 'bild', `Bild ${was} → 400`, r.json);
+  }
   check((await req('GET', '/api/galerie/einreichen')).status === 405 && (await req('POST', '/api/galerie')).status === 405 && (await req('DELETE', '/api/galerie/ABCDEFGH')).status === 405, 'falsche Methode → 405');
   check(!lies('galerie.json').some((e) => e.ownerUserId), 'nichts davon wurde gespeichert');
 
   console.log('\n— Einreichen: gültig, Meldung an den Shop');
   const vorher = smtp.got.length;
-  r = await einreichen(A, {}, { titel: '  Sommer​wiese  ', alias: 'Anna B.' });
+  const BILD_A = fakeJpeg(640, 640, 200, 11);
+  r = await einreichen(A, {}, { titel: '  Sommer​wiese  ', alias: 'Anna B.', bild: du(BILD_A) });
   const ea = r.json?.eintrag;
   check(r.status === 200 && ea?.status === 'wartet' && ea.titel === 'Sommerwiese' && ea.alias === 'Anna B.' && ea.teilenUrl === null && G.GALERIE_ID_RE.test(ea.id),
     'gültig → wartet auf Freigabe, Texte bereinigt, noch kein Teilen-Link', r.json);
   const gespeichert = lies('galerie.json').find((e) => e.id === ea?.id);
-  check(gespeichert?.ownerUserId === A.id && gespeichert.einverstandenAt && lies('designs.json')[gespeichert.code], 'gespeichert mit Konto-ID, Zeitpunkt des Häkchens und Design-Code');
+  check(gespeichert?.ownerUserId === A.id && gespeichert.einverstandenAt && gespeichert.einverstandenFassung === G.EINWILLIGUNG_FASSUNG && lies('designs.json')[gespeichert.code],
+    'gespeichert mit Konto-ID, Zeitpunkt und Fassung des Häkchens und Design-Code');
+  let bi = await holeBild(ea.bild);
+  check(gespeichert.bildAt && existsSync(bildDatei(ea.id)) && readFileSync(bildDatei(ea.id)).equals(BILD_A) && ea.bild.startsWith(`/api/galerie/${ea.id}/bild?v=`) && bi.status === 200 && bi.buf.equals(BILD_A) && /no-store/.test(bi.cache || ''),
+    'eigenes Bild fest am Eintrag gespeichert (data/galerie-bilder), vor der Freigabe nicht zwischengespeichert', [ea.bild, bi.status, bi.cache]);
   await warte(() => smtp.got.length > vorher && mailsAn('admin@formsam.example').some((m) => m.subject.includes('Sommerwiese')));
   const am = mailsAn('admin@formsam.example').find((m) => m.subject.includes('Sommerwiese'));
   check(am && am.subject === 'Neuer Entwurf für die Galerie · Sommerwiese' && am.headers['auto-submitted'] === 'auto-generated' && 'reply-to' in am.headers && am.text.includes('anna@formsam.example') && am.text.includes('/admin#galerie'),
     'Mail an den Shop (Auto-Submitted, Reply-To Kundin, Konto, Admin-Link)', am?.subject);
   r = await einreichen(A, {}, { titel: 'Nochmal' });
   check(r.status === 400 && r.json?.code === 'doppelt', 'derselbe Entwurf noch einmal → 400 (schon eingereicht)', r.json);
+  r = await einreichen(B, { color: VASE.color }, { titel: 'Abgekupfert' });
+  check(r.status === 400 && r.json?.code === 'vorhanden' && /Genau diesen Entwurf hat schon jemand eingereicht/.test(r.json.error) && !r.json.error.includes('Sommerwiese'),
+    'Annas wartenden Entwurf als eigenen einreichen → 400 (ohne den noch nicht öffentlichen Titel zu nennen)', r.json);
+  const twistCfg = lies('designs.json')[twist.code].config;
+  r = await einreichen(B, { ...twistCfg }, { titel: 'Mein Twist' });
+  check(r.status === 400 && r.json?.code === 'vorhanden' && r.json.error.includes('„Twist“, formsam-Entwurf') && /nur eigene Entwürfe/.test(r.json.error), 'formsam-Entwurf als eigenen einreichen → 400', r.json);
+  const vorGravur = mailsAn('admin@formsam.example').length;
+  r = await einreichen(B, { color: 'graphit', text: 'Für Oma Erika', textStyle: 'gepraegt' }, { titel: 'Omas Vase' });
+  const eGravur = r.json?.eintrag;
+  check(r.status === 200 && eGravur?.status === 'wartet' && !eGravur.bild && !lies('galerie.json').find((e) => e.id === eGravur.id).bildAt, 'ohne Bild und ohne Vorschaubild des Codes → wartet ohne Bild', r.json);
+  await warte(() => mailsAn('admin@formsam.example').length > vorGravur);
+  check(mailsAn('admin@formsam.example').at(-1)?.text.includes('Gravur (wird öffentlich): „Für Oma Erika“'), 'Meldung an den Shop nennt die Gravur, die öffentlich würde');
   check(!(await oeffentlich('?anzahl=24')).eintraege.some((e) => e.id === ea.id) && (await req('GET', `/api/galerie/${ea.id}`)).status === 404 && (await req('GET', `/e/${ea.id}`)).status === 404,
     'vor der Freigabe nicht öffentlich (Liste, Einzelabruf, Teilen-Seite)');
   r = await als(A)('GET', '/api/galerie/meine');
@@ -329,9 +377,27 @@ async function main() {
   let ad = await admin('GET', '/api/admin/galerie');
   check(ad.json?.ok && ad.json.eintraege[0].status === 'wartet' && ad.json.eintraege.find((e) => e.id === ea.id)?.konto?.email === 'anna@formsam.example'
     && ad.json.bilder.includes('/img/studio/fdm-card-twist-700.webp'), 'Admin-Liste: wartende zuerst, mit Konto und Bildauswahl');
+  const adG = ad.json.eintraege.find((e) => e.id === eGravur.id);
+  check(adG?.bildUrl === null && adG.config?.text === 'Für Oma Erika' && Array.isArray(adG.gleich) && !adG.gleich.length, 'Admin sieht: kein Bild, Gravurtext, keine gleichen Entwürfe');
+  r = await admin('POST', '/api/admin/galerie', { id: eGravur.id, aktion: 'freigeben' });
+  check(r.status === 400 && r.json?.feld === 'bild', 'Freigeben ohne Bild → 400', r.json);
+  r = await admin('POST', '/api/admin/galerie', { id: eGravur.id, aktion: 'bearbeiten', bild: '#code' });
+  check(r.status === 400 && r.json?.feld === 'bild', '„Vorschaubild des Codes übernehmen“ ohne Vorschaubild → 400', r.json);
+  const THUMB_1 = fakeJpeg(260, 260, 80, 21), THUMB_2 = fakeJpeg(260, 260, 80, 22);
+  await req('PUT', `/api/design/${eGravur.code}/thumb`, du(THUMB_1));
+  r = await admin('POST', '/api/admin/galerie', { id: eGravur.id, aktion: 'bearbeiten', bild: '#code' });
+  check(r.json?.ok && r.json.eintrag.bildUrl?.startsWith(`/api/galerie/${eGravur.id}/bild?v=`) && readFileSync(bildDatei(eGravur.id)).equals(THUMB_1), 'Vorschaubild des Codes übernehmen → Kopie als eigenes Bild', r.json);
+  await admin('DELETE', `/api/design/${eGravur.code}/thumb`);
+  await req('PUT', `/api/design/${eGravur.code}/thumb`, du(THUMB_2));
+  check((await holeBild(r.json.eintrag.bildUrl)).buf.equals(THUMB_1), 'Vorschaubild des Codes entfernt und neu belegt → Bild des Eintrags bleibt');
   const mailsVorFreigabe = mailsAn('anna@formsam.example').length;
   r = await admin('POST', '/api/admin/galerie', { id: ea.id, aktion: 'freigeben' });
   check(r.json?.ok && r.json.eintrag.status === 'frei' && r.json.eintrag.freigegebenAt, 'Freigeben → frei');
+  check((await req('PUT', `/api/design/${ea.code}/thumb`, du(fakeJpeg(260, 260, 80, 99)))).status === 200, 'Vorschaubild des Codes ohne Anmeldung hochgeladen (Listen/Warenkorb)');
+  bi = await holeBild((await oeffentlich('?anzahl=24')).eintraege.find((e) => e.id === ea.id).bild);
+  check(bi.status === 200 && bi.buf.equals(BILD_A) && /public/.test(bi.cache || ''), 'öffentliches Bild bleibt das eingereichte — nicht über /api/design/<CODE>/thumb austauschbar', bi.status);
+  r = await einreichen(B, { color: VASE.color }, { titel: 'Abgekupfert' });
+  check(r.status === 400 && r.json?.code === 'vorhanden' && r.json.error.includes('„Sommerwiese“, von Anna B.'), 'freigegebenen fremden Entwurf einreichen → 400 mit Titel', r.json);
   await warte(() => mailsAn('anna@formsam.example').length > mailsVorFreigabe);
   const fm = mailsAn('anna@formsam.example').at(-1);
   check(fm?.subject === 'Dein Entwurf ist jetzt in der formsam-Galerie' && fm.headers['auto-submitted'] === 'auto-generated' && fm.text.startsWith('Hallo Anna,')
@@ -358,12 +424,16 @@ async function main() {
   r = await admin('POST', '/api/admin/galerie', { id: ea.id, aktion: 'bearbeiten', titel: 'Sommerwiese', beschreibung: 'Neu beschrieben', alias: 'Anna', bild: '/img/studio/fdm-card-orbit-700.webp', sort: 3 });
   check(r.json?.ok && r.json.eintrag.alias === 'Anna' && r.json.eintrag.bild === '/img/studio/fdm-card-orbit-700.webp' && r.json.eintrag.sort === 3 && r.json.eintrag.beschreibung === 'Neu beschrieben', 'Bearbeiten: Texte, Anzeigename, Bild, Reihenfolge');
   r = await admin('POST', '/api/admin/galerie', { id: ea.id, aktion: 'bearbeiten', bild: null });
-  check(r.json?.eintrag?.bild === null && r.json.eintrag.bildUrl === `/api/design/${ea.code}/thumb`, 'Bild zurück auf das Vorschaubild des Codes');
+  check(r.json?.eintrag?.bild === null && r.json.eintrag.bildUrl?.startsWith(`/api/galerie/${ea.id}/bild?v=`), 'Bild zurück auf das eigene Bild des Eintrags');
   r = await admin('POST', '/api/admin/galerie', { id: ea.id, aktion: 'gibtsnicht' });
   check(r.status === 400, 'unbekannte Aktion → 400');
   r = await admin('POST', '/api/admin/galerie-neu', { code: 'ZZZZZZ', titel: 'Gibt es nicht' });
   check(r.status === 404 && r.json?.feld === 'code', 'Shop-Entwurf mit unbekanntem Code → 404');
+  r = await admin('POST', '/api/admin/galerie-neu', { code: twist.code, titel: 'Noch ein Twist' });
+  check(r.status === 400 && r.json?.feld === 'code' && r.json.error.includes('„Twist“'), 'Shop-Entwurf mit einem Design, das schon in der Galerie steht → 400', r.json);
   const codeNeu = (await req('POST', '/api/design', { config: { ...VASE, preset: 'zylinder', pattern: 'lamellen', depth: 3, color: 'graphit' } })).json?.code;
+  r = await admin('POST', '/api/admin/galerie-neu', { code: codeNeu, titel: 'Ohne Bild' });
+  check(r.status === 400 && r.json?.feld === 'bild', 'Shop-Entwurf ohne Bild und ohne Vorschaubild des Codes → 400', r.json);
   r = await admin('POST', '/api/admin/galerie-neu', { code: codeNeu.toLowerCase(), titel: 'Lamelle in Graphit', beschreibung: '', bild: '/img/studio/fdm-card-flow-700.webp', hervorgehoben: true });
   const ek = r.json?.eintrag;
   check(r.json?.ok && ek.status === 'frei' && ek.ownerUserId === null && ek.code === codeNeu && ek.hervorgehoben, 'Shop-Entwurf per Design-Code (Kleinschreibung egal) → sofort frei, hervorgehoben', r.json);
@@ -392,7 +462,11 @@ async function main() {
   r = await als(B)('POST', `/api/galerie/${ea.id}/like`);
   check(r.json?.likes === 0 && r.json.geliked === false, 'erneuter Klick (ohne Angabe) nimmt es zurück → 0');
   await als(B)('POST', `/api/galerie/${ea.id}/like`, { an: true });
-  await als(C)('POST', `/api/galerie/${ea.id}/like`, { an: true });
+  r = await als(C)('POST', `/api/galerie/${ea.id}/like`, { an: true });
+  check(r.status === 403 && r.json?.code === 'bestaetigen', 'Herz von einem Konto mit unbestätigter Adresse → 403', r.json);
+  r = await als(C)('POST', `/api/galerie/${ea.id}/like`, { an: false });
+  check(r.json?.ok && r.json.likes === 1, 'Zurücknehmen geht auch unbestätigt (hier nichts zu tun)', r.json);
+  await als(D)('POST', `/api/galerie/${ea.id}/like`, { an: true });
   r = await als(A)('POST', `/api/galerie/${ea.id}/like`, { an: true });
   check(r.status === 400 && r.json?.code === 'eigener', 'eigenen Entwurf liken → 400');
   r = await als(B)('POST', `/api/galerie/${extra[1].id}/like`, { an: true });
@@ -400,7 +474,7 @@ async function main() {
   r = await als(B)('POST', `/api/galerie/${ea.id}/like`, '[1]');
   check(r.status === 400, 'Herz mit kaputtem Body → 400');
   const likes = lies('galerie-likes.json');
-  check(JSON.stringify(likes[ea.id]) === JSON.stringify([B.id, C.id]) && !JSON.stringify(likes).includes('198.51') && !JSON.stringify(likes).includes('203.0'), 'gespeichert je Konto-ID, keine IP-Adressen', likes);
+  check(JSON.stringify(likes[ea.id]) === JSON.stringify([B.id, D.id]) && !JSON.stringify(likes).includes('198.51') && !JSON.stringify(likes).includes('203.0'), 'gespeichert je Konto-ID, keine IP-Adressen', likes);
   l = (await als(B)('GET', '/api/galerie?anzahl=24')).json;
   check(l.eintraege.find((e) => e.id === ea.id)?.geliked === true && l.eintraege.find((e) => e.id === ea.id).likes === 2 && l.eintraege.find((e) => e.id === ea.id).eigener === false, 'angemeldet: geliked, Zahl 2');
   check((await als(A)('GET', `/api/galerie/${ea.id}`)).json?.eintrag?.eigener === true, 'Anna sieht ihren Entwurf als eigenen');
@@ -414,7 +488,9 @@ async function main() {
   console.log('\n— Teilen-Seite und /entwuerfe');
   r = await req('GET', `/e/${ea.id}`);
   const og = (n) => r.text.match(new RegExp(`<meta (?:property|name)="${n}" content="([^"]*)"`))?.[1];
-  check(r.status === 200 && og('og:title') === 'Sommerwiese – Vase von Anna | formsam' && og('og:image') === `${BASE}/api/design/${ea.code}/thumb` && og('twitter:card') === 'summary_large_image'
+  const eaBild = (await oeffentlich('?anzahl=24')).eintraege.find((e) => e.id === ea.id).bild;
+  check(og('og:image:width') === '640' && og('og:image:height') === '640' && og('og:image:type') === 'image/jpeg', 'og:image:width/height/type des eigenen Bildes', [og('og:image:width'), og('og:image:type')]);
+  check(r.status === 200 && og('og:title') === 'Sommerwiese – Vase von Anna | formsam' && og('og:image') === `${BASE}${eaBild}` && og('twitter:card') === 'summary_large_image'
     && r.text.includes(`<link rel="canonical" href="${BASE}/e/${ea.id}">`) && og('og:url') === `${BASE}/e/${ea.id}` && og('og:description')?.startsWith('Neu beschrieben'),
   'og:title, og:image (absolut, https), og:url, Canonical, Twitter-Karte', [og('og:title'), og('og:image')]);
   check(r.headers['x-content-type-options'] === 'nosniff' && r.headers['x-frame-options'] === 'SAMEORIGIN' && /frame-ancestors/.test(r.headers['content-security-policy'] || '') && /noindex/.test(r.headers['x-robots-tag'] || '')
@@ -422,7 +498,8 @@ async function main() {
   check((await req('GET', `/e/${ea.id.toLowerCase()}`)).status === 200 && (await req('HEAD', `/e/${ea.id}`)).status === 200 && (await req('GET', '/e/ABCDEFGH')).status === 404 && (await req('GET', '/e/zu-kurz')).status === 404,
     'Kleinschreibung geht, HEAD geht, unbekannt → 404');
   r = await req('GET', `/e/${ersteIds[0]}`);
-  check(r.text.includes('Twist – Vase von formsam | formsam') && r.text.includes(`${BASE}/img/studio/fdm-card-twist-700.webp`), 'Shop-Entwurf: „Vase von formsam“, Formenkarte als Bild');
+  check(r.text.includes('Twist – Vase von formsam | formsam') && r.text.includes(`${BASE}/img/studio/fdm-card-twist-700.webp`) && og('og:image:width') === '700' && og('og:image:height') === '875' && og('og:image:type') === 'image/webp',
+    'Shop-Entwurf: „Vase von formsam“, Formenkarte als Bild (700 × 875, WebP)');
   // Handbearbeitete Daten mit Markup: auch dann maskiert
   await stop();
   const gal = lies('galerie.json');
@@ -439,8 +516,11 @@ async function main() {
   r = await req('GET', '/entwuerfe/?x=1');
   check(r.status === 301 && r.headers.location === '/entwuerfe?x=1', '/entwuerfe/ → 301 auf /entwuerfe');
   const start1 = (await req('GET', '/')).text;
-  check(start1.includes('id="ew-ein-modal"') && start1.includes('href="/mitmachen"') && start1.includes('data-galerie-einreichen') && start1.includes('href="/entwuerfe"') && start1.includes('id="acc-galerie"'),
-    'Startseite: Einreichen-Dialog (Teilnahmebedingungen /mitmachen), Knopf im Design-Code-Dialog, Link in der Fußzeile, Konto-Bereich');
+  check(start1.includes('id="ew-ein-modal"') && start1.includes('href="/mitmachen"') && start1.includes('data-galerie-einreichen') && start1.includes('href="/entwuerfe" data-ew-sprung') && start1.includes('id="acc-galerie"')
+    && start1.includes('class="wrap ew-konfig-hinweis"') && start1.includes('id="ew-ein-gravur"'),
+    'Startseite: Einreichen-Dialog (Teilnahmebedingungen /mitmachen, Gravur-Hinweis), Knopf im Design-Code-Dialog, Hinweis im Konfigurator, Link in der Fußzeile, Konto-Bereich');
+  const hk = start1.match(/<label class="co-check"><input type="checkbox" id="ew-ein-ok"><span>([\s\S]*?)<\/span><\/label>/)?.[1].replace(/<[^>]+>/g, '');
+  check(hk === G.EINWILLIGUNG_TEXT, 'Wortlaut des Häkchens = EINWILLIGUNG_TEXT (Fassung wird gespeichert)', hk);
 
   console.log('\n— Bestellung: line.galerie und „bestellt“');
   const eaVoll = (await oeffentlich('?anzahl=24')).eintraege.find((e) => e.id === ea.id);
@@ -465,14 +545,33 @@ async function main() {
   check(!lines[4].galerie && !lines[5].galerie && !lines[6].galerie, 'manipulierte, wartende oder unsinnige galerieId → kein line.galerie');
   check(lines[7].galerie?.id === ea.id, 'aus dem Konfigurator (alle Felder, Schriftgröße ohne Gravur, Silhouette bei fester Form) → gilt als unverändert');
   check(!JSON.stringify(lines).includes('galerieId'), 'die mitgeschickte galerieId selbst wird nicht gespeichert');
-  await warte(() => lies('galerie.json').find((e) => e.id === ea.id).bestellt === 1);   // gespeichert wird im Hintergrund (Schreibkette)
+  await sleep(300);
+  check(bestelltZahl(ea.id) === 0 && bestelltZahl(ersteIds[0]) === 0, 'abgeschlossen, aber noch nicht bezahlt (Vorkasse) → „bestellt“ zählt noch nicht');
+  check((await bezahlt(b1.orderId)).json?.ok, 'Zahlung verbucht');
+  await warte(() => bestelltZahl(ea.id) === 1);   // gespeichert wird im Hintergrund (Schreibkette)
   let g = lies('galerie.json');
-  check(g.find((e) => e.id === ea.id).bestellt === 1 && g.find((e) => e.id === ersteIds[0]).bestellt === 1, '„bestellt“ je Bestellung einmal (+1, auch bei mehreren Positionen)', g.find((e) => e.id === ea.id).bestellt);
+  check(g.find((e) => e.id === ea.id).bestellt === 1 && g.find((e) => e.id === ersteIds[0]).bestellt === 1, 'bezahlt → „bestellt“ je Bestellung einmal (+1, auch bei mehreren Positionen)', g.find((e) => e.id === ea.id).bestellt);
   await req('POST', `/api/order/${b1.orderId}/complete`, {}, { 'x-order-key': b1.accessKey });
-  check(lies('galerie.json').find((e) => e.id === ea.id).bestellt === 1, 'wiederholter Abschluss zählt nicht noch einmal');
+  await sleep(200);
+  check(bestelltZahl(ea.id) === 1, 'wiederholter Abschluss zählt nicht noch einmal');
   const offenB = await bestellung([position(eaVoll)], { abschliessen: false });
-  check(order(offenB.orderId).lines[0].galerie?.id === ea.id && lies('galerie.json').find((e) => e.id === ea.id).bestellt === 1, 'nie abgeschlossene Kasse: line.galerie gesetzt, „bestellt“ unverändert');
+  check(order(offenB.orderId).lines[0].galerie?.id === ea.id && bestelltZahl(ea.id) === 1, 'nie abgeschlossene Kasse: line.galerie gesetzt, „bestellt“ unverändert');
+  // Eigenbestellungen der Erstellerin (angemeldet bzw. als Gast mit ihrer Konto-Adresse) zählen nicht
+  const eigen1 = await bestellung([position(eaVoll)], { kontoHeader: { 'x-auth': A.token } });
+  const eigen2 = await bestellung([position(eaVoll)], { kunde: { ...KUNDE, name: 'Anna Beispiel', email: A.email } });
+  await bezahlt(eigen1.orderId); await bezahlt(eigen2.orderId);
+  await sleep(300);
+  check(order(eigen1.orderId).lines[0].galerie?.ownerUserId === A.id && order(eigen1.orderId).userId === A.id && bestelltZahl(ea.id) === 1, 'Eigenbestellung (Konto oder gleiche E-Mail-Adresse), bezahlt → zählt nicht');
   check((await oeffentlich('?anzahl=24')).eintraege.find((e) => e.id === ea.id).bestellt === 1, 'öffentlich: „1-mal bestellt“');
+  // Neustart: aus den Bestellungen neu gezählt (eine Handänderung in galerie.json zählt nicht)
+  await stop();
+  g = lies('galerie.json'); g.find((e) => e.id === ea.id).bestellt = 42; writeFileSync(path.join(DATA, 'galerie.json'), JSON.stringify(g, null, 2));
+  await start();
+  await warte(() => bestelltZahl(ea.id) === 1);
+  check(bestelltZahl(ea.id) === 1 && (await oeffentlich('?anzahl=24')).eintraege.find((e) => e.id === ea.id).bestellt === 1, 'Neustart: „bestellt“ aus den Bestellungen gezählt');
+  check((await admin('POST', '/api/admin/order-update', { orderId: b1.orderId, status: 'storniert', notify: false })).json?.ok, 'bezahlte Bestellung storniert');
+  await warte(() => bestelltZahl(ea.id) === 0);
+  check(bestelltZahl(ea.id) === 0 && bestelltZahl(ersteIds[0]) === 0, 'Storno → „bestellt“ zählt zurück');
   await warte(() => mailsAn(KUNDE.email).some((m) => m.subject.includes(b1.orderId)));
   check(mailsAn(KUNDE.email).some((m) => m.subject.includes(b1.orderId)), 'Bestellbestätigung geht wie immer raus');
   await admin('POST', '/api/admin/galerie', { id: ea.id, aktion: 'verstecken' });
@@ -488,6 +587,12 @@ async function main() {
   await start();
   r = await einreichen(B, { color: 'senf' }, { titel: 'Einundzwanzig' }, neueIp());
   check(r.status === 400 && r.json?.code === 'voll', '20 wartende/freigegebene je Konto → 400 (erst einen zurückziehen)', r.json);
+  // Dieselbe Vase in mehreren Einträgen (hier aus Handarbeit): Admin sieht es, Freigeben eines weiteren geht nicht
+  ad = await admin('GET', '/api/admin/galerie');
+  const twAdmin = ad.json.eintraege.find((e) => e.id === ersteIds[0]);
+  check(twAdmin?.gleich?.length === 20 && twAdmin.gleich.every((x) => x.wer === 'von Bernd'), 'Admin: „gleicher Entwurf“ an Twist (20 Einträge von Bernd)', twAdmin?.gleich?.length);
+  r = await admin('POST', '/api/admin/galerie', { id: 'QQQQQQ22', aktion: 'freigeben' });
+  check(r.status === 409 && r.json?.code === 'vorhanden' && r.json.error.includes('„Twist“ (formsam-Entwurf)'), 'Freigeben, wenn dieselbe Vase schon freigegeben ist → 409', r.json);
 
   console.log('\n— Zurückziehen, Konto löschen, Datenauskunft');
   r = await als(B)('POST', `/api/galerie/${ea.id}/zurueckziehen`, {});
@@ -496,15 +601,16 @@ async function main() {
   check(exp.json?.galerie?.eintraege?.some((e) => e.id === ea.id) && Array.isArray(exp.json.galerie.herzen), 'Datenauskunft enthält eigene Einträge und Herzen');
   r = await als(A)('POST', `/api/galerie/${ea.id}/zurueckziehen`, {});
   await warte(() => !lies('galerie.json').some((e) => e.id === ea.id) && !lies('galerie-likes.json')[ea.id]);
-  check(r.json?.ok && !lies('galerie.json').some((e) => e.id === ea.id) && !lies('galerie-likes.json')[ea.id] && order(b1.orderId).lines[0].galerie?.id === ea.id,
-    'Zurückziehen löscht Eintrag und Herzen; Bestellungen behalten line.galerie');
+  await warte(() => !existsSync(bildDatei(ea.id)));
+  check(r.json?.ok && !lies('galerie.json').some((e) => e.id === ea.id) && !lies('galerie-likes.json')[ea.id] && !existsSync(bildDatei(ea.id)) && order(b1.orderId).lines[0].galerie?.id === ea.id,
+    'Zurückziehen löscht Eintrag, Herzen und eigenes Bild; Bestellungen behalten line.galerie');
   check((await req('GET', `/e/${ea.id}`)).status === 404, 'zurückgezogen → Teilen-Seite 404');
-  await als(C)('POST', `/api/galerie/${ersteIds[1]}/like`, { an: true });
+  await als(D)('POST', `/api/galerie/${ersteIds[1]}/like`, { an: true });
   await warte(() => lies('galerie.json').find((e) => e.id === ersteIds[1]).likes === 1);
-  check(lies('galerie.json').find((e) => e.id === ersteIds[1]).likes === 1, 'Cara gibt Orbit ein Herz');
-  r = await als(C)('POST', '/api/auth/delete', { passwort: C.pw });
+  check(lies('galerie.json').find((e) => e.id === ersteIds[1]).likes === 1, 'Dora gibt Orbit ein Herz');
+  r = await als(D)('POST', '/api/auth/delete', { passwort: D.pw });
   await warte(() => lies('galerie.json').find((e) => e.id === ersteIds[1]).likes === 0);
-  check(r.json?.ok && lies('galerie.json').find((e) => e.id === ersteIds[1]).likes === 0 && !JSON.stringify(lies('galerie-likes.json')).includes(C.id), 'Konto gelöscht → seine Herzen weg, Zahl angepasst');
+  check(r.json?.ok && lies('galerie.json').find((e) => e.id === ersteIds[1]).likes === 0 && !JSON.stringify(lies('galerie-likes.json')).includes(D.id), 'Konto gelöscht → seine Herzen weg, Zahl angepasst');
   const annasRest = lies('galerie.json').filter((e) => e.ownerUserId === A.id).length;
   r = await als(A)('POST', '/api/auth/delete', { passwort: A.pw });
   await warte(() => !lies('galerie.json').some((e) => e.ownerUserId === A.id));
