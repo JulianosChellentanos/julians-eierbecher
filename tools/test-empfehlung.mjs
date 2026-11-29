@@ -7,9 +7,11 @@
 // Teil 2 mit eigener Shop-Instanz (DATA_DIR/ORDERS_DIR unter tmp-tests/test-empfehlung/, freier Port, TRUST_PROXY=1 — jede Anfrage
 // mit eigener erfundener Absenderadresse) und Fake-SMTP in diesem Prozess: Teilnahme, ?ref-Prüfroute, Selbstempfehlung, Provisionen
 // (Link, Galerie über von Hand gesetztes line.galerie, Vorrang Galerie, Satz-Schnappschuss, Grundlage mit Gutschein/Guthaben/Versand,
-// Regelbesteuerung netto), Status je Bestellzustand samt Haltefrist (Datum in der Bestellung), Storno/Teilgutschrift, Auszahlung
-// (Mindestbetrag, Guthaben-Code, Markieren, Löschfrist der Bankdaten nach Neustart), Programm aus, STL-Einstellung (Route, Texte),
-// Rechtsseite /mitmachen. Es geht nie eine Mail nach draußen; alle Personen und Firmendaten sind erfunden.
+// Regelbesteuerung netto), Status je Bestellzustand samt Haltefrist (Datum in der Bestellung, Haltefrist festgehalten), Storno/
+// Teilgutschrift (Bezug: Preis der Vasen), Auszahlung (Mindestbetrag, Guthaben-Code, Markieren, Löschfrist der Bankdaten nach Neustart),
+// Programm aus (verdiente Provision bleibt auszahlbar), Sperre und gelöschtes Konto (Auszahlung vom Admin angelegt), Datenauskunft ohne
+// Daten Dritter, Anzeigename (Marke, Domains, Admin ändert), Plus-Adresse, STL-Einstellung (Route, Texte), Rechtsseite /mitmachen.
+// Es geht nie eine Mail nach draußen; alle Personen und Firmendaten sind erfunden.
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -51,6 +53,12 @@ console.log('\n— Code, Anzeigename, Einstellungen (lib/empfehlung.js)');
   check(E.aliasAus('  Anna   Beispiel ').alias === 'Anna Beispiel' && E.aliasAus('Jo').alias === 'Jo', 'Anzeigename: Leerraum zusammengefasst, 2 Zeichen reichen');
   check(['A', 'x'.repeat(31), '<b>Anna</b>', 'anna@example.de', 'www.spam.de', 'http://x.de', 42, '​​'].every((v) => E.aliasAus(v).error), 'Anzeigename: zu kurz/lang, < >, @, Links, kein Text → Fehler');
   check(E.aliasAus('Anna‮Tom').alias === 'Anna Tom', 'Anzeigename ohne Bidi-/Formatzeichen');
+  check(['formsam', 'formsam Team', 'Form Sam', 'f.o.r.m.s.a.m', 'Team FORMSAM', 'formsam.com', 'meinshop.de', 'shop.example'].every((v) => E.aliasAus(v).error)
+    && E.aliasAus('Paula', { marken: ['Paula Probe'] }).alias === 'Paula' && !!E.aliasAus('Paula Probe', { marken: ['formsam', 'Paula Probe'] }).error,
+  'Anzeigename: nicht der Name des Shops (auch getrennt geschrieben), keine Domains wie „meinshop.de“; weitere Marken übergebbar');
+  check(['St. Pauli', 'Anna B.', 'Paula 2.0', 'Café Ella', 'Jo'].every((v) => E.aliasAus(v).alias === v), 'Anzeigename: Punkt mit Leerzeichen, Abkürzung, Zahl bleiben erlaubt');
+  check(E.mailKern(' Anna+Shop@Example.TEST ') === 'anna@example.test' && E.mailKern('a.n.na+x@googlemail.com') === 'anna@gmail.com' && E.mailKern('a.nna@example.test') === 'a.nna@example.test'
+    && E.mailKern('+a@b.de') === '+a@b.de', 'mailKern: ohne +Zusatz, Gmail ohne Punkte (nur dort), klein');
   const st = E.einstellungenLaden(undefined);
   check(st.aktiv === false && st.prozent === 10 && st.prozentGalerie === 10 && st.halteTage === 30 && st.mindestAuszahlung === 25, 'Standard: aus, 10 %, 10 %, 30 Tage, 25 €', st);
   check(E.einstellungenLaden({ aktiv: 'ja', prozent: 99, halteTage: -3, mindestAuszahlung: 'x' }).aktiv === false && E.einstellungenLaden({ prozent: 99 }).prozent === 50
@@ -94,6 +102,9 @@ console.log('\n— Provision je Position');
   check(p.length === 1 && p[0].art === 'link' && p[0].userId === 'u-a', 'eigener Entwurf des Bestellers: keine Galerie-Provision, Link zählt', p);
   check(E.provisionenBerechnen(basisOrder({ customer: { email: 'ANNA@example.test' } }), { empfaenger }).length === 0
     && E.provisionenBerechnen(basisOrder({ userId: 'u-a' }), { empfaenger }).length === 0, 'Selbstempfehlung (gleiche E-Mail oder gleiches Konto) → keine Provision');
+  check(E.provisionenBerechnen(basisOrder({ customer: { email: 'anna+zweit@example.test' } }), { empfaenger }).length === 0, 'Selbstempfehlung über Plus-Adresse derselben Mailbox → keine Provision');
+  p = E.provisionenBerechnen(basisOrder(), { empfaenger, halteTage: 21 });
+  check(p.every((x) => x.halteTage === 21) && E.provisionenBerechnen(basisOrder(), { empfaenger }).every((x) => x.halteTage === 30), 'Haltefrist wird je Provision festgehalten (Standard 30)', p);
   p = E.provisionenBerechnen(basisOrder({ empfehlung: { userId: 'u-s' } }), { empfaenger, prozentLink: 10 });
   check(p[0].prozent === 20 && p[0].betrag === 6, 'eigener Satz des Teilnehmers vor dem Standard', p);
   check(E.provisionenBerechnen(basisOrder({ lines: [{ line: 0 }] }), { empfaenger }).length === 0, 'Betrag 0 → keine Provision (nie negativ)');
@@ -102,7 +113,7 @@ console.log('\n— Provision je Position');
 console.log('\n— Status aus der Bestellung');
 {
   const now = Date.parse('2026-12-01T12:00:00Z');
-  const o = (extra = {}) => ({ status: 'neu', paymentStatus: 'offen', total: 40, completedAt: '2026-11-01T10:00:00Z', history: [], ...extra });
+  const o = (extra = {}) => ({ status: 'neu', paymentStatus: 'offen', lines: [{ line: 40 }], total: 40, completedAt: '2026-11-01T10:00:00Z', history: [], ...extra });
   const prov = { betrag: 4, userId: 'u-a' };
   const s = (x, opts = {}) => E.provisionStatus(x, prov, { halteTage: 30, now, ...opts });
   check(s(o()).status === 'vorgemerkt' && s(o({ status: 'bezahlt', paymentStatus: 'bezahlt' })).status === 'vorgemerkt', 'abgeschlossen bzw. bezahlt, nicht versendet → vorgemerkt');
@@ -118,8 +129,18 @@ console.log('\n— Status aus der Bestellung');
   check(teil.status === 'auszahlbar' && teil.betrag === 3 && teil.entfallen === 1, 'Teilgutschrift (10 von 40 €) mindert anteilig', teil);
   check(s(o({ status: 'versendet', paymentStatus: 'bezahlt', shippedAt: '2026-10-20T10:00:00Z', reklamation: { status: 'erledigt', art: 'gutschein', betrag: 40 } })).status === 'entfaellt', 'voll erstattet → entfällt');
   check(s(o({ status: 'versendet', paymentStatus: 'bezahlt', shippedAt: '2026-10-20T10:00:00Z', reklamation: { status: 'erledigt', art: 'nachdruck', betrag: 40 } })).status === 'auszahlbar', 'Nachdruck mindert nichts');
-  check(s(o({ status: 'versendet', paymentStatus: 'bezahlt', shippedAt: '2026-10-20T10:00:00Z', reklamation: { status: 'erledigt', art: 'ueberweisung', betrag: 20 } }), { entgelt: 80 }).betrag === 3,
-    'Rechnungsbetrag inkl. Guthaben (entgelt) als Bezug der Teilgutschrift');
+  const versendet = { status: 'versendet', paymentStatus: 'bezahlt', shippedAt: '2026-10-20T10:00:00Z' };
+  const voll = s(o({ ...versendet, lines: [{ line: 24.9 }], shipping: 4.9, total: 29.8, reklamation: { status: 'erledigt', art: 'ueberweisung', betrag: 24.9 } }));
+  check(voll.status === 'entfaellt' && voll.betrag === 0, 'Preis der Vasen voll erstattet (Versand nicht) → entfällt (Bezug ohne Versand)', voll);
+  check(s(o({ ...versendet, lines: [{ line: 24.9 }], shipping: 4.9, total: 29.8, reklamation: { status: 'erledigt', art: 'paypal', betrag: 29.8 } })).status === 'entfaellt',
+    'Erstattung samt Versand → entfällt (Gutschrift höchstens bis zum Preis der Vasen)');
+  check(s(o({ ...versendet, lines: [{ line: 40 }], coupon: { code: 'GH-AAAA-BBBB', guthaben: true, off: 20 }, total: 20, reklamation: { status: 'erledigt', art: 'ueberweisung', betrag: 20 } })).betrag === 2,
+    'Guthaben ändert den Bezug nicht (20 von 40 € erstattet → halbe Provision)');
+  check(s(o({ ...versendet, lines: [{ line: 40 }], coupon: { code: 'ZEHN', off: 8 }, total: 32, reklamation: { status: 'erledigt', art: 'ueberweisung', betrag: 16 } })).betrag === 2,
+    'Rabatt-Gutschein: Bezug ist der Preis nach Gutschein (16 von 32 € → halbe Provision)');
+  const halte = E.provisionStatus(o({ ...versendet }), { ...prov, halteTage: 30 }, { halteTage: 60, now });
+  const halteAlt = E.provisionStatus(o({ ...versendet }), prov, { halteTage: 60, now });
+  check(halte.status === 'auszahlbar' && halteAlt.status === 'wartet', 'festgehaltene Haltefrist gilt (spätere Änderung wirkt nicht rückwirkend); Einträge ohne sie nehmen die Einstellung', { halte, halteAlt });
   const orders = [
     { ...o({ status: 'abgeschlossen', paymentStatus: 'bezahlt', shippedAt: '2026-10-20T10:00:00Z' }), provisionen: [{ userId: 'u-a', betrag: 4 }, { userId: 'u-x', betrag: 9 }] },
     { ...o({ status: 'versendet', paymentStatus: 'bezahlt', shippedAt: '2026-11-25T10:00:00Z' }), provisionen: [{ userId: 'u-a', betrag: 2 }] },
@@ -147,12 +168,17 @@ console.log('\n— Mail-Vorlagen und Rechtstexte');
   check(typeof mm === 'string' && mm.includes('Mitmachen: Galerie und Empfehlungsprogramm') && mm.includes('12,5&nbsp;%') && mm.includes('15&nbsp;%') && mm.includes('21 Tage') && /30,00\s€/.test(mm)
     && mm.includes('„Anzeige“') && mm.includes('Gutschein-, Rabatt- oder Cashback') && mm.includes('mindestens 18 Jahre') && mm.includes('Steuern') && mm.includes('Galerie') && !mm.includes('derzeit pausiert'),
   '/mitmachen: Sätze, Haltefrist und Mindestbetrag aus den Einstellungen; Kennzeichnung, Spam, Portale, 18+, Steuern, Galerie');
+  check(mm.includes('Satz, Grundlage und Haltefrist stehen fest') && mm.includes('Preis der Vasen ganz erstattet') && mm.includes('im Verhältnis des erstatteten Betrags zum Preis der Vasen')
+    && mm.includes('Während einer Sperre kannst du keine Auszahlung selbst anfordern') && mm.includes('du forderst sie weiter in deinem Konto an') && mm.includes('der Name „formsam“ sind nicht erlaubt')
+    && mm.includes('„name+shop@…“'), '/mitmachen: Haltefrist festgehalten, Bezug der Erstattung, Sperre, Auszahlung bei Pause, Anzeigename, Plus-Adressen');
   const aus = L.renderLegalPage('mitmachen', { settings: SET, baseUrl: '' });
   check(aus.includes('derzeit pausiert') && aus.includes('10&nbsp;%'), '/mitmachen bei ausgeschaltetem Programm: Hinweis „pausiert“, Standardsätze');
   check(typeof L.renderLegalPage('mitmachen', { settings: S2, baseUrl: 'https://formsam.example', forPdf: true }) === 'string', '/mitmachen hat eine Druckfassung (PDF-fähig)');
   const ds = L.renderLegalPage('datenschutz', { settings: SET, baseUrl: '' });
   check(ds.includes('id="empfehlung"') && ds.includes('id="galerie"') && ds.includes('<dt>Empfehlung</dt>') && ds.includes('höchstens 30 Tage') && ds.includes('30 Tage nach der Auszahlung')
     && ds.includes('Ich zähle keine Klicks') && ds.includes('nur die Zahl') && ds.includes('zurückziehen') && ds.includes('Druckdatei herunterladen'), 'Datenschutz: Abschnitte Empfehlungsprogramm und Galerie, Browser-Speicher, Fristen; Download-Absatz bei an');
+  check(ds.includes('Nur im Zugriffsprotokoll des Webservers steht der Aufruf') && !ds.includes('speichere auf dem Server nicht, wer einen Link geöffnet hat') && ds.includes('Löschst du dein Konto, bleiben die Provisionen'),
+    'Datenschutz: Zugriffsprotokoll des Webservers genannt, Provisionen nach dem Löschen des Kontos');
   const ohne = { ...SET, shop: { stlDownload: false } };
   check(!L.renderLegalPage('datenschutz', { settings: ohne }).includes('Druckdatei herunterladen') && !L.renderLegalPage('agb', { settings: ohne }).includes('herunterladen')
     && L.renderLegalPage('agb', { settings: SET }).includes('kostenlos als STL- bzw. 3MF-Datei herunterladen'), 'Download aus: AGB § 5 und Datenschutz nennen ihn nicht');
@@ -249,6 +275,19 @@ const admin = (method, p, body, headers = {}) => req(method, p, body, { 'x-admin
 const order = (id) => JSON.parse(readFileSync(path.join(ORDERS, id, 'order.json'), 'utf8'));
 const orderSchreiben = (o) => writeFileSync(path.join(ORDERS, o.orderId, 'order.json'), JSON.stringify(o, null, 2));
 const warte = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(100); } return false; };
+/**
+ * Versanddatum einer Bestellung um `tage` zurückdatieren → gespeicherte Bestellung. Wiederholt, bis es steht: ein Mail-Hook des Servers
+ * (Bestätigung, Admin-Meldung) kann order.json kurz nach dem Abschluss noch einmal mit dem älteren Stand schreiben.
+ */
+async function versandVor(id, tage) {
+  const at = new Date(Date.now() - tage * 864e5).toISOString();
+  for (let i = 0; i < 25; i++) {
+    const o = order(id); o.shippedAt = at; orderSchreiben(o);
+    await sleep(200);
+    if (order(id).shippedAt === at) { await sleep(200); if (order(id).shippedAt === at) return order(id); }
+  }
+  throw new Error(`Versanddatum von ${id} ließ sich nicht setzen`);
+}
 const item = (qty = 1, cfg = {}) => ({ product: 'vase', qty, saucer: false, config: { ...VASE, ...cfg }, color: cfg.color || 'elfenbein', colorName: 'Elfenbein', code: null });
 async function kassenLieferzeit(items) {
   const cols = (await req('GET', '/api/colors')).json || [], pr = (await req('GET', '/api/pricing')).json;
@@ -353,7 +392,7 @@ async function main() {
   check(r.status === 403 && r.json?.code === 'email', 'unbestätigte E-Mail → 403', r.json);
   r = await req('POST', '/api/auth/empfehlung/start', { alias: 'Anna' }, { 'x-auth': anna.token });
   check(r.status === 400 && r.json?.feld === 'bedingungen', 'ohne Häkchen (Bedingungen, 18+) → 400', r.json);
-  for (const alias of ['A', 'anna@example.test', 'www.anna.de', '<i>Anna</i>', 'x'.repeat(31)]) {
+  for (const alias of ['A', 'anna@example.test', 'www.anna.de', '<i>Anna</i>', 'x'.repeat(31), 'formsam Team', 'annas-shop.de']) {
     r = await req('POST', '/api/auth/empfehlung/start', { alias, bedingungen: true }, { 'x-auth': anna.token });
     check(r.status === 400 && r.json?.feld === 'alias', `Anzeigename „${alias.slice(0, 12)}…“ → 400`, r.json);
   }
@@ -379,14 +418,15 @@ async function main() {
   check((await req('GET', '/api/empfehlung/ZZZZZZZ')).json?.gueltig === false && (await req('GET', '/api/empfehlung/<x>')).status === 404, 'unbekannter Code → ungültig; Unsinn → 404');
   const ip = '203.0.113.99';
   let letzte = null;
-  for (let i = 0; i < 61; i++) letzte = await req('GET', '/api/empfehlung/ZZZZZZZ', undefined, { 'x-forwarded-for': ip });
-  check(letzte.status === 429, 'Bremse: 60 Prüfungen je IP und Stunde, danach 429', letzte.status);
+  const stati = [];
+  for (let i = 0; i < 301; i++) { letzte = await req('GET', '/api/empfehlung/ZZZZZZZ', undefined, { 'x-forwarded-for': ip }); stati.push(letzte.status); }
+  check(stati.slice(0, 300).every((x) => x === 200) && letzte.status === 429, 'Bremse: 300 Prüfungen je IP und Stunde (geteilte Mobilfunk-IP), danach 429', [stati.filter((x) => x === 200).length, letzte.status]);
 
   console.log('\n— Bestellung über den Link (Grundlage, Gutschein, Versand, Selbstempfehlung)');
   const b1 = await bestellung([item(1), item(2, { pattern: 'wellen' })], { couponCode: 'ZEHN', empfehlung: annaCode.toLowerCase() });
   let o1 = order(b1.orderId);
   check(o1.empfehlung?.code === annaCode && o1.empfehlung.userId === anna.id && Array.isArray(o1.provisionen) && o1.provisionen.length === 2
-    && o1.provisionen.every((p) => p.art === 'link' && p.userId === anna.id && p.prozent === 10), 'order.empfehlung = { code, userId }, je Position eine Link-Provision 10 %', { e: o1.empfehlung, p: o1.provisionen });
+    && o1.provisionen.every((p) => p.art === 'link' && p.userId === anna.id && p.prozent === 10 && p.halteTage === 30), 'order.empfehlung = { code, userId }, je Position eine Link-Provision 10 % (Haltefrist 30 festgehalten)', { e: o1.empfehlung, p: o1.provisionen });
   check(o1.shipping > 0 && gleich(o1.provisionen, erwartet(o1, [10, 10])) && cent(o1.provisionen.reduce((s, p) => s + p.basis, 0)) === cent(o1.subtotal - o1.coupon.off),
     'Grundlage: Positionspreis − anteiliger Gutschein, ohne Versand (Σ Grundlage = Zwischensumme − Gutschein)', { p: o1.provisionen, sub: o1.subtotal, off: o1.coupon.off, ship: o1.shipping });
   const bestaetigung = await warte(() => smtp.got.some((m) => m.rcpts.includes(b1.customer.email)), 10000) && smtp.got.find((m) => m.rcpts.includes(b1.customer.email));
@@ -397,6 +437,8 @@ async function main() {
   check(!order(b2.orderId).empfehlung && !order(b2.orderId).provisionen, 'Selbstempfehlung (angemeldet mit eigenem Code) → keine Zuordnung');
   const b3 = await bestellung([item(1)], { kunde: { email: 'ANNA@example.test' }, empfehlung: annaCode });
   check(!order(b3.orderId).empfehlung, 'Selbstempfehlung als Gast mit derselben E-Mail-Adresse → keine Zuordnung');
+  const b3b = await bestellung([item(1)], { kunde: { email: 'Anna+Geschenk@example.test' }, empfehlung: annaCode });
+  check(!order(b3b.orderId).empfehlung && !order(b3b.orderId).provisionen, 'Selbstempfehlung über Plus-Adresse derselben Mailbox → keine Zuordnung');
   const b4 = await bestellung([item(1)], { empfehlung: 'ZZZZZZZ' });
   const b4b = await bestellung([item(1)], { empfehlung: { code: annaCode } });
   check(!order(b4.orderId).empfehlung && !order(b4b.orderId).empfehlung, 'unbekannter bzw. falsch geformter Code: Bestellung geht durch, ohne Zuordnung');
@@ -445,21 +487,38 @@ async function main() {
   let p1 = (await admin('GET', '/api/admin/empfehlung')).json.bestellungen[b1.orderId].provisionen;
   const frei = Date.parse(order(b1.orderId).shippedAt) + 30 * 864e5;
   check(p1.every((p) => p.status === 'wartet' && Date.parse(p.frei) === frei), 'versendet → wartet (Haltefrist 30 Tage ab Versand)', p1);
-  o1 = order(b1.orderId); o1.shippedAt = new Date(Date.now() - 31 * 864e5).toISOString(); orderSchreiben(o1);
+  o1 = await versandVor(b1.orderId, 31);
   p1 = (await admin('GET', '/api/admin/empfehlung')).json.bestellungen[b1.orderId].provisionen;
   check(p1.every((p) => p.status === 'auszahlbar'), 'Haltefrist vorbei (Versanddatum in der Bestellung) → auszahlbar', p1);
+  r = await einstellen({ halteTage: 60 });
+  p1 = (await admin('GET', '/api/admin/empfehlung')).json.bestellungen[b1.orderId].provisionen;
+  const bH = await bestellung([item(1)], { empfehlung: annaCode });
+  check(r.json?.einstellungen?.halteTage === 60 && p1.every((p) => p.status === 'auszahlbar') && order(bH.orderId).provisionen.every((p) => p.halteTage === 60),
+    'Haltefrist auf 60 Tage: ältere Bestellung bleibt auszahlbar (festgehalten), neue hält 60 fest', p1);
+  await einstellen({ halteTage: 30 });
   // Storno
   await upd({ orderId: b10.orderId, status: 'storniert' });
   check((await admin('GET', '/api/admin/empfehlung')).json.bestellungen[b10.orderId].provisionen.every((p) => p.status === 'entfaellt' && p.betrag === 0), 'storniert → entfällt');
   // Teilgutschrift (Reklamation, Erstattung per Überweisung über die Hälfte)
   await upd({ orderId: b11.orderId, status: 'bezahlt', paymentStatus: 'bezahlt' });
   await upd({ orderId: b11.orderId, status: 'versendet' });
-  const o11 = order(b11.orderId); o11.shippedAt = new Date(Date.now() - 40 * 864e5).toISOString(); orderSchreiben(o11);
+  const o11 = await versandVor(b11.orderId, 40);
   const haelfte = cent(o11.total / 2);
   r = await admin('POST', '/api/admin/reklamation', { orderId: b11.orderId, action: 'anlegen', art: 'ueberweisung', grund: 'Kratzer', betrag: haelfte, iban: IBAN, notify: false });
   r = await admin('POST', '/api/admin/reklamation', { orderId: b11.orderId, action: 'erledigen', notify: false });
   const p11 = (await admin('GET', '/api/admin/empfehlung')).json.bestellungen[b11.orderId].provisionen[0];
-  check(r.json?.ok && p11.status === 'auszahlbar' && p11.betrag === cent(p11.voll * (1 - haelfte / o11.total)), 'Teilgutschrift (halber Betrag) → Provision anteilig gemindert', p11);
+  const ww11 = o11.lines.reduce((x, l) => x + l.line, 0);
+  check(r.json?.ok && p11.status === 'auszahlbar' && p11.betrag === cent(p11.voll * (1 - Math.min(haelfte, ww11) / ww11)) && p11.betrag < p11.voll,
+    'Teilgutschrift (halber Rechnungsbetrag) → Provision im Verhältnis zum Preis der Vasen gemindert', { p11, haelfte, ww11 });
+  // Preis der Vase ganz erstattet, Versand nicht → Provision entfällt ganz
+  const bV = await bestellung([item(1)], { empfehlung: annaCode });
+  await upd({ orderId: bV.orderId, status: 'bezahlt', paymentStatus: 'bezahlt' });
+  await upd({ orderId: bV.orderId, status: 'versendet' });
+  const oV = await versandVor(bV.orderId, 40);
+  await admin('POST', '/api/admin/reklamation', { orderId: bV.orderId, action: 'anlegen', art: 'ueberweisung', grund: 'Bruch', betrag: oV.lines[0].line, iban: IBAN, notify: false });
+  r = await admin('POST', '/api/admin/reklamation', { orderId: bV.orderId, action: 'erledigen', notify: false });
+  const pV = (await admin('GET', '/api/admin/empfehlung')).json.bestellungen[bV.orderId].provisionen[0];
+  check(r.json?.ok && oV.shipping > 0 && pV.status === 'entfaellt' && pV.betrag === 0, 'Preis der Vase erstattet (Versand nicht) → Provision entfällt', { pV, ship: oV.shipping });
   s = (await kontoEmpf(anna)).summen;
   const ka = (await kontoEmpf(anna));
   check(s.bestellungen >= 6 && s.auszahlbar > 0 && s.entfaellt > 0 && s.verfuegbar === s.auszahlbar, 'Konto: Anzahl Bestellungen und Beträge je Status', s);
@@ -506,7 +565,7 @@ async function main() {
   // Greta: Auszahlung als Guthaben-Code
   for (const id of [b6.orderId, b7.orderId]) {
     await upd({ orderId: id, status: 'bezahlt', paymentStatus: 'bezahlt' }); await upd({ orderId: id, status: 'versendet' });
-    const o = order(id); o.shippedAt = new Date(Date.now() - 31 * 864e5).toISOString(); orderSchreiben(o);
+    await versandVor(id, 31);
   }
   const gs = (await kontoEmpf(greta)).summen;
   r = await req('POST', '/api/auth/empfehlung/auszahlung', { art: 'guthaben' }, { 'x-auth': greta.token });
@@ -533,7 +592,30 @@ async function main() {
   check(csv.status === 200 && /^text\/csv/.test(csv.headers['content-type']) && csv.text.includes('"Auszahlung";"Angefordert am"') === false && csv.text.includes('Auszahlung;Angefordert am') && csv.text.includes(az.id) && csv.text.includes('"Überweisung"') && csv.text.includes(gzahl.guthabenCode),
     'CSV-Export der Auszahlungen', csv.text.slice(0, 300));
   const exp = await admin('GET', `/api/admin/user-export?id=${anna.id}`);
-  check(exp.json?.konto?.empfehlung?.code === annaCode && exp.json.empfehlungAuszahlungen?.length === 1, 'Datenauskunft des Kontos enthält Teilnahme und Auszahlungen');
+  check(exp.json?.konto?.empfehlung?.code === annaCode && exp.json.empfehlungAuszahlungen?.length === 1 && exp.json.empfehlungSummen?.ausgezahlt === auszahlbarAnna,
+    'Datenauskunft des Teilnehmers enthält Teilnahme, Auszahlungen und Summen');
+  const expB = await admin('GET', `/api/admin/user-export?id=${bernd.id}`);
+  const ob8 = expB.json?.bestellungen?.find((o) => o.orderId === b8.orderId);
+  check(ob8 && ob8.empfehlung?.code === annaCode && Object.keys(ob8.empfehlung).join() === 'code' && ob8.provisionen === undefined && ob8.lines[0].galerie?.id === 'g-test-0'
+    && ob8.lines[0].galerie.ownerUserId === undefined && !JSON.stringify(expB.json).includes(anna.id) && order(b8.orderId).provisionen.length === 1,
+  'Datenauskunft der Bestellerin: Empfehlung nur mit Code, ohne Konto-ID/Provision Dritter, Galerie ohne Ersteller-ID (Bestellung selbst unverändert)', ob8 && { e: ob8.empfehlung, g: ob8.lines[0].galerie });
+
+  console.log('\n— Anzeigename im Admin ändern');
+  r = await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: anna.id, alias: 'formsam Partner' });
+  check(r.status === 400 && r.json?.feld === 'alias', 'Admin: Anzeigename mit „formsam“ → 400', r.json);
+  r = await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: anna.id, alias: '  Anna  B. ' });
+  check(r.json?.ok && r.json.teilnehmer.find((t) => t.userId === anna.id)?.alias === 'Anna B.' && (await req('GET', `/api/empfehlung/${annaCode}`)).json?.alias === 'Anna B.',
+    'Admin ändert den Anzeigenamen (gleiche Prüfung) → Prüfroute zeigt den neuen', r.json?.teilnehmer?.find((t) => t.userId === anna.id)?.alias);
+
+  console.log('\n— Öffentliche Adresse leer: Link auf die Hauptadresse');
+  // Testserver ohne Mailversand und ohne Adresse bzw. mit lokaler Adresse: baseUrlFor ergäbe http://localhost:4488
+  r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), mail: { enabled: false, publicUrl: '' } });
+  const linkLeer = (await kontoEmpf(anna))?.teilnahme?.link;
+  const r2 = await admin('POST', '/api/admin/settings', { baseRev: await rev(), mail: { enabled: true, publicUrl: 'http://localhost:4488' } });
+  const linkLokal = (await kontoEmpf(anna))?.teilnahme?.link;
+  await admin('POST', '/api/admin/settings', { baseRev: await rev(), mail: { enabled: true, publicUrl: PUBLIC } });
+  check(r.json?.ok && r2.json?.ok && linkLeer === `https://www.formsam.com/?ref=${annaCode}` && linkLokal === linkLeer && (await kontoEmpf(anna)).teilnahme.link === `${PUBLIC}/?ref=${annaCode}`,
+    'ohne bzw. mit lokaler öffentlicher Adresse zeigt der Link auf https://www.formsam.com (nicht localhost)', [r.status, r2.status, linkLeer, linkLokal]);
 
   console.log('\n— Sperre, Ende der Teilnahme, neuer Code');
   r = await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: greta.id, gesperrt: true });
@@ -541,7 +623,7 @@ async function main() {
   const b13 = await bestellung([item(1)], { vorAbschluss: galerie(0, greta.id) });
   check(order(b13.orderId).provisionen?.length === 0, 'gesperrt: keine neue Galerie-Provision');
   r = await req('POST', '/api/auth/empfehlung/auszahlung', { art: 'guthaben' }, { 'x-auth': greta.token });
-  check(r.status === 403 && r.json?.code === 'gesperrt', 'gesperrt: keine Auszahlung anfordern');
+  check(r.status === 403 && r.json?.code === 'gesperrt' && /nach Klärung/.test(r.json.error), 'gesperrt: keine Auszahlung selbst anfordern (Hinweis auf Klärung)', r.json);
   await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: greta.id, gesperrt: false });
   check((await req('GET', `/api/empfehlung/${gretaCode}`)).json?.gueltig === true, 'entsperrt: Code wieder gültig');
   r = await req('POST', '/api/auth/empfehlung/ende', {}, { 'x-auth': anna.token });
@@ -554,16 +636,65 @@ async function main() {
   check(annaNeu && annaNeu !== annaCode && (await req('GET', `/api/empfehlung/${annaCode}`)).json?.gueltig === false && users.find((u) => u.id === anna.id).empfehlung.alteCodes?.includes(annaCode)
     && users.find((u) => u.id === anna.id).empfehlung.prozent === 12.5, 'wieder dabei: neuer Code, alter bleibt ungültig (alteCodes), eigener Satz bleibt', users.find((u) => u.id === anna.id).empfehlung);
 
-  console.log('\n— Programm aus');
+  console.log('\n— Programm aus (verdiente Provision bleibt auszahlbar)');
+  // Greta verdient vorher noch eine Galerie-Provision, die vor dem Ausschalten auszahlbar wird
+  const bG = await bestellung([item(1)], { vorAbschluss: galerie(0, greta.id) });
+  await upd({ orderId: bG.orderId, status: 'bezahlt', paymentStatus: 'bezahlt' }); await upd({ orderId: bG.orderId, status: 'versendet' });
+  await versandVor(bG.orderId, 31);
   r = await einstellen({ aktiv: false });
   check(r.json?.einstellungen?.aktiv === false && (await req('GET', '/api/pricing')).json.empfehlung === false, 'Programm aus');
-  check((await req('GET', `/api/empfehlung/${annaNeu}`)).json?.gueltig === false && (await kontoEmpf(anna))?.programm?.aktiv === false
-    && (await req('POST', '/api/auth/empfehlung/auszahlung', { art: 'guthaben' }, { 'x-auth': anna.token })).status === 409, 'aus: Code ungültig, Konto-Abschnitt weg, keine Anforderung');
+  const kAus = await kontoEmpf(greta);
+  check((await req('GET', `/api/empfehlung/${annaNeu}`)).json?.gueltig === false && kAus?.programm?.aktiv === false && kAus.programm.mindestAuszahlung === 1 && kAus.teilnahme?.code === null
+    && kAus.teilnahme.link === null && kAus.summen?.verfuegbar > 0 && kAus.auszahlung?.moeglich === true, 'aus: Code ungültig; Teilnehmer sieht Beträge weiter (ohne Link) und kann auszahlen lassen', kAus);
+  const kBernd = await kontoEmpf(bernd);
+  check(JSON.stringify(kBernd) === '{"ok":true,"programm":{"aktiv":false}}', 'aus: ohne Teilnahme kein Abschnitt', kBernd);
+  r = await req('POST', '/api/auth/empfehlung/start', { alias: 'Bernd', bedingungen: true }, { 'x-auth': bernd.token });
+  check(r.status === 409 && r.json?.code === 'aus', 'aus: keine neue Teilnahme → 409');
+  r = await req('POST', '/api/auth/empfehlung/auszahlung', { art: 'guthaben' }, { 'x-auth': greta.token });
+  check(r.json?.ok && r.json.auszahlung?.offen === true && r.json.auszahlungen[0].status === 'offen' && r.json.auszahlungen[0].betrag === kAus.summen.verfuegbar,
+    'aus: Auszahlung anfordern geht weiter (/mitmachen § 5)', r.json?.auszahlungen?.[0]);
   const b15 = await bestellung([item(1)], { empfehlung: annaNeu, vorAbschluss: galerie(0, greta.id) });
   check(!order(b15.orderId).empfehlung && order(b15.orderId).provisionen === undefined, 'aus: keine Zuordnung, keine Provision (auch nicht für Galerie)');
   const ad2 = (await admin('GET', '/api/admin/empfehlung')).json;
-  check(ad2.teilnehmer.length === 3 && ad2.auszahlungen.length === 2 && order(b1.orderId).provisionen.length === 2, 'aus: gespeicherte Teilnahmen, Provisionen und Auszahlungen bleiben');
+  check(ad2.teilnehmer.length === 3 && ad2.auszahlungen.length === 3 && order(b1.orderId).provisionen.length === 2, 'aus: gespeicherte Teilnahmen, Provisionen und Auszahlungen bleiben');
   await einstellen({ aktiv: true });
+
+  console.log('\n— Sperre und gelöschtes Konto: Auszahlung vom Admin angelegt');
+  const dora = await konto('Dora Doppel', 'dora@example.test');
+  r = await req('POST', '/api/auth/empfehlung/start', { alias: 'Dora', bedingungen: true }, { 'x-auth': dora.token });
+  const doraCode = r.json?.teilnahme?.code;
+  const bD = await bestellung([item(2)], { empfehlung: doraCode });
+  await upd({ orderId: bD.orderId, status: 'bezahlt', paymentStatus: 'bezahlt' }); await upd({ orderId: bD.orderId, status: 'versendet' });
+  await versandVor(bD.orderId, 31);
+  await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: dora.id, gesperrt: true });
+  const kD = await kontoEmpf(dora);
+  const dVerf = kD?.summen?.verfuegbar;
+  check(kD?.teilnahme?.gesperrt === true && dVerf > 1 && kD.auszahlung.moeglich === false && kD.teilnahme.kennung === doraCode, 'Dora gesperrt: Beträge sichtbar, keine eigene Anforderung, Code als Kennung', kD);
+  const anl = (body) => admin('POST', '/api/admin/empfehlung/anlegen', body);
+  check((await anl({ userId: 'gibt-es-nicht', betrag: 1, art: 'ueberweisung' })).status === 404, 'anlegen: unbekannter Teilnehmer → 404');
+  check((await anl({ userId: dora.id, betrag: cent(dVerf + 0.01), art: 'ueberweisung' })).status === 400 && (await anl({ userId: dora.id, betrag: 0, art: 'ueberweisung' })).status === 400
+    && (await anl({ userId: dora.id, betrag: 1.005, art: 'ueberweisung' })).status === 400 && (await anl({ userId: dora.id, betrag: 1, art: 'bar' })).status === 400,
+  'anlegen: mehr als verfügbar, 0 €, drei Nachkommastellen, unbekannte Art → 400');
+  check((await req('POST', '/api/admin/empfehlung/anlegen', { userId: dora.id, betrag: 1, art: 'ueberweisung' })).status === 401, 'anlegen nur mit Admin-Anmeldung');
+  r = await anl({ userId: dora.id, betrag: 1, art: 'ueberweisung', notiz: 'Teil ohne Verstoß' });
+  const azD = r.json?.auszahlungen?.find((a) => a.userId === dora.id && a.status === 'offen');
+  check(r.json?.ok && azD?.betrag === 1 && azD.angelegt === 'admin' && azD.code === doraCode && !azD.ziel && azD.notiz === 'Teil ohne Verstoß', 'Admin legt für die gesperrte Dora eine Teilauszahlung (1 €) an', azD);
+  check((await anl({ userId: dora.id, betrag: 1, art: 'ueberweisung' })).status === 409, 'zweite, solange eine offen ist → 409');
+  r = await admin('POST', '/api/admin/empfehlung/auszahlung', { id: azD.id, aktion: 'ausgezahlt', art: 'ueberweisung' });
+  const dRest = cent(dVerf - 1);
+  check(r.json?.ok && (await kontoEmpf(dora)).summen.verfuegbar === dRest, 'als ausgezahlt markiert, Rest bleibt verfügbar', dRest);
+  r = await req('POST', '/api/auth/delete', { passwort: 'geheim-12345' }, { 'x-auth': dora.token });
+  check(r.json?.ok, 'Dora löscht ihr Konto', r.json);
+  let adD = (await admin('GET', '/api/admin/empfehlung')).json;
+  const zeileD = adD.teilnehmer.find((t) => t.userId === dora.id);
+  check(zeileD?.geloescht === true && zeileD.code === doraCode && zeileD.summen.verfuegbar === dRest && !zeileD.name && !zeileD.email, 'Admin: Zeile „Konto gelöscht“ mit Code und offener Provision', zeileD);
+  check((await anl({ userId: dora.id, betrag: dRest, art: 'guthaben' })).status === 400, 'gelöschtes Konto: kein Guthaben-Code (niemand bekommt die Mail) → 400');
+  r = await anl({ userId: dora.id, betrag: dRest, art: 'ueberweisung' });
+  const azD2 = r.json?.auszahlungen?.find((a) => a.userId === dora.id && a.status === 'offen');
+  check(r.json?.ok && azD2?.betrag === dRest && r.json.auszahlungen.find((a) => a.id === azD2.id)?.kontoGeloescht === true, 'gelöschtes Konto: Auszahlung per Überweisung angelegt', azD2);
+  await admin('POST', '/api/admin/empfehlung/auszahlung', { id: azD2.id, aktion: 'ausgezahlt', art: 'ueberweisung', notiz: 'auf Nachricht mit Code' });
+  adD = (await admin('GET', '/api/admin/empfehlung')).json;
+  check(!adD.teilnehmer.some((t) => t.userId === dora.id), 'alles ausgezahlt → Zeile „Konto gelöscht“ verschwindet (Auszahlungen bleiben als Beleg)', adD.teilnehmer.map((t) => t.userId));
 
   console.log('\n— Druckdatei-Download abschaltbar');
   const stl = `/orders/${b1.orderId}/modell-1-vase.stl?k=${encodeURIComponent(b1.accessKey)}`;
@@ -590,8 +721,13 @@ async function main() {
     '/mitmachen: Seite mit den Sätzen aus den Einstellungen, in der Navigation', r.status);
   check((await req('GET', '/mitmachen/')).status === 200 && (await req('GET', '/Mitmachen')).status === 301, '/mitmachen/ und /Mitmachen (301) wie die übrigen Rechtsseiten');
   check((await req('GET', '/sitemap.xml')).text.includes(`${PUBLIC}/mitmachen`), 'sitemap.xml enthält /mitmachen');
-  check(index.includes('<a href="/mitmachen">Mitmachen</a>') && index.includes('id="acc-empfehlung"') && index.includes('id="cart-empfehlung"') && index.includes('id="co-empfehlung"'),
-    'Startseite: Fußzeilen-Link, Platz für Konto-Abschnitt und „Empfohlen von“ in Warenkorb und Kasse');
+  check(index.includes('<a href="/mitmachen">Mitmachen</a>') && index.includes('id="acc-empfehlung"') && index.includes('id="cart-empfehlung"') && index.includes('id="co-empfehlung"')
+    && index.includes('id="acc-del-empf"'), 'Startseite: Fußzeilen-Link, Platz für Konto-Abschnitt, „Empfohlen von“ in Warenkorb und Kasse, Hinweis im Lösch-Formular');
+  check(/<span class="stl-an">Zweites Filament – die Druckdatei kommt als 3MF[^<]*<\/span><span class="stl-aus" hidden>Zweites Filament – die Schrift wird/.test(index),
+    'Download aus: der Satz zur 3MF-Datei bei der Schriftfarbe wird getauscht');
+  const empfJs = readFileSync(path.join(ROOT, 'public/js/empfehlung.js'), 'utf8');
+  check(/NACHPRUEFEN_MS = 864e5/.test(empfJs) && /vorlaeufig: true/.test(empfJs) && /Date\.now\(\) - Date\.parse\(r\.geprueft/.test(empfJs),
+    'Shop: gemerkter Code höchstens einmal am Tag nachgeprüft, ohne Antwort vorläufig gemerkt');
   const ds2 = (await req('GET', '/datenschutz')).text;
   check(ds2.includes('id="empfehlung"') && ds2.includes('id="galerie"'), '/datenschutz: Abschnitte Empfehlungsprogramm und Galerie');
 
