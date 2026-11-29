@@ -983,16 +983,23 @@ function publicList(l) {
 // (/e/<id>) und Direktbestellung. Daten: data/galerie.json = Liste der Einträge
 //   { id, code (Design-Code), titel, beschreibung, alias (Anzeigename), ownerUserId (null = vom Shop kuratiert),
 //     status: wartet|frei|abgelehnt|versteckt, ablehnGrund, hervorgehoben, sort, bild (optional, Pfad unter /img/), likes, bestellt,
-//     createdAt, freigegebenAt, einverstandenAt (Zeitpunkt des Häkchens beim Einreichen) }
+//     createdAt, freigegebenAt, einverstandenAt (Zeitpunkt des Häkchens beim Einreichen), einverstandenFassung (Wortlaut des Häkchens,
+//     lib/galerie.js EINWILLIGUNG_FASSUNG), bildAt (eigenes Bild data/galerie-bilder/<ID>.jpg vorhanden, Zeitpunkt) }
 // und data/galerie-likes.json = { <Eintrag-ID>: [Konto-ID, …] } (je Konto höchstens ein Herz je Eintrag, keine IP). Beide atomar über
 // speicherKette wie users/designs. Fehlt galerie.json (oder ist sie leer), legt der Start einmal die Entwürfe der Formenwelt
 // (public/js/studio-designs.js) als freigegebene Shop-Entwürfe an; eine leere Liste [] (alles gelöscht) bleibt leer. Eine beschädigte
 // Datei wird beiseitegelegt (…defekt-<Zeit>), der Shop läuft ohne Galerie weiter — sie ist für Bestellungen nicht nötig.
+// Bilder: das eigene Bild eines Eintrags entsteht beim Einreichen (im Browser gerendert) bzw. beim Anlegen als Kopie des Vorschaubilds
+// seines Codes und hängt fest am Eintrag — data/thumbs/<CODE>.jpg (erstes Bild gilt, ohne Anmeldung hochladbar) zeigt die Galerie nie
+// direkt. Ein Design steht höchstens einmal in der Galerie (galerieGleiche, Vergleich wie bei der Bestellung).
 // Bestellung: handleCheckout setzt line.galerie = { id, ownerUserId } nur für Positionen, die unverändert einem freigegebenen Eintrag
-// entsprechen (galerieZeile, Regel in public/js/galerie-regel.js); handleComplete zählt „bestellt“ je Bestellung einmal hoch.
+// entsprechen (galerieZeile, Regel in public/js/galerie-regel.js); „bestellt“ zählt bezahlte, nicht stornierte Bestellungen außer denen
+// des Erstellers (galerieBestellungMerken, aus writeOrder und beim Start aus allen Bestellungen).
 // ---------------------------------------------------------------------------
 const GALERIE_FILE = path.join(DATA, 'galerie.json');
 const GALERIE_LIKES_FILE = path.join(DATA, 'galerie-likes.json');
+const GALERIE_BILDER = path.join(DATA, 'galerie-bilder');   // eigene Bilder der Einträge (<ID>.jpg)
+const galerieBildDatei = (id) => path.join(GALERIE_BILDER, `${id}.jpg`);
 let galerie = [];
 let galerieLikes = {};
 const saveGalerie = speicherKette(GALERIE_FILE, () => JSON.stringify(galerie, null, 2));
@@ -1028,6 +1035,8 @@ function galerieNormal(e) {
     createdAt: isoOderNull(e.createdAt) || new Date().toISOString(), freigegebenAt: isoOderNull(e.freigegebenAt),
     ...(isoOderNull(e.einverstandenAt) ? { einverstandenAt: e.einverstandenAt } : {}),
     ...(isoOderNull(e.freigabeMailAt) ? { freigabeMailAt: e.freigabeMailAt } : {}),
+    ...(typeof e.einverstandenFassung === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.einverstandenFassung) ? { einverstandenFassung: e.einverstandenFassung } : {}),
+    ...(isoOderNull(e.bildAt) ? { bildAt: e.bildAt } : {}),
   };
 }
 function loadGalerie() {
@@ -1042,8 +1051,54 @@ function loadGalerie() {
     for (const [id, l] of Object.entries(likes)) if (ids.has(id) && Array.isArray(l)) { const u = [...new Set(l.filter((x) => typeof x === 'string' && x))]; if (u.length) galerieLikes[id] = u; }
     for (const e of galerie) e.likes = (galerieLikes[e.id] || []).length;   // Zahl immer aus der Liste der Herzen
   }
+  // Eigenes Bild weg (Handarbeit, Sicherung ohne den Ordner) → gilt als ohne Bild
+  for (const e of galerie) if (e.bildAt && !existsSync(galerieBildDatei(e.id))) delete e.bildAt;
   if (leer) galerieStartbestand();
+  galerieBilderNachholen().catch((err) => console.error('Galerie: Bilder nicht übernommen:', err?.message || err));
 }
+/** Bestand ohne jedes Bild (vor den eigenen Bildern eingereicht): einmal das Vorschaubild des Codes als festes eigenes Bild übernehmen */
+async function galerieBilderNachholen() {
+  let n = 0;
+  for (const e of galerie) if (!e.bild && !e.bildAt && await galerieBildVomCode(e)) n++;
+  if (n) { await saveGalerie(); console.log(`🖼️  Galerie: ${n} Eintrag/Einträge mit dem Vorschaubild ihres Codes als eigenem Bild`); }
+}
+/** Eigenes Bild eines Eintrags speichern (atomar) und vermerken */
+async function galerieBildSchreiben(e, jpeg) {
+  await writeFileAtomic(galerieBildDatei(e.id), jpeg);
+  e.bildAt = new Date().toISOString();
+}
+/** Vorschaubild des Design-Codes als eigenes Bild kopieren (Stand jetzt; spätere Änderungen am Vorschaubild ändern den Eintrag nicht) → true/false */
+async function galerieBildVomCode(e) {
+  let jpeg;
+  try { jpeg = await readFile(path.join(THUMBS, `${e.code}.jpg`)); } catch { return false; }
+  await galerieBildSchreiben(e, jpeg);
+  return true;
+}
+/** Maße eines Galerie-Bildes für og:image:width/height (je Datei und Änderungszeit gemerkt) → { w, h, typ } | null */
+const galerieMasseCache = new Map();
+async function galerieBildMasse(e, pfad) {
+  const datei = /^\/api\/galerie\//.test(pfad) ? galerieBildDatei(e.id) : path.join(PUBLIC, String(pfad).split('?')[0]);
+  if (!datei.startsWith(PUBLIC + path.sep) && !datei.startsWith(GALERIE_BILDER + path.sep)) return null;
+  try {
+    const st = await stat(datei);
+    const c = galerieMasseCache.get(datei);
+    if (c && c.mtimeMs === st.mtimeMs) return c.masse;
+    const masse = galerieLib.bildMasse(await readFile(datei));
+    if (galerieMasseCache.size > 500) galerieMasseCache.clear();
+    galerieMasseCache.set(datei, { mtimeMs: st.mtimeMs, masse });
+    return masse;
+  } catch { return null; }
+}
+/** Vergleichsschlüssel eines Design-Codes (ein Code steht immer für dieselbe Konfiguration → gemerkt) bzw. null ohne Code */
+const galerieCodeSigs = new Map();
+function codeSig(code) {
+  if (!designs[code]) return null;
+  if (!galerieCodeSigs.has(code)) { if (galerieCodeSigs.size > 5000) galerieCodeSigs.clear(); galerieCodeSigs.set(code, galerieSig(designs[code].config)); }
+  return galerieCodeSigs.get(code);
+}
+/** Einträge außer den abgelehnten (und außer ohneId), die dieselbe Vase zeigen — ein Design steht höchstens einmal in der Galerie */
+const galerieGleiche = (sig, ohneId = null) => galerie.filter((x) => x.id !== ohneId && x.status !== 'abgelehnt' && codeSig(x.code) === sig);
+const galerieWer = (x) => (x.ownerUserId ? `von ${x.alias || 'einem Konto'}` : 'formsam-Entwurf');
 /** Bild einer Formenkarte in der 700-px-Fassung (wie studio.js), falls vorhanden */
 const galerieStudioBild = (src) => { const klein = String(src).replace(/\.webp$/, '-700.webp'); return existsSync(path.join(PUBLIC, klein)) ? klein : src; };
 /** Schriftfarbe, die der Konfigurator ohne Auswahl setzt (app.js: „tiefschwarz“, sonst die erste aktive Farbe nach Finish) */
@@ -1101,13 +1156,49 @@ function galerieZeile(item) {
   if (!cfg || galerieSig(cfg, farbe) !== galerieSig(designs[e.code].config)) return null;
   return { id: e.id, ownerUserId: e.ownerUserId || null };
 }
-/** Abgeschlossene Bestellung: „bestellt“ je enthaltenem Eintrag einmal hochzählen (auch wenn er inzwischen versteckt ist; gelöschte nicht) */
-function galerieBestellt(order) {
-  let n = 0;
-  for (const id of new Set((order.lines || []).map((l) => l?.galerie?.id).filter(Boolean))) {
-    const e = galerie.find((x) => x.id === id);
-    if (e) { e.bestellt = (e.bestellt || 0) + 1; n++; }
+/**
+ * „x-mal bestellt“ (öffentlich, Sortierung „Beliebt“): zählt je Eintrag die Bestellungen, die abgeschlossen, bezahlt (oder ohne
+ * Zahlbetrag) und nicht storniert sind — nicht die des Erstellers selbst (gleiches Konto oder gleiche E-Mail-Adresse). Je Bestellung
+ * und Eintrag einmal, gleich wie viele Positionen. Quelle sind die Bestellungen: writeOrder führt nach (Zahlung verbucht, Storno, Storno
+ * aufgehoben), der Start zählt aus allen Bestellungen neu (loadCouponUse → galerieBestelltNeuZaehlen).
+ */
+const galerieGezaehlt = new Map();   // orderId → Set(Eintrag-ID), nur Bestellungen, die zählen
+function galerieZaehlendeEintraege(o) {
+  const ids = new Set();
+  if (!o?.completedAt || o.status === 'storniert' || !(o.paymentStatus === 'bezahlt' || !(euro(o.total) > 0))) return ids;
+  const mail = String(o.customer?.email || '').trim().toLowerCase();
+  for (const l of o.lines || []) {
+    const g = l?.galerie;
+    if (!g || typeof g.id !== 'string') continue;
+    if (g.ownerUserId) {
+      if (o.userId && o.userId === g.ownerUserId) continue;
+      const ersteller = users.find((u) => u.id === g.ownerUserId);
+      if (ersteller && mail && String(ersteller.email || '').trim().toLowerCase() === mail) continue;
+    }
+    ids.add(g.id);
   }
+  return ids;
+}
+/** Bestellung (neu geschrieben) für „bestellt“ nachführen; start = nur merken (der Start zählt danach alles neu) */
+function galerieBestellungMerken(o, { start = false } = {}) {
+  if (!o?.orderId) return;
+  const neu = galerieZaehlendeEintraege(o), alt = galerieGezaehlt.get(o.orderId);
+  if (neu.size) galerieGezaehlt.set(o.orderId, neu); else galerieGezaehlt.delete(o.orderId);
+  if (start) return;
+  let n = 0;
+  for (const id of new Set([...(alt || []), ...neu])) {
+    if (!!alt?.has(id) === neu.has(id)) continue;
+    const e = galerie.find((x) => x.id === id);
+    if (e) { e.bestellt = Math.max(0, (e.bestellt | 0) + (neu.has(id) ? 1 : -1)); n++; }
+  }
+  if (n) saveGalerie().catch(speicherFehler('galerie.json'));
+}
+/** Nach dem Einlesen aller Bestellungen beim Start: „bestellt“ aller Einträge aus den Bestellungen setzen */
+function galerieBestelltNeuZaehlen() {
+  const zahl = new Map();
+  for (const ids of galerieGezaehlt.values()) for (const id of ids) zahl.set(id, (zahl.get(id) || 0) + 1);
+  let n = 0;
+  for (const e of galerie) { const z = zahl.get(e.id) || 0; if (e.bestellt !== z) { e.bestellt = z; n++; } }
   if (n) saveGalerie().catch(speicherFehler('galerie.json'));
 }
 /** Eintrag samt Herzen entfernen (Zurückziehen, Admin) — Bestellungen behalten ihr line.galerie */
@@ -1119,6 +1210,7 @@ function galerieEntfernen(id) {
   delete galerieLikes[id];
   saveGalerie().catch(speicherFehler('galerie.json'));
   if (hatteLikes) saveGalerieLikes().catch(speicherFehler('galerie-likes.json'));
+  rm(galerieBildDatei(id), { force: true }).catch(() => {});   // eigenes Bild (falls vorhanden)
   return true;
 }
 /** Konto gelöscht: seine Einträge (Anzeigename ist ein personenbezogenes Datum) und seine Herzen verschwinden → Zahl der Einträge */
@@ -1145,7 +1237,7 @@ const galerieKontoExport = (userId) => ({
 async function galerieMailAdmin(e, u) {
   const admins = adminEmpfaenger();
   if (!admins.length) { console.warn(`✉️  Galerie-Entwurf ${e.id}: keine Admin-Adresse eingetragen – steht nur im Admin unter „Galerie-Entwürfe“`); return; }
-  const m = adminGalerieEintrag({ eintrag: e, konto: { name: u.name, email: u.email }, settings, baseUrl: baseUrlFor(settings) });
+  const m = adminGalerieEintrag({ eintrag: e, konto: { name: u.name, email: u.email }, settings, baseUrl: baseUrlFor(settings), gravur: gravurSichtbar(designs[e.code]?.config?.text).trim() });
   await mailer.queue({ to: admins, replyTo: antwortAn(u.email), subject: m.subject, text: m.text, html: m.html, kind: 'admin-galerie', ref: e.id });
 }
 /** Freigabe/Ablehnung → kurze Mail an die Konto-Adresse der Einreicherin (gelöschtes Konto: keine) */
@@ -1176,6 +1268,7 @@ async function galerieAdminWerte(b, { mitAlias = false } = {}) {
   if (mitAlias && b.alias !== undefined) { const t = galerieLib.aliasAus(b.alias); if (t.error) return { error: t.error }; werte.alias = t.text; }
   if (b.bild !== undefined) {
     if (b.bild === null || b.bild === '') werte.bild = null;
+    else if (b.bild === '#code') { werte.bild = null; werte.bildVomCode = true; }   // Vorschaubild des Design-Codes als eigenes Bild übernehmen
     else if (typeof b.bild === 'string' && (await galerieBildAuswahl()).includes(b.bild)) werte.bild = b.bild;
     else return { error: 'Dieses Bild gibt es nicht – bitte eines aus der Liste wählen (oder das Vorschaubild des Design-Codes).' };
   }
@@ -1183,9 +1276,11 @@ async function galerieAdminWerte(b, { mitAlias = false } = {}) {
   if (b.hervorgehoben !== undefined) { if (typeof b.hervorgehoben !== 'boolean') return { error: 'hervorgehoben: an oder aus (true/false)' }; werte.hervorgehoben = b.hervorgehoben; }
   return { werte };
 }
+/** Eintrag für den Admin: mit Konto, Bildadresse (null = kein Bild, nicht freigebbar) und gleichen Entwürfen in anderen Einträgen */
 const galerieAdminSicht = (e) => {
   const u = e.ownerUserId ? users.find((x) => x.id === e.ownerUserId) : null;
-  return { ...e, bildUrl: galerieLib.galerieBild(e), ki: galerieLib.kiBild(e.bild), config: designs[e.code]?.config || null, teilenUrl: `/e/${e.id}`,
+  const gleich = codeSig(e.code) ? galerieGleiche(codeSig(e.code), e.id).map((x) => ({ id: x.id, titel: x.titel, status: x.status, wer: galerieWer(x) })) : [];
+  return { ...e, bildUrl: galerieLib.galerieBild(e), ki: galerieLib.kiBild(e.bild), config: designs[e.code]?.config || null, teilenUrl: `/e/${e.id}`, gleich,
     konto: e.ownerUserId ? (u ? { name: u.name, email: u.email, bestaetigt: !!u.emailVerifiedAt } : { geloescht: true }) : null };
 };
 
@@ -1215,7 +1310,7 @@ async function galerieRoute(req, res, p, url) {
     const u = userFromReq(req);
     if (!u) return send(res, 401, { ok: false, code: 'anmelden', error: 'Bitte melde dich an, um einen Entwurf in der Galerie zu zeigen.' });
     if (!u.emailVerifiedAt) return send(res, 403, { ok: false, code: 'bestaetigen', error: 'Bitte bestätige zuerst deine E-Mail-Adresse (Link aus der Willkommensmail, im Konto „Link erneut senden“) – dann kannst du Entwürfe in der Galerie zeigen.' });
-    const b = await readJson(req, 64 * 1024);
+    const b = await readJson(req, 640 * 1024);   // mit dem Bild des Entwurfs (JPEG, höchstens 400 KB)
     if (b.einverstanden !== true) return send(res, 400, { ok: false, feld: 'einverstanden', error: 'Bitte bestätige, dass du die Teilnahmebedingungen gelesen hast und einverstanden bist.' });
     const titel = galerieLib.titelAus(b.titel);
     if (titel.error) return send(res, 400, { ok: false, feld: 'titel', error: titel.error });
@@ -1223,6 +1318,8 @@ async function galerieRoute(req, res, p, url) {
     if (beschreibung.error) return send(res, 400, { ok: false, feld: 'beschreibung', error: beschreibung.error });
     const alias = galerieLib.aliasAus(b.alias);
     if (alias.error) return send(res, 400, { ok: false, feld: 'alias', error: alias.error });
+    const bild = galerieLib.galerieBildAus(b.bild);   // im Browser gerendertes Bild des Entwurfs (fehlt es: Vorschaubild des Codes)
+    if (bild.error) return send(res, 400, { ok: false, feld: 'bild', error: bild.error });
     const cfg = b.config;
     if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg) || cfg.product !== 'vase') return send(res, 400, { ok: false, error: 'In der Galerie stehen nur Vasen aus dem Konfigurator.' });
     const k = pruefeKonfig(cfg, { farbeBekannt: (id) => (settings.colors || []).some((c) => c?.id === id && c.active) });
@@ -1230,7 +1327,14 @@ async function galerieRoute(req, res, p, url) {
     let dc;
     try { dc = designCode(cfg); } catch { return send(res, 400, { ok: false, error: 'Ungültiges Design' }); }
     const eigene = galerie.filter((e) => e.ownerUserId === u.id);
-    if (eigene.some((e) => e.code === dc.code && e.status !== 'abgelehnt')) return send(res, 400, { ok: false, code: 'doppelt', error: 'Diesen Entwurf hast du schon eingereicht – du findest ihn in deinem Konto unter „Meine Entwürfe in der Galerie“.' });
+    // Ein Design steht höchstens einmal in der Galerie: eigene Doppelung, ein fremder oder ein formsam-Entwurf (sonst ließe sich ein
+    // fremdes Design als eigenes zeigen und dafür Provision kassieren) — abgelehnte zählen nicht
+    const gleich = galerieGleiche(galerieSig(dc.canon));
+    if (gleich.some((e) => e.ownerUserId === u.id)) return send(res, 400, { ok: false, code: 'doppelt', error: 'Diesen Entwurf hast du schon eingereicht – du findest ihn in deinem Konto unter „Meine Entwürfe in der Galerie“.' });
+    if (gleich.length) {
+      const da = gleich.find(galerieSichtbar);
+      return send(res, 400, { ok: false, code: 'vorhanden', error: `${da ? `Diesen Entwurf gibt es schon in der Galerie („${da.titel}“, ${galerieWer(da)}).` : 'Genau diesen Entwurf hat schon jemand eingereicht.'} Zeigen kannst du nur eigene Entwürfe – verändere ihn nach deinem Geschmack, dann klappt es.` });
+    }
     if (eigene.filter((e) => e.status === 'wartet' || e.status === 'frei').length >= GALERIE_OFFEN_MAX) {
       return send(res, 400, { ok: false, code: 'voll', error: `Du hast schon ${GALERIE_OFFEN_MAX} Entwürfe in der Galerie oder in der Prüfung – zieh im Konto einen zurück, um einen neuen einzureichen.` });
     }
@@ -1241,18 +1345,30 @@ async function galerieRoute(req, res, p, url) {
     if (dc.isNew) { designs[dc.code] = { config: dc.canon, createdAt: Date.now(), loads: 0 }; await saveDesigns(); }
     const jetzt = new Date().toISOString();
     const e = { id: newGalerieId(), code: dc.code, titel: titel.text, beschreibung: beschreibung.text, alias: alias.text, ownerUserId: u.id, status: 'wartet', ablehnGrund: '',
-      hervorgehoben: false, sort: 0, bild: null, likes: 0, bestellt: 0, createdAt: jetzt, freigegebenAt: null, einverstandenAt: jetzt };
+      hervorgehoben: false, sort: 0, bild: null, likes: 0, bestellt: 0, createdAt: jetzt, freigegebenAt: null, einverstandenAt: jetzt, einverstandenFassung: galerieLib.EINWILLIGUNG_FASSUNG };
     galerie.push(e);
+    // Bild fest am Eintrag: das mitgeschickte, sonst eine Kopie des Vorschaubilds des Codes; ohne Bild wartet der Eintrag (der Admin wählt eins)
+    try { if (bild.jpeg) await galerieBildSchreiben(e, bild.jpeg); else await galerieBildVomCode(e); } catch (err) { console.error(`Galerie: Bild zu ${e.id} nicht gespeichert:`, err?.message || err); }
     await saveGalerie();
     console.log(`🖼️  Galerie: Entwurf ${e.id} (${e.code}) eingereicht – wartet auf Freigabe`);
     send(res, 200, { ok: true, eintrag: galerieMein(e) });
     return galerieMailAdmin(e, u).catch((err) => console.error(`Galerie-Meldung ${e.id} nicht eingereiht:`, err?.message || err));
   }
   // --- einzelner Eintrag (?entwurf=<id>), Herz, Zurückziehen
-  const m = p.match(/^\/api\/galerie\/([A-Za-z0-9]{8})(?:\/(like|zurueckziehen))?$/);
+  const m = p.match(/^\/api\/galerie\/([A-Za-z0-9]{8})(?:\/(like|zurueckziehen|bild))?$/);
   if (m) {
     const id = galerieIdAus(m[1]);
     const e = id && galerie.find((x) => x.id === id);
+    // Eigenes Bild des Eintrags (auch wartend: Admin und Konto zeigen es; die Kennung ist zufällig) — öffentlich zwischengespeichert
+    // nur bei freigegebenen, die Adresse trägt ?v=<Zeitpunkt des Bildes>
+    if (m[2] === 'bild') {
+      if (!lesen) return methodeFalsch(res, 'GET, HEAD');
+      let jpeg = null;
+      if (e?.bildAt) { try { jpeg = await readFile(galerieBildDatei(e.id)); } catch { /* fehlt */ } }
+      if (!jpeg) { res.writeHead(404, { 'Cache-Control': 'no-cache' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': jpeg.length, 'Cache-Control': galerieSichtbar(e) ? 'public, max-age=86400' : 'private, no-store' });
+      return res.end(req.method === 'HEAD' ? undefined : jpeg);
+    }
     const u = userFromReq(req);
     if (!m[2]) {
       if (!lesen) return methodeFalsch(res, 'GET, HEAD');
@@ -1272,10 +1388,12 @@ async function galerieRoute(req, res, p, url) {
     if (!u) return send(res, 401, { ok: false, code: 'anmelden', error: 'Bitte melde dich an, um einem Entwurf ein Herz zu geben.' });
     if (!e || !galerieSichtbar(e)) return send(res, 404, { ok: false, error: 'Diesen Entwurf gibt es nicht (mehr) in der Galerie.' });
     if (e.ownerUserId === u.id) return send(res, 400, { ok: false, code: 'eigener', error: 'Deinem eigenen Entwurf kannst du kein Herz geben.' });
-    if (forgotLimited(`galerie-like-ip:${ip}`, GALERIE_LIKE_IP, STUNDE_MS) || forgotLimited(`galerie-like:${u.id}`, GALERIE_LIKE_KONTO, STUNDE_MS)) return send(res, 429, GEBREMST());
     const liste = galerieLikes[e.id] || [];
     const hat = liste.includes(u.id);
     const an = typeof b.an === 'boolean' ? b.an : !hat;
+    // Vergeben nur mit bestätigter Adresse (Wegwerf-Konten sollen die Rangfolge „Beliebt“ nicht bestimmen); Zurücknehmen geht immer
+    if (an && !hat && !u.emailVerifiedAt) return send(res, 403, { ok: false, code: 'bestaetigen', error: 'Bitte bestätige zuerst deine E-Mail-Adresse (Link aus der Willkommensmail, im Konto „Link erneut senden“) – dann kannst du Herzen vergeben.' });
+    if (forgotLimited(`galerie-like-ip:${ip}`, GALERIE_LIKE_IP, STUNDE_MS) || forgotLimited(`galerie-like:${u.id}`, GALERIE_LIKE_KONTO, STUNDE_MS)) return send(res, 429, GEBREMST());
     if (an !== hat) {
       const neu = an ? [...liste, u.id] : liste.filter((x) => x !== u.id);
       if (neu.length) galerieLikes[e.id] = neu; else delete galerieLikes[e.id];
@@ -1301,6 +1419,9 @@ async function galerieRoute(req, res, p, url) {
     switch (b.aktion) {
       case 'freigeben': {
         if (!galerieSichtbar({ ...e, status: 'frei' })) return send(res, 400, { ok: false, error: 'Der Design-Code dieses Eintrags fehlt oder das Produkt ist nicht bestellbar.' });
+        const schon = galerieGleiche(codeSig(e.code), e.id).find((x) => x.status === 'frei');
+        if (schon) return send(res, 409, { ok: false, code: 'vorhanden', error: `Derselbe Entwurf steht schon in der Galerie: „${schon.titel}“ (${galerieWer(schon)}) – erst den verstecken oder diesen ablehnen.` });
+        if (!galerieLib.galerieBild(e)) return send(res, 400, { ok: false, feld: 'bild', error: 'Dieser Entwurf hat noch kein Bild – bitte unter „Bearbeiten“ eines wählen (oder das Vorschaubild des Design-Codes übernehmen), dann freigeben.' });
         e.status = 'frei'; e.ablehnGrund = ''; e.freigegebenAt ||= new Date().toISOString();
         break;
       }
@@ -1314,7 +1435,9 @@ async function galerieRoute(req, res, p, url) {
       case 'bearbeiten': {
         const w = await galerieAdminWerte(b, { mitAlias: !!e.ownerUserId });
         if (w.error) return send(res, 400, { ok: false, error: w.error });
-        Object.assign(e, w.werte);
+        const { bildVomCode, ...werte } = w.werte;
+        if (bildVomCode && !(await galerieBildVomCode(e))) return send(res, 400, { ok: false, feld: 'bild', error: 'Für diesen Design-Code gibt es kein Vorschaubild – bitte ein Bild aus der Liste wählen.' });
+        Object.assign(e, werte);
         break;
       }
       case 'loeschen': galerieEntfernen(e.id); console.log(`🖼️  Galerie: Eintrag ${e.id} im Admin gelöscht`); return send(res, 200, { ok: true, geloescht: true });
@@ -1339,11 +1462,15 @@ async function galerieRoute(req, res, p, url) {
     const d = designs[code];
     if (!d) return send(res, 404, { ok: false, feld: 'code', error: 'Diesen Design-Code gibt es nicht – bitte prüfen.' });
     if (!produktAktiv(d.config?.product || 'vase') || d.config?.product !== 'vase') return send(res, 400, { ok: false, feld: 'code', error: 'In der Galerie stehen nur Vasen.' });
+    const gleich = galerieGleiche(codeSig(code));
+    if (gleich.length) return send(res, 400, { ok: false, feld: 'code', error: `Diesen Entwurf gibt es schon in der Galerie: „${gleich[0].titel}“ (${galerieWer(gleich[0])}, ${galerieLib.STATUS_LABEL[gleich[0].status] || gleich[0].status}).` });
     const w = await galerieAdminWerte({ titel: b.titel, beschreibung: b.beschreibung ?? '', ...(b.bild !== undefined ? { bild: b.bild } : {}), ...(b.sort !== undefined ? { sort: b.sort } : {}), ...(b.hervorgehoben !== undefined ? { hervorgehoben: b.hervorgehoben } : {}) });
     if (w.error) return send(res, 400, { ok: false, error: w.error });
     const jetzt = new Date().toISOString();
     const e = { id: newGalerieId(), code, titel: w.werte.titel, beschreibung: w.werte.beschreibung || '', alias: null, ownerUserId: null, status: 'frei', ablehnGrund: '',
       hervorgehoben: !!w.werte.hervorgehoben, sort: w.werte.sort ?? 0, bild: w.werte.bild ?? null, likes: 0, bestellt: 0, createdAt: jetzt, freigegebenAt: jetzt };
+    // Ohne gewähltes Bild: das Vorschaubild des Codes, kopiert (steht sofort öffentlich — ohne Bild kein Eintrag)
+    if (!e.bild && !(await galerieBildVomCode(e))) return send(res, 400, { ok: false, feld: 'bild', error: 'Für diesen Design-Code gibt es noch kein Vorschaubild – bitte ein Bild wählen oder den Code einmal im Shop öffnen (dann entsteht es).' });
     galerie.push(e);
     await saveGalerie();
     return send(res, 200, { ok: true, eintrag: galerieAdminSicht(e) });
@@ -1364,7 +1491,8 @@ async function galerieSeite(req, res, p, url) {
   const e = galerie.find((x) => x.id === galerieIdAus(m[1]));
   if (!e || !galerieSichtbar(e)) return sendNichtGefunden(req, res, p, url);
   const base = oeffentlicheAdresse();
-  const html = galerieLib.teilenSeite(e, { base, bild: `${base}${galerieLib.galerieBild(e)}`, bildLokal: galerieLib.galerieBild(e) });
+  const bild = galerieLib.galerieBild(e) || '/img/brand/og.jpg';   // ohne Bild (nur Handarbeit) das Vorschaubild der Startseite
+  const html = galerieLib.teilenSeite(e, { base, bild: `${base}${bild}`, bildLokal: bild, masse: await galerieBildMasse(e, bild) });
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex, follow', 'Content-Length': Buffer.byteLength(html) });
   return res.end(req.method === 'HEAD' ? undefined : html);
 }
@@ -2934,6 +3062,7 @@ async function writeOrder(order) {
   await writeFileAtomic(path.join(ORDERS, order.orderId, 'order.json'), JSON.stringify(order, null, 2));
   trackCouponUse(order);
   merkeBelege(order);
+  galerieBestellungMerken(order);   // Entwürfe-Galerie: „x-mal bestellt“ (bezahlt, nicht storniert, nicht vom Ersteller)
 }
 
 // ---------------------------------------------------------------------------
@@ -3061,7 +3190,8 @@ const heuteBerlin = (d = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZ
 const guthabenRest = () => Object.fromEntries(settings.coupons.filter(isGuthaben).map((c) => [String(c.code).trim().toUpperCase(), couponRest(c)]));
 /** Beim Start: Guthaben-Einlösungen und vergebene Belegnummern aus allen Bestellungen einlesen */
 async function loadCouponUse() {
-  for (const o of await listOrders()) { trackCouponUse(o); merkeBelege(o); }
+  for (const o of await listOrders()) { trackCouponUse(o); merkeBelege(o); galerieBestellungMerken(o, { start: true }); }
+  galerieBestelltNeuZaehlen();   // Entwürfe-Galerie: „x-mal bestellt“ aus den Bestellungen
 }
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -5044,7 +5174,6 @@ async function handleComplete(req, res, id, url) {
     order.completedAt = order.invoiceAt || new Date().toISOString();   // = Rechnungsdatum auf dem Beleg
     await writeOrder(order);
   } finally { release(); }
-  galerieBestellt(order);   // Entwürfe-Galerie: „x-mal bestellt“ (nur beim ersten Abschluss — ein wiederholter endet oben)
   console.log(`📦 Bestellung ${id} – ${order.lines.length} Position(en), ${money(order.total)}, ${order.payment} (${order.customer.name})`);
   // invoicePdfUrl: PDF-Fassung (entsteht beim ersten Abruf bzw. mit der Bestätigungsmail; scheitert sie → Weiterleitung auf die HTML-Fassung)
   send(res, 200, { ok: true, invoiceUrl: orderFileUrl(order, 'rechnung.html'), invoicePdfUrl: orderFileUrl(order, 'rechnung.pdf'), invoiceNo: order.invoiceNo, ...dankeAngaben(order) });
