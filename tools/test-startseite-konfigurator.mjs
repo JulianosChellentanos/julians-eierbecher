@@ -5,7 +5,7 @@
 //   node tools/test-startseite-konfigurator.mjs   → Exit 0/1
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -53,8 +53,11 @@ console.log('\n— Markup (#konfigurator)');
   check(!/ss-k-fein-form[\s\S]*id="preset-row"/.test(block('ss-k-fein-form')) && block('ss-k-fein-gravur').indexOf('id="i-text"') < 0, 'Gravurfeld und Formwahl bleiben außerhalb (immer sichtbar)');
   check(['01', '02', '03', '04'].every((n) => konf.includes(`<span class="ss-k-nr nur-desktop" aria-hidden="true">${n}</span>`)) && ['form', 'muster', 'gravur', 'farbe'].every((k) => konf.includes(`data-ss-k-wert="${k}"`)),
     'Schritte 01–04 mit Nummer und Wert rechts');
-  check(/<div class="ss-k-formen nur-desktop" id="ss-k-formen" role="group" aria-label="Form"><\/div>/.test(konf) && !/data-bilder="an"/.test(konf),
-    'Form-Kacheln als Gruppe; gerenderte Bilder erst nach Zusammenführung mit Team bilder (data-bilder="an")');
+  // Gerenderte Mini-Vasen (Team bilder) nur mit data-bilder="an" — dann müssen alle sechs Dateien (2× und 1×) da sein, sonst gäbe es 404
+  const mitBildern = /id="ss-k-formen" data-bilder="an"/.test(konf);
+  const formBilder = ['twist', 'orbit', 'flow', 'drop', 'column', 'own'].flatMap((id) => [`form-${id}.webp`, `form-${id}-1x.webp`]).filter((f) => !existsSync(path.join(ROOT, 'public/img/startseite', f)));
+  check(/<div class="ss-k-formen nur-desktop" id="ss-k-formen" (?:data-bilder="an" )?role="group" aria-label="Form"><\/div>/.test(konf) && (!mitBildern || !formBilder.length),
+    `Form-Kacheln als Gruppe; ${mitBildern ? 'gerenderte Mini-Vasen an, alle 12 Dateien vorhanden' : 'Silhouetten (gerenderte Mini-Vasen erst mit data-bilder="an" nach Zusammenführung mit Team bilder)'}`, formBilder);
   check(/<p class="ss-k-live nur-desktop" aria-hidden="true">Live-Vorschau<\/p>/.test(konf) && /<p class="ss-k-vereinfacht" id="ss-k-vereinfacht" hidden>Vorschau vereinfacht<\/p>/.test(konf)
     && /<div class="ss-szene ss-k-szene nur-desktop" aria-hidden="true"><\/div>/.test(konf), 'Bühne: Szene (Wand/Strahl/Tisch), „Live-Vorschau“, Infoleiste, „Vorschau vereinfacht“ zunächst aus');
   check(/<p class="ss-k-preis-titel nur-desktop">Dein Preis<\/p>\s*<div class="price-row">/.test(konf), 'Preisblock: „Dein Preis“ über dem Preis');
