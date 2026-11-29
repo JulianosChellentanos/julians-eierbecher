@@ -1652,3 +1652,6 @@ body.stl-aus .mobile-bar { grid-template-columns: auto 44px minmax(0, 1fr); }
 }
 /* „Lieferzeit: 5–8 Werktage“ in den Schritten: nie nach dem Strich umbrechen (Handy 360 px) — wie in der Trust-Zeile */
 .step [data-lieferzeit] { white-space: nowrap; }
+
+/* ---------- Desktop-Startseite (Neugestaltung ab 701 px, css/startseite*.css): ihre Bausteine sind auf dem Handy aus ---------- */
+@media (max-width: 700px) { .nur-desktop { display: none !important; } }

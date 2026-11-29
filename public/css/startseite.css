@@ -1,0 +1,260 @@
+/* formsam — Desktop-Startseite (Neugestaltung nach dem Entwurf von Chris, ab 701 px; geladen mit media="(min-width: 701px)").
+   Grundlage für alle Teams: Designsystem (Variablen), Schrift Jost (selbst gehostet, OFL), Grundstile (Raster 1360 px, Eyebrows,
+   Überschriften, Knöpfe, Chips, Fokus), Aktionsleiste, Kopf, Hero-Text, USP-Leiste, Abschnitts-Hülle und Fuß.
+   Bereichsdateien der Teams: startseite-szenen.css (bilder), startseite-konfigurator.css (konfigurator), startseite-designs.css (designs),
+   startseite-vertrauen.css (vertrauen). Präfix aller neuen Klassen: ss-. Unter 701 px gilt nichts hiervon (Handy-Startseite unverändert). */
+
+@font-face {
+  font-family: 'Jost';
+  src: url('../fonts/jost-latin.woff2') format('woff2');
+  font-weight: 300 500;
+  font-display: swap;
+}
+
+/* ---------- Designsystem ---------- */
+body.ss {
+  /* Flächen und Text (Tabelle „Farben“ im Entwurf) */
+  --ss-grund: #f6f3ee;          /* Seitenhintergrund, Konfigurator, Karussell, Bewertungen */
+  --ss-weiss: #ffffff;          /* Kopf, USP-Leiste, Sets, Fuß, Produktkarten */
+  --ss-tinte: #1c1b19;          /* Überschriften, Text, Aktionsleiste, primäre Knöpfe */
+  --ss-gedaempft: #6c675f;      /* Unterzeilen, Meta — nur auf Weiß/Grund (≥ 5:1) */
+  --ss-gedaempft-band: #5e5951; /* gedämpfter Text auf Greige-Band, Studio-Grund und heller Wand (≥ 4,9:1; #6c675f hätte dort nur ~4:1) */
+  --ss-sekundaer: #3a3834;      /* Absatztext */
+  --ss-linie: #e3ddd2;          /* Trennlinien, Kopf-Unterkante, Kartenränder */
+  --ss-rahmen: #cfc7b9;         /* Eingabefelder, Umriss-Knöpfe, Chips */
+  --ss-greige: #e6dccd;         /* Aktionsblock, Kontakt, Tags */
+  /* Szenen (startseite-szenen.css) */
+  --ss-wand-hell: #efe7db; --ss-wand-mitte: #e3d8c7; --ss-wand-dunkel: #d3c5b1;
+  --ss-tisch-oben: #cdbda8; --ss-tisch-unten: #b8a68f;
+  --ss-studio-oben: #f1ede5; --ss-studio-unten: #e5ddd0;
+  --ss-banner-1: #2d2620; --ss-banner-2: #4a3d31; --ss-banner-3: #6a5844;
+  /* Vasenfarben (Konfigurator-Darstellung im Entwurf; im Shop gelten die echten Filamente aus /api/colors) */
+  --ss-terrakotta: #c9693f; --ss-salbei: #a9c4a1; --ss-v-greige: #cbbba5; --ss-eiche: #b88d62;
+  --ss-moos: #7d8c69; --ss-v-weiss: #f1efe8; --ss-anthrazit: #3d3d3a; --ss-grau: #b5b8ba;
+  /* Schrift */
+  --ss-jost: 'Jost', 'Inter', system-ui, sans-serif;
+  --ss-inter: 'Inter', system-ui, sans-serif;
+  /* Raster und Abstände */
+  --ss-breite: 1360px;          /* Inhaltsbreite */
+  --ss-rand: 40px;              /* Seitenrand */
+  --ss-abstand: 80px;           /* innen oben/unten je Abschnitt (72–80 px) */
+  --ss-spalten: 64px;           /* Spaltenabstand zweispaltig */
+  --ss-kacheln: 24px;           /* Abstand in Kachelreihen */
+  --ss-radius: 2px;
+  --ss-knopf: 52px;             /* Knopfhöhe */
+  --ss-kopf-h: 84px;            /* Kopfhöhe (klebt oben) */
+
+  /* Grundwerte der bestehenden Bausteine (Konfigurator, Dialoge) auf die neue Palette — nur hier, nur ab 701 px */
+  --bg: #f6f3ee; --bg-soft: #efe9df; --card: #ffffff; --ink: #1c1b19; --ink-soft: #6c675f; --line: #e3ddd2;
+
+  background: var(--ss-grund);
+  color: var(--ss-tinte);
+  font-family: var(--ss-inter);
+  color-scheme: light;   /* kein Dunkelmodus auf der Desktop-Startseite (index.html setzt html.dark nur bis 700 px) */
+}
+
+/* Alte Abschnitte der Handy-Startseite ab 701 px aus (sie bleiben im HTML für das Handy; #entwuerfe und #geld-verdienen zieht
+   js/startseite.js an ihre Plätze) */
+body.ss .announcement, body.ss header.topbar, body.ss .form-hero, body.ss .studio-strip, body.ss #sogehts, body.ss #formen,
+body.ss #formlabor, body.ss #produkte, body.ss #oberflaechen, body.ss #neue-muster, body.ss .scene-journal, body.ss .usps-band,
+body.ss #galerie, body.ss #story, body.ss #faq, body.ss footer:not(.ss-fuss), body.ss .mobile-bar, body.ss #theme-btn { display: none !important; }
+/* „Entwürfe zum Nachbestellen“: am Desktop erst nach „Alle Designs ansehen“ bzw. /entwuerfe, /?entwurf=, /?von= */
+body.ss:not(.ss-alle-designs) #entwuerfe { display: none !important; }
+
+/* ---------- Grundstile ---------- */
+body.ss .ss-raster { width: 100%; max-width: calc(var(--ss-breite) + 2 * var(--ss-rand)); margin-inline: auto; padding-inline: var(--ss-rand); }
+body.ss .ss-unsichtbar { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+body.ss .ss-anker { display: block; height: 0; scroll-margin-top: calc(var(--ss-kopf-h) + 8px); }
+body.ss :is(#konfigurator, #ss-designs, #sets, #ss-story, #ss-kontakt, #ss-bewertungen, #entwuerfe) { scroll-margin-top: var(--ss-kopf-h); }
+body.ss .ss-i { width: 22px; height: 22px; flex: none; color: currentColor; }
+body.ss .ss-eyebrow { font: 500 12px/1.4 var(--ss-jost); text-transform: uppercase; letter-spacing: .22em; color: var(--ss-gedaempft); margin: 0 0 18px; }
+body.ss .ss-eyebrow-hell { color: rgba(255, 255, 255, .82); }
+body.ss .ss-h1 { font: 300 clamp(56px, 6.4vw, 92px)/1 var(--ss-jost); letter-spacing: -.02em; color: var(--ss-tinte); margin: 0 0 28px; }
+body.ss .ss-h2 { font: 300 clamp(34px, 3.2vw, 46px)/1.1 var(--ss-jost); letter-spacing: -.01em; color: var(--ss-tinte); margin: 0; }
+body.ss .ss-h2-hell { color: #fff; }
+body.ss .ss-h3 { font: 400 28px/1.2 var(--ss-jost); color: var(--ss-tinte); margin: 0 0 16px; }
+body.ss .ss-text { font: 400 15px/1.6 var(--ss-inter); color: var(--ss-sekundaer); margin: 0 0 12px; }
+body.ss .ss-klein { font: 400 13px/1.5 var(--ss-inter); color: var(--ss-gedaempft); }
+body.ss .ss-preis { font-family: var(--ss-jost); font-weight: 400; white-space: nowrap; }
+body.ss .ss-mitte { text-align: center; margin-top: 40px; }
+body.ss .nw { white-space: nowrap; }
+
+/* Knöpfe: 52 px hoch, 36 px Innenabstand, Jost 13 px Versalien, Radius 2 px, kein Schatten */
+body.ss .ss-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: var(--ss-knopf); padding: 0 36px;
+  border: 1px solid var(--ss-tinte); border-radius: var(--ss-radius); font: 500 13px/1.2 var(--ss-jost); text-transform: uppercase;
+  letter-spacing: .16em; text-decoration: none; cursor: pointer; box-shadow: none; transition: background-color .15s, color .15s, border-color .15s;
+}
+body.ss .ss-btn-primaer { background: var(--ss-tinte); color: #fff; }
+body.ss .ss-btn-primaer:hover { background: var(--ss-sekundaer); border-color: var(--ss-sekundaer); }
+body.ss .ss-btn-umriss { background: transparent; color: var(--ss-tinte); }
+body.ss .ss-btn-umriss:hover { background: var(--ss-tinte); color: #fff; }
+body.ss .ss-btn-hell { background: #fff; color: var(--ss-tinte); border-color: #fff; }
+body.ss .ss-btn-hell:hover { background: var(--ss-grund); border-color: var(--ss-grund); }
+body.ss .ss-btn[disabled], body.ss .ss-btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+body.ss .ss-btn-breit { width: 100%; }
+body.ss .ss-knopfreihe { display: flex; flex-wrap: wrap; gap: 16px; }
+body.ss .ss-link { font: 500 13px/1.2 var(--ss-jost); text-transform: uppercase; letter-spacing: .16em; color: var(--ss-tinte); text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+body.ss .ss-link .ss-i { width: 16px; height: 16px; vertical-align: -3px; margin-left: 6px; }
+
+/* Chips/Pills: 1 px Rahmen, Radius 2 px; aktiv (aria-pressed/aria-checked) 2 px Rahmen in Tinte. Variante .ss-pill: aktiv gefüllt */
+body.ss .ss-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 16px; border: 1px solid var(--ss-rahmen);
+  border-radius: var(--ss-radius); background: #fff; color: var(--ss-tinte); font: 400 14px/1.2 var(--ss-inter); cursor: pointer;
+}
+body.ss .ss-chip:is([aria-pressed="true"], [aria-checked="true"], .aktiv) { border: 2px solid var(--ss-tinte); padding: 0 15px; }
+body.ss .ss-pill:is([aria-pressed="true"], [aria-checked="true"], .aktiv) { background: var(--ss-tinte); color: #fff; }
+body.ss .ss-tag { display: inline-block; padding: 8px 14px; background: var(--ss-greige); border-radius: var(--ss-radius); font: 400 13px/1.3 var(--ss-inter); color: var(--ss-tinte); }
+body.ss .ss-feld { min-height: var(--ss-knopf); padding: 0 16px; border: 1px solid var(--ss-rahmen); border-radius: var(--ss-radius); background: #fff; color: var(--ss-tinte); font: 400 15px/1.4 var(--ss-inter); }
+
+/* Sichtbarer Fokus (Tastatur), auf dunklem Grund hell */
+body.ss :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ss-tinte); outline-offset: 3px; }
+body.ss :is(.ss-leiste, #aktion-bar, .ss-banner) :is(a, button):focus-visible { outline-color: #fff; }
+
+/* Abschnitts-Hülle */
+body.ss .ss-abschnitt { padding-block: var(--ss-abstand); }
+body.ss .ss-weiss { background: var(--ss-weiss); }
+body.ss .ss-greige-band { background: var(--ss-greige); }
+body.ss .ss-greige-band :is(.ss-eyebrow, .ss-klein) { color: var(--ss-gedaempft-band); }
+body.ss .ss-kopfzeile { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 40px; }
+body.ss .ss-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ss-spalten); align-items: center; }
+
+/* ---------- Aktionsleiste (44 px, Tinte) ---------- */
+body.ss .ss-leiste, body.ss #aktion-bar {
+  min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 6px var(--ss-rand); background: var(--ss-tinte);
+  color: #fff; font: 500 13px/1.3 var(--ss-jost); text-transform: uppercase; letter-spacing: .16em; text-align: center;
+}
+body.ss .ss-leiste-text { margin: 0; }
+body.ss .ss-leiste a, body.ss #aktion-bar a { color: #fff; text-underline-offset: 4px; }
+body.ss.has-aktion .ss-leiste { display: none; }
+/* laufende Aktion (js/aktion.js): gleiche Leiste, ohne Emoji */
+body.ss #aktion-bar { gap: 10px; flex-wrap: wrap; position: static; }
+body.ss #aktion-bar .ab-fire { display: none; }
+body.ss #aktion-bar b { font-weight: 500; }
+
+/* ---------- Kopf (84 px, weiß, klebt oben) ---------- */
+body.ss .ss-kopf { position: sticky; top: 0; z-index: 60; background: #fff; border-bottom: 1px solid var(--ss-linie); }
+body.ss .ss-kopf-in { height: var(--ss-kopf-h); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 32px; }
+body.ss .ss-logo { display: inline-flex; align-items: center; gap: 12px; color: var(--ss-tinte); text-decoration: none; }
+body.ss .ss-logo-zeichen { width: 17px; height: 22px; fill: var(--ss-tinte); }
+body.ss .ss-logo-wort { font: 400 28px/1 var(--ss-jost); letter-spacing: -.005em; }
+body.ss .ss-nav { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 2.8vw, 46px); }
+body.ss .ss-nav > a, body.ss .ss-entdecken-knopf {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--ss-tinte); text-decoration: none; background: none; border: 0;
+  padding: 0; cursor: pointer; font: 500 13px/1 var(--ss-jost); text-transform: uppercase; letter-spacing: .16em; white-space: nowrap;
+}
+body.ss .ss-nav > a:hover, body.ss .ss-entdecken-knopf:hover { text-decoration: underline; text-underline-offset: 8px; text-decoration-thickness: 1px; }
+body.ss .ss-entdecken-knopf .ss-i { width: 16px; height: 16px; transition: transform .15s; }
+body.ss .ss-entdecken-knopf[aria-expanded="true"] .ss-i { transform: rotate(180deg); }
+/* „Coming soon“ (Uhren): kleiner Hinweis neben dem Eintrag */
+body.ss .ss-bald { display: inline-block; margin-left: 6px; padding: 3px 6px; border: 1px solid var(--ss-rahmen); border-radius: var(--ss-radius);
+  font: 500 10px/1 var(--ss-jost); letter-spacing: .1em; text-transform: uppercase; color: var(--ss-gedaempft); vertical-align: 1px; }
+body.ss .ss-entdecken { position: relative; }
+body.ss .ss-menue { position: absolute; top: calc(100% + 20px); left: 50%; transform: translateX(-50%); z-index: 70; min-width: 260px; background: #fff;
+  border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); padding: 8px 0; }
+body.ss .ss-menue ul { list-style: none; margin: 0; padding: 0; }
+body.ss .ss-menue :is(a, button) { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 20px; background: none; border: 0;
+  color: var(--ss-tinte); text-align: left; text-decoration: none; font: 400 15px/1.3 var(--ss-inter); cursor: pointer; }
+body.ss .ss-menue :is(a, button):hover { background: var(--ss-grund); }
+body.ss .ss-kopf-rechts { display: flex; align-items: center; gap: 8px; }
+body.ss .ss-suche { position: relative; display: flex; align-items: center; gap: 8px; width: clamp(150px, 14vw, 200px); margin-right: 8px;
+  border-bottom: 1px solid var(--ss-rahmen); color: var(--ss-tinte); }
+body.ss .ss-suche .ss-i { width: 18px; height: 18px; }
+body.ss .ss-suche input { flex: 1; min-width: 0; height: 40px; border: 0; background: transparent; color: var(--ss-tinte); font: 400 13px/1 var(--ss-inter); }
+body.ss .ss-suche input::placeholder { color: var(--ss-gedaempft); opacity: 1; }
+body.ss .ss-suche input:focus-visible { outline-offset: 6px; }
+body.ss .ss-suche-liste { position: absolute; top: calc(100% + 12px); right: 0; z-index: 70; width: 340px; max-height: 60vh; overflow: auto; margin: 0;
+  padding: 8px 0; list-style: none; background: #fff; border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); }
+body.ss .ss-icon-knopf { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  border: 0; background: none; color: var(--ss-tinte); cursor: pointer; border-radius: var(--ss-radius); }
+body.ss .ss-icon-knopf:hover { background: var(--ss-grund); }
+body.ss .ss-zaehler { position: absolute; top: 4px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--ss-tinte);
+  color: #fff; font: 500 11px/18px var(--ss-inter); text-align: center; }
+
+/* ---------- Hero (volle Breite, 760 px bei 1440) ---------- */
+body.ss .ss-hero { position: relative; display: flex; align-items: center; min-height: clamp(520px, 52.8vw, 760px); overflow: hidden; background: var(--ss-wand-hell); }
+body.ss .ss-szene.ss-hero-szene { position: absolute; inset: 0; --ss-tisch: 19%; }   /* Sideboard-Oberkante bei 81 % */
+body.ss .ss-hero-in { position: relative; z-index: 1; padding-block: 48px clamp(110px, 10vw, 144px); }   /* Text mittig über der Tischkante (81 %) */
+body.ss .ss-hero-text { max-width: min(560px, 46vw); margin-left: var(--ss-rand); }
+body.ss .ss-hero-sub { max-width: 460px; margin: 0 0 36px; font: 400 18px/1.55 var(--ss-inter); color: var(--ss-sekundaer); }
+body.ss .ss-hero-meta { display: flex; align-items: center; gap: 14px; margin: 26px 0 0; font: 400 13px/1.4 var(--ss-inter); color: var(--ss-sekundaer); }
+body.ss .ss-hero-meta > span:not([hidden]) + span::before { content: ''; display: inline-block; width: 1px; height: 14px; margin-right: 14px; background: var(--ss-rahmen); vertical-align: -2px; }
+body.ss .ss-hero .ss-eyebrow { color: var(--ss-gedaempft-band); }
+
+/* ---------- USP-Leiste (64 px, weiß) ---------- */
+body.ss .ss-usp { background: #fff; border-bottom: 1px solid var(--ss-linie); }
+body.ss .ss-usp-liste { display: flex; align-items: center; justify-content: center; min-height: 64px; margin-block: 0; list-style: none; }
+body.ss .ss-usp-liste li { display: flex; align-items: center; gap: 10px; padding: 8px clamp(16px, 3.4vw, 48px); font: 500 13px/1.3 var(--ss-jost);
+  text-transform: uppercase; letter-spacing: .16em; color: var(--ss-tinte); }
+body.ss .ss-usp-liste li + li { border-left: 1px solid var(--ss-linie); }
+body.ss .ss-usp-liste .ss-i { width: 18px; height: 18px; }
+
+/* ---------- Banner (1440 × 480, dunkle Wand) — Bild: startseite-szenen.css, Text hier ---------- */
+body.ss .ss-banner { position: relative; display: flex; align-items: center; min-height: clamp(380px, 33.4vw, 480px); overflow: hidden; background: var(--ss-banner-2); }
+body.ss .ss-szene.ss-banner-szene { position: absolute; inset: 0; }
+body.ss .ss-banner-in { position: relative; z-index: 1; }
+body.ss .ss-banner-in > * { max-width: 520px; }
+body.ss .ss-banner-in .ss-h2 { margin-bottom: 32px; }
+
+/* ---------- Kontakt (Grundlage; Feinschliff Team vertrauen) ---------- */
+body.ss .ss-kontakt-in { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ss-spalten); align-items: start; }
+
+/* ---------- Fuß (weiß, vier Spalten) ---------- */
+body.ss .ss-fuss { background: #fff; border-top: 1px solid var(--ss-linie); padding-block: 72px 32px; color: var(--ss-tinte); }
+body.ss .ss-fuss-spalten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px var(--ss-kacheln); }
+body.ss .ss-fuss-titel { font: 400 20px/1.3 var(--ss-jost); margin: 0 0 20px; color: var(--ss-tinte); }
+body.ss .ss-fuss ul { list-style: none; margin: 0; padding: 0; }
+body.ss .ss-fuss-spalten li { margin: 0 0 12px; font: 400 14px/1.5 var(--ss-inter); }
+body.ss .ss-fuss-spalten :is(a, button) { color: var(--ss-tinte); text-decoration: none; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: left; }
+body.ss .ss-fuss-spalten :is(a, button):hover { text-decoration: underline; text-underline-offset: 4px; }
+body.ss .ss-fuss-hinweise { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--ss-linie); }
+body.ss .ss-fuss-hinweise .ss-fuss-titel { font-size: 16px; margin-bottom: 12px; }
+body.ss .ss-fuss-hinweise ul { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 40px; }
+body.ss .ss-fuss-hinweise li { font: 400 13px/1.55 var(--ss-inter); color: var(--ss-gedaempft); }
+body.ss .ss-fuss-zeile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 40px; padding-top: 24px;
+  border-top: 1px solid var(--ss-linie); font: 400 13px/1.5 var(--ss-inter); color: var(--ss-gedaempft); }
+body.ss .ss-fuss-zeile p { margin: 0; }
+body.ss .ss-fuss-zeile a { color: var(--ss-sekundaer); text-underline-offset: 3px; }
+body.ss .ss-zahlarten { display: flex; flex-wrap: wrap; gap: 8px; }
+body.ss .ss-zahlarten li { padding: 6px 12px; border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); font: 400 12px/1.3 var(--ss-inter); color: var(--ss-sekundaer); }
+
+/* ---------- Bewegung reduziert ---------- */
+@media (prefers-reduced-motion: reduce) {
+  body.ss *, body.ss *::before, body.ss *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- Laptop und Tablet (701–1279 px) ---------- */
+@media (max-width: 1279px) {
+  /* Kopf zweizeilig (eine Zeile braucht ≈ 1280 px): Logo + Suche/Konto/Warenkorb, darunter die Navigation */
+  body.ss { --ss-rand: 32px; --ss-abstand: 72px; --ss-spalten: 48px; --ss-kopf-h: 124px; }
+  body.ss .ss-kopf-in { height: auto; grid-template-columns: auto 1fr; grid-template-areas: 'logo rechts' 'nav nav'; row-gap: 0; padding-top: 14px; }
+  body.ss .ss-logo { grid-area: logo; }
+  body.ss .ss-kopf-rechts { grid-area: rechts; justify-self: end; }
+  body.ss .ss-nav { grid-area: nav; justify-content: center; gap: 36px; min-height: 56px; flex-wrap: wrap; }
+  body.ss .ss-menue { top: calc(100% + 6px); }
+}
+@media (max-width: 1023px) {
+  body.ss { --ss-rand: 24px; --ss-abstand: 64px; --ss-spalten: 32px; --ss-kopf-h: 116px; }
+  body.ss .ss-nav { gap: 20px; min-height: 52px; }
+  body.ss .ss-nav > a, body.ss .ss-entdecken-knopf { font-size: 12px; letter-spacing: .12em; }
+  body.ss .ss-btn { padding-inline: 24px; }
+  body.ss .ss-hero { min-height: 560px; }
+  body.ss .ss-hero-in { padding-bottom: 130px; }
+  body.ss .ss-hero-text { max-width: min(460px, 58vw); margin-left: 0; }
+  body.ss .ss-hero-sub { font-size: 16px; margin-bottom: 28px; }
+  body.ss .ss-usp-liste li { letter-spacing: .1em; font-size: 12px; }
+  body.ss .ss-fuss-spalten { grid-template-columns: repeat(2, 1fr); }
+  body.ss .ss-fuss-hinweise ul { grid-template-columns: 1fr; }
+  body.ss .ss-kontakt-in, body.ss .ss-zwei { grid-template-columns: 1fr; }
+}
+@media (max-width: 820px) {
+  body.ss .ss-usp-liste { flex-wrap: wrap; }
+  body.ss .ss-usp-liste li { padding-inline: 14px; }
+  body.ss .ss-suche { width: 150px; }
+}
+
+/* Der alte Fuß (studio.css: „footer p, footer a, footer h4 { color … !important; font-size: 11px }“) darf den neuen nicht einfärben */
+body.ss .ss-fuss :is(p, a) { font-size: inherit; }
+body.ss .ss-fuss a { color: var(--ss-tinte) !important; }
+body.ss .ss-fuss p { color: inherit !important; }
+body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }

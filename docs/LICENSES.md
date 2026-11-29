@@ -15,6 +15,11 @@ Quelle: [Poly Haven](https://polyhaven.com) — Lizenz: **CC0** (Public Domain, 
 - helvetiker, optimer, gentilis, droid sans/serif (three.js-Beispielfonts) — Apache 2.0 / OFL
 - **Marcellus** (© Astigmatic) — [SIL OFL 1.1](https://openfontlicense.org), konvertiert zu typeface.json
 - **Great Vibes** (© TypeSETit) — [SIL OFL 1.1](https://openfontlicense.org), konvertiert zu typeface.json
+- **Jost** (© 2020 The Jost Project Authors, Owen Earl / indestructible type) — SIL OFL 1.1, Lizenztext `public/fonts/jost-OFL.txt`.
+  Quelle: offizielles Google-Fonts-Repository `github.com/google/fonts`, `ofl/jost/Jost[wght].ttf` (SHA-256 `6343b709…0213076`), selbst
+  gehostet als `public/fonts/jost-latin.woff2`: Teilmenge Latein (U+0020–007E, U+00A0–00FF, Satzzeichen, €, Pfeile), Gewichtsachse auf
+  300–500 begrenzt (fontTools subset + varLib.instancer, 24 KB). Desktop-Startseite (Überschriften, Navigation, Knöpfe, Preise); Belege,
+  PDFs und Mails behalten ihre Schriften. Kein Abruf bei fonts.googleapis.com.
 
 ## Bibliotheken (`public/vendor/`)
 - three.js r160 inkl. OrbitControls, FontLoader, TextGeometry, RGBELoader — MIT

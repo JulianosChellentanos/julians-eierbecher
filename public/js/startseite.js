@@ -1,0 +1,129 @@
+// formsam — Desktop-Startseite (Neugestaltung nach Chris' Entwurf, ab 701 px): Gerüst. index.html lädt dieses Modul nur ab 701 px
+// (darunter bleibt die Handy-Startseite mit mobile-home.js unverändert). Aufgaben hier:
+//   • Plätze: „Entwürfe zum Nachbestellen“ (#entwuerfe) und „Mit formsam Geld verdienen“ (#geld-verdienen) an ihre Desktop-Stelle ziehen
+//     (gleiche Elemente, gleiche Skripte galerie.js/empfehlung.js — am Handy bleiben sie, wo sie sind)
+//   • „Alle Designs“: /entwuerfe, /?entwurf=, /?von= und Links mit data-ss-alle-designs zeigen #entwuerfe (body.ss-alle-designs)
+//   • Kopf: Entdecken-Menü (auf/zu, Escape, Klick daneben), Konto und Warenkorb lösen die vorhandenen Knöpfe aus (#account-btn, #cart-btn),
+//     Zähler und Namen spiegeln deren Stand
+//   • Fuß: Jahr, Steuerhinweis (pricing.js ustText), tatsächliche Zahlarten (PayPal nur, wenn aktiv), Hersteller (GPSR), Social-Links
+//   • Team-Module (ss-bilder/-konfigurator/-designs/-vertrauen.js) je einmal mit init(kontext) starten — ein Fehler dort hält nichts anderes auf
+import { preiseGeladen, ustText } from './pricing.js';
+import { ladeStartseite, esc, sichereUrl, $, $$ } from './startseite-daten.js';
+import * as bilder from './ss-bilder.js';
+import * as konfigurator from './ss-konfigurator.js';
+import * as designs from './ss-designs.js';
+import * as vertrauen from './ss-vertrauen.js';
+
+const kontext = { daten: ladeStartseite(), preise: preiseGeladen };
+
+plaetze();
+alleDesigns();
+kopf();
+fuss();
+for (const [name, modul] of Object.entries({ bilder, konfigurator, designs, vertrauen })) {
+  try { modul.init?.(kontext); } catch (err) { console.error(`Startseite (${name}):`, err); }
+}
+
+/** #entwuerfe und #geld-verdienen an ihre Plätze der Desktop-Reihenfolge (Knoten werden verschoben, Verweise der Skripte bleiben gültig) */
+function plaetze() {
+  const ew = $('#entwuerfe'), geld = $('#geld-verdienen');
+  if (ew) $('#ss-alle-designs-platz')?.append(ew);
+  if (geld) $('#ss-geld-platz')?.append(geld);
+}
+
+/** Desktop zeigt die vollständige Entwürfe-Galerie erst auf Wunsch (am Handy steht sie immer im Seitenfluss) */
+function alleDesigns() {
+  const q = new URLSearchParams(location.search);
+  if (location.pathname.replace(/\/+$/, '') === '/entwuerfe' || q.has('entwurf') || q.has('von')) document.body.classList.add('ss-alle-designs');
+  document.addEventListener('click', (ev) => {
+    const a = ev.target.closest?.('[data-ss-alle-designs]');
+    const ew = $('#entwuerfe');
+    if (!a || !ew || ew.hidden) return;   // ohne Einträge: normaler Link (/entwuerfe)
+    ev.preventDefault();
+    schliesseMenue();
+    document.body.classList.add('ss-alle-designs');
+    ew.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Kopf
+// ---------------------------------------------------------------------------
+function schliesseMenue(fokusZurueck = false) {
+  const knopf = $('#ss-entdecken-knopf'), menue = $('#ss-entdecken-menue');
+  if (!knopf || menue.hidden) return;
+  menue.hidden = true;
+  knopf.setAttribute('aria-expanded', 'false');
+  if (fokusZurueck) knopf.focus();
+}
+function kopf() {
+  const knopf = $('#ss-entdecken-knopf'), menue = $('#ss-entdecken-menue');
+  if (knopf && menue) {
+    knopf.addEventListener('click', () => {
+      const auf = menue.hidden;
+      menue.hidden = !auf;
+      knopf.setAttribute('aria-expanded', String(auf));
+      if (auf) menue.querySelector('a, button')?.focus();
+    });
+    menue.addEventListener('click', (ev) => { if (ev.target.closest('a, button')) schliesseMenue(); });
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !menue.hidden) schliesseMenue(true); });
+    document.addEventListener('pointerdown', (ev) => { if (!ev.target.closest?.('.ss-entdecken')) schliesseMenue(); });
+    knopf.closest('.ss-entdecken').addEventListener('focusout', (ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) schliesseMenue(); });
+  }
+
+  // Konto: vorhandener Knopf (auth.js öffnet Anmeldung bzw. Konto) — Name für Screenreader aus dessen Beschriftung
+  const konto = $('#ss-konto'), alt = $('#account-btn');
+  if (konto && alt) {
+    konto.addEventListener('click', () => alt.click());
+    const spiegel = () => {
+      const an = alt.classList.contains('logged-in'), name = alt.querySelector('.ab-txt')?.textContent.trim() || '';
+      konto.setAttribute('aria-label', an ? `Mein Konto${name ? ` (${name})` : ''}` : 'Anmelden');
+      konto.classList.toggle('angemeldet', an);
+    };
+    new MutationObserver(spiegel).observe(alt, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+    spiegel();
+  }
+
+  // Warenkorb: vorhandener Knopf (cart.js); Zähler aus #cart-count
+  const korb = $('#ss-korb'), korbAlt = $('#cart-btn'), zahlAlt = $('#cart-count'), zahl = $('#ss-korb-zahl');
+  if (korb && korbAlt) {
+    korb.addEventListener('click', () => korbAlt.click());
+    const spiegel = () => {
+      const n = Math.max(0, parseInt(zahlAlt?.textContent || '0', 10) || 0);
+      zahl.textContent = String(n);
+      zahl.hidden = !n;
+      korb.setAttribute('aria-label', `Warenkorb, ${n} Artikel`);
+    };
+    if (zahlAlt) new MutationObserver(spiegel).observe(zahlAlt, { childList: true, subtree: true, characterData: true });
+    spiegel();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fuß
+// ---------------------------------------------------------------------------
+function fuss() {
+  const jahr = $('#ss-jahr');
+  if (jahr) jahr.textContent = String(new Date().getFullYear());
+  preiseGeladen.then((p) => {
+    const ust = ustText(p);
+    const steuer = $('#ss-fuss-steuer');
+    if (steuer && ust) steuer.textContent = ust === 'inkl. MwSt.' ? 'Preise inkl. MwSt.' : 'Endpreise, keine USt. nach § 19 UStG';
+    const pp = $('#ss-zahl-paypal');
+    if (pp) pp.hidden = !p?.paypal?.enabled;
+    // Hersteller = Anbieter (wie Impressum) — Herstellerangabe nach GPSR Art. 19, wie im Fuß der Handy-Seite (cart.js fillShopInfo)
+    const a = p?.anbieter, h = $('#ss-hersteller');
+    if (h && a && (a.street || a.email)) {
+      const land = a.country && a.country !== 'Deutschland' ? a.country : '';
+      h.textContent = `Hersteller: ${[a.name, a.owner, a.street, [a.zip, a.city].filter(Boolean).join(' '), land].filter(Boolean).join(', ')}${a.email ? ` · ${a.email}` : ''}`;
+      h.hidden = false;
+    }
+  });
+  kontext.daten.then((d) => {
+    const links = (d.social || []).map((s) => ({ ...s, url: sichereUrl(s.url) })).filter((s) => s.url);
+    const box = $('#ss-fuss-social'), liste = $('#ss-fuss-social-liste');
+    if (!box || !liste) return;
+    liste.innerHTML = links.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a></li>`).join('');
+    box.hidden = !links.length;
+  });
+}

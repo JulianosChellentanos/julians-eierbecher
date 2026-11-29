@@ -19,10 +19,14 @@ let colors = [];    // Antwort von /api/colors (id, name, hex, finish, aufpreis)
 let timeOffset = 0; // serverNow − Date.now() beim Laden (ms)
 const endeHooks = []; // Re-Render-Callbacks, wenn eine Aktion abläuft (oder eine neue beginnt)
 
+let preiseOk = () => {};
+/** Erfüllt sich mit dem ersten Stand von /api/pricing (z. B. für die Desktop-Startseite, js/startseite.js) — lädt selbst nichts */
+export const preiseGeladen = new Promise((ok) => { preiseOk = ok; });
 export function setPricing(p) {
   pricing = p || null;
   const sn = Date.parse(pricing?.serverNow || '');
   timeOffset = Number.isFinite(sn) ? sn - Date.now() : 0;
+  if (pricing) preiseOk(pricing);
 }
 export function getPricing() { return pricing; }
 export function setColors(list) { colors = Array.isArray(list) ? list : []; }

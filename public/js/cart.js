@@ -33,7 +33,9 @@ export function fillShopInfo(root = document) {
   // Vor der Farbwahl: allgemeine Lieferzeit — mit Einschränkung, sobald eine bestellbare Farbe länger braucht (pricing.js lieferzeitAllgemein;
   // data-lieferzeit="kurz" für knappe Stellen wie die Trust-Kacheln auf dem Handy)
   const lang = lieferzeitAllgemein(getColors(), lieferzeit), kurz = lieferzeitAllgemein(getColors(), lieferzeit, { kurz: true });
-  root.querySelectorAll('[data-lieferzeit]').forEach((el) => { const t = el.dataset.lieferzeit === 'kurz' ? kurz : lang; if (el.textContent !== t) el.textContent = t; });
+  // data-lieferzeit="dativ" für „Lieferung in 5–8 Werktagen“ (Desktop-Startseite: Aktionsleiste, USP-Leiste)
+  const dativ = lang.replace(/\b(Werkt|T)age\b/g, '$1agen');
+  root.querySelectorAll('[data-lieferzeit]').forEach((el) => { const w = el.dataset.lieferzeit, t = w === 'kurz' ? kurz : w === 'dativ' ? dativ : lang; if (el.textContent !== t) el.textContent = t; });
   root.querySelectorAll('[data-liefergebiet]').forEach((el) => { if (el.textContent !== liefergebiet) el.textContent = liefergebiet; });
   // Kontaktadresse für Anfragen/individuelle Angebote (/api/pricing → kontakt.email: Antwortadresse der Shop-Mails, sonst Firmen-E-Mail) —
   // FAQ, Fußzeile; ohne Adresse bleibt der Platzhalter („die Adresse im Impressum“) bzw. die Zeile ausgeblendet

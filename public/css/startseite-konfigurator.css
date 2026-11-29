@@ -1,0 +1,5 @@
+/* formsam — Desktop-Startseite: Konfigurator (Team konfigurator). Abschnitt 5 des Entwurfs: #konfigurator (Sprungziel #gestalten) mit Kopf
+   „Dein Konfigurator / Gestalte deine eigene Vase.“, Live-Vorschau links (Wand-Szene, „LIVE-VORSCHAU“, Infoleiste), vier Schritte rechts
+   (01 Form · 02 Oberfläche · 03 Gravur · 04 Farbe), Preisblock mit „In den Warenkorb“. Feinregler (Höhe, Breite, Anzahl, Tiefe, Verlauf,
+   Schriften, Schriftfarbe …) hinter „Mehr Optionen“. Nur ab 701 px; dieselben Elemente gestaltet mobile.css auf dem Handy — nichts im
+   HTML entfernen, neue Elemente nur mit .nur-desktop. */

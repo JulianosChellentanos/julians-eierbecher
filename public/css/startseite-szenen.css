@@ -1,0 +1,32 @@
+/* formsam — Desktop-Startseite: Szenen (Team bilder). Gestaltete Studio-Szenen statt Fotos: Wand-Verlauf, diagonaler Lichtstrahl,
+   Sideboard/Tischband, weicher Schatten — als CSS/SVG; Vasen als freigestellte WebP aus den echten 3D-Modellen (public/img/startseite/,
+   Liste: tmp-tests/redesign/bilder.json). Nur ab 701 px (media im <link>).
+   Bausteine für alle Teams:
+     .ss-szene                Wand (hell → mittel → dunkel), Lichtstrahl (::before), Tischband (::after); --ss-tisch = Höhe des Tischs
+     .ss-szene-dunkel         Wand des redaktionellen Banners (#2d2620 → #4a3d31 → #6a5844)
+     .ss-szene-studio         Studio-Grund der Produktkarten (#f1ede5 → #e5ddd0), ohne Strahl und Tisch
+     .ss-szene-vase           eine freigestellte Vase in der Szene (img, unten auf der Tischkante; --x = Mitte in %, --h = Höhe in %)
+   Grundfassung aus dem Gerüst — Team bilder verfeinert (Strahl-Verlauf, Schatten, Vasen, Pampasgras/Zweige). */
+
+body.ss .ss-szene {
+  --ss-tisch: 16%;
+  position: relative; overflow: hidden;
+  background: linear-gradient(90deg, var(--ss-wand-hell) 0%, var(--ss-wand-mitte) 55%, var(--ss-wand-dunkel) 100%);
+}
+/* Lichtstrahl: oben 52–80 %, unten 36–70 % der Breite, weiß 55 % → 0 %, endet auf der Tischplatte */
+body.ss .ss-szene::before {
+  content: ''; position: absolute; inset: 0 0 var(--ss-tisch) 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .18) 70%, rgba(255, 255, 255, 0) 100%);
+  clip-path: polygon(52% 0, 80% 0, 70% 100%, 36% 100%);
+}
+/* Tisch/Sideboard über die ganze Breite */
+body.ss .ss-szene::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--ss-tisch); pointer-events: none;
+  background: linear-gradient(180deg, var(--ss-tisch-oben) 0%, var(--ss-tisch-unten) 100%);
+}
+body.ss .ss-szene-dunkel { background: linear-gradient(90deg, var(--ss-banner-1) 0%, var(--ss-banner-2) 50%, var(--ss-banner-3) 100%); }
+body.ss .ss-szene-dunkel::before { background: linear-gradient(180deg, rgba(255, 255, 255, .14) 0%, rgba(255, 255, 255, 0) 100%); }
+body.ss .ss-szene-dunkel::after { background: linear-gradient(180deg, #3b3128 0%, #2d2620 100%); }
+body.ss .ss-szene-studio { background: linear-gradient(180deg, var(--ss-studio-oben) 0%, var(--ss-studio-unten) 100%); }
+body.ss .ss-szene-studio::before, body.ss .ss-szene-studio::after { content: none; }
+body.ss .ss-szene-vase { position: absolute; z-index: 1; bottom: calc(var(--ss-tisch) - 1.2%); left: var(--x, 50%); height: var(--h, 50%); width: auto; transform: translateX(-50%); }

@@ -6,7 +6,8 @@
 // v2: Modellberechnung im Hintergrund-Thread (model-worker.js), neue Module → alte Caches verwerfen
 // v3: Startseite offline → Offline-Seite statt gespeicherter Hülle; /img/studio, /img/brand, /img/icons stale-while-revalidate
 // v4: Teilnahmebedingungen /mitmachen wie die übrigen Rechtsseiten; Entwürfe-Seiten (/entwuerfe, /e/<id>, /von/<Kennung>) nur übers Netz
-const VERSION = 'formsam-v4';
+// v5: Desktop-Startseite (Neugestaltung ab 701 px): neue Styles/Module, Schrift Jost unter /fonts, Szenen-Bilder unter /img/startseite
+const VERSION = 'formsam-v5';
 const IMMUTABLE_CACHE = VERSION + '-immutable';
 const DYNAMIC_CACHE = VERSION + '-dynamic';
 const KNOWN_CACHES = [IMMUTABLE_CACHE, DYNAMIC_CACHE];
@@ -15,7 +16,7 @@ const KNOWN_CACHES = [IMMUTABLE_CACHE, DYNAMIC_CACHE];
 const IMMUTABLE_PREFIXES = ['/vendor/', '/fonts/', '/env/', '/img/gallery/'];
 // Bilder, die unter gleichem Namen ausgetauscht werden können (Szenen, Formenkarten, Logos, Icons; Server: no-cache):
 // sofort aus dem Cache, im Hintergrund nachgefragt (304 kostet kaum etwas) — beim nächsten Aufruf ist ein getauschtes Bild da
-const SWR_IMAGE_PREFIXES = ['/img/studio/', '/img/brand/', '/img/icons/'];
+const SWR_IMAGE_PREFIXES = ['/img/studio/', '/img/brand/', '/img/icons/', '/img/startseite/'];
 // App-Shell, JS, CSS: Network-First (frische Version, Cache nur als Offline-Fallback —
 // sonst mischen sich nach einem Deploy alte und neue Module)
 const SWR_PATHS = ['/', '/index.html', '/content.json', '/manifest.webmanifest'];
