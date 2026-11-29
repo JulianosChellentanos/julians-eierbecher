@@ -145,6 +145,23 @@ function applyProduktSchalter() {
   }
 }
 
+/**
+ * Druckdatei-Download (Admin → System → „Druckdatei-Download für Kunden erlauben“, /api/pricing → stlDownload; fehlt das Feld: an).
+ * Aus: <body class="stl-aus"> blendet „⬇ STL“ (#btn-download), den Download-Knopf der Handy-Leiste (#mb-download) und den Hinweis
+ * „STL-Download … inklusive“ aus (CSS), der Satz unter dem Kaufknopf wird gegen einen gleich langen getauscht (der Preisbereich
+ * verschiebt sich nicht), die Handy-FAQ nennt keinen Download mehr, und der Knopf selbst löst nichts mehr aus (siehe Klick unten).
+ * Der Browser berechnet das Modell für die Bestellung trotzdem selbst — eine vollständige technische Sperre ist nicht möglich (README).
+ */
+const downloadErlaubt = () => getPricing()?.stlDownload !== false;
+function applyDownloadSchalter() {
+  const an = downloadErlaubt();
+  document.body.classList.toggle('stl-aus', !an);
+  for (const el of $$('.stl-an')) el.hidden = !an;
+  for (const el of $$('.stl-aus')) el.hidden = an;
+  const faq = $('.m-faq-stl p');
+  if (faq && !an) faq.textContent = 'Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir.';
+}
+
 /** HTML-sichere Attribut-Werte */
 const escAttr = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** Farbwert für style-Attribute: nur #rgb/#rrggbb, sonst neutrales Grau */
@@ -1499,6 +1516,7 @@ function initControls() {
   });
 
   $('#btn-download').addEventListener('click', async () => {
+    if (!downloadErlaubt()) return;   // Druckdatei-Download im Admin abgeschaltet (auch über #mb-download)
     await modelReady();
     const cfg = currentConfig();
     const ex = await exportModel(cfg);
@@ -1874,6 +1892,7 @@ warmUp(); // Hintergrund-Thread lädt den Geometrie-Code, während die Seite noc
   await initCart();
   fillShopInfo(); // Lieferzeit/Liefergebiet aus /api/pricing → shop in alle [data-lieferzeit]/[data-liefergebiet] (FAQ, Schritte, Trust-Zeilen)
   applyProduktSchalter(); // braucht /api/pricing → produkte (Standard bis dahin: nur Vasen)
+  applyDownloadSchalter(); // braucht /api/pricing → stlDownload (aus: keine Download-Knöpfe)
   await initAuth();
   // Aktionsleiste + Countdown; läuft eine Aktion ab (oder beginnt eine neue), werden Muster-Badges und alle Preise neu gerendert
   initAktionBar();
