@@ -16,6 +16,9 @@ import { isEmail, emailLokalFehler, ohneFinish, kontoName, kontoAdresse, pruefeK
 // Preisregel der Kasse (reine Rechnung ohne DOM) — der Server nimmt sie für den 30-Tage-Bezugspreis der Belege (aktionsBezug)
 import * as preisRegel from './public/js/pricing.js';
 import { chmodSync } from 'node:fs';   // Dateirechte der Bestandsordner (unten bei process.umask)
+// Empfehlungsprogramm „Empfehlen & verdienen“: Regeln (Provision, Status, Codes) und Mails — siehe Abschnitt „Empfehlungsprogramm“ unten
+import * as empf from './lib/empfehlung.js';
+import { adminEmpfehlungAuszahlung, empfehlungGuthaben } from './lib/mail-templates.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, 'public');
@@ -363,8 +366,8 @@ function sanitizeCompany(raw) {
   co.bic = co.bic.toUpperCase().replace(/\s+/g, '');
   return co;
 }
-/** Shop-Angaben: Lieferzeit/Liefergebiet als Text, leer → Standard */
-const sanitizeShop = (raw) => pickText(plainObj(raw), SHOP_TEXT, DEFAULT_SETTINGS.shop);
+/** Shop-Angaben: Lieferzeit/Liefergebiet als Text, leer → Standard; stlDownload (Druckdatei-Download im Konfigurator) nur mit false aus */
+const sanitizeShop = (raw) => ({ ...pickText(plainObj(raw), SHOP_TEXT, DEFAULT_SETTINGS.shop), stlDownload: plainObj(raw).stlDownload !== false });
 /**
  * Rechtsangaben: Hoster, Serverstandort und Name des Mail-Anbieters als Text (leer bleibt leer — kein stiller Hoster-Standard
  * mehr), avVertrag als Boolean (nur mit Hoster; wird der Hoster geleert, ist auch die Bestätigung weg), mailVersand
@@ -542,6 +545,8 @@ function loadSettings() {
   if (/ovju/i.test(String(settings.mail.fromName || ''))) settings.mail.fromName = DEFAULT_SETTINGS.mail.fromName;
   settings.shop = sanitizeShop(settings.shop);
   settings.legal = sanitizeLegal(settings.legal, settings.rechtsangaben);
+  // Empfehlungsprogramm: fehlt in älteren settings.json → aus, Standardsätze (lib/empfehlung.js EMPFEHLUNG_STANDARD)
+  settings.empfehlung = empf.einstellungenLaden(settings.empfehlung);
   for (const h of settingsHinweise()) console.warn(`⚠️  ${h}`);
   saveSettings().catch((err) => console.error('Einstellungen konnten nicht gespeichert werden:', err?.message || err));
 }
@@ -1099,6 +1104,7 @@ async function kontoExport(u) {
     exportiertAm: new Date().toISOString(), anbieter: settings.company?.name || BRAND,
     konto: { ...konto, emailBestaetigt: !!u.emailVerifiedAt },
     anmeldungen: Object.values(sessions).filter((x) => x.userId === u.id).map((x) => ({ seit: new Date(x.createdAt).toISOString() })),
+    empfehlungAuszahlungen: auszahlungen.filter((a) => a.userId === u.id),   // Empfehlungsprogramm (Teilnahme steht in konto.empfehlung)
     bestellungen, widerrufe, anfragen, mails,
   };
 }
@@ -3990,11 +3996,191 @@ function anfrageAus(body) {
 }
 
 // ---------------------------------------------------------------------------
+// Empfehlungsprogramm „Empfehlen & verdienen“ (Regeln: lib/empfehlung.js, Bedingungen: /mitmachen). Angemeldete Konten mit bestätigter
+// E-Mail-Adresse nehmen teil (user.empfehlung) und bekommen einen persönlichen Code; ein Link <Shop>/?ref=CODE merkt sich im Browser
+// mit dem Warenkorb (public/js/empfehlung.js) und geht mit der Kasse mit — empfehlungAusKasse prüft ihn hier erneut (order.empfehlung).
+// Beim Abschluss der Kasse hält provisionenFesthalten Satz und Grundlage je Position fest (order.provisionen); ein Galerie-Entwurf
+// (line.galerie.ownerUserId, gesetzt vom Galerie-Teil) geht dabei vor dem Link. Der Status jeder Provision folgt der Bestellung
+// (lib/empfehlung.js provisionStatus). Auszahlungen: data/auszahlungen.json (atomar, nacheinander, in mitAuszahlungen); IBAN bzw.
+// PayPal-Adresse nur in der Anforderung, ZIEL_LOESCHEN_TAGE nach der Auszahlung gelöscht. Programm aus (settings.empfehlung.aktiv):
+// keine neuen Provisionen, kein ?ref, kein Konto-Abschnitt — gespeicherte Daten bleiben.
+// ---------------------------------------------------------------------------
+const AUSZAHLUNG_FILE = path.join(DATA, 'auszahlungen.json');
+const AUSZAHLUNG_ID_RE = /^AZ-\d{6}-[A-F0-9]{4}$/;
+const EMPF_PRUEF_IP_MAX = 60;        // Code-Prüfungen (?ref, GET /api/empfehlung/<CODE>) je IP und Stunde
+const EMPF_KONTO_IP_MAX = 10;        // Teilnahme starten/beenden je IP und Stunde
+const EMPF_AUSZAHLUNG_MAX = 3;       // Auszahlungs-Anforderungen je Konto und Tag
+const EMPF_AUSZAHLUNG_IP_MAX = 10;   // … und je IP und Stunde
+let auszahlungen = [];
+/** Beim Start: data/auszahlungen.json (fehlt → leer; unlesbar → Startabbruch wie users.json, es geht um Geld) */
+function loadAuszahlungen() {
+  auszahlungen = ladeDatei(AUSZAHLUNG_FILE, { pruefe: (v) => { if (!Array.isArray(v)) throw new Error('keine Liste'); return v.filter((a) => a && typeof a === 'object'); } }) || [];
+}
+const saveAuszahlungen = speicherKette(AUSZAHLUNG_FILE, () => JSON.stringify(auszahlungen, null, 2));
+// Änderungen an den Auszahlungen nacheinander (Anforderung prüft den verfügbaren Betrag und legt im selben Schritt an — zwei
+// gleichzeitige Anforderungen bekommen den Betrag nicht doppelt): fn() → Ergebnis
+let auszahlungKette = Promise.resolve();
+function mitAuszahlungen(fn) {
+  const run = auszahlungKette.then(() => fn());
+  auszahlungKette = run.catch(() => {});
+  return run;
+}
+function newAuszahlungId() {
+  const taken = new Set(auszahlungen.map((a) => a.id));
+  for (;;) {
+    const id = `AZ-${stampYYMMDD()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    if (!taken.has(id)) return id;
+  }
+}
+const empfehlungAktiv = () => settings.empfehlung?.aktiv === true;
+/**
+ * Teilnehmer, an den Provision gehen kann (auch für den Galerie-Teil): Programm an, Teilnahme aktiv, nicht gesperrt, E-Mail-Adresse
+ * bestätigt → { userId, code, alias, prozent (eigener Satz | null), satzLink, satzGalerie } — sonst null. Liefert nie Kontodaten.
+ */
+function empfehlerVon(userId) {
+  if (!empfehlungAktiv() || !userId) return null;
+  const u = users.find((x) => x.id === userId);
+  const e = u?.empfehlung;
+  if (!u || !e || typeof e !== 'object' || e.aktiv !== true || e.gesperrt === true || !u.emailVerifiedAt || !empf.codeNorm(e.code)) return null;
+  const prozent = empf.eigenerSatz(e.prozent);
+  return { userId: u.id, code: e.code, alias: String(e.alias || ''), prozent, satzLink: prozent ?? settings.empfehlung.prozent, satzGalerie: prozent ?? settings.empfehlung.prozentGalerie };
+}
+/** Konto zu einem (aktuellen) Empfehlungscode oder null */
+function teilnehmerMitCode(roh) {
+  const c = empf.codeNorm(roh);
+  return c ? users.find((u) => u.empfehlung && u.empfehlung.code === c) || null : null;
+}
+/** Code schon vergeben (auch frühere Codes beendeter Teilnahmen — ein alter Link führt nie zu jemand anderem) */
+const empfCodeBelegt = (c) => users.some((u) => u.empfehlung && (u.empfehlung.code === c || (Array.isArray(u.empfehlung.alteCodes) && u.empfehlung.alteCodes.includes(c))));
+/**
+ * ?ref-Code aus der Kasse (body.empfehlung) → { code, userId } für order.empfehlung oder null: Programm an, gültiger Code eines
+ * Teilnehmers (empfehlerVon), nicht der Besteller selbst (angemeldetes Konto oder dieselbe E-Mail-Adresse). Ohne Meldung — eine
+ * Bestellung scheitert nie an einem Empfehlungscode.
+ */
+function empfehlungAusKasse(roh, { account = null, customer = null } = {}) {
+  if (!empfehlungAktiv() || typeof roh !== 'string') return null;
+  const u = teilnehmerMitCode(roh);
+  const e = u ? empfehlerVon(u.id) : null;
+  if (!e) return null;
+  if ((account && account.id === u.id) || String(customer?.email || '').trim().toLowerCase() === String(u.email || '').toLowerCase()) return null;
+  return { code: e.code, userId: u.id };
+}
+/**
+ * Beim Abschluss der Kasse (handleComplete, vor completedAt): Provisionen fest an der Bestellung (order.provisionen) — Satz und
+ * Grundlage von jetzt, spätere Änderungen wirken nur auf neue Bestellungen. Ohne Programm oder ohne Empfehlung/Galerie-Position: nichts.
+ */
+function provisionenFesthalten(order) {
+  const galerie = (order.lines || []).some((l) => l && l.galerie && typeof l.galerie === 'object' && l.galerie.ownerUserId);
+  if (!empfehlungAktiv() || (!order.empfehlung && !galerie)) return;
+  const empfaenger = (id) => {
+    const e = empfehlerVon(id);
+    return e ? { userId: e.userId, email: users.find((u) => u.id === id)?.email || '', prozent: e.prozent } : null;
+  };
+  order.provisionen = empf.provisionenBerechnen(order, { empfaenger, prozentLink: settings.empfehlung.prozent, prozentGalerie: settings.empfehlung.prozentGalerie });
+}
+/** Optionen für Status und Summen: Haltefrist aus den Einstellungen, Rechnungsbetrag inkl. Guthaben wie die Stornorechnung */
+const provisionOpts = (now = Date.now()) => ({ halteTage: settings.empfehlung.halteTage, now, entgeltVon: (o) => stornoBetraege(o).entgelt });
+const summenFuer = (userId, orders) => empf.teilnehmerSummen(userId, orders, auszahlungen, provisionOpts());
+const empfLink = (code) => `${baseUrlFor(settings)}/?ref=${encodeURIComponent(code)}`;
+/** Auszahlung für das Konto: ohne IBAN/PayPal-Adresse im Klartext */
+const auszahlungFuerKonto = (a) => ({ id: a.id, at: a.at, betrag: a.betrag, art: a.art, status: a.status, zielMaskiert: a.zielMaskiert || '',
+  ausgezahltAt: a.ausgezahltAt || null, ausgezahltArt: a.ausgezahltArt || null, guthabenCode: a.status === 'ausgezahlt' ? a.guthabenCode || '' : '' });
+/**
+ * Abschnitt „Empfehlen & verdienen“ im Konto (GET /api/auth/empfehlung): Programm, eigene Teilnahme, Summen je Status, Auszahlungen —
+ * nie Daten der Besteller. Programm aus → nur { programm: { aktiv: false } } (der Abschnitt verschwindet).
+ */
+async function kontoEmpfehlung(u) {
+  const s = settings.empfehlung;
+  if (!s.aktiv) return { ok: true, programm: { aktiv: false } };
+  const programm = { aktiv: true, prozent: s.prozent, prozentGalerie: s.prozentGalerie, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung, bedingungen: '/mitmachen', fassung: empf.BEDINGUNGEN_FASSUNG };
+  const e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
+  const out = { ok: true, programm, emailBestaetigt: !!u.emailVerifiedAt, vorschlagAlias: String(u.name || '').trim().split(/\s+/)[0].slice(0, empf.ALIAS_MAX), teilnahme: null };
+  if (!e) return out;
+  const offen = e.aktiv === true && e.gesperrt !== true;
+  const eigener = empf.eigenerSatz(e.prozent);
+  const summen = summenFuer(u.id, await listOrders());
+  const offeneAuszahlung = auszahlungen.some((a) => a.userId === u.id && a.status === 'offen');
+  return {
+    ...out,
+    teilnahme: {
+      aktiv: e.aktiv === true, gesperrt: e.gesperrt === true, alias: String(e.alias || ''), beigetretenAt: e.beigetretenAt || null, beendetAt: e.beendetAt || null,
+      code: offen ? e.code : null, link: offen ? empfLink(e.code) : null, satz: eigener ?? s.prozent, satzGalerie: eigener ?? s.prozentGalerie,
+    },
+    summen,
+    auszahlung: { moeglich: e.gesperrt !== true && !offeneAuszahlung && summen.verfuegbar > 0 && summen.verfuegbar + 0.005 >= s.mindestAuszahlung, offen: offeneAuszahlung },
+    auszahlungen: auszahlungen.filter((a) => a.userId === u.id).sort((a, b) => String(b.at).localeCompare(String(a.at))).map(auszahlungFuerKonto),
+  };
+}
+/** Bereich „Empfehlungen“ im Admin: Einstellungen, Teilnehmer mit Summen, Auszahlungen (mit vollständigem Ziel), Provisionen je Bestellung */
+async function adminEmpfehlung() {
+  const orders = await listOrders();
+  const opts = provisionOpts();
+  const teilnehmer = users.filter((u) => u.empfehlung && typeof u.empfehlung === 'object').map((u) => ({
+    userId: u.id, name: u.name, email: u.email, emailVerified: !!u.emailVerifiedAt, code: u.empfehlung.code || '', alias: u.empfehlung.alias || '',
+    aktiv: u.empfehlung.aktiv === true, gesperrt: u.empfehlung.gesperrt === true, prozent: empf.eigenerSatz(u.empfehlung.prozent),
+    beigetretenAt: u.empfehlung.beigetretenAt || null, beendetAt: u.empfehlung.beendetAt || null, bedingungenFassung: u.empfehlung.bedingungenFassung || '',
+    summen: empf.teilnehmerSummen(u.id, orders, auszahlungen, opts),
+  })).sort((a, b) => String(b.beigetretenAt).localeCompare(String(a.beigetretenAt)));
+  const bestellungen = {};
+  for (const o of orders) {
+    if (!o.empfehlung && !(Array.isArray(o.provisionen) && o.provisionen.length)) continue;
+    const entgelt = stornoBetraege(o).entgelt;
+    bestellungen[o.orderId] = {
+      empfehlung: o.empfehlung || null,
+      provisionen: (Array.isArray(o.provisionen) ? o.provisionen : []).map((p) => ({ ...p, ...empf.provisionStatus(o, p, { halteTage: opts.halteTage, now: opts.now, entgelt }), voll: p.betrag })),
+    };
+  }
+  const konto = (id) => users.find((u) => u.id === id) || null;
+  return {
+    ok: true, einstellungen: settings.empfehlung, rev: settings.rev, teilnehmer, bestellungen,
+    auszahlungen: auszahlungen.slice().sort((a, b) => String(b.at).localeCompare(String(a.at)))
+      .map((a) => ({ ...a, ...(a.ziel && a.art === 'ueberweisung' ? { ziel: empf.ibanGruppiert(a.ziel) } : {}), name: konto(a.userId)?.name || '', email: konto(a.userId)?.email || '', kontoGeloescht: !konto(a.userId) })),
+  };
+}
+/**
+ * Auszahlung anfordern (Konto): den ganzen verfügbaren Betrag, höchstens eine offene Anforderung, ab dem Mindestbetrag → { auszahlung }
+ * oder { status, error }. angaben = { art, ziel?, kontoinhaber? } (geprüft vom Aufrufer)
+ */
+function auszahlungAnfordern(u, angaben) {
+  return mitAuszahlungen(async () => {
+    if (auszahlungen.some((a) => a.userId === u.id && a.status === 'offen')) return { status: 409, error: 'Du hast schon eine Auszahlung angefordert – ich melde mich, sobald sie erledigt ist.' };
+    const s = summenFuer(u.id, await listOrders());
+    const min = settings.empfehlung.mindestAuszahlung;
+    if (!(s.verfuegbar > 0) || s.verfuegbar + 0.005 < min) return { status: 409, error: `Auszahlen kann ich ab ${money(min)} – auszahlbar sind gerade ${money(s.verfuegbar)}.` };
+    const a = {
+      id: newAuszahlungId(), userId: u.id, code: u.empfehlung?.code || '', at: new Date().toISOString(), betrag: s.verfuegbar, art: angaben.art,
+      ...(angaben.ziel ? { ziel: angaben.ziel, zielMaskiert: empf.zielMaskiert(angaben.art, angaben.ziel) } : {}),
+      ...(angaben.kontoinhaber ? { kontoinhaber: angaben.kontoinhaber } : {}),
+      status: 'offen',
+    };
+    auszahlungen.push(a);
+    await saveAuszahlungen();
+    return { auszahlung: a };
+  });
+}
+/** IBAN bzw. PayPal-Adresse ZIEL_LOESCHEN_TAGE nach Auszahlung/Ablehnung aus der Anforderung löschen (Start, täglich) — Betrag und Datum bleiben (Beleg) */
+function auszahlungsZieleLoeschen(now = Date.now()) {
+  return mitAuszahlungen(async () => {
+    let n = 0;
+    for (const a of auszahlungen) {
+      const t = Date.parse(a.ausgezahltAt || a.abgelehntAt || '');
+      if (a.status !== 'offen' && (a.ziel || a.kontoinhaber) && Number.isFinite(t) && now - t >= empf.ZIEL_LOESCHEN_TAGE * TAG_MS) {
+        delete a.ziel; delete a.kontoinhaber;
+        a.zielGeloeschtAt = new Date(now).toISOString();
+        n++;
+      }
+    }
+    if (n) { await saveAuszahlungen(); console.log(`🧹 Empfehlungsprogramm: IBAN/PayPal-Adresse in ${n} Auszahlung(en) gelöscht (${empf.ZIEL_LOESCHEN_TAGE} Tage nach der Auszahlung)`); }
+    return n;
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Rechtsseiten (lib/legal.js): /impressum /datenschutz /agb /widerruf /versand — HTML aus den Einstellungen gerendert.
 // Das Modul wird dynamisch geladen: fehlt es (oder ist es fehlerhaft), antworten die Routen mit 503 und einer
 // Notseite mit den Anbieterangaben, statt den Server zu stoppen.
 // ---------------------------------------------------------------------------
-const LEGAL_ROUTES = ['impressum', 'datenschutz', 'agb', 'widerruf', 'versand'];
+const LEGAL_ROUTES = ['impressum', 'datenschutz', 'agb', 'widerruf', 'versand', 'mitmachen'];   // mitmachen: Teilnahmebedingungen Galerie + Empfehlungsprogramm
 let legalMod = null;
 let legalWarned = false;
 async function legalModule() {
@@ -4041,7 +4227,7 @@ function robotsTxt() {
   return ['User-agent: *', 'Disallow: /admin', 'Disallow: /orders/', 'Disallow: /api/admin/', 'Disallow: /api/auth/', '',
     `Sitemap: ${oeffentlicheAdresse()}/sitemap.xml`, ''].join('\n');
 }
-/** sitemap.xml: Startseite und die fünf Rechtsseiten (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
+/** sitemap.xml: Startseite und die Rechtsseiten aus LEGAL_ROUTES (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
 function sitemapXml() {
   const base = oeffentlicheAdresse();
   const urls = ['/', ...LEGAL_ROUTES.map((r) => `/${r}`)].map((u) => `  <url><loc>${esc(base + u)}</loc></url>`);
@@ -4412,6 +4598,8 @@ async function handleCheckout(req, res) {
   if (paypalCap) { paypalCap.usedBy = orderId; paypalPending.delete(ppId); await saveCaptures(); }
   await mkdir(path.join(ORDERS, orderId), { recursive: true });
   const account = userFromReq(req);
+  // Empfehlungsprogramm: ?ref-Code aus dem Browser hier erneut geprüft (gültig, aktiv, nicht der Besteller selbst) → order.empfehlung
+  const empfehlung = empfehlungAusKasse(data.empfehlung, { account, customer });
   const order = {
     orderId,
     // Zugriffsschlüssel für Rechnung, Gutschrift und Modelldateien (siehe orderZugriff) — geht nur an die Kasse zurück
@@ -4455,6 +4643,7 @@ async function handleCheckout(req, res) {
     aktion: totals.aktion,       // aktionen[0] | null (Kompatibilität)
     invoiceNo: null, filesComplete: false,
     trackingNo: '', adminNote: '',
+    ...(empfehlung ? { empfehlung } : {}),   // { code, userId } — Provision entsteht erst beim Abschluss (provisionenFesthalten)
   };
   // Nichts zu zahlen (Gutschein/Guthaben deckt alles): bezahlt erst mit dem Abschluss (rechnungFesthalten) — bis dahin ist es
   // eine offene Kasse wie jede andere (nicht in der Druckwarteschlange, eine abgebrochene wird aufgeräumt)
@@ -4639,6 +4828,8 @@ async function handleComplete(req, res, id, url) {
     // Eine ausgestellte Rechnung wird nie neu geschrieben (GoBD) — ältere Bestellungen ohne completedAt behalten ihre Datei
     const invoiceFile = path.join(ORDERS, id, 'rechnung.html');
     if (!existsSync(invoiceFile)) await writeFileAtomic(invoiceFile, invoiceHTML(order));
+    // Empfehlungsprogramm: Provision je Position mit Satz und Grundlage von jetzt festhalten (auch nach einem abgebrochenen Abschluss)
+    if (order.provisionen === undefined) provisionenFesthalten(order);
     order.completedAt = order.invoiceAt || new Date().toISOString();   // = Rechnungsdatum auf dem Beleg
     await writeOrder(order);
   } finally { release(); }
@@ -4730,6 +4921,8 @@ const server = http.createServer(async (req, res) => {
         kontakt: { email: anfrageAntwortAdresse() },
         // Hersteller = Anbieter (dieselben Angaben wie im Impressum) — Herstellerangabe beim Produktangebot (GPSR Art. 19)
         anbieter: (({ name, owner, street, zip, city, country, email }) => ({ name: name || BRAND, owner, street, zip, city, country, email }))(settings.company || {}),
+        // Druckdatei-Download im Konfigurator (Admin → System; false = keine Download-Knöpfe) und Empfehlungsprogramm an/aus
+        stlDownload: settings.shop?.stlDownload !== false, empfehlung: empfehlungAktiv(),
       });
     }
     // --- Kundenkonten
@@ -4985,6 +5178,173 @@ const server = http.createServer(async (req, res) => {
         await mailer.queue({ to: { name, email: u.email }, subject: m.subject, text: m.text, html: m.html, kind: 'passwort-geaendert', ref: u.id });
       } catch (err) { console.error('Mail „Passwort geändert“ fehlgeschlagen:', err?.message || err); }
       return;
+    }
+
+    // --- Empfehlungsprogramm „Empfehlen & verdienen“ (Abschnitt „Empfehlungsprogramm“ oben, lib/empfehlung.js)
+    // Öffentlich: Code-Prüfung für ?ref — liefert NUR gültig + Anzeigename (eigener Code des angemeldeten Kontos: ungültig, eigener)
+    const mEmpfCode = p.match(/^\/api\/empfehlung\/([A-Za-z0-9-]{1,40})$/);
+    if (req.method === 'GET' && mEmpfCode) {
+      if (forgotLimited(`empf-pruef:${clientIp(req)}`, EMPF_PRUEF_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());
+      const u = empfehlungAktiv() ? teilnehmerMitCode(mEmpfCode[1]) : null;
+      const e = u ? empfehlerVon(u.id) : null;
+      if (!e) return send(res, 200, { ok: true, gueltig: false });
+      if (userFromReq(req)?.id === u.id) return send(res, 200, { ok: true, gueltig: false, eigener: true });
+      return send(res, 200, { ok: true, gueltig: true, code: e.code, alias: e.alias });
+    }
+    // Konto: Abschnitt lesen, Teilnahme starten/beenden, Auszahlung anfordern
+    if (p === '/api/auth/empfehlung' || p.startsWith('/api/auth/empfehlung/')) {
+      const u = userFromReq(req);
+      if (!u) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
+      if ((req.method === 'GET' || req.method === 'HEAD') && p === '/api/auth/empfehlung') return send(res, 200, await kontoEmpfehlung(u));
+      const aktion = { '/api/auth/empfehlung/start': 'start', '/api/auth/empfehlung/ende': 'ende', '/api/auth/empfehlung/auszahlung': 'auszahlung' }[p];
+      if (req.method === 'POST' && aktion) {
+        const body = await readJson(req, 16 * 1024);
+        if (!empfehlungAktiv()) return send(res, 409, { ok: false, code: 'aus', error: 'Das Empfehlungsprogramm ist gerade pausiert.' });
+        const e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
+        if (e?.gesperrt && aktion !== 'ende') return send(res, 403, { ok: false, code: 'gesperrt', error: 'Deine Teilnahme am Empfehlungsprogramm ist gesperrt – schreib mir bitte, wenn du Fragen dazu hast.' });
+        const ip = clientIp(req), jetzt = new Date().toISOString();
+        if (aktion === 'start' || aktion === 'ende') {
+          if (forgotLimited(`empf-konto:${ip}`, EMPF_KONTO_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());
+          if (aktion === 'ende') {
+            if (e?.aktiv) { e.aktiv = false; e.beendetAt = jetzt; await saveUsers(); console.log(`🤝 Empfehlungsprogramm: Konto ${u.id} hat die Teilnahme beendet (Code ${e.code} ungültig)`); }
+            return send(res, 200, await kontoEmpfehlung(u));
+          }
+          if (!u.emailVerifiedAt) return send(res, 403, { ok: false, code: 'email', error: 'Bitte bestätige zuerst deine E-Mail-Adresse – den Link findest du in deiner Willkommensmail oder oben über „Link erneut senden“.' });
+          if (body.bedingungen !== true) return send(res, 400, { ok: false, feld: 'bedingungen', error: 'Bitte bestätige, dass du die Teilnahmebedingungen gelesen hast und mindestens 18 Jahre alt bist.' });
+          const a = empf.aliasAus(body.alias);
+          if (a.error) return send(res, 400, { ok: false, feld: 'alias', error: a.error });
+          if (e?.aktiv) return send(res, 200, await kontoEmpfehlung(u));   // schon dabei (Doppelklick, zweiter Tab)
+          const alteCodes = [...(Array.isArray(e?.alteCodes) ? e.alteCodes : []), ...(e?.code ? [e.code] : [])].slice(-20);
+          u.empfehlung = {
+            code: empf.neuerCode(empfCodeBelegt, crypto.randomInt), aktiv: true, prozent: empf.eigenerSatz(e?.prozent), beigetretenAt: jetzt,
+            bedingungenFassung: empf.BEDINGUNGEN_FASSUNG, alias: a.alias, gesperrt: false, ...(alteCodes.length ? { alteCodes } : {}),
+          };
+          await saveUsers();
+          console.log(`🤝 Empfehlungsprogramm: Konto ${u.id} nimmt teil (Code ${u.empfehlung.code})`);
+          return send(res, 200, await kontoEmpfehlung(u));
+        }
+        // Auszahlung anfordern: als Guthaben-Code oder per Überweisung/PayPal (IBAN bzw. Adresse nur in dieser Anforderung)
+        if (!e) return send(res, 409, { ok: false, error: 'Du nimmst nicht am Empfehlungsprogramm teil.' });
+        const art = typeof body.art === 'string' && empf.AUSZAHLUNG_ARTEN[body.art] ? body.art : null;
+        if (!art) return send(res, 400, { ok: false, feld: 'art', error: 'Bitte wähle, wie du dein Geld bekommen möchtest.' });
+        const angaben = { art };
+        if (art === 'ueberweisung') {
+          const iban = typeof body.iban === 'string' ? body.iban.replace(/\s+/g, '').toUpperCase().slice(0, 40) : '';
+          if (!empf.ibanGueltig(iban)) return send(res, 400, { ok: false, feld: 'iban', error: 'Bitte prüf die IBAN – die Prüfziffer stimmt nicht.' });
+          const k = kontoName(typeof body.kontoinhaber === 'string' ? ohneFormatzeichen(body.kontoinhaber) : '');
+          if (k.error) return send(res, 400, { ok: false, feld: 'kontoinhaber', error: 'Bitte gib den Kontoinhaber an (2 bis 80 Zeichen).' });
+          angaben.ziel = iban; angaben.kontoinhaber = k.name;
+        } else if (art === 'paypal') {
+          const mail = typeof body.paypal === 'string' ? body.paypal.trim().toLowerCase().slice(0, 254) : '';
+          if (!isEmail(mail)) return send(res, 400, { ok: false, feld: 'paypal', error: 'Bitte gib die E-Mail-Adresse deines PayPal-Kontos an.' });
+          angaben.ziel = mail;
+        }
+        if (rateLimitReached(`empf-auszahlung:${u.id}`, EMPF_AUSZAHLUNG_MAX, TAG_MS) || rateLimitReached(`empf-auszahlung-ip:${ip}`, EMPF_AUSZAHLUNG_IP_MAX, STUNDE_MS)) {
+          return send(res, 429, { ok: false, error: 'Du hast heute schon mehrmals eine Auszahlung angefordert – bitte versuch es morgen noch einmal.' });
+        }
+        forgotLimited(`empf-auszahlung-ip:${ip}`, EMPF_AUSZAHLUNG_IP_MAX, STUNDE_MS);
+        forgotLimited(`empf-auszahlung:${u.id}`, EMPF_AUSZAHLUNG_MAX, TAG_MS);
+        const r = await auszahlungAnfordern(u, angaben);
+        if (r.error) return send(res, r.status || 409, { ok: false, error: r.error });
+        send(res, 200, await kontoEmpfehlung(u));
+        console.log(`🤝 Empfehlungsprogramm: Auszahlung ${r.auszahlung.id} über ${money(r.auszahlung.betrag)} angefordert (${art})`);
+        try {   // Meldung an den Shop (wie Anfragen: Admin-Adresse, sonst Firmen-Adresse)
+          const admins = adminEmpfaenger();
+          if (admins.length) {
+            const m = adminEmpfehlungAuszahlung({ auszahlung: r.auszahlung, teilnehmer: { name: u.name, email: u.email, code: e.code, alias: e.alias }, settings, baseUrl: baseUrlFor(settings) });
+            await mailer.queue({ to: admins, subject: m.subject, text: m.text, html: m.html, kind: 'admin-empfehlung', ref: r.auszahlung.id });
+          } else console.warn(`✉️  Auszahlung ${r.auszahlung.id}: keine Admin-Adresse eingetragen – steht nur im Admin unter „Empfehlungen“`);
+        } catch (err) { console.error(`Auszahlung ${r.auszahlung.id}: Meldung an den Shop fehlgeschlagen:`, err?.message || err); }
+        return;
+      }
+    }
+    // Admin: Bereich „Empfehlungen“ (Einstellungen, Teilnehmer, Auszahlungen, CSV)
+    if (p === '/api/admin/empfehlung' || p.startsWith('/api/admin/empfehlung/')) {
+      if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
+      if (req.method === 'GET' && p === '/api/admin/empfehlung') return send(res, 200, await adminEmpfehlung());
+      if (req.method === 'GET' && p === '/api/admin/empfehlung/auszahlungen.csv') {
+        const konto = (id) => { const u = users.find((x) => x.id === id); return u ? { name: u.name, email: u.email, code: u.empfehlung?.code } : null; };
+        const datum = (iso) => (iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleString('de-DE', { timeZone: TZ }) : '');
+        const liste = auszahlungen.slice().sort((a, b) => String(a.at).localeCompare(String(b.at)));
+        res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="formsam-auszahlungen.csv"', 'Cache-Control': 'no-store' });
+        return res.end(empf.auszahlungenCsv(liste, { teilnehmer: konto, datum }));
+      }
+      if (req.method === 'POST' && p === '/api/admin/empfehlung/einstellungen') {
+        const body = await readJson(req, 16 * 1024);
+        if (body.baseRev !== undefined && body.baseRev !== settings.rev) return send(res, 409, { ok: false, code: 'stand', error: 'Inzwischen geändert – bitte neu laden', rev: settings.rev });
+        let neu;
+        try { neu = empf.einstellungenAus(body.einstellungen, settings.empfehlung); } catch (err) { return send(res, err.httpCode || 400, { ok: false, error: err.message }); }
+        settings.empfehlung = neu;
+        settings.rev = (settings.rev || 0) + 1;
+        await saveSettings();
+        return send(res, 200, { ok: true, einstellungen: settings.empfehlung, rev: settings.rev });
+      }
+      if (req.method === 'POST' && p === '/api/admin/empfehlung/teilnehmer') {
+        const body = await readJson(req, 16 * 1024);
+        const u = typeof body.userId === 'string' ? users.find((x) => x.id === body.userId) : null;
+        if (!u || !u.empfehlung || typeof u.empfehlung !== 'object') return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
+        let prozent;
+        if (body.prozent !== undefined) {
+          if (body.prozent === null || body.prozent === '') prozent = null;
+          else { try { prozent = empf.prozentAus(body.prozent, 'Eigener Satz'); } catch (err) { return send(res, 400, { ok: false, error: err.message }); } }
+        }
+        if (body.gesperrt !== undefined && typeof body.gesperrt !== 'boolean') return send(res, 400, { ok: false, error: 'Sperre: an oder aus (true/false)' });
+        if (prozent !== undefined) u.empfehlung.prozent = prozent;
+        if (body.gesperrt !== undefined && body.gesperrt !== (u.empfehlung.gesperrt === true)) {
+          u.empfehlung.gesperrt = body.gesperrt;
+          if (body.gesperrt) u.empfehlung.gesperrtAt = new Date().toISOString(); else delete u.empfehlung.gesperrtAt;
+          console.log(`🤝 Empfehlungsprogramm: Teilnehmer ${u.id} ${body.gesperrt ? 'gesperrt' : 'entsperrt'}`);
+        }
+        await saveUsers();
+        return send(res, 200, await adminEmpfehlung());
+      }
+      if (req.method === 'POST' && p === '/api/admin/empfehlung/auszahlung') {
+        const body = await readJson(req, 16 * 1024);
+        const id = String(body.id || '').trim().toUpperCase();
+        if (!AUSZAHLUNG_ID_RE.test(id)) return send(res, 400, { ok: false, error: 'Ungültige Auszahlung' });
+        const aktion = ['ausgezahlt', 'guthaben', 'ablehnen'].includes(body.aktion) ? body.aktion : null;
+        if (!aktion) return send(res, 400, { ok: false, error: 'Unbekannte Aktion (ausgezahlt | guthaben | ablehnen)' });
+        const notiz = clipText(body.notiz, 300);
+        const art = aktion === 'ausgezahlt' ? (['ueberweisung', 'paypal'].includes(body.art) ? body.art : null) : null;
+        if (aktion === 'ausgezahlt' && !art) return send(res, 400, { ok: false, error: 'Bitte die Art der Auszahlung wählen (Überweisung oder PayPal) – für ein Guthaben den Knopf „Guthaben-Code erzeugen“ nehmen.' });
+        if (aktion === 'ablehnen' && !notiz) return send(res, 400, { ok: false, error: 'Bitte einen Grund für die Ablehnung angeben (Notiz).' });
+        let am = new Date().toISOString();
+        if (aktion === 'ausgezahlt' && body.datum !== undefined && body.datum !== null && body.datum !== '') {
+          const d = String(body.datum);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(Date.parse(`${d}T12:00:00Z`)) || d > heuteBerlin()) return send(res, 400, { ok: false, error: 'Datum der Auszahlung: JJJJ-MM-TT, nicht in der Zukunft' });
+          am = `${d}T12:00:00.000Z`;
+        }
+        const r = await mitAuszahlungen(async () => {
+          const a = auszahlungen.find((x) => x.id === id);
+          if (!a) return { status: 404, error: 'Auszahlung unbekannt' };
+          if (a.status !== 'offen') return { status: 409, error: `Diese Auszahlung ist schon ${empf.AUSZAHLUNG_STATUS[a.status] || a.status} – bitte neu laden.` };
+          let u = null;
+          if (aktion === 'ablehnen') { a.status = 'abgelehnt'; a.abgelehntAt = am; a.notiz = notiz; }
+          else if (aktion === 'ausgezahlt') { a.status = 'ausgezahlt'; a.ausgezahltAt = am; a.ausgezahltArt = art; if (notiz) a.notiz = notiz; }
+          else {
+            // Guthaben-Code über die vorhandene Guthaben-Logik (wie eine Gutschrift aus einer Reklamation): Restwert bleibt, gilt auch mit Aktion
+            u = users.find((x) => x.id === a.userId) || null;
+            if (!u) return { status: 409, error: 'Das Konto gibt es nicht mehr – bitte anders auszahlen oder ablehnen.' };
+            const code = newCouponCode();
+            settings.coupons.push({ code, type: 'fixed', value: euro(a.betrag), minOrder: 0, active: true, mitAktion: true, guthaben: true, note: `Auszahlung ${a.id} (Empfehlungsprogramm)` });
+            await saveSettings();
+            a.status = 'ausgezahlt'; a.ausgezahltAt = am; a.ausgezahltArt = 'guthaben'; a.guthabenCode = code; if (notiz) a.notiz = notiz;
+          }
+          await saveAuszahlungen();
+          return { a, u };
+        });
+        if (r.error) return send(res, r.status, { ok: false, error: r.error });
+        console.log(`🤝 Empfehlungsprogramm: Auszahlung ${r.a.id} ${r.a.status}${r.a.guthabenCode ? ` als Guthaben ${r.a.guthabenCode}` : ''}`);
+        send(res, 200, await adminEmpfehlung());
+        if (r.a.guthabenCode && r.u) {
+          try {
+            const name = kontoMailName(r.u.name);
+            const m = empfehlungGuthaben({ user: { name, email: r.u.email }, betrag: r.a.betrag, code: r.a.guthabenCode, settings, baseUrl: baseUrlFor(settings) });
+            await mailer.queue({ to: { name, email: r.u.email }, subject: m.subject, text: m.text, html: m.html, kind: 'empfehlung-guthaben', ref: r.a.id });
+          } catch (err) { console.error(`Auszahlung ${r.a.id}: Mail mit dem Guthaben-Code fehlgeschlagen:`, err?.message || err); }
+        }
+        return;
+      }
     }
 
     // --- Widerruf (elektronische Widerrufsfunktion): speichern, Bestellung zuordnen, bestätigen — Antwort immer gleich
@@ -5385,6 +5745,7 @@ const server = http.createServer(async (req, res) => {
       }
       try {
         if (patch.company !== undefined) company = sanitizeCompany({ ...settings.company, ...patch.company });
+        if (patch.shop?.stlDownload !== undefined && typeof patch.shop.stlDownload !== 'boolean') throw httpError(400, 'Shop-Angaben: Druckdatei-Download an oder aus (true/false)');
         if (patch.shop !== undefined) shop = sanitizeShop({ ...settings.shop, ...patch.shop });
         if (patch.legal !== undefined) legal = sanitizeLegal({ ...settings.legal, ...patch.legal });
         // Nummernkreise: nur echte Änderungen (siehe belegPraefixAusPatch) — ein veralteter Admin-Tab setzt nichts zurück
@@ -6080,6 +6441,8 @@ const server = http.createServer(async (req, res) => {
       const m = p.match(/^\/orders\/([^/]+)\/([^/]+)$/);
       const base = m ? m[2] : '';
       const allowed = base === 'rechnung.html' || base === 'gutschrift.html' || base === 'storno.html' || /\.(stl|3mf)$/i.test(base);
+      // Druckdatei-Download abgeschaltet (Admin → System): Druckdateien nur noch mit Admin-Anmeldung — Belege bleiben mit Schlüssel abrufbar
+      if (m && /\.(stl|3mf)$/i.test(base) && settings.shop?.stlDownload === false && !isAdmin(req)) return sendBelegFehler(res, 404);
       let order = null;
       if (m && allowed && ORDER_ID_RE.test(m[1])) { try { order = await readOrder(m[1]); } catch { order = null; } }
       const z = orderZugriff(req, url, order, dateiOffen);
@@ -6145,6 +6508,7 @@ try {
   loadLists();
   loadUsers();
   loadCaptures();
+  loadAuszahlungen();   // Empfehlungsprogramm: data/auszahlungen.json
 } catch (err) {
   if (!err?.startAbbruch) throw err;
   console.error(`\n❌ Start abgebrochen: ${err.message}.\n   Der Shop startet nicht mit leeren oder Standard-Daten – sonst wären Konten, Codes oder Einstellungen beim nächsten Speichern überschrieben.\n   ${SICHERUNG_HINWEIS}\n`);
@@ -6167,6 +6531,10 @@ loadCouponUse().catch((err) => console.error('Gutschein-Einlösungen/Belegnummer
   const anfragenLauf = () => anfragenAufraeumen().catch((err) => console.error('Anfragen aufräumen fehlgeschlagen:', err?.message || err));
   setTimeout(anfragenLauf, 2000).unref();
   setInterval(anfragenLauf, 24 * STUNDE_MS).unref();
+  // Empfehlungsprogramm: IBAN/PayPal-Adresse 30 Tage nach der Auszahlung aus der Anforderung löschen — beim Start und dann täglich
+  const zieleLauf = () => auszahlungsZieleLoeschen().catch((err) => console.error('Auszahlungsangaben löschen fehlgeschlagen:', err?.message || err));
+  setTimeout(zieleLauf, 2500).unref();
+  setInterval(zieleLauf, 24 * STUNDE_MS).unref();
   // Rechtsseiten früh laden, damit ein fehlendes/fehlerhaftes lib/legal.js gleich im Log steht (die Routen versuchen es erneut)
   legalModule().then((m) => {
     if (!m) return;
