@@ -1527,7 +1527,8 @@ function widerrufCard(o) {
 // Galerie-Entwürfe („Entwürfe zum Nachbestellen“ im Shop, server.js Abschnitt „Entwürfe-Galerie“)
 //   GET  /api/admin/galerie → { ok, eintraege: [{ id, code, titel, beschreibung, alias, ownerUserId, status, ablehnGrund, hervorgehoben, sort, bild,
 //        bildAt, bildUrl (null = kein Bild → nicht freigebbar), ki, likes, bestellt, createdAt, freigegebenAt, konto: { name, email, bestaetigt }
-//        | { geloescht } | null, config (config.text = Gravur, wird öffentlich), teilenUrl, gleich: [{ id, titel, status, wer }] }], bilder: [Pfade] }
+//        | { geloescht } | null, config (config.text = Gravur, wird öffentlich), teilenUrl, gleich: [{ id, titel, status, wer }], gleicheForm (andere
+//        Farbe, sonst gleich) }], bilder: [Pfade] }
 //   POST /api/admin/galerie { id, aktion: freigeben | ablehnen (grund) | verstecken | bearbeiten (titel, beschreibung, alias, bild: null = eigenes
 //        Bild | '#code' = Vorschaubild des Codes übernehmen | Pfad, sort, hervorgehoben) | loeschen } · POST /api/admin/galerie-neu { code, titel, beschreibung, bild }
 // Texte aus Kundenkonten (Titel, Beschreibung, Anzeigename, Konto) nur maskiert; Aktionen über data-Attribute (eigener Klick-Hörer unten).
@@ -1551,8 +1552,9 @@ async function loadGalerieAdmin() {
   renderGalerieAdmin();
 }
 /** Bildauswahl: e = Eintrag (Bearbeiten: „Eigenes Bild“ bzw. „kein Bild“ und „Vorschaubild des Codes übernehmen“), ohne e = neuer Shop-Entwurf */
+// Freigegeben ohne eigenes Bild: keine Option „— noch kein Bild —“ (der Server lehnt ein Speichern ohne Bild ab — freigegeben heißt mit Bild)
 const gaBildOptionen = (wahl, e = null) => (e
-  ? [`<option value=""${!wahl ? ' selected' : ''}>${e.bildAt ? 'Eigenes Bild des Entwurfs' : '— noch kein Bild —'}</option>`, '<option value="#code">Vorschaubild des Design-Codes übernehmen (Kopie)</option>']
+  ? [...(e.bildAt || e.status !== 'frei' || !wahl ? [`<option value=""${!wahl ? ' selected' : ''}>${e.bildAt ? 'Eigenes Bild des Entwurfs' : '— noch kein Bild —'}</option>`] : []), '<option value="#code">Vorschaubild des Design-Codes übernehmen (Kopie)</option>']
   : ['<option value="" selected>Vorschaubild des Design-Codes (Kopie)</option>'])
   .concat(GA_BILDER.map((p) => `<option value="${esc(p)}"${p === wahl ? ' selected' : ''}>${p.startsWith('/img/gallery/') ? 'Foto' : 'Formenkarte'}: ${esc(gaBildName(p))}</option>`)).join('');
 function gaItemHTML(e) {
@@ -1575,6 +1577,11 @@ function gaItemHTML(e) {
   // Gravur wird mit dem Entwurf öffentlich (Namen/Daten Dritter → ablehnen); gleiche Vase in einem anderen Eintrag (fremdes Design?)
   const gravur = String(e.config?.text ?? '').trim();
   const gleich = (Array.isArray(e.gleich) ? e.gleich : []).map((x) => `„${esc(x.titel)}“ (${esc(x.wer)}, ${esc(GA_STATUS[x.status] || x.status)})`).join(', ');
+  const gleicheForm = (Array.isArray(e.gleicheForm) ? e.gleicheForm : []).map((x) => `„${esc(x.titel)}“ (${esc(x.wer)}, ${esc(GA_STATUS[x.status] || x.status)})`).join(', ');
+  // Merkmale zum Abgleich mit dem Bild (das eigene Bild kommt aus dem Browser der Einreicherin und kann etwas anderes zeigen)
+  const c = e.config || {};
+  const farbe = (colors || []).find((x) => x.id === c.color)?.name || c.color || '';
+  const merkmale = [PRESETS[c.preset] || c.preset, PATTERNS[c.pattern] || c.pattern, c.height ? `${String(Math.round(c.height) / 10).replace('.', ',')} cm` : '', farbe].filter(Boolean).map(esc).join(' · ');
   return `<div class="wr-item ga-item ${esc(e.status)}" id="ga-${id}">
       ${e.bildUrl ? `<img src="${esc(e.bildUrl)}" alt="" loading="lazy">` : '<div class="ga-ohne-bild">⚠️ kein Bild</div>'}
       <div>
@@ -1583,10 +1590,12 @@ function gaItemHTML(e) {
         <div class="wr-who">${wer}<br><span class="muted">Design-Code:</span> <a href="/?d=${encodeURIComponent(e.code)}" target="_blank" rel="noopener">${esc(gaCode(e.code))}</a>
           · <span class="muted">eingereicht ${fmtDT(e.createdAt)}${e.freigegebenAt ? ` · freigegeben ${fmtDT(e.freigegebenAt)}` : ''}</span>${e.ki ? ' · <span class="muted">Bild: KI-Inszenierung</span>' : ''}
           ${e.status === 'frei' ? ` · <a href="${esc(e.teilenUrl)}" target="_blank" rel="noopener">Teilen-Seite</a>` : ''}</div>
+        ${merkmale ? `<div class="ga-merkmale"><b>${merkmale}</b>${e.ownerUserId && e.bildAt && !e.bild ? ' <span class="muted">– das Bild stammt aus dem Browser der Einreicherin: bitte mit dem Design vergleichen (Design-Code öffnen)</span>' : ''}</div>` : ''}
         ${e.beschreibung ? `<div class="wr-msg">${esc(e.beschreibung)}</div>` : ''}
         ${gravur ? `<div class="ga-gravur">✒️ Gravur (wird öffentlich gezeigt): <b>„${esc(gravur)}“</b></div>` : ''}
         ${!e.bildUrl ? '<div class="ga-warn">⚠️ Noch kein Bild – vor der Freigabe unter „Bearbeiten“ eines wählen oder das Vorschaubild des Design-Codes übernehmen.</div>' : ''}
         ${gleich ? `<div class="ga-warn">⚠️ Gleicher Entwurf wie ${gleich} – ein Design steht nur einmal in der Galerie; ist es ein fremdes Design, ablehnen.</div>` : ''}
+        ${gleicheForm ? `<div class="ga-warn">⚠️ Gleiche Form wie ${gleicheForm}, nur in anderer Farbe – ein bloß umgefärbter fremder oder formsam-Entwurf ist kein eigener Entwurf (ablehnen).</div>` : ''}
         ${e.status === 'abgelehnt' && e.ablehnGrund ? `<p class="muted" style="margin-top:6px;font-size:.82rem">Abgelehnt: ${esc(e.ablehnGrund)}</p>` : ''}
         <div class="wr-foot">
           ${e.status !== 'frei' ? `<button class="mini acc" data-ga-id="${id}" data-ga-akt="freigeben"${e.bildUrl ? '' : ' disabled title="Erst ein Bild wählen (Bearbeiten)"'}>✓ ${e.status === 'versteckt' ? 'Wieder zeigen' : 'Freigeben'}</button>` : `<button class="mini ghost" data-ga-id="${id}" data-ga-akt="verstecken">🙈 Verstecken</button>`}
@@ -2733,7 +2742,10 @@ async function saveSettings() {
   $('#save-btn').disabled = true;
   const aenderungenVorher = AENDERUNGEN;
   try {
-    const r = await api('/api/admin/settings', { method: 'POST', body: JSON.stringify(patch) });
+    // Zugangsdaten (SMTP, öffentliche Adresse, PayPal-Zugang, Wartungs-Kennwort) ändert der Inhaber nur mit frischer Anmeldung —
+    // sonst fragt der Server nach (code 'bestaetigen'): kurz Passwort oder Passkey bestätigen, dann wird derselbe Stand noch einmal gesendet
+    const r = await mitBestaetigung('Zugangsdaten ändern', () => api('/api/admin/settings', { method: 'POST', body: JSON.stringify(patch) }));
+    if (!r.ok && r.abgebrochen) { toast(r.error, 'info'); return; }
     if (!r.ok && r.code === 'stand') return einstellungenKonflikt(r);
     if (!r.ok) throw new Error(r.error || 'Speichern fehlgeschlagen');
     delete patch.baseRev;

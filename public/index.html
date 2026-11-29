@@ -348,6 +348,7 @@
   <div class="wrap">
     <h2 class="section-title" id="ew-titel">Entwürfe zum Nachbestellen</h2>
     <p class="section-sub">Im Konfigurator gestaltet – von der Community und von mir. So bestellen oder nach deinem Geschmack anpassen.</p>
+    <p class="ew-filter" id="ew-filter" role="status" hidden></p><!-- Ersteller-Seite (/?von=…): „Entwürfe von …“, Teilen, alle zeigen -->
     <div class="seg ew-sort" role="group" aria-label="Entwürfe sortieren"><button type="button" class="pattern-btn active" data-ew-sort="beliebt" aria-pressed="true">Beliebt</button><button type="button" class="pattern-btn" data-ew-sort="neu" aria-pressed="false">Neu</button></div>
     <div class="ew-grid" id="ew-grid"></div>
     <p class="ew-fuss"><button type="button" class="btn btn-ghost" id="ew-mehr" hidden>Mehr zeigen</button></p>
@@ -355,6 +356,21 @@
   </div>
 </section>
 
+<!-- Mit formsam Geld verdienen (js/empfehlung.js geldAbschnitt): nur bei laufendem Empfehlungsprogramm (/api/pricing → empfehlungSaetze),
+     Sätze aus den Einstellungen — bis dahin verborgen, darüber und darunter verschiebt sich nichts. Nach den Entwürfen, vor der Story -->
+<section id="geld-verdienen" class="steps-band geld-band" aria-labelledby="geld-titel" hidden>
+  <div class="wrap">
+    <p class="eyebrow">Empfehlen &amp; verdienen</p><h2 class="section-title" id="geld-titel">Mit <span class="nm">formsam</span> Geld verdienen.</h2>
+    <p class="section-sub geld-saetze" id="geld-saetze"></p>
+    <div class="grid3" id="geld-steps">
+      <div class="step"><div class="step-num">1</div><h3>Konto anlegen und mitmachen</h3><p>Registrieren, E-Mail-Adresse bestätigen und im Konto bei „Empfehlen &amp; verdienen“ mitmachen – du bekommst deinen persönlichen Link.</p></div>
+      <div class="step"><div class="step-num">2</div><h3>Entwurf einreichen oder Link teilen</h3><p>Zeig deine Vase bei den „Entwürfen zum Nachbestellen“ oder teile deinen Link mit Freunden, im Blog oder in sozialen Netzwerken.</p></div>
+      <div class="step"><div class="step-num">3</div><h3>Bei Bestellungen Anteil bekommen</h3><p>Wird darüber bestellt, bekommst du deinen Anteil – als Guthaben für den Shop oder per Überweisung bzw. PayPal.</p></div>
+    </div>
+    <p class="tiny geld-fuss">Am Preis für die Bestellenden ändert das nichts. Teilst du deinen Link in sozialen Netzwerken, kennzeichne den Beitrag bitte als Werbung (z. B. „Anzeige“).<br>
+      <a href="/mitmachen">Teilnahmebedingungen</a> · <a href="/?konto" data-geld-konto>Zum Konto</a></p>
+  </div>
+</section>
 
 <!-- Über formsam: Geschichte in Julians Worten (Desktop und Handy an derselben Stelle: nach der Galerie und den Entwürfen, vor den FAQ) -->
 <section id="story" class="story-band" aria-labelledby="story-title">

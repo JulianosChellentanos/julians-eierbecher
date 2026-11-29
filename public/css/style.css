@@ -1626,3 +1626,25 @@ body.stl-aus .mobile-bar { grid-template-columns: auto 44px minmax(0, 1fr); }
   .ew-m-bild { max-width: 320px; width: 100%; margin: 0 auto; }
   .ew-m-sozial .tiny { margin-left: 0; flex-basis: 100%; }
 }
+
+/* ---------- Ersteller-Seiten („Mehr von …“, /?von=…) und „Mit formsam Geld verdienen“ (#geld-verdienen, js/empfehlung.js) ---------- */
+.ew-filter { margin: -6px 0 18px; font-size: 0.9rem; color: var(--ink-soft); }
+.ew-filter b { color: var(--ink); }
+.ew-filter .linkbtn { font-size: inherit; }
+.ew-mehr-von { align-self: flex-start; font-size: 0.78rem; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 2px; }
+.ew-mehr-von:hover, .ew-mehr-von-inline:hover { color: var(--accent-dark); }
+.ew-mehr-von-inline { color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.ew-acc-seite a { overflow-wrap: anywhere; }
+.geld-band .section-title { margin-bottom: 12px; }
+.geld-band .section-sub { margin: 0 auto 34px; text-align: center; }
+.geld-band .geld-fuss { margin-top: 28px; text-align: center; color: var(--ink-soft); line-height: 1.6; }
+.geld-band .geld-fuss a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 700px) {
+  .ew-filter { margin: 0 0 12px; font-size: 0.82rem; }
+  .geld-band { padding: 24px 0 36px; }
+  .geld-band .section-sub { margin: 0 0 14px; font-size: 12px; text-align: left; }
+  .geld-band #geld-steps { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px; }
+  .geld-band .geld-fuss { margin-top: 14px; text-align: left; }
+}
+/* „Lieferzeit: 5–8 Werktage“ in den Schritten: nie nach dem Strich umbrechen (Handy 360 px) — wie in der Trust-Zeile */
+.step [data-lieferzeit] { white-space: nowrap; }

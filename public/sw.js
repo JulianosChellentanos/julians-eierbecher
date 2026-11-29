@@ -5,7 +5,8 @@
 // wird — der Wechsel verwirft beim Aktivieren alle alten Caches.
 // v2: Modellberechnung im Hintergrund-Thread (model-worker.js), neue Module → alte Caches verwerfen
 // v3: Startseite offline → Offline-Seite statt gespeicherter Hülle; /img/studio, /img/brand, /img/icons stale-while-revalidate
-const VERSION = 'formsam-v3';
+// v4: Teilnahmebedingungen /mitmachen wie die übrigen Rechtsseiten; Entwürfe-Seiten (/entwuerfe, /e/<id>, /von/<Kennung>) nur übers Netz
+const VERSION = 'formsam-v4';
 const IMMUTABLE_CACHE = VERSION + '-immutable';
 const DYNAMIC_CACHE = VERSION + '-dynamic';
 const KNOWN_CACHES = [IMMUTABLE_CACHE, DYNAMIC_CACHE];
@@ -23,7 +24,9 @@ const SWR_PREFIXES = ['/css/', '/js/'];
 const NEVER_PREFIXES = ['/api/', '/orders/', '/admin', '/sw.js', '/robots.txt', '/sitemap.xml'];
 // Eigene Seiten des Servers (Rechtstexte, lib/legal.js): Network-First unter ihrer EIGENEN Adresse — nie auf die App-Shell „/“
 // umbiegen (sonst zeigte /impressum offline wie online den Shop); offline ohne Kopie im Cache → Offline-Seite
-const PAGE_PATHS = ['/impressum', '/datenschutz', '/agb', '/widerruf', '/versand'];
+const PAGE_PATHS = ['/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'];
+// Galerie: /entwuerfe (Startseite mit Sprung zum Bereich), Teilen-Seiten /e/<id> und Ersteller-Seiten /von/<Kennung> (leiten sofort in
+// den Shop weiter, mit ?ref) gehen als Seitenaufrufe außerhalb der App-Shell unverändert ans Netz — nie gespeichert, offline die Offline-Seite
 
 const OFFLINE_HTML = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8">

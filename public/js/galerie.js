@@ -1,6 +1,9 @@
 // formsam — „Entwürfe zum Nachbestellen“ (Entwürfe-Galerie): freigegebene Entwürfe aus Kundenkonten und vom Shop als Karten mit Herz,
 // Teilen und Direktbestellung; Detail-Dialog (auch über /?entwurf=<id> bzw. die Teilen-Adresse /e/<id>), Einreichen aus dem
-// Design-Code-Dialog („In der Galerie zeigen“) und „Meine Entwürfe in der Galerie“ im Konto.
+// Design-Code-Dialog („In der Galerie zeigen“) und „Meine Entwürfe in der Galerie“ im Konto. Ersteller-Seiten: /von/<Kennung> (Server) →
+// /?von=<Kennung> zeigt im Bereich nur die Entwürfe dieser Person („Mehr von <Anzeigename>“ an Karten und im Detail, „Deine Seite“ im Konto).
+// Empfehlungscode des Erstellers (Server liefert ihn nur, wenn er am Empfehlungsprogramm teilnimmt): geht beim Öffnen über einen Link
+// (/?entwurf=, /?von=) an js/empfehlung.js — gleiche Prüfung und Speicherung wie ein ?ref-Link (ein ?ref in der Adresse geht vor).
 // Server: GET /api/galerie (?sort=beliebt|neu&von&anzahl), GET /api/galerie/<id>, POST /api/galerie/<id>/like ({ an }),
 // POST /api/galerie/einreichen, GET /api/galerie/meine, POST /api/galerie/<id>/zurueckziehen (server.js, Abschnitt „Entwürfe-Galerie“).
 // Alle Texte aus Konten (Titel, Beschreibung, Anzeigename) kommen nur maskiert (esc) ins HTML.
@@ -13,6 +16,7 @@ import { openAnfrage } from './anfrage.js';
 import { produktAktiv } from './produkte.js';
 import { PRODUCTS, PATTERNS } from './geometry.js';
 import { galerieSig } from './galerie-regel.js';
+import { empfehlungAusLink } from './empfehlung.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -27,11 +31,16 @@ let mehr = false, laedt = false, gesamt = 0;
 let quelle = null;         // im Konfigurator geöffneter Entwurf { id, sig } — „In den Warenkorb“ hängt die galerieId nur unverändert an
 let offen = null;          // im Detail-Dialog gezeigter Eintrag
 let einBild = null;        // Bild des Entwurfs im Einreichen-Dialog: Promise → data-URL bzw. '' (wird mit eingereicht)
+let filterVon = null;      // Ersteller-Filter { kennung, name, anzahl, eigene } (/?von=<Kennung>, „Mehr von …“) oder null = alle
 
 // ---------------------------------------------------------------------------
 // Hilfen
 // ---------------------------------------------------------------------------
 const teilenLink = (id) => `${location.origin}/e/${encodeURIComponent(id)}`;
+const erstellerLink = (k) => `/von/${encodeURIComponent(k)}`;
+/** „Mehr von <Anzeigename>“ (Kundenentwürfe mit Ersteller-Seite; nicht, solange schon nur diese Person gezeigt wird) */
+const mehrVonHTML = (e, cls = 'ew-mehr-von') => (e.ersteller && e.von && filterVon?.kennung !== e.ersteller
+  ? `<a class="${cls}" href="${esc(erstellerLink(e.ersteller))}" data-ew-von="${esc(e.ersteller)}">Mehr von ${esc(e.von)} →</a>` : '');
 const vonText = (e) => (e.von ? `von ${e.von}` : 'formsam-Entwurf');
 const farbeVon = (e) => colorByRef(e.config?.color, null);
 /** Farbname wie im Konfigurator („Gold (metallic)“) — Warenkorb, Kasse und Rechnung nennen ihn so */
@@ -101,6 +110,7 @@ function karteHTML(e) {
       <p class="ew-von">${esc(vonText(e))} · ${esc(kurzMerkmale(e))}</p>
       <p class="ew-preis">${preisHTML(e)}${e.bestellt > 0 ? `<span class="ew-bestellt">${e.bestellt}-mal bestellt</span>` : ''}</p>
       <div class="ew-btns">${kaufKnopf(e)}<button type="button" class="btn btn-ghost" data-ew-anpassen="${esc(e.id)}">Anpassen</button></div>
+      ${mehrVonHTML(e)}
     </div>
   </article>`;
 }
@@ -114,14 +124,26 @@ function render() {
   const m = $('#ew-mehr');
   if (m) { m.hidden = !mehr; m.textContent = `Mehr zeigen (${Math.max(0, gesamt - liste.length)})`; }
   $$('[data-ew-sort]').forEach((b) => { const an = b.dataset.ewSort === sortierung; b.classList.toggle('active', an); b.setAttribute('aria-pressed', String(an)); });
+  const f = $('#ew-filter');
+  if (f) {
+    f.hidden = !filterVon;
+    f.innerHTML = filterVon ? `${filterVon.eigene ? 'Deine Entwürfe' : `Entwürfe von <b>${esc(filterVon.name)}</b>`} (${filterVon.anzahl}) · <button type="button" class="linkbtn" data-ew-share-von="${esc(filterVon.kennung)}">↗ Teilen</button> · <button type="button" class="linkbtn" data-ew-alle>Alle Entwürfe zeigen</button>` : '';
+  }
 }
 async function laden({ neu = false } = {}) {
   if (laedt) return;
   laedt = true;
   const von = neu ? 0 : liste.length;
-  const r = await api(`/api/galerie?sort=${sortierung}&von=${von}&anzahl=${SEITE}`);
+  const r = await api(`/api/galerie?sort=${sortierung}&von=${von}&anzahl=${SEITE}${filterVon ? `&ersteller=${encodeURIComponent(filterVon.kennung)}` : ''}`);
   laedt = false;
+  if (!r.ok && filterVon && r.status === 404) {
+    // Ersteller-Seite gibt es nicht (mehr) — alle Entwürfe zeigen
+    filterVon = null; vonAusAdresseEntfernen();
+    showToast('Diese Entwürfe gibt es nicht (mehr) in der Galerie – hier sind andere.', 5000);
+    return laden({ neu: true });
+  }
   if (!r.ok) { if (neu && !liste.length) render(); return; }
+  if (filterVon && r.ersteller) filterVon = { ...filterVon, ...r.ersteller };
   const neue = Array.isArray(r.eintraege) ? r.eintraege : [];
   liste = neu ? neue : [...liste, ...neue.filter((x) => !liste.some((y) => y.id === x.id))];
   mehr = !!r.mehr; gesamt = Number(r.gesamt) || liste.length;
@@ -130,8 +152,9 @@ async function laden({ neu = false } = {}) {
 /** Nach An-/Abmeldung: Herzen und „eigener Entwurf“ neu (die Liste bleibt so lang wie bisher) */
 async function neuLaden() {
   const n = Math.max(SEITE, liste.length);
-  const r = await api(`/api/galerie?sort=${sortierung}&von=0&anzahl=${Math.min(24, n)}`);
+  const r = await api(`/api/galerie?sort=${sortierung}&von=0&anzahl=${Math.min(24, n)}${filterVon ? `&ersteller=${encodeURIComponent(filterVon.kennung)}` : ''}`);
   if (!r.ok) return;
+  if (filterVon && r.ersteller) filterVon = { ...filterVon, ...r.ersteller };
   liste = r.eintraege || []; mehr = !!r.mehr; gesamt = Number(r.gesamt) || liste.length;
   render();
   if (offen) { const e = liste.find((x) => x.id === offen.id); if (e) { offen = e; detailRender(); } }
@@ -206,6 +229,34 @@ async function teilen(id, btn) {
   if (btn) { const alt = btn.textContent; btn.textContent = ok ? '✓' : '!'; setTimeout(() => { btn.textContent = alt; }, 1600); }
   meldung(ok ? '🔗 Link kopiert – teil ihn, wo du magst.' : `Link: ${url}`);
 }
+/** Ersteller-Seite teilen (/von/<Kennung> — Vorschau für soziale Netzwerke, gibt ggf. den Empfehlungscode weiter) */
+async function teilenVon(kennung, name, btn) {
+  const url = `${location.origin}${erstellerLink(kennung)}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: `Entwürfe von ${name || 'formsam'} – formsam`, text: `Schau mal: Vasen von ${name || 'formsam'} bei formsam – so bestellen oder selbst anpassen.`, url }); return; } catch (err) { if (err?.name === 'AbortError') return; }
+  }
+  const ok = await copyText(url);
+  if (btn) { const alt = btn.textContent; btn.textContent = ok ? '✓ kopiert' : '!'; setTimeout(() => { btn.textContent = alt; }, 1600); }
+  meldung(ok ? '🔗 Link kopiert – teil ihn, wo du magst.' : `Link: ${url}`);
+}
+/** ?von aus der Adresse nehmen (Filter aufgehoben) */
+function vonAusAdresseEntfernen() {
+  try { const u = new URL(location.href); if (u.searchParams.has('von')) { u.searchParams.delete('von'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } } catch { /* alte Browser */ }
+}
+/** Nur die Entwürfe einer Person zeigen (Klick auf „Mehr von …“, /?von=<Kennung>) bzw. wieder alle (kennung null) */
+async function filterSetzen(kennung, { name = '', adresse = true } = {}) {
+  detailSchliessen();
+  filterVon = kennung ? { kennung, name, anzahl: 0, eigene: false } : null;
+  if (adresse) {
+    try {
+      const u = new URL(location.href);
+      if (kennung) u.searchParams.set('von', kennung); else u.searchParams.delete('von');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    } catch { /* alte Browser */ }
+  }
+  await laden({ neu: true });
+  zumBereich();
+}
 /** Für „In den Warenkorb“ im Konfigurator: Kennung des dort geöffneten Galerie-Entwurfs, solange das Design unverändert ist, sonst null */
 export function galerieIdFuer(config, farbe) {
   if (!quelle) return null;
@@ -248,7 +299,7 @@ function detailRender() {
   $('#ew-m-titel').textContent = e.titel;
   box.innerHTML = `<div class="ew-m-bild">${bildHTML(e, true)}</div>
     <div class="ew-m-text">
-      <p class="ew-von">${esc(vonText(e))}${e.bestellt > 0 ? ` · ${e.bestellt}-mal bestellt` : ''}</p>
+      <p class="ew-von">${esc(vonText(e))}${e.bestellt > 0 ? ` · ${e.bestellt}-mal bestellt` : ''}${mehrVonHTML(e) ? ` · ${mehrVonHTML(e, 'ew-mehr-von-inline')}` : ''}</p>
       ${e.beschreibung ? `<p class="ew-m-beschr">${esc(e.beschreibung)}</p>` : ''}
       <p class="ew-m-merkmale"><b>${esc(itemTitle(it))}</b><br><small>${esc(itemSub(it))}</small></p>
       <p class="ew-preis">${preisHTML(e)}</p>
@@ -279,6 +330,7 @@ async function ausAdresse() {
     return true;
   }
   detailOeffnen(e);
+  if (e.ref) empfehlungAusLink(e.ref);   // Teilen-Link ohne eigenes ?ref: Code des Erstellers (nur Teilnehmer, vom Server geprüft)
   return true;
 }
 
@@ -351,7 +403,10 @@ async function kontoRender() {
   if (!r.ok) { box.hidden = true; return; }
   const eig = r.eintraege || [];
   box.hidden = false;
-  box.innerHTML = `<h3>🖼️ Meine Entwürfe in der Galerie</h3>` + (eig.length ? eig.map((e) => `
+  // eigene Seite mit allen freigegebenen Entwürfen (/von/<Kennung>) — mit Teilnahme am Empfehlungsprogramm zählt sie wie der eigene Link
+  const seite = r.seite?.url ? `<p class="tiny ew-acc-seite" style="text-align:left">🔗 Deine Seite mit allen freigegebenen Entwürfen: <a href="${esc(r.seite.url)}" data-ew-acc-seite>${esc(location.host + r.seite.url)}</a>
+      · <button type="button" class="linkbtn" data-ew-share-von="${esc(r.seite.url.split('/').pop())}" data-name="${esc(r.seite.name || '')}">↗ Teilen</button>${r.empfehlung ? '<br>Teilst du sie oder einen Entwurf, zählt der Link wie dein Empfehlungslink („Empfehlen &amp; verdienen“ unten).' : ''}</p>` : '';
+  box.innerHTML = `<h3>🖼️ Meine Entwürfe in der Galerie</h3>${seite}` + (eig.length ? eig.map((e) => `
     <div class="acc-order ew-acc" data-ew-acc="${esc(e.id)}">
       ${e.bild ? `<img src="${esc(e.bild)}" alt="" width="48" height="48" loading="lazy" data-ew-img>` : platzhalterHTML(null)}
       <div class="ew-acc-main"><b>${esc(e.titel)}</b><br><small>${STATUS_ICON[e.status] || ''} ${esc(e.statusText)} · ♥ ${e.likes} · ${e.bestellt}-mal bestellt · als „${esc(e.alias || '')}“</small>
@@ -378,9 +433,14 @@ export function initGalerie(opts = {}) {
   hooks = opts;
   if (!$('#entwuerfe')) return;
   document.addEventListener('click', (ev) => {
-    const t = ev.target.closest?.('[data-ew-like],[data-ew-cart],[data-ew-anpassen],[data-ew-share],[data-ew-open],[data-ew-sort],[data-galerie-einreichen],[data-ew-acc-share],[data-ew-acc-weg],[data-ew-acc-open],[data-ew-sprung]');
+    const t = ev.target.closest?.('[data-ew-like],[data-ew-cart],[data-ew-anpassen],[data-ew-share],[data-ew-open],[data-ew-sort],[data-galerie-einreichen],[data-ew-acc-share],[data-ew-acc-weg],[data-ew-acc-open],[data-ew-sprung],[data-ew-von],[data-ew-alle],[data-ew-share-von],[data-ew-acc-seite]');
     if (!t) return;
     const d = t.dataset;
+    // „Mehr von …“: auf der Seite filtern (kein Neuladen — das 3D-Studio bleibt); Strg/Cmd-Klick öffnet die Ersteller-Seite wie ein Link
+    if (d.ewVon) { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); const e = liste.find((x) => x.ersteller === d.ewVon) || offen; return filterSetzen(d.ewVon, { name: e?.von || '' }); }
+    if (t.hasAttribute('data-ew-alle')) return filterSetzen(null);
+    if (d.ewShareVon) return teilenVon(d.ewShareVon, d.name || filterVon?.name || '', t);
+    if (t.hasAttribute('data-ew-acc-seite')) { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); $('#account-modal')?.close(); return filterSetzen(t.getAttribute('href').split('/').pop()); }
     // Fußzeile, Hinweis im Konfigurator: auf der Seite springen statt neu zu laden (das 3D-Studio bliebe sonst nicht erhalten)
     if (t.hasAttribute('data-ew-sprung')) { if (!$('#entwuerfe')?.hidden) { ev.preventDefault(); zumBereich(); } return; }
     if (d.ewLike) return herz(d.ewLike);
@@ -414,7 +474,10 @@ export function initGalerie(opts = {}) {
   window.addEventListener('ovju:abgemeldet', () => neuLaden());
   // Aktion beginnt/endet (aktion.js): Kartenpreise neu zeichnen
   onAktionEnde(() => render());
+  const vonStart = (new URL(location.href).searchParams.get('von') || '').trim().toUpperCase();
+  if (/^[A-Z0-9]{8}$/.test(vonStart)) filterVon = { kennung: vonStart, name: '', anzahl: 0, eigene: false };
   laden({ neu: true }).then(async () => {
+    if (filterVon) { zumBereich(); if (filterVon.ref) empfehlungAusLink(filterVon.ref); }
     const ausLink = await ausAdresse();
     // /entwuerfe (Link aus Mails, sozialen Netzwerken, von anderen Seiten): direkt zum Bereich
     if (!ausLink && /^\/entwuerfe\/?$/.test(location.pathname)) zumBereich();

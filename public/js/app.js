@@ -1379,7 +1379,7 @@ function markActiveFont() {
     x.disabled = !ok; if (!ok) x.title = 'Dieser Stil braucht eine kräftigere Schrift';
   });
   const st = TEXT_STYLES[state.textStyle] || TEXT_STYLES.gestanzt;
-  $('#style-hint').textContent = `${st.label}: ${st.hint}`;
+  $('#style-hint').textContent = `${st.label}: ${stilHinweis(st)}`;
   $('#text-color-box').hidden = state.textStyle !== 'farbe';
   farbschriftHinweis();
   // Schriftgröße = Großbuchstabenhöhe; Untergrenze je Schrift (feine Schriften brauchen mehr Höhe)
@@ -1388,13 +1388,15 @@ function markActiveFont() {
   if (state.textSize < minCap) { state.textSize = minCap; sl.value = minCap; $('#s-textsize-val').textContent = `${mmText(minCap)} mm`; }
   sliderFill(sl); // auch ohne Klemmen: die Untergrenze hat sich geändert
 }
+/** Hinweis eines Gravur-Stils — ohne Druckdatei-Download (Admin → System) ohne das Dateiformat („3MF“ ist dann nur Fachjargon) */
+const stilHinweis = (st) => (downloadErlaubt() ? st.hint : st.hint.replace(/,\s*3MF\)/, ')'));
 function renderStyleRow() {
   // Farbschrift kostet extra (zweites Filament) — Betrag aus /api/pricing als Badge am Chip
   const fs = Math.max(0, Number(getPricing()?.farbschrift) || 0);
   $('#style-row').innerHTML = Object.entries(TEXT_STYLES).map(([id, st]) => {
     const sur = id === 'farbe' ? fs : 0;
     return `
-    <button class="style-chip" data-style="${id}" title="${st.hint}${sur > 0 ? ' · ' + fmtPlus(sur) + ' je Stück' : ''}"><span class="sc-ic">${st.icon || '✒️'}</span>${st.label}${sur > 0 ? `<span class="sur">${fmtPlus(sur)}</span>` : ''}</button>`;
+    <button class="style-chip" data-style="${id}" title="${stilHinweis(st)}${sur > 0 ? ' · ' + fmtPlus(sur) + ' je Stück' : ''}"><span class="sc-ic">${st.icon || '✒️'}</span>${st.label}${sur > 0 ? `<span class="sur">${fmtPlus(sur)}</span>` : ''}</button>`;
   }).join('');
   $$('.style-chip').forEach((b) => b.addEventListener('click', () => {
     if (b.disabled) return;
