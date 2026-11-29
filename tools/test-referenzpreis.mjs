@@ -1,10 +1,10 @@
-// formsam — Unit-Test für den Bezugspreis nach § 11 PAngV (public/js/pricing.js: referenzpreis, aktionProzentGueltig, linePrice)
+// formsam — Unit-Test für den Bezugspreis nach § 11 PAngV (public/js/pricing.js: referenzpreis, aktionProzentGueltig, linePrice, abPreis)
 // und den Versandhinweis am Preis (§ 6 PAngV: versandText/versandHTML/ustText), dazu die Kassenregeln aus pricing.js:
 // Aktion nie teurer als der Normalpreis mit Mengenrabatt, Versandfreigrenze vor Gutschein/Guthaben (summen), Mengenrabatt-Hinweis
 // Aufruf: node tools/test-referenzpreis.mjs   (ohne Server, ohne Abhängigkeiten — pricing.js ist reine Rechnung)
 import {
   setPricing, setColors, referenzpreis, aktionProzentGueltig, linePrice, unitParts, referenzText, referenzTextZeile,
-  versandText, versandHTML, ustText, summen, discountTeaser,
+  versandText, versandHTML, ustText, summen, discountTeaser, abPreis, unitPrice,
 } from '../public/js/pricing.js';
 
 const TAG = 864e5;
@@ -290,6 +290,39 @@ console.log('10) Versandfreigrenze vor Gutschein/Guthaben (summen, wie computeTo
   check(klein.shipping === 4.9 && klein.total === 0, 'Guthaben deckt Ware + Versand (24,90 + 4,90) → 0,00 € zu zahlen', klein);
   check(summen(0, 0, 0).shipping === 0, 'leerer Warenkorb → kein Versand');
   check(near(summen(30).total, 34.9) && summen(30).shipping === 4.9, 'unter der Freigrenze → 4,90 € Versand');
+}
+
+console.log('11) „ab“-Preise der Startseite (abPreis): günstigste bestellbare Variante, Streichpreis über alle Varianten');
+{
+  szenario([], undefined);
+  let ab = abPreis('vase');
+  check(ab && near(ab.unit, 24.9) && ab.item.config.pattern === 'glatt' && ab.item.color === 'weiss' && !ab.ref, 'ohne Aktion: Vasen ab 24,90 (glatt, Farbe ohne Aufpreis)', ab);
+  ab = abPreis('vase', 'lamellen');
+  check(ab && near(ab.unit, 27.9) && !ab.ref, 'Lamellen ab 27,90 (Grundpreis + Muster-Aufpreis 3 €)', ab);
+  // Beispielvase 17 cm (Größenaufschlag) kostet mehr — das „ab“ nimmt nie den Preis der Beispielkonfiguration
+  check(unitPrice({ product: 'vase', saucer: false, color: 'gold', config: { pattern: 'gehaemmert', height: 170, width: 1 } }) > abPreis('vase', 'gehaemmert').unit, 'Beispiel 17 cm in Gold teurer als „Hammerschlag ab“');
+  // nur Farben mit Aufpreis bestellbar (Weiß „auf Anfrage“) → der Aufpreis gehört zum „ab“
+  setColors([{ id: 'weiss', aufpreis: 0, aufAnfrage: true }, { id: 'gold', aufpreis: 2 }]);
+  ab = abPreis('vase', 'rippen');
+  check(ab && near(ab.unit, 26.9) && ab.item.color === 'gold', 'Farbe ohne Aufpreis nur auf Anfrage → Rippen ab 26,90', ab);
+  setColors(COLORS);
+  // Aktion −20 % nur auf Lamellen: Lamellen ab 22,32 statt 27,90; „Vasen ab“ sinkt auf 22,32, Streichpreis = Tiefstpreis IRGENDEINER Vase (glatt 24,90)
+  const L = aktion('ak-l', 20, S, NOW + 3 * TAG, { muster: ['lamellen'] });
+  szenario([L], [snap(NOW - 60 * TAG, { aktionen: [L] })]);
+  ab = abPreis('vase', 'lamellen');
+  check(ab && near(ab.unit, 22.32) && ab.ref && near(ab.ref.tiefst, 27.9) && ab.ref.prozent === 20, 'Lamellen-Aktion: Lamellen ab 22,32 statt 27,90 (−20 %)', ab);
+  ab = abPreis('vase');
+  check(ab && near(ab.unit, 22.32) && ab.item.config.pattern === 'lamellen' && ab.ref && near(ab.ref.tiefst, 24.9) && ab.ref.prozent === 10, 'Vasen ab 22,32 — Streichpreis 24,90 (glatt), −10 %, nicht 27,90', ab);
+  check(near(abPreis('vase', 'glatt').unit, 24.9) && !abPreis('vase', 'glatt').ref, 'Glatt ohne Aktion: ab 24,90, kein Streichpreis');
+  // Vor-Aktion −15 % auf alles endete vor 10 Tagen: glatt kostete im Fenster 21,17 → „Vasen ab 22,32“ ohne Streichpreis (nie „statt 23,72“)
+  const V = aktion('ak-v', 15, NOW - 25 * TAG, NOW - 10 * TAG);
+  szenario([L], [snap(NOW - 60 * TAG, { aktionen: [V, L] })]);
+  ab = abPreis('vase');
+  check(ab && near(ab.unit, 22.32) && !ab.ref, 'Vor-Aktion senkte glatt auf 21,17 → kein Streichpreis am „Vasen ab 22,32“', ab);
+  ab = abPreis('vase', 'lamellen');
+  check(ab && ab.ref && near(ab.ref.tiefst, 23.72) && ab.ref.prozent === 6, 'Lamellen ab 22,32 statt 23,72 (Tiefstpreis mit Vor-Aktion, −6 %)', ab);
+  setPricing(null);
+  check(abPreis('vase') === null, 'ohne Preise: null');
 }
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);

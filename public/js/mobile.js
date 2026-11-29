@@ -7,7 +7,7 @@ export const IS_MOBILE = window.matchMedia('(max-width: 980px)').matches;
 
 const TABS = [
   ['form', '01', 'Form'],
-  ['muster', '02', 'Muster'],
+  ['muster', '02', 'Oberfläche'], // Kundenbegriff wie Startseite, Hero-Kapsel und Abschnittstitel; data-tab/Schlüssel bleiben „muster“
   ['gravur', '03', 'Gravur'],
   ['farbe', '04', 'Farbe'],
   ['extras', '05', 'Extras'],
