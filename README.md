@@ -210,22 +210,28 @@ von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlu
 - **Schalter und Sätze** (Admin → 🤝 Empfehlungen, eigener Speichern-Knopf, `settings.empfehlung`): `aktiv` (Vorgabe **aus**), `prozent`
   (Empfehlungslink, Vorgabe 10), `prozentGalerie` (Galerie-Entwürfe, Vorgabe 10), `halteTage` (Vorgabe 30), `mindestAuszahlung` (Vorgabe 25 €).
   Je Teilnehmer überschreibbar (`user.empfehlung.prozent`, 0–50, gilt für Link und Galerie). Bestehende Installationen starten mit „aus“.
-  **Aus:** kein Konto-Abschnitt, keine `?ref`-Verarbeitung, kein Hinweis, keine neuen Provisionen; gespeicherte Teilnahmen, Provisionen
-  und Auszahlungen bleiben (Admin zeigt sie weiter).
-- **Teilnahme** (Konto-Dialog „🤝 Empfehlen & verdienen“): Anzeigename (2–30 Zeichen, wie der Kontoname, ohne Links/@) und Häkchen
+  **Aus:** keine `?ref`-Verarbeitung, kein Hinweis, keine neue Teilnahme, keine neuen Provisionen; gespeicherte Teilnahmen, Provisionen
+  und Auszahlungen bleiben (Admin zeigt sie weiter). Wer schon Provision oder Auszahlungen hat, sieht im Konto einen verkürzten
+  Abschnitt (Beträge, „Auszahlung anfordern“) — verdiente Provisionen bleiben auszahlbar (`/mitmachen` § 5); alle anderen sehen keinen.
+- **Teilnahme** (Konto-Dialog „🤝 Empfehlen & verdienen“): Anzeigename (2–30 Zeichen, wie der Kontoname, ohne Links, Web-/E-Mail-Adressen
+  wie `@`, `www.`, `name.de` und ohne „formsam“ — auch nicht getrennt geschrieben; der Admin kann ihn ändern) und Häkchen
   „Teilnahmebedingungen gelesen, mindestens 18“ → Code aus 7 Zeichen (Alphabet der Design-Codes, ohne I/L/O/0/1) und Link
   `<öffentliche Adresse>/?ref=CODE` mit „Kopieren“ und „Teilen“ (Web Share API, sonst Kopieren). `user.empfehlung = { code, aktiv, prozent|null,
   beigetretenAt, bedingungenFassung, alias, gesperrt, beendetAt?, alteCodes? }`. „Teilnahme beenden“ macht den Code sofort ungültig;
   wer wieder mitmacht, bekommt einen neuen Code (alte Codes werden nie neu vergeben). Admin kann sperren (Code ungültig, keine Provision,
-  keine Auszahlungsanforderung).
-- **Zuordnung:** `?ref=CODE` auf der Startseite → `GET /api/empfehlung/<CODE>` (liefert **nur** gültig + Anzeigename; eigener Code des
-  angemeldeten Kontos zählt nicht) → localStorage `ovju-empfehlung` = `{ code, alias, at }` neben dem Warenkorb, höchstens 30 Tage; ein
-  später geöffneter anderer Code ersetzt ihn, `?ref` verschwindet danach aus der Adresse. Warenkorb und Kasse zeigen „🤝 Empfohlen von
-  <Anzeigename> – am Preis ändert das nichts. entfernen“. Die Kasse schickt `empfehlung: CODE` mit; `/api/checkout` prüft erneut (gültig,
-  aktiv, nicht gesperrt, E-Mail bestätigt, nicht der Besteller selbst — gleiches Konto **oder** gleiche E-Mail-Adresse) und speichert
+  keine eigene Auszahlungsanforderung — Provisionen, die nicht auf dem Verstoß beruhen, zahlt der Admin über „💶 Auszahlung …“ aus).
+- **Zuordnung:** `?ref=CODE` auf jeder Shop-Seite (alles, was `index.html` lädt: `/`, `/?d=…`, `/?l=…`; die serverseitigen Rechtsseiten
+  werten `?ref` nicht aus) → `GET /api/empfehlung/<CODE>` (liefert **nur** gültig + Anzeigename; eigener Code des angemeldeten Kontos
+  zählt nicht) → localStorage `ovju-empfehlung` = `{ code, alias, at, geprueft }` neben dem Warenkorb, höchstens 30 Tage; ein später
+  geöffneter anderer Code ersetzt ihn, `?ref` verschwindet danach aus der Adresse. Antwortet die Prüfroute nicht (Bremse hinter einer
+  gemeinsamen Mobilfunk-IP, Netz weg), merkt sich der Browser den Code **vorläufig** (`vorlaeufig: true`, „🤝 Empfehlungslink gemerkt“)
+  und prüft beim nächsten Seitenaufruf nach; einen geprüften Code prüft er höchstens **einmal am Tag** nach (beendet/gesperrt → weg).
+  Warenkorb und Kasse zeigen „🤝 Empfohlen von <Anzeigename> – am Preis ändert das nichts. entfernen“. Die Kasse schickt
+  `empfehlung: CODE` mit; `/api/checkout` prüft erneut (gültig, aktiv, nicht gesperrt, E-Mail bestätigt, nicht der Besteller selbst —
+  gleiches Konto **oder** dieselbe Mailbox: E-Mail-Adresse ohne `+Zusatz`, bei Gmail ohne Punkte, `mailKern`) und speichert
   `order.empfehlung = { code, userId }`. Ein ungültiger Code hält nie eine Bestellung auf. Keine Klickzählung, keine weiteren Daten.
-- **Provision** beim **Abschluss** der Kasse (`/complete`, `provisionenFesthalten`), Satz und Grundlage danach fest:
-  `order.provisionen = [{ zeile, userId, art: 'link'|'galerie', prozent, basis, betrag }]`. Grundlage je Position: `line.line` (nach Aktion
+- **Provision** beim **Abschluss** der Kasse (`/complete`, `provisionenFesthalten`), Satz, Grundlage und Haltefrist danach fest:
+  `order.provisionen = [{ zeile, userId, art: 'link'|'galerie', prozent, basis, betrag, halteTage }]`. Grundlage je Position: `line.line` (nach Aktion
   und Mengenrabatt) minus anteiliger **Rabatt**-Gutschein (Rest des Rundens auf der letzten Position), **ohne Versand, vor Guthaben**
   (Guthaben ist ein Zahlungsmittel); bei Regelbesteuerung (`order.steuer.kleinunternehmer === false`) netto (÷ 1 + Satz). Je Position
   höchstens eine Provision: `lines[].galerie.ownerUserId` (vom Galerie-Teil gesetzt, nur für unveränderte, freigegebene Entwürfe) eines
@@ -233,23 +239,34 @@ von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlu
   Nie an den Besteller selbst — ist der Ersteller des Entwurfs der Besteller, zählt die Position für den Link. Beträge auf Cent, nie negativ,
   0 € entfällt. Nie abgeschlossene Kassen bekommen keine Provision.
 - **Status** (nie gespeichert, aus der Bestellung abgeleitet): **vorgemerkt** (abgeschlossen, noch nicht bezahlt oder nicht versendet) →
-  **wartet** (bezahlt und versendet, Haltefrist ab `shippedAt` bzw. dem ersten Status „versendet/abgeschlossen“ der Historie) →
-  **auszahlbar**; **entfällt** bei Storno oder voller Erstattung, eine erledigte Gutschrift/Erstattung (Reklamation, kein Nachdruck) mindert
-  anteilig (Gutschrift ÷ Rechnungsbetrag inkl. Guthaben). „Storno aufheben“ macht sie wieder gültig.
+  **wartet** (bezahlt und versendet, die festgehaltene Haltefrist `halteTage` ab `shippedAt` bzw. dem ersten Status „versendet/abgeschlossen“
+  der Historie; eine spätere Änderung im Admin wirkt nur auf neue Bestellungen) → **auszahlbar**; **entfällt** bei Storno oder wenn eine
+  erledigte Gutschrift/Erstattung (Reklamation, kein Nachdruck) den Preis der Vasen deckt (nach Gutschein, ohne Versand — derselbe Bezug wie
+  die Grundlage); eine Teilgutschrift mindert im Verhältnis Gutschrift ÷ Preis der Vasen. „Storno aufheben“ macht sie wieder gültig.
 - **Konto:** Code/Link, Sätze, Anzahl zugeordneter Bestellungen und Beträge je Status (nie Daten der Besteller), bisherige Auszahlungen
   (mit Guthaben-Code). „Auszahlung anfordern“ ab `mindestAuszahlung`, immer der ganze verfügbare Betrag (auszahlbar − angefordert −
   ausgezahlt), höchstens eine offene Anforderung: als **Guthaben-Code** oder per **Überweisung** (IBAN mit Prüfziffer + Kontoinhaber) bzw.
-  **PayPal** (E-Mail). Das Konto zeigt IBAN/PayPal-Adresse nur maskiert; die Meldung an die Admin-Adresse ebenso.
+  **PayPal** (E-Mail). Das Konto zeigt IBAN/PayPal-Adresse nur maskiert; die Meldung an die Admin-Adresse ebenso. Ist noch Provision
+  offen, weist das Formular „Konto löschen“ darauf hin (vorher anfordern; danach nur auf Nachricht, mit dem eigenen Code als Nachweis).
 - **Auszahlungen** in `data/auszahlungen.json` (atomar, nacheinander; unlesbar → Startabbruch wie `users.json`): `[{ id 'AZ-JJMMTT-XXXX',
   userId, code, at, betrag, art, ziel?, zielMaskiert, kontoinhaber?, status: offen|ausgezahlt|abgelehnt, ausgezahltAt, ausgezahltArt, notiz,
   guthabenCode?, zielGeloeschtAt? }]`. Admin: „🎟️ Guthaben-Code erzeugen & senden“ (legt einen Guthaben-Gutschein wie aus einer
   Reklamation an — Restwert bleibt, gilt auch mit Aktion — und schickt ihn an die Konto-E-Mail), „Ausgezahlt …“ (Überweisung/PayPal,
   Datum, Notiz), „Ablehnen …“ (Grund Pflicht, Betrag wird wieder verfügbar), CSV-Export. **IBAN, Kontoinhaber und PayPal-Adresse löscht der
   Shop 30 Tage nach Auszahlung/Ablehnung** (beim Start und täglich); Betrag, Datum und Empfänger bleiben als Beleg.
+  **„💶 Auszahlung …“** je Teilnehmer (`POST /api/admin/empfehlung/anlegen` `{ userId, betrag, art, notiz }`): legt eine offene Auszahlung
+  über höchstens den verfügbaren Betrag an (Teilbetrag möglich, `angelegt: 'admin'`), erledigt wird sie wie eine Anforderung — für gesperrte
+  Teilnehmer, gelöschte Konten (Guthaben-Code dann nicht möglich) oder ein beendetes Programm.
+- **Gelöschte Konten:** Provisionen und Auszahlungen behalten die Konto-ID. Solange noch etwas offen ist (vorgemerkt, Haltefrist, auszahlbar,
+  angefordert), zeigt Admin → Empfehlungen sie als Zeile „Konto gelöscht“ mit dem zuletzt bekannten Code.
+- **Datenauskunft** (`/api/admin/user-export`): Bestellungen der Bestellerin enthalten von der Empfehlung nur `{ code }` — keine Konto-ID
+  der empfehlenden Person, keine `provisionen`, Galerie-Positionen ohne `ownerUserId`. Die Auskunft eines Teilnehmers enthält seine
+  Teilnahme (`konto.empfehlung`), Auszahlungen und die Summen je Status (`empfehlungSummen`).
 - **Bestell-Drawer** im Admin: Abschnitt „🤝 Empfehlung“ mit Code, Empfänger, Satz, Grundlage, Betrag und Status je Position.
   Rechnung, Kundenmails und das Konto der Bestellenden erwähnen die Empfehlung nicht.
 - **Für den Galerie-Teil:** `empfehlerVon(userId)` → `{ userId, code, alias, prozent, satzLink, satzGalerie }` nur für aktive, nicht gesperrte
-  Teilnehmer mit bestätigter E-Mail-Adresse bei eingeschaltetem Programm, sonst `null` (keine Kontodaten).
+  Teilnehmer mit bestätigter E-Mail-Adresse bei eingeschaltetem Programm, sonst `null` (keine Kontodaten). Eigene Seiten außerhalb von
+  `index.html` (etwa Teilen-Seiten) müssen `?ref` beim Weiterleiten in den Shop mitgeben (`/?…&ref=CODE`), sonst geht die Empfehlung verloren.
 - **Recht:** `/mitmachen` (Teilnahmebedingungen Galerie + Empfehlungsprogramm, mit den Sätzen aus den Einstellungen, PDF-fähig),
   Datenschutzerklärung Abschnitte `#galerie` und `#empfehlung`, Speicherdauer, Browser-Speicher. Offene Punkte: [docs/rechtstexte.md](docs/rechtstexte.md).
 
@@ -258,7 +275,8 @@ von `server.js`, Shop `public/js/empfehlung.js`, Admin `public/js/admin/empfehlu
 Admin → System → „Druckdatei-Download für Kunden erlauben“ (`settings.shop.stlDownload`, Vorgabe an = bisheriges Verhalten; `/api/pricing`
 → `stlDownload`). **Aus:** „⬇ STL/3MF“ im Konfigurator (`#btn-download`) und der Download-Knopf der Handy-Leiste (`#mb-download`) sind weg
 (`<body class="stl-aus">`), ein Klick löst nichts mehr aus, der Hinweis „STL-Download … inklusive“ verschwindet, der Satz unter dem
-Kaufknopf wird gegen einen gleich langen getauscht (Preis und Kaufknopf bleiben, wo sie sind), die Handy-FAQ nennt keinen Download,
+Kaufknopf wird gegen einen gleich langen getauscht (Preis und Kaufknopf bleiben, wo sie sind), ebenso der Satz zur 3MF-Datei unter der
+Schriftfarbe (`.stl-an`/`.stl-aus`), die Handy-FAQ nennt keinen Download,
 AGB § 5 und Datenschutzerklärung ebenso. `/orders/<ID>/*.stl|3mf` liefert Druckdateien dann nur noch mit Admin-Anmeldung (der Admin lädt
 sie mit dem Admin-Kopf); Beleg-Links bleiben. Der Upload der Druckdateien in der Kasse bleibt unverändert.
 **Ehrliche Grenze:** Der Browser berechnet das 3D-Modell (und für die Bestellung die Druckdatei) selbst — wer die Seite technisch
@@ -378,7 +396,7 @@ aus einer IP teilen sich die laufende Prüfung (kein zusätzlicher Versuch, kein
 | PayPal-Einzug | nur bei aktivem PayPal und nur für Zahlungen, die der Shop in den letzten 3 Stunden selbst angelegt hat (`/api/paypal/create`, zählt bei der Kasse); Zugriffstoken bis zum Ablauf wiederverwendet, jeder Aufruf mit 30 s Zeitlimit | 400 (aus) bzw. 404 ohne Aufruf bei PayPal |
 | Vorschaubilder / Listen | 600 je IP/Stunde · 30 neue Listen, 600 Änderungen je IP/Stunde | 429 |
 | Anfrageformular | 5 je IP/Stunde · 10 je IPv6-/48 · 50 insgesamt/Stunde (nur gültige Anfragen zählen; gefülltes Fallen-Feld → 200 ohne Mail, ohne Eintrag) | 429 mit Hinweis auf die Kontaktadresse |
-| Empfehlungscode prüfen (`?ref`) | 60 je IP/Stunde | 429 (der Browser behält einen schon gemerkten Code) |
+| Empfehlungscode prüfen (`?ref`) | 300 je IP/Stunde (viele Handys teilen sich eine Mobilfunk-IP; der Browser prüft einen gemerkten Code höchstens einmal am Tag nach) | 429 (der Browser behält einen gemerkten Code bzw. merkt einen neuen vorläufig — die Kasse prüft ihn ohnehin) |
 | Empfehlungsprogramm: Teilnahme starten/beenden | 10 je IP/Stunde | 429 |
 | Auszahlung anfordern | 3 je Konto/Tag, 10 je IP/Stunde (gezählt werden Anforderungen mit gültigen Angaben) | 429 |
 
