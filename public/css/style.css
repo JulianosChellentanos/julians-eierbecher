@@ -1572,6 +1572,12 @@ section[id] { scroll-margin-top: 72px; }
 #ew-ein-modal { max-width: 520px; }
 .ew-ein-kopf { display: flex; gap: 14px; align-items: flex-start; }
 .ew-ein-kopf img { flex: none; width: 88px; height: 88px; border-radius: 14px; object-fit: cover; border: 1px solid var(--line); }
+.ew-ein-gravur { text-align: left; font-size: 0.82rem; line-height: 1.45; overflow-wrap: anywhere; }
+/* Hinweis im Konfigurator (unter Bühne und Panel): am Desktop im unteren Innenabstand des Abschnitts (90 px) — 22 + 26 − 48 = 0, er nimmt
+   keinen Platz ein; Preis, Kaufknopf und alles darunter bleiben, wo sie abgenommen sind */
+.ew-konfig-hinweis { margin: 22px auto -48px; height: 26px; line-height: 26px; text-align: center; font-size: 0.86rem; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ew-konfig-hinweis a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 980px) { .ew-konfig-hinweis { margin: 14px auto 18px; height: auto; line-height: 1.45; white-space: normal; text-align: left; } }
 /* Konto: Meine Entwürfe in der Galerie */
 .acc-galerie h3 { margin-top: 6px; }
 .ew-acc { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

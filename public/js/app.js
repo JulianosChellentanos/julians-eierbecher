@@ -1703,6 +1703,33 @@ function captureThumb() {
   return c.toDataURL('image/jpeg', 0.82);
 }
 
+// Bild für die Entwürfe-Galerie (Karte, Detail und Teilen-Vorschau in sozialen Netzwerken): 640 × 640 px, die ganze Vase gerahmt wie bei
+// den Szenenbildern — unabhängig von Kamera, Zoom und Bühnengröße (die Momentaufnahme der Bühne wäre auf dem Handy angeschnitten) und
+// immer auf dem hellen Studio-Grund (auch im Dunkelmodus). Der Server speichert es fest mit dem Eintrag (data/galerie-bilder/<ID>.jpg).
+const GALERIE_BILD_PX = 640;
+async function galerieFoto() {
+  if (!renderer) return '';
+  await modelReady();
+  const saved = saveView();
+  let url = '';
+  try {
+    shotSetup(GALERIE_BILD_PX, GALERIE_BILD_PX);
+    placeCamera(1.02);
+    renderer.render(scene, camera);
+    const c = document.createElement('canvas');
+    c.width = c.height = GALERIE_BILD_PX;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(GALERIE_BILD_PX / 2, GALERIE_BILD_PX * 0.1, 0, GALERIE_BILD_PX / 2, GALERIE_BILD_PX * 0.1, GALERIE_BILD_PX * 1.05);
+    g.addColorStop(0, '#fdfaf4'); g.addColorStop(0.55, '#efe7d9'); g.addColorStop(1, '#e2d7c4');   // wie die Bühne (.stage)
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, GALERIE_BILD_PX, GALERIE_BILD_PX);
+    ctx.drawImage(renderer.domElement, 0, 0, GALERIE_BILD_PX, GALERIE_BILD_PX);
+    url = c.toDataURL('image/jpeg', 0.86);
+  } catch { url = ''; }
+  await shotRestore(saved);
+  return url.startsWith('data:image/jpeg') ? url : '';
+}
+
 // ---------------------------------------------------------------------------
 // Foto-Shooting & Produkt-Showcase (Renderer offscreen wiederverwenden)
 // ---------------------------------------------------------------------------
@@ -1947,6 +1974,8 @@ warmUp(); // Hintergrund-Thread lädt den Geometrie-Code, während die Seite noc
   initGalerie({
     applyDesign,
     getThumb: () => { zeichne(); return captureThumb(); },
+    getBild: galerieFoto,          // Bild des Entwurfs für die Galerie (640 px, gerahmt)
+    getConfig: designConfig,       // aktueller Stand (Einreichen-Dialog zeigt eine Gravur, die öffentlich würde)
     getDesign: async () => {
       await modelReady();
       zeichne();
