@@ -206,11 +206,15 @@ Stand: 26.11.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
   Anfragen im Admin löschen, sobald du sie nicht mehr brauchst – so steht es in der Erklärung.
 - **Mitmachen: Galerie und Empfehlungsprogramm** (`/mitmachen`, Stand 29.11.2026, Fassung `BEDINGUNGEN_FASSUNG` in
   `lib/empfehlung.js` – wird bei der Teilnahme am Konto gespeichert): Teilnahme nur mit bestätigter E-Mail und ab 18, Provision
-  (Satz wie im Konto, Grundlage ohne Versand und vor Guthaben, bei Regelbesteuerung netto), Entstehen nach Versand + Haltefrist,
-  Entfallen bei Storno/Erstattung, Auszahlung ab Mindestbetrag (Guthaben-Code oder Überweisung/PayPal, „in der Regel innerhalb von
-  14 Tagen“), Pflichten (Werbung als „Anzeige“/„Werbung“ kennzeichnen, kein Spam, keine Gutscheinportale, kein Markenmissbrauch,
-  keine irreführenden Aussagen), Galerie-Rechte (Zeigen, Drucken, Verkaufen eigener Entwürfe; Freigabe durch dich; Entfernen
-  jederzeit), Steuern beim Teilnehmer, Beendigung und Änderungen. **Bitte prüfen:**
+  (Satz wie im Konto, Grundlage ohne Versand und vor Guthaben, bei Regelbesteuerung netto), Entstehen nach Versand + Haltefrist
+  (Satz, Grundlage und Haltefrist stehen mit dem Abschluss der Bestellung fest – spätere Änderungen gelten nur für neue Bestellungen),
+  Entfallen bei Storno/voller Erstattung des Preises der Vasen, Teilerstattung mindert im Verhältnis zum Preis der Vasen (nach Gutschein,
+  ohne Versand), Auszahlung ab Mindestbetrag (Guthaben-Code oder Überweisung/PayPal, „in der Regel innerhalb von 14 Tagen“; auch bei
+  pausiertem Programm und nach dem Ende der Teilnahme im Konto; gesperrte Teilnehmer und gelöschte Konten zahlst du im Admin über
+  „💶 Auszahlung …“ aus), Pflichten (Werbung als „Anzeige“/„Werbung“ kennzeichnen, kein Spam, keine Gutscheinportale, kein
+  Markenmissbrauch, keine irreführenden Aussagen), Anzeigename ohne Links/Web-Adressen und ohne „formsam“ (änderbar durch dich),
+  Galerie-Rechte (Zeigen, Drucken, Verkaufen eigener Entwürfe; Freigabe durch dich; Entfernen jederzeit), Steuern beim Teilnehmer,
+  Beendigung und Änderungen. **Bitte prüfen:**
   - **Speichern des Empfehlungscodes im Browser** (localStorage bis 30 Tage, Datenschutz `#empfehlung`): Die Erklärung stützt das
     auf § 25 Abs. 2 Nr. 2 TDDDG (Link selbst geöffnet, Empfehlung sichtbar und jederzeit entfernbar). Ob Aufsichtsbehörden das bei
     Provisions-Links ohne Einwilligung genauso sehen, ist nicht abschließend geklärt. Vorsichtigere Variante: den Code erst nach
@@ -223,9 +227,11 @@ Stand: 26.11.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
     Anzeige (Entwurf, Titel, Beschreibung, Anzeigename, Zahl der Likes, gegebenenfalls Zahl der Bestellungen) und die Likes am Konto –
     passt das, wenn die Galerie fertig ist, oder zeigt sie mehr/weniger?
 - **Datenschutz – Empfehlungsprogramm und Galerie** (Abschnitte `#empfehlung`, `#galerie`, dazu „Speicherung in deinem Browser“,
-  Speicherdauer, Empfänger): Teilnahmedaten am Konto, Zuordnung und Provision an der Bestellung (so lange wie die Bestellung),
-  Auszahlungsbelege acht Jahre, IBAN/PayPal-Adresse 30 Tage nach der Auszahlung (löscht der Shop selbst), Empfehlungscode im Browser
-  höchstens 30 Tage, keine Klickzählung; Besteller sehen „Empfohlen von …“, Teilnehmer nie Daten der Besteller.
+  Speicherdauer, Empfänger): Teilnahmedaten am Konto (solange das Konto besteht), Zuordnung und Provision an der Bestellung (so lange
+  wie die Bestellung; nach dem Löschen des Kontos nur mit interner Kennung und Code), Auszahlungsbelege acht Jahre, IBAN/PayPal-Adresse
+  30 Tage nach der Auszahlung (löscht der Shop selbst), Empfehlungscode im Browser höchstens 30 Tage, keine Klickzählung (nur das
+  Zugriffsprotokoll des Webservers, 14 Tage); Besteller sehen „Empfohlen von …“, Teilnehmer nie Daten der Besteller. Die
+  Datenauskunft einer Bestellerin enthält von der Empfehlung nur den Code – keine Konto-ID und keine Provision der empfehlenden Person.
 - **Druckdatei-Download abschaltbar** (Admin → System): Ist er aus, nennen AGB § 5 und die Datenschutzerklärung ihn nicht mehr.
 - **Stand-Datum** steht zentral in `LEGAL_STAND` (`lib/legal.js`) und muss bei inhaltlichen Änderungen angepasst werden.
 
