@@ -715,7 +715,7 @@ const LOGO = '<svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 check('Rechtstexte: legalPdf für alle Seiten und Einstellungen (Kleinunternehmer, PayPal, Telefon) — streng, Umbruchregeln, Größe, Tempo', () => {
   const pages = {}, sizes = {};
   let n = 0, maxMs = 0;
-  for (const { name, s } of legalVariants()) for (const slug of ['agb', 'widerruf', 'datenschutz', 'impressum', 'versand']) {
+  for (const { name, s } of legalVariants()) for (const slug of ['agb', 'widerruf', 'datenschutz', 'impressum', 'versand', 'mitmachen']) {
     const t0 = process.hrtime.bigint();
     const r = legalPdf(slug, { settings: s, baseUrl: 'https://shop.example', logoHtml: LOGO });
     maxMs = Math.max(maxMs, Number(process.hrtime.bigint() - t0) / 1e6);
@@ -727,8 +727,9 @@ check('Rechtstexte: legalPdf für alle Seiten und Einstellungen (Kleinunternehme
     n++;
   }
   // Seitenzahlen wie Chrome mit denselben Druckfassungen (±1 je nach Einstellung); AGB deutlich unter 150 KB.
-  // Datenschutz seit dem Abschnitt „Anfrageformular“ (Stand 26.11.2026) eine Seite länger
-  const want = { agb: [4, 4], widerruf: [3, 3], datenschutz: [7, 8], impressum: [1, 1], versand: [2, 2] };
+  // Datenschutz seit dem Abschnitt „Anfrageformular“ (Stand 26.11.2026) eine Seite länger, seit Galerie und Empfehlungsprogramm (29.11.2026)
+  // zwei weitere; /mitmachen (Teilnahmebedingungen) vier Seiten
+  const want = { agb: [4, 4], widerruf: [3, 3], datenschutz: [9, 10], impressum: [1, 1], versand: [2, 2], mitmachen: [4, 4] };
   for (const [slug, [lo, hi]] of Object.entries(want)) ok([...pages[slug]].every((p) => p >= lo && p <= hi), `${slug}: ${[...pages[slug]]} Seiten statt ${lo}–${hi}`);
   ok(sizes.agb < 150 * 1024, `AGB ${Math.round(sizes.agb / 1024)} KB`);
   ok(maxMs < 1000, `${maxMs.toFixed(0)} ms für eine Seite`);
