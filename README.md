@@ -51,7 +51,37 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuha
 
 ### Desktop-Startseite: Konfigurator
 
-(folgt)
+Abschnitt 5 nach Chris' Entwurf (`#konfigurator`, Sprungziel `#gestalten`; Gravur-Schritt direkt: `#gestalten-gravur`, setzt den Fokus ins
+Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css/startseite-konfigurator.css` (nur ab 701 px) ordnet ihn neu,
+`js/ss-konfigurator.js` ergänzt die Desktop-Teile. Am Handy sind die neuen Elemente aus (`.nur-desktop`), dort ist alles wie vorher
+(Seitenhöhe und Bildschirmfotos aller Reiter pixelgleich).
+- **Aufbau:** Kopf mittig („Dein Konfigurator“, „Gestalte deine eigene Vase.“), zwei Spalten im 1360-px-Raster. Links die Live-Vorschau im
+  Seitenverhältnis 608 : 700 auf Wand, Lichtstrahl und Tischband (`.ss-szene`, die echte 3D-Bühne ist transparent darüber), klebt unter dem
+  Kopf; „Live-Vorschau“, Infoleiste mit „Form · Höhe · Oberfläche · Farbe“ und den Maßen. Rechts 01 Form · 02 Oberfläche · 03 Gravur ·
+  04 Farbe mit dem gewählten Wert rechts im Schritt-Kopf, darunter der Preisblock. Unter 861 px eine Spalte, Vorschau oben klebend.
+- **01 Form:** sechs Kacheln (Flasche 18 cm, Kugel 13 cm, Kurve 18 cm, Tropfen 17 cm, Zylinder 17 cm, Freiform) — Reihenfolge und Höhen der
+  formsam-Entwürfe (`studio-designs.js` Twist, Orbit, Flow, Drop, Column, Freiform), Namen der Grundformen wie in Warenkorb, Rechnung und
+  Galerie. Ein Klick übernimmt **nur** Grundform, Höhe und Breite (Ereignis `ovju:form`, app.js); Oberfläche, Farbe und Gravur bleiben.
+  Freiform nimmt die Linie des Entwurfs nur, solange es noch keine eigene gibt, und zeigt den Formen-Editor. Mini-Vasen: SVG aus dem echten
+  Profil (`geometry.js`); gerenderte Bilder von Team bilder (`/img/startseite/form-<id>.webp`) zeigt die Kachel erst mit
+  `<div id="ss-k-formen" … data-bilder="an">` (sonst gäbe es bis dahin 404) — fehlt ein Bild, bleibt die Silhouette.
+- **02 Oberfläche / 03 Gravur / 04 Farbe:** die vorhandenen Knöpfe als Pills (Aufpreis klein aus `/api/pricing`), das Gravurfeld immer offen
+  (der Haken `#c-gravur` ist am Desktop aus und folgt dem Text; Aufpreis nur mit Text, Grenze 30 Zeichen, Zähler im Feld, nicht vorbefüllt),
+  runde Farbfelder mit Namen (echte Filamente aus `/api/colors`, „Anfrage“-Zeichen, Aufpreis). **Mehr Optionen** je Schritt (Knopf mit
+  `aria-expanded`/`aria-controls`) klappt die Feinregler auf: Höhe/Breite/Rand (`#ss-k-fein-form`), Anzahl/Tiefe/Verlauf/Stärke
+  (`#surface-sliders`), Schrift/Stil/Schriftfarbe/Größe/Position (`#ss-k-fein-gravur`). Die Hüllen `.ss-k-fein` sind am Handy gewöhnliche Blöcke.
+- **Preis:** „Dein Preis“, Preis in Jost 40 px (Aktion mit Streichpreis und § 11-PAngV-Hinweis, Aufpreise, Mengenrabatt wie bisher aus
+  app.js), „zzgl. Versand · Lieferung in …“ — die Lieferzeit je Farbe bzw. Farbschrift nach derselben Regel wie Warenkorb und Server
+  (`pricing.js itemLieferzeit`, „Lieferzeit auf Anfrage“), „In den Warenkorb“ bzw. „Farbe anfragen“ (52 px), STL-Knopf nur mit Download.
+  Ist der Kaufknopf nicht im Bild, klebt die kompakte Preisleiste `#cta-mini` unten (Preis, Versand, Kaufknopf; `.ss-k-an`, sonst `inert`).
+  „Sonderwunsch?“ steht am Desktop immer als ganzer Satz, der Produkthinweis (Trockenblumen, 50 °C) unter dem Preis.
+- **„Vorschau vereinfacht“** steht nur, wenn es stimmt: Tablet bis 980 px beim Laden (Vorschau mit `quality` 0,55) sowie Gehämmert und Voronoi
+  (Druckdatei mit feinerem Raster, `exportRes`). Sonst rechnet die Vorschau mit demselben Raster wie die Druckdatei.
+- **Erreichbar bleiben:** Inspiration, Design-Code (anzeigen/eingeben, Galerie einreichen, Listen), Zurücksetzen und Entwurf-Hinweis
+  (Werkzeugzeile über den Schritten), Szenen und Szenenbilder auf der Bühne, Druck-Ampel, Öffnungs-Hinweis, Vollbild (Tablet), Download.
+- **Haken in app.js** (klein, benannt, am Handy ohne Wirkung): `ovju:form` (nur Grundform übernehmen) und `ovju:zustand` (Stand je
+  Preisberechnung: `{ item, anfrage }`, dieselbe Position wie Preis und Lieferzeit).
+- Test: `node tools/test-startseite-konfigurator.mjs` (Markup, Stil nur `body.ss`, Kacheln, Lieferzeit-Regel, „Vorschau vereinfacht“, Haken).
 
 ### Desktop-Startseite: Designs, Sets, Suche, Uhren, FAQ
 
