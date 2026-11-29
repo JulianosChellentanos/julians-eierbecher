@@ -637,6 +637,25 @@
         </div>
       </section>
 
+      <!-- 🏠 Startseite (Desktop-Startseite ab 701 px: settings.startseite, lib/startseite.js) — Grundgerüst und Karte „Social-Links &amp; Kontakt“:
+           js/admin/startseite.js; Kundenstimmen, Siegel/Presse, beworbener Code: Team vertrauen (#st-vertrauen, js/admin/startseite-vertrauen.js);
+           Sets: Team designs (#st-sets, js/admin/startseite-sets.js). Gespeichert wird über die Speichern-Leiste (POST /api/admin/settings → startseite) -->
+      <section id="pane-startseite" class="pane" data-settings hidden>
+        <div class="pane-head"><div><h1>Startseite</h1><p>Inhalte der Startseite am Computer und Tablet (ab 701 px Breite; die Handy-Startseite zeigt sie nicht). Was hier leer bleibt, erscheint im Shop nicht – es wird nichts erfunden: keine Sterne ohne echte Kundenstimmen, keine Siegel, keine Social-Links. Gespeichert wird mit „Speichern“.</p></div></div>
+        <div class="card" id="st-kontakt-karte">
+          <h2>🔗 Social-Links &amp; Kontakt <small>— Fuß und Kontakt-Bereich der Startseite</small></h2>
+          <div class="grid" id="st-social"></div>
+          <p class="muted" style="margin-top:8px">Nur vollständige https-Adressen der jeweiligen Plattform (z. B. https://www.instagram.com/formsam). Leer = kein Link.</p>
+          <label class="inline" style="margin-top:14px"><input type="checkbox" id="st-telefon"> Telefonnummer aus „Firma“ auf der Startseite zeigen <small id="st-telefon-info" class="muted"></small></label>
+          <div class="grid" style="margin-top:12px">
+            <label><span>Erreichbarkeit <small>optional, ein wahrer Satz — z. B. „Antwort per E-Mail meist innerhalb von zwei Werktagen“</small></span><input id="st-erreichbar" maxlength="120" autocomplete="off"></label>
+          </div>
+          <p class="muted" style="margin-top:8px">Die E-Mail-Adresse kommt aus ✉️ E-Mail („Antwort an“, sonst die Firmen-E-Mail). Öffnungszeiten gibt es nicht (Online-Shop).</p>
+        </div>
+        <div id="st-vertrauen"></div>
+        <div id="st-sets"></div>
+      </section>
+
       <!-- 🎨 Farben -->
       <section id="pane-colors" class="pane" data-settings hidden>
         <div class="pane-head"><div><h1>Filament-Farben</h1><p>Was hier aktiv ist, können Kunden im Konfigurator wählen. Rolle leer? Haken raus — die Farbe verschwindet sofort aus dem Shop.</p></div><button class="ghost" onclick="addColor()">+ Farbe hinzufügen</button></div>
@@ -1050,5 +1069,9 @@
 <script src="/js/admin/admin.js"></script>
 <!-- Empfehlungsprogramm: Bereich „Empfehlungen“ und Provisionen im Bestell-Drawer (nach admin.js, nutzt dessen api/toast/DATA) -->
 <script src="/js/admin/empfehlung.js"></script>
+<!-- Desktop-Startseite: Bereich „Startseite“ (Gerüst + Social/Kontakt), danach die Teile der Teams (registrieren sich über startseiteTeil) -->
+<script src="/js/admin/startseite.js"></script>
+<script src="/js/admin/startseite-vertrauen.js"></script>
+<script src="/js/admin/startseite-sets.js"></script>
 </body>
 </html>

@@ -2628,6 +2628,7 @@ function fillSettings() {
   $('#sys-info').innerHTML = `<dt>Node</dt><dd>${esc(info.node || '—')}</dd><dt>Läuft seit</dt><dd>${info.startedAt ? fmtDT(info.startedAt) : '—'} (${info.uptime != null ? fmtDur(info.uptime / 60) : '—'})</dd><dt>Bestellungen</dt><dd>${DATA.orders.length}</dd><dt>Kundenkonten</dt><dd>${USERS.length}</dd><dt>Nächste Rechnung</dt><dd>${esc(naechsteBelegNr(s.invoicePrefix || 'RE-2026-', s.nextInvoice))}</dd><dt>Nächste Gutschrift</dt><dd>${esc(naechsteBelegNr(s.creditPrefix || 'GS-2026-', s.nextCredit))}</dd><dt>Produkte im Shop</dt><dd>${produktAn('eierbecher') ? 'Vasen, Eierbecher' : 'Vasen'}</dd>`;
   $('#side-foot').textContent = `Node ${info.node || ''} · seit ${info.startedAt ? fmtDT(info.startedAt) : '—'}`;
   applyProduktSchalter();
+  if (typeof startseiteFuellen === 'function') startseiteFuellen();   // Bereich „Startseite“ (js/admin/startseite.js)
   setDirty(false);
   if ($('#reload-btn')) $('#reload-btn').hidden = true;
 }
@@ -2728,6 +2729,8 @@ async function saveSettings() {
     // Produktschalter (Vasen sind immer an, der Server kennt nur eierbecher): Eierbecher-Preise oben gehen auch bei „aus“ unverändert mit
     produkte: { eierbecher: $('#s-prod-eierbecher').checked },
     colors, coupons, aktionen,
+    // Desktop-Startseite (js/admin/startseite.js): nur die Teile, deren Formular geladen ist — fehlt der Bereich, bleibt settings.startseite unverändert
+    ...(typeof startseitePatch === 'function' && startseitePatch() ? { startseite: startseitePatch() } : {}),
     // Guthaben-Codes löscht der Server nur, wenn sie hier stehen (fehlen sie bloß in coupons, bleiben sie — z. B. aus einem älteren Tab)
     ...(couponsLoeschen.length ? { couponsLoeschen: [...couponsLoeschen] } : {}),
   };
@@ -2786,6 +2789,7 @@ async function saveSettings() {
     toast(e.message, 'err', 6000);
     // Meldungen zu Firma, Shop-Angaben oder Rechtsangaben (z. B. „Firma: Steuernummer ungültig …“) → dorthin wechseln
     if (/^(Firma|Shop-Angaben|Rechtsangaben)\b/.test(e.message) && PANE !== 'company') show('company');
+    else if (typeof startseiteFehler === 'function' && startseiteFehler(e.message) && PANE !== 'startseite') show('startseite');
   } finally { $('#save-btn').disabled = false; }
 }
 
