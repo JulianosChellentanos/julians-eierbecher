@@ -1090,7 +1090,8 @@ async function kontoExport(u) {
   const { salt, hash, reset, verify, ...konto } = u;
   const bestaetigt = !!u.emailVerifiedAt;
   const bestellungen = (await listOrders())
-    .filter((o) => o.userId === u.id || (bestaetigt && String(o.customer?.email || '').trim().toLowerCase() === u.email)).map(ohneSchluessel);
+    .filter((o) => o.userId === u.id || (bestaetigt && String(o.customer?.email || '').trim().toLowerCase() === u.email)).map(ohneSchluessel)
+    .map(ohneEmpfehlungDritter);   // Empfehlungsprogramm: keine Konto-ID/Provision der empfehlenden Person (Abschnitt „Empfehlungsprogramm“)
   const eigene = new Set([u.id, ...bestellungen.map((o) => o.orderId)]);
   const widerrufe = await withWiderrufe((l) => ({ result: l.filter((w) => w.email === u.email && (bestaetigt || eigene.has(w.orderId))) })).catch(() => []);
   for (const w of widerrufe) eigene.add(w.ref);
@@ -1104,7 +1105,9 @@ async function kontoExport(u) {
     exportiertAm: new Date().toISOString(), anbieter: settings.company?.name || BRAND,
     konto: { ...konto, emailBestaetigt: !!u.emailVerifiedAt },
     anmeldungen: Object.values(sessions).filter((x) => x.userId === u.id).map((x) => ({ seit: new Date(x.createdAt).toISOString() })),
-    empfehlungAuszahlungen: auszahlungen.filter((a) => a.userId === u.id),   // Empfehlungsprogramm (Teilnahme steht in konto.empfehlung)
+    // Empfehlungsprogramm: eigene Auszahlungen und Summen der eigenen Provisionen (Teilnahme steht in konto.empfehlung)
+    empfehlungAuszahlungen: auszahlungen.filter((a) => a.userId === u.id),
+    ...(u.empfehlung ? { empfehlungSummen: summenFuer(u.id, await listOrders()) } : {}),
     bestellungen, widerrufe, anfragen, mails,
   };
 }
@@ -4003,11 +4006,14 @@ function anfrageAus(body) {
 // (line.galerie.ownerUserId, gesetzt vom Galerie-Teil) geht dabei vor dem Link. Der Status jeder Provision folgt der Bestellung
 // (lib/empfehlung.js provisionStatus). Auszahlungen: data/auszahlungen.json (atomar, nacheinander, in mitAuszahlungen); IBAN bzw.
 // PayPal-Adresse nur in der Anforderung, ZIEL_LOESCHEN_TAGE nach der Auszahlung gelöscht. Programm aus (settings.empfehlung.aktiv):
-// keine neuen Provisionen, kein ?ref, kein Konto-Abschnitt — gespeicherte Daten bleiben.
+// keine neuen Provisionen, kein ?ref, keine neue Teilnahme — gespeicherte Daten bleiben, und wer schon Provision hat, sieht sie im Konto
+// weiter und kann sie sich auszahlen lassen (/mitmachen § 5). Der Admin kann Auszahlungen auch selbst anlegen (gesperrte Teilnehmer,
+// gelöschte Konten — deren Provisionen zeigt er unter „Konto gelöscht“).
 // ---------------------------------------------------------------------------
 const AUSZAHLUNG_FILE = path.join(DATA, 'auszahlungen.json');
 const AUSZAHLUNG_ID_RE = /^AZ-\d{6}-[A-F0-9]{4}$/;
-const EMPF_PRUEF_IP_MAX = 60;        // Code-Prüfungen (?ref, GET /api/empfehlung/<CODE>) je IP und Stunde
+const EMPF_PRUEF_IP_MAX = 300;       // Code-Prüfungen (?ref, GET /api/empfehlung/<CODE>) je IP und Stunde — großzügig, weil viele Handys
+                                     // hinter einer Mobilfunk-IP stecken; der Browser prüft einen gemerkten Code höchstens einmal am Tag nach
 const EMPF_KONTO_IP_MAX = 10;        // Teilnahme starten/beenden je IP und Stunde
 const EMPF_AUSZAHLUNG_MAX = 3;       // Auszahlungs-Anforderungen je Konto und Tag
 const EMPF_AUSZAHLUNG_IP_MAX = 10;   // … und je IP und Stunde
@@ -4062,7 +4068,8 @@ function empfehlungAusKasse(roh, { account = null, customer = null } = {}) {
   const u = teilnehmerMitCode(roh);
   const e = u ? empfehlerVon(u.id) : null;
   if (!e) return null;
-  if ((account && account.id === u.id) || String(customer?.email || '').trim().toLowerCase() === String(u.email || '').toLowerCase()) return null;
+  // Selbstempfehlung: gleiches Konto oder dieselbe Mailbox (empf.mailKern: ohne +Zusatz, Gmail ohne Punkte)
+  if ((account && account.id === u.id) || (String(customer?.email || '').trim() && empf.mailKern(customer.email) === empf.mailKern(u.email))) return null;
   return { code: e.code, userId: u.id };
 }
 /**
@@ -4076,27 +4083,51 @@ function provisionenFesthalten(order) {
     const e = empfehlerVon(id);
     return e ? { userId: e.userId, email: users.find((u) => u.id === id)?.email || '', prozent: e.prozent } : null;
   };
-  order.provisionen = empf.provisionenBerechnen(order, { empfaenger, prozentLink: settings.empfehlung.prozent, prozentGalerie: settings.empfehlung.prozentGalerie });
+  order.provisionen = empf.provisionenBerechnen(order, { empfaenger, prozentLink: settings.empfehlung.prozent, prozentGalerie: settings.empfehlung.prozentGalerie,
+    halteTage: settings.empfehlung.halteTage });   // Haltefrist steht wie Satz und Grundlage ab jetzt fest (/mitmachen § 4, § 10)
 }
-/** Optionen für Status und Summen: Haltefrist aus den Einstellungen, Rechnungsbetrag inkl. Guthaben wie die Stornorechnung */
-const provisionOpts = (now = Date.now()) => ({ halteTage: settings.empfehlung.halteTage, now, entgeltVon: (o) => stornoBetraege(o).entgelt });
-const summenFuer = (userId, orders) => empf.teilnehmerSummen(userId, orders, auszahlungen, provisionOpts());
-const empfLink = (code) => `${baseUrlFor(settings)}/?ref=${encodeURIComponent(code)}`;
+/** Optionen für Status und Summen (die Haltefrist gilt nur für Einträge ohne eigene — jede neue Provision hält ihre fest) */
+const provisionOpts = (now = Date.now()) => ({ halteTage: settings.empfehlung.halteTage, now });
+function summenFuer(userId, orders) { return empf.teilnehmerSummen(userId, orders, auszahlungen, provisionOpts()); }
+/** Empfehlungslink mit der öffentlichen Shop-Adresse (leer/lokal → Hauptadresse, wie Sitemap und Canonical) */
+const empfLink = (code) => `${oeffentlicheAdresse()}/?ref=${encodeURIComponent(code)}`;
+/**
+ * Bestellung für die Datenauskunft der Bestellerin (kontoExport): Empfehlung nur mit dem Code (den sie selbst geöffnet hat), ohne
+ * Konto-ID der empfehlenden Person, ohne Provisionen, Galerie-Positionen ohne Konto-ID des Erstellers — das sind Daten Dritter.
+ */
+function ohneEmpfehlungDritter(o) {
+  if (!o || typeof o !== 'object') return o;
+  const { provisionen, empfehlung, ...rest } = o;
+  if (empfehlung && typeof empfehlung === 'object') rest.empfehlung = { code: String(empfehlung.code || '') };
+  if (Array.isArray(rest.lines)) {
+    rest.lines = rest.lines.map((l) => {
+      if (!l || typeof l !== 'object' || !l.galerie || typeof l.galerie !== 'object') return l;
+      const { ownerUserId, ...galerie } = l.galerie;
+      return { ...l, galerie };
+    });
+  }
+  return rest;
+}
+/** Etwas offen (vorgemerkt, in der Haltefrist, auszahlbar oder angefordert)? */
+const summenOffen = (s) => !!s && (s.vorgemerkt + s.wartet + s.verfuegbar + s.angefordert) > 0;
 /** Auszahlung für das Konto: ohne IBAN/PayPal-Adresse im Klartext */
 const auszahlungFuerKonto = (a) => ({ id: a.id, at: a.at, betrag: a.betrag, art: a.art, status: a.status, zielMaskiert: a.zielMaskiert || '',
   ausgezahltAt: a.ausgezahltAt || null, ausgezahltArt: a.ausgezahltArt || null, guthabenCode: a.status === 'ausgezahlt' ? a.guthabenCode || '' : '' });
 /**
  * Abschnitt „Empfehlen & verdienen“ im Konto (GET /api/auth/empfehlung): Programm, eigene Teilnahme, Summen je Status, Auszahlungen —
- * nie Daten der Besteller. Programm aus → nur { programm: { aktiv: false } } (der Abschnitt verschwindet).
+ * nie Daten der Besteller. Programm aus: ohne Teilnahme nur { programm: { aktiv: false } } (der Abschnitt verschwindet); wer schon
+ * teilgenommen hat, bekommt Summen und Auszahlungen weiter (ohne Code/Link) — verdiente Provisionen bleiben auszahlbar (/mitmachen § 5).
  */
 async function kontoEmpfehlung(u) {
   const s = settings.empfehlung;
-  if (!s.aktiv) return { ok: true, programm: { aktiv: false } };
-  const programm = { aktiv: true, prozent: s.prozent, prozentGalerie: s.prozentGalerie, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung, bedingungen: '/mitmachen', fassung: empf.BEDINGUNGEN_FASSUNG };
   const e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
+  if (!s.aktiv && !e) return { ok: true, programm: { aktiv: false } };
+  const programm = s.aktiv
+    ? { aktiv: true, prozent: s.prozent, prozentGalerie: s.prozentGalerie, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung, bedingungen: '/mitmachen', fassung: empf.BEDINGUNGEN_FASSUNG }
+    : { aktiv: false, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung, bedingungen: '/mitmachen' };
   const out = { ok: true, programm, emailBestaetigt: !!u.emailVerifiedAt, vorschlagAlias: String(u.name || '').trim().split(/\s+/)[0].slice(0, empf.ALIAS_MAX), teilnahme: null };
   if (!e) return out;
-  const offen = e.aktiv === true && e.gesperrt !== true;
+  const offen = s.aktiv && e.aktiv === true && e.gesperrt !== true;
   const eigener = empf.eigenerSatz(e.prozent);
   const summen = summenFuer(u.id, await listOrders());
   const offeneAuszahlung = auszahlungen.some((a) => a.userId === u.id && a.status === 'offen');
@@ -4105,6 +4136,7 @@ async function kontoEmpfehlung(u) {
     teilnahme: {
       aktiv: e.aktiv === true, gesperrt: e.gesperrt === true, alias: String(e.alias || ''), beigetretenAt: e.beigetretenAt || null, beendetAt: e.beendetAt || null,
       code: offen ? e.code : null, link: offen ? empfLink(e.code) : null, satz: eigener ?? s.prozent, satzGalerie: eigener ?? s.prozentGalerie,
+      kennung: String(e.code || ''),   // eigener (letzter) Code — nur zum Nachweis, etwa für eine Auszahlung nach dem Löschen des Kontos
     },
     summen,
     auszahlung: { moeglich: e.gesperrt !== true && !offeneAuszahlung && summen.verfuegbar > 0 && summen.verfuegbar + 0.005 >= s.mindestAuszahlung, offen: offeneAuszahlung },
@@ -4121,13 +4153,28 @@ async function adminEmpfehlung() {
     beigetretenAt: u.empfehlung.beigetretenAt || null, beendetAt: u.empfehlung.beendetAt || null, bedingungenFassung: u.empfehlung.bedingungenFassung || '',
     summen: empf.teilnehmerSummen(u.id, orders, auszahlungen, opts),
   })).sort((a, b) => String(b.beigetretenAt).localeCompare(String(a.beigetretenAt)));
+  // Gelöschte Konten mit noch offenen Provisionen oder Anforderungen (Provisionen und Auszahlungen behalten die Konto-ID): als eigene
+  // Zeilen „Konto gelöscht“ mit dem zuletzt bekannten Code — so kann der Admin auf Nachricht hin noch auszahlen (/mitmachen § 5)
+  const bekannt = new Set(users.map((u) => u.id));
+  const geloescht = new Map();   // userId → zuletzt bekannter Code
+  for (const o of orders) {
+    for (const p of Array.isArray(o.provisionen) ? o.provisionen : []) {
+      if (!p?.userId || bekannt.has(p.userId)) continue;
+      const code = o.empfehlung?.userId === p.userId ? o.empfehlung.code : '';
+      if (!geloescht.has(p.userId) || code) geloescht.set(p.userId, code || geloescht.get(p.userId) || '');
+    }
+  }
+  for (const a of auszahlungen) if (a.userId && !bekannt.has(a.userId)) geloescht.set(a.userId, a.code || geloescht.get(a.userId) || '');
+  for (const [userId, code] of geloescht) {
+    const summen = empf.teilnehmerSummen(userId, orders, auszahlungen, opts);
+    if (summenOffen(summen)) teilnehmer.push({ userId, geloescht: true, name: '', email: '', emailVerified: false, code, alias: '', aktiv: false, gesperrt: false, prozent: null, beigetretenAt: null, beendetAt: null, bedingungenFassung: '', summen });
+  }
   const bestellungen = {};
   for (const o of orders) {
     if (!o.empfehlung && !(Array.isArray(o.provisionen) && o.provisionen.length)) continue;
-    const entgelt = stornoBetraege(o).entgelt;
     bestellungen[o.orderId] = {
       empfehlung: o.empfehlung || null,
-      provisionen: (Array.isArray(o.provisionen) ? o.provisionen : []).map((p) => ({ ...p, ...empf.provisionStatus(o, p, { halteTage: opts.halteTage, now: opts.now, entgelt }), voll: p.betrag })),
+      provisionen: (Array.isArray(o.provisionen) ? o.provisionen : []).map((p) => ({ ...p, ...empf.provisionStatus(o, p, { halteTage: opts.halteTage, now: opts.now }), voll: p.betrag })),
     };
   }
   const konto = (id) => users.find((u) => u.id === id) || null;
@@ -4153,6 +4200,25 @@ function auszahlungAnfordern(u, angaben) {
       ...(angaben.kontoinhaber ? { kontoinhaber: angaben.kontoinhaber } : {}),
       status: 'offen',
     };
+    auszahlungen.push(a);
+    await saveAuszahlungen();
+    return { auszahlung: a };
+  });
+}
+/**
+ * Auszahlung vom Shop anlegen (Admin: gesperrter Teilnehmer, gelöschtes Konto, Programm beendet) → { auszahlung } oder { status, error }.
+ * Betrag höchstens der verfügbare (Teilbetrag erlaubt, etwa ohne Provisionen aus einem Verstoß), höchstens eine offene Anforderung;
+ * erledigt wird sie wie eine Anforderung (Guthaben-Code, „Ausgezahlt …“, „Ablehnen …“). Ohne IBAN/PayPal-Adresse — die kennt der Admin.
+ */
+function auszahlungAnlegen(userId, { betrag, art, notiz }) {
+  return mitAuszahlungen(async () => {
+    if (auszahlungen.some((a) => a.userId === userId && a.status === 'offen')) return { status: 409, error: 'Für dieses Konto ist schon eine Auszahlung angefordert – bitte die zuerst erledigen.' };
+    const s = summenFuer(userId, await listOrders());
+    if (!(s.verfuegbar > 0)) return { status: 409, error: 'Für dieses Konto ist gerade nichts auszahlbar.' };
+    if (betrag > s.verfuegbar + 0.005) return { status: 400, error: `Höchstens ${money(s.verfuegbar)} (auszahlbar).` };
+    const u = users.find((x) => x.id === userId) || null;
+    const code = u?.empfehlung?.code || auszahlungen.filter((a) => a.userId === userId).map((a) => a.code).filter(Boolean).pop() || '';
+    const a = { id: newAuszahlungId(), userId, code, at: new Date().toISOString(), betrag, art, status: 'offen', angelegt: 'admin', ...(notiz ? { notiz } : {}) };
     auszahlungen.push(a);
     await saveAuszahlungen();
     return { auszahlung: a };
@@ -5199,9 +5265,10 @@ const server = http.createServer(async (req, res) => {
       const aktion = { '/api/auth/empfehlung/start': 'start', '/api/auth/empfehlung/ende': 'ende', '/api/auth/empfehlung/auszahlung': 'auszahlung' }[p];
       if (req.method === 'POST' && aktion) {
         const body = await readJson(req, 16 * 1024);
-        if (!empfehlungAktiv()) return send(res, 409, { ok: false, code: 'aus', error: 'Das Empfehlungsprogramm ist gerade pausiert.' });
+        // Pausiert: keine neue Teilnahme — beenden und verdiente Provisionen auszahlen lassen geht weiter (/mitmachen § 5)
+        if (!empfehlungAktiv() && aktion === 'start') return send(res, 409, { ok: false, code: 'aus', error: 'Das Empfehlungsprogramm ist gerade pausiert.' });
         const e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
-        if (e?.gesperrt && aktion !== 'ende') return send(res, 403, { ok: false, code: 'gesperrt', error: 'Deine Teilnahme am Empfehlungsprogramm ist gesperrt – schreib mir bitte, wenn du Fragen dazu hast.' });
+        if (e?.gesperrt && aktion !== 'ende') return send(res, 403, { ok: false, code: 'gesperrt', error: 'Deine Teilnahme am Empfehlungsprogramm ist gesperrt – schreib mir bitte; Provisionen, die nicht auf dem Verstoß beruhen, zahle ich dir nach Klärung aus.' });
         const ip = clientIp(req), jetzt = new Date().toISOString();
         if (aktion === 'start' || aktion === 'ende') {
           if (forgotLimited(`empf-konto:${ip}`, EMPF_KONTO_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());
@@ -5211,7 +5278,7 @@ const server = http.createServer(async (req, res) => {
           }
           if (!u.emailVerifiedAt) return send(res, 403, { ok: false, code: 'email', error: 'Bitte bestätige zuerst deine E-Mail-Adresse – den Link findest du in deiner Willkommensmail oder oben über „Link erneut senden“.' });
           if (body.bedingungen !== true) return send(res, 400, { ok: false, feld: 'bedingungen', error: 'Bitte bestätige, dass du die Teilnahmebedingungen gelesen hast und mindestens 18 Jahre alt bist.' });
-          const a = empf.aliasAus(body.alias);
+          const a = empf.aliasAus(body.alias, { marken: [BRAND] });
           if (a.error) return send(res, 400, { ok: false, feld: 'alias', error: a.error });
           if (e?.aktiv) return send(res, 200, await kontoEmpfehlung(u));   // schon dabei (Doppelklick, zweiter Tab)
           const alteCodes = [...(Array.isArray(e?.alteCodes) ? e.alteCodes : []), ...(e?.code ? [e.code] : [])].slice(-20);
@@ -5289,6 +5356,14 @@ const server = http.createServer(async (req, res) => {
           else { try { prozent = empf.prozentAus(body.prozent, 'Eigener Satz'); } catch (err) { return send(res, 400, { ok: false, error: err.message }); } }
         }
         if (body.gesperrt !== undefined && typeof body.gesperrt !== 'boolean') return send(res, 400, { ok: false, error: 'Sperre: an oder aus (true/false)' });
+        // Anzeigename ändern (unpassender Name — /mitmachen § 2): dieselbe Prüfung wie bei der Teilnahme
+        let alias;
+        if (body.alias !== undefined) {
+          const a = empf.aliasAus(body.alias, { marken: [BRAND] });
+          if (a.error) return send(res, 400, { ok: false, feld: 'alias', error: a.error });
+          alias = a.alias;
+        }
+        if (alias !== undefined && alias !== u.empfehlung.alias) { console.log(`🤝 Empfehlungsprogramm: Anzeigename von Teilnehmer ${u.id} geändert`); u.empfehlung.alias = alias; }
         if (prozent !== undefined) u.empfehlung.prozent = prozent;
         if (body.gesperrt !== undefined && body.gesperrt !== (u.empfehlung.gesperrt === true)) {
           u.empfehlung.gesperrt = body.gesperrt;
@@ -5296,6 +5371,24 @@ const server = http.createServer(async (req, res) => {
           console.log(`🤝 Empfehlungsprogramm: Teilnehmer ${u.id} ${body.gesperrt ? 'gesperrt' : 'entsperrt'}`);
         }
         await saveUsers();
+        return send(res, 200, await adminEmpfehlung());
+      }
+      if (req.method === 'POST' && p === '/api/admin/empfehlung/anlegen') {
+        const body = await readJson(req, 16 * 1024);
+        const userId = typeof body.userId === 'string' ? body.userId.slice(0, 100) : '';
+        const u = users.find((x) => x.id === userId) || null;
+        // bekannt: Teilnehmer mit Konto oder Konto-ID aus Provisionen/Auszahlungen (gelöschtes Konto)
+        const bekannt = (u && u.empfehlung) || auszahlungen.some((a) => a.userId === userId)
+          || (userId && (await listOrders()).some((o) => Array.isArray(o.provisionen) && o.provisionen.some((x) => x?.userId === userId)));
+        if (!userId || !bekannt) return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
+        const art = typeof body.art === 'string' && empf.AUSZAHLUNG_ARTEN[body.art] ? body.art : null;
+        if (!art) return send(res, 400, { ok: false, error: 'Bitte die Art wählen (Guthaben-Code, Überweisung oder PayPal).' });
+        if (art === 'guthaben' && !u) return send(res, 400, { ok: false, error: 'Das Konto gibt es nicht mehr – einen Guthaben-Code kann ich niemandem schicken. Bitte Überweisung oder PayPal wählen.' });
+        const n = typeof body.betrag === 'string' ? Number(body.betrag.replace(',', '.')) : body.betrag;
+        if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n > 100000 || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return send(res, 400, { ok: false, error: 'Betrag: über 0 €, höchstens zwei Nachkommastellen' });
+        const r = await auszahlungAnlegen(userId, { betrag: empf.cent(n), art, notiz: clipText(body.notiz, 300) });
+        if (r.error) return send(res, r.status || 409, { ok: false, error: r.error });
+        console.log(`🤝 Empfehlungsprogramm: Auszahlung ${r.auszahlung.id} über ${money(r.auszahlung.betrag)} vom Shop angelegt (${art})`);
         return send(res, 200, await adminEmpfehlung());
       }
       if (req.method === 'POST' && p === '/api/admin/empfehlung/auszahlung') {
