@@ -562,6 +562,35 @@ export function referenzpreis(item) {
   const prozent = Math.round((1 - q.unit / tiefst) * 100);
   return prozent >= 1 ? { tiefst, prozent } : null;
 }
+/**
+ * „ab“-Preis = günstigster tatsächlich bestellbarer Stückpreis eines Produkts, mit pattern nur dieses Musters (Startseite: „Vasen ab …“,
+ * „Hammerschlag ab …“): Normalgröße oder kleiner (kein Größenaufschlag — kleiner wird es nicht billiger), bestellbare Farbe mit dem
+ * niedrigsten Aufpreis (nicht „auf Anfrage“; /api/colors liefert nur Farben im Shop), ohne Gravur und Untersetzer, mit dem Muster-Aufpreis
+ * und der Aktion, die der Shop für genau diese Zeile rechnet (unitPrice). Ohne pattern das Minimum über alle Muster — eine Aktion nur auf
+ * einem Muster kann es senken. → { unit, item, ref } | null (ohne Preise): item = günstigste Konfiguration; ref = Bezugspreis nach § 11 PAngV
+ * ({ tiefst, prozent } wie referenzpreis) oder null — tiefst ist der niedrigste Preis IRGENDEINER Variante dieses „ab“ (alle Muster bzw.
+ * alle Farben) im 30-Tage-Fenster vor der geltenden Aktion, nie nur der der heute günstigsten (sonst wäre der Streichpreis zu hoch).
+ */
+export function abPreis(product, pattern) {
+  if (!pricing?.products?.[product]) return null;
+  const farben = colors.filter((c) => c && c.id && c.active !== false && c.aufAnfrage !== true).map((c) => c.id);
+  const ids = farben.length ? farben : [null];   // Farben noch nicht geladen: ohne Farbaufpreis (wie unitPrice bei unbekannter Farbe)
+  const keys = pattern ? [pattern] : MUSTER_KEYS;
+  const varianten = keys.flatMap((k) => ids.map((id) => ({ product, saucer: false, config: { pattern: k }, color: id })));
+  let best = null;
+  for (const item of varianten) { const unit = unitPrice(item); if (!best || unit < best.unit - 0.004) best = { unit, item }; }
+  let ref = null;
+  const a = unitParts(best.item).aktionProzent > 0 ? aktionFor(product, best.item.config.pattern) : null;
+  if (a) {
+    let tiefst = null;
+    for (const item of varianten) { const t = tiefstpreis(item, a); if (t != null && (tiefst == null || t < tiefst)) tiefst = t; }
+    if (tiefst != null && best.unit < tiefst - 0.004) {
+      const prozent = Math.round((1 - best.unit / tiefst) * 100);
+      if (prozent >= 1) ref = { tiefst, prozent };
+    }
+  }
+  return { unit: best.unit, item: best.item, ref };
+}
 /** Wortlaut der Kennzeichnung: „Niedrigster Preis der letzten 30 Tage: 24,90 €“ (title/aria-label und kleine Zeilen) */
 export function referenzText(tiefst) { return `Niedrigster Preis der letzten ${REF_TAGE} Tage: ${fmt(tiefst)}`; }
 /** Kennzeichnung des Zeilen-Streichpreises: „Niedrigster Preis der letzten 30 Tage für 2 Stück: 47,52 €“ (1 Stück wie referenzText) */

@@ -24,7 +24,7 @@ import { initLists, openList, loadListFromURL, createListFromCart } from './list
 import { initAuth } from './auth.js';
 import { activateTab, initMobileShell, updateMobileTabs, showToast, bumpCart, animateMoney, setMobilePrice, IS_MOBILE } from './mobile.js';
 import { aktionFor, aktionMuster, musterListLabel, aktionText, aktionTextKurz, onAktionEnde, referenzpreis, referenzText, aktionProzentGueltig, versandHTML, ustText,
-  itemLieferzeit, itemAnfrageFarbe, lieferzeitStandard, farbLieferzeit, mitFarbschrift, colorByRef } from './pricing.js';
+  itemLieferzeit, itemAnfrageFarbe, lieferzeitStandard, farbLieferzeit, mitFarbschrift, colorByRef, abPreis } from './pricing.js';
 import { initAktionBar } from './aktion.js';
 import { initAnfrage, openAnfrage } from './anfrage.js';
 
@@ -154,21 +154,19 @@ function refStrikeHTML(ref, cls = 'uvp') {
   const t = escAttr(referenzText(ref.tiefst));
   return `<s class="${cls}" title="${t}" aria-label="${t}">${fmt(ref.tiefst)}</s>`;
 }
-/** „ab 24,90 €“ = günstigste Konfiguration (Muster „glatt“, keine Aufpreise) — gilt dafür eine Aktion: Aktionspreis in
- *  Akzentfarbe; ohne Bezugspreis nur der Aktionspreis. Eine Aktion nur auf Gehämmert ändert das „ab“ nicht.
- *  zeile = true (Produktkarten): dazu der durchgestrichene 30-Tage-Tiefstpreis (referenzpreis in pricing.js) mit SICHTBARER
+/** „ab 24,90 €“ = günstigster bestellbarer Stückpreis (pricing.js abPreis: Normalgröße, Farbe ohne Aufpreis, ohne Gravur, über alle
+ *  Muster — eine Aktion auf einem Muster kann das „ab“ senken). Mit Bezugspreis (§ 11 PAngV): Aktionspreis in Akzentfarbe; ohne
+ *  Bezugspreis nur der Preis.
+ *  zeile = true (Produktkarten): dazu der durchgestrichene 30-Tage-Tiefstpreis (abPreis().ref) mit SICHTBARER
  *  Kennzeichnung als kleine Zeile darunter und der Versandhinweis. Ohne zeile (Hero-Hinweis, Produkt-Tabs) kein Streichpreis:
  *  dort wäre er nur per title gekennzeichnet — auf Touch-Geräten unsichtbar (§ 11 PAngV) */
 function abPriceHTML(product, zeile = false) {
-  const single = getPricing()?.products?.[product]?.single;
-  if (single == null) return '';
-  const item = { product, config: { pattern: 'glatt' } };
+  const ab = abPreis(product);
+  if (!ab) return '';
   const ship = zeile ? `<small class="ship-zeile">${versandHTML({ kurz: true })}</small>` : '';
-  if (!aktionFor(product, 'glatt')) return `ab ${fmt(single)}${ship}`;
-  const ref = referenzpreis(item);
-  if (!ref) return `ab ${fmt(unitPrice(item))}${ship}`;
-  if (!zeile) return `ab <span class="aktion-price">${fmt(unitPrice(item))}</span>`;
-  return `ab <span class="aktion-price">${fmt(unitPrice(item))}</span> ${refStrikeHTML(ref)}<small class="ref-zeile">${referenzText(ref.tiefst)}</small>${ship}`;
+  if (!ab.ref) return `ab ${fmt(ab.unit)}${ship}`;
+  if (!zeile) return `ab <span class="aktion-price">${fmt(ab.unit)}</span>`;
+  return `ab <span class="aktion-price">${fmt(ab.unit)}</span> ${refStrikeHTML(ab.ref)}<small class="ref-zeile">${referenzText(ab.ref.tiefst)}</small>${ship}`;
 }
 /**
  * Bessere Aktion mit einem anderen Muster dieses Produkts (Punkt 8c): aktuelle Konfiguration nicht (oder geringer)
