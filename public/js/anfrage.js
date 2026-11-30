@@ -3,6 +3,8 @@
 //                     und Listen geben den Design-Code ihrer Position mit, sonst das aktuelle Design); schrift = die Schriftfarbe einer
 //                     Farbschrift ist angefragt (Texte sprechen dann von der Schrift, die Meldung an den Shop nennt „Schriftfarbe“)
 //   openAnfrage({ anlass: 'angebot' })                      — Sonderwunsch (Hinweis im Konfigurator, FAQ, Fußzeile, Adresse #angebot)
+//   openAnfrage({ anlass: 'uhren' })                        — „Gib mir Bescheid“ von der Seite /uhren (Coming soon; Adresse #uhren-bescheid):
+//                     ohne Design-Code und ohne Farbe, Nachricht vorausgefüllt
 // Name, E-Mail, Nachricht (je Anlass vorausgefüllt), bei Farben „Gib mir Bescheid, sobald die Farbe bestellbar ist“; das Design geht als
 // Design-Code mit (dieselbe Code-Funktion wie „Design-Code anzeigen“, abwählbar). Ein neuer Code entsteht erst beim Absenden und nur
 // mit Häkchen — wer das Formular nur öffnet oder abbricht, hinterlässt nichts auf dem Server (Datenschutzerklärung „Design-Codes“).
@@ -35,6 +37,11 @@ const TEXTE = {
     lead: (f) => `Die Schriftfarbe „${f}“ gibt es gerade nur auf Anfrage. Schreib mir kurz – ich sage dir, ab wann ich die Schrift deiner Vase in dieser Farbe drucken kann.`,
     nachricht: (f) => `Hallo, ich hätte die Schrift auf meiner Vase gern in „${f}“. Ab wann wäre das möglich, und wie lange würde es dauern?`,
   },
+  uhren: {
+    titel: '⌚ Uhren: Gib mir Bescheid',
+    lead: () => 'formsam arbeitet an Uhren aus dem 3D-Drucker. Bestellen kannst du sie noch nicht – schreib mir, dann sage ich dir Bescheid, sobald es sie gibt.',
+    nachricht: () => 'Hallo, bitte gib mir Bescheid, sobald es Uhren von formsam gibt.',
+  },
   angebot: {
     titel: '💬 Individuelles Angebot',
     lead: () => 'Andere Größe, mehr Stück, eine besondere Farbe oder eine ganz eigene Form? Beschreib mir deinen Wunsch – ich melde mich mit einem individuellen Angebot.',
@@ -54,7 +61,7 @@ function codeZeile(text) { const el = $('#anf-code-name'); if (el) el.textConten
 export function openAnfrage({ anlass = 'angebot', farbe = null, schrift = false, code: designCode = null } = {}) {
   const dlg = $('#anfrage-modal');
   if (!dlg) return;
-  const a = anlass === 'farbe' && farbe ? 'farbe' : 'angebot';
+  const a = anlass === 'farbe' && farbe ? 'farbe' : anlass === 'uhren' ? 'uhren' : 'angebot';
   stand = { anlass: a, farbe: a === 'farbe' ? { id: farbe.id, name: farbe.name } : null, schrift: a === 'farbe' && schrift === true };
   const t = TEXTE[stand.schrift ? 'schrift' : a];
   $('#anf-title').textContent = t.titel;
@@ -79,8 +86,8 @@ export function openAnfrage({ anlass = 'angebot', farbe = null, schrift = false,
   $('#anf-submit').disabled = false;
   // designCode: vorhandener Code (Liste, Warenkorbzeile mit Code) oder Funktion → Promise<Code> (Warenkorbzeile ohne Code); sonst das
   // aktuelle Design des Konfigurators. Neue Codes entstehen erst beim Absenden (absenden) — hier wird nichts gespeichert.
-  codeFest = typeof designCode === 'string' && designCode ? designCode : null;
-  codeHolen = codeFest ? null : typeof designCode === 'function' ? designCode : getDesign ? () => getDesign().then((d) => d?.code || null) : null;
+  codeFest = a !== 'uhren' && typeof designCode === 'string' && designCode ? designCode : null;
+  codeHolen = codeFest || a === 'uhren' ? null : typeof designCode === 'function' ? designCode : getDesign ? () => getDesign().then((d) => d?.code || null) : null;   // Uhren: kein Design
   $('#anf-code').checked = true;
   $('#anf-code-row').hidden = !codeFest && !codeHolen;
   const was = $('#anf-code-was'); if (was) was.textContent = designCode ? 'Das Design' : 'Mein aktuelles Design';
@@ -146,4 +153,8 @@ export function initAnfrage(opts = {}) {
     openAnfrage({ anlass: 'angebot' });
   });
   if (location.hash === '#angebot') openAnfrage({ anlass: 'angebot' });
+  // „Gib mir Bescheid“ von der Seite /uhren (lib/seiten.js) — auch Links auf #uhren-bescheid innerhalb des Shops
+  const uhren = () => { if (location.hash === '#uhren-bescheid') { openAnfrage({ anlass: 'uhren' }); try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* alte Browser */ } } };
+  uhren();
+  window.addEventListener('hashchange', uhren);
 }

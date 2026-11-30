@@ -160,10 +160,12 @@ async function neuLaden() {
   if (offen) { const e = liste.find((x) => x.id === offen.id); if (e) { offen = e; detailRender(); } }
 }
 
-const finde = (id) => liste.find((x) => x.id === id) || (offen?.id === id ? offen : null);
+const finde = (id) => liste.find((x) => x.id === id) || (offen?.id === id ? offen : null) || angemeldet.get(id) || null;
 function alleAktualisieren(e) {
-  for (const x of [liste.find((y) => y.id === e.id), offen?.id === e.id ? offen : null]) if (x && x !== e) Object.assign(x, { likes: e.likes, geliked: e.geliked });
+  for (const x of [liste.find((y) => y.id === e.id), offen?.id === e.id ? offen : null, angemeldet.get(e.id)]) if (x && x !== e) Object.assign(x, { likes: e.likes, geliked: e.geliked });
   for (const b of $$(`[data-ew-like="${CSS.escape(e.id)}"]`)) b.outerHTML = herzKnopf(e);
+  // andere Stellen mit demselben Entwurf (Desktop-Startseite: js/ss-designs.js) zeichnen ihr Herz selbst neu
+  window.dispatchEvent(new CustomEvent('ovju:galerie-herz', { detail: { id: e.id, likes: e.likes, geliked: !!e.geliked } }));
 }
 
 // ---------------------------------------------------------------------------
@@ -427,6 +429,32 @@ async function zurueckziehen(id, titel) {
   liste = liste.filter((x) => x.id !== id);
   render();
   kontoRender();
+}
+
+// ---------------------------------------------------------------------------
+// Desktop-Startseite (js/ss-designs.js: „Beliebte Designs“, Sets, Suche) zeigt dieselben Einträge an anderer Stelle. Sie meldet sie hier
+// an (galerieAnmelden) und nutzt dieselben Wege wie die Karten hier: Herz (nur angemeldet, bestätigt), Detail-Dialog (#ew-modal) und die
+// Warenkorb-Zeile samt galerieId (galerieZeile — „unverändert bestellt“ zählt für den Entwurf und seine Provision). Nur Ergänzungen —
+// am Handy und in der Galerie selbst ändert sich nichts. Änderungen am Herz meldet alleAktualisieren als Ereignis 'ovju:galerie-herz'.
+// ---------------------------------------------------------------------------
+const angemeldet = new Map();
+export function galerieAnmelden(eintraege) { for (const e of Array.isArray(eintraege) ? eintraege : []) if (e?.id) angemeldet.set(e.id, e); }
+export const galerieHerz = (id) => herz(id);
+export function galerieDetail(id) { const e = finde(id); if (e) detailOeffnen(e); return !!e; }
+/** Posten wie im Warenkorb (Produkt, Konfiguration, Farbe samt Namen wie im Konfigurator) — Preise über pricing.js */
+export const galeriePosten = (e) => posten(e);
+/**
+ * Warenkorb-Zeile eines Eintrags wie „In den Warenkorb“ hier → { zeile } (Argumente für cart.js addToCart, mit galerieId) | { anfrage }
+ * (Farbe nur auf Anfrage: Argumente für openAnfrage) | { fehler } (Produkt gesperrt, Farbe gibt es nicht mehr)
+ */
+export function galerieZeile(e) {
+  const it = posten(e);
+  if (!produktAktiv(it.product, getPricing())) return { fehler: 'Dieses Produkt ist gerade nicht bestellbar.' };
+  const c = farbeVon(e);
+  if (!c) return { fehler: `Die Farbe von „${e.titel}“ gibt es gerade nicht – über „Anpassen“ kannst du eine andere wählen.` };
+  const anf = itemAnfrageFarbe(it);
+  if (anf) return { anfrage: { anlass: 'farbe', farbe: anf.farbe, schrift: anf.schrift, code: e.code } };
+  return { zeile: { config: e.config, code: e.code, color: it.color, colorName: it.colorName, colorHex: c.hex || '#cccccc', thumb: e.bild, galerieId: e.id } };
 }
 
 // ---------------------------------------------------------------------------

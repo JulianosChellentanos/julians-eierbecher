@@ -103,10 +103,13 @@
         <button type="button" class="ss-entdecken-knopf" id="ss-entdecken-knopf" aria-expanded="false" aria-controls="ss-entdecken-menue">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil-unten"/></svg></button>
         <div class="ss-menue" id="ss-entdecken-menue" hidden>
           <ul>
-            <li><a href="/entwuerfe" data-ss-alle-designs>Alle Entwürfe</a></li>
-            <li><a href="#ss-story">Über formsam</a></li>
+            <li><a href="/entwuerfe" data-ss-alle-designs>Entwürfe der Community</a></li>
+            <li><a href="#gestalten">Formen &amp; Oberflächen</a></li>
+            <li><a href="/faq#so-gehts">So funktioniert es</a></li>
             <li><a href="/faq">Häufige Fragen</a></li>
-            <li><button type="button" data-open-lists>Design-Listen</button></li>
+            <li><a href="#ss-story">Über formsam</a></li>
+            <li id="ss-d-menue-geld" hidden><a href="#geld-verdienen">Mit formsam Geld verdienen</a></li>
+            <li class="ss-d-menue-trenner"><button type="button" data-open-lists>Design-Listen</button></li>
             <li><button type="button" data-open-code="enter">Design-Code eingeben</button></li>
             <li><a href="#angebot" data-anfrage="angebot">Individuelles Angebot</a></li>
           </ul>
@@ -466,18 +469,26 @@
       </ul>
     </div>
   </section>
-  <!-- Meistgeliebte Designs: Karussell aus freigegebenen Galerie-Entwürfen (/api/galerie?sort=beliebt), „Alle Designs ansehen“ → /entwuerfe — Team designs -->
+  <!-- Beliebte Designs (Platz „Meistgeliebte Designs“ des Entwurfs): Karussell aus freigegebenen Galerie-Entwürfen (/api/galerie?sort=beliebt:
+       hervorgehoben → Herzen → Bestellungen), Badges nur aus echten Zahlen oder vom Inhaber gesetzt, Herz/Detail/Warenkorb wie die Galerie
+       (js/ss-designs.js), „Alle Designs ansehen“ → /entwuerfe. Ohne freigegebene Entwürfe ausgeblendet — Team designs -->
   <section class="ss-abschnitt ss-designs nur-desktop" id="ss-designs" aria-labelledby="ss-designs-titel">
     <div class="ss-raster">
-      <div class="ss-kopfzeile"><div><p class="ss-eyebrow">Beliebt bei unseren Kund:innen</p><h2 class="ss-h2" id="ss-designs-titel">Meistgeliebte Designs</h2></div></div>
-      <div id="ss-designs-inhalt"></div>
+      <div class="ss-kopfzeile"><div><p class="ss-eyebrow">Aus der Galerie</p><h2 class="ss-h2" id="ss-designs-titel">Beliebte Designs</h2></div>
+        <div class="ss-d-pfeile" id="ss-d-pfeile" hidden>
+          <button type="button" class="ss-d-pfeil" id="ss-d-zurueck" aria-controls="ss-d-spur" aria-label="Vorherige Designs"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="ss-d-pfeil" id="ss-d-weiter" aria-controls="ss-d-spur" aria-label="Weitere Designs"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div></div>
+      <div id="ss-designs-inhalt" class="ss-d-inhalt"></div>
       <p class="ss-mitte"><a class="ss-btn ss-btn-umriss" href="/entwuerfe" data-ss-alle-designs>Alle Designs ansehen</a></p>
     </div>
   </section>
   <!-- Platz für „Entwürfe zum Nachbestellen“ (#entwuerfe, js/galerie.js) am Desktop: js/startseite.js verschiebt den Abschnitt hierher;
        sichtbar nur nach „Alle Designs ansehen“, /entwuerfe, /?entwurf= oder /?von= (body.ss-alle-designs) — Team designs -->
   <div class="nur-desktop" id="ss-alle-designs-platz"></div>
-  <!-- Sets (weiß): Szene links, „Unsere Sets / Perfekt kombiniert“, Set-Zeilen; Daten /api/startseite → sets — Team designs -->
+  <!-- Sets (weiß): Szene links (data-ss-szene="sets", Team bilder; sonst die Bilder der Entwürfe), „Unsere Sets / Zusammen gedacht.“, drei wahre
+       Vorteile, Set-Zeilen mit Mini-Bild, Name, Preis (echte Summe über pricing.js) und „Set ansehen“ → Teile + „Set in den Warenkorb“.
+       Daten /api/startseite → sets (Admin → Startseite → Sets; ohne Pflege Startbestand), ohne Sets ausgeblendet — js/ss-designs.js, Team designs -->
   <section class="ss-abschnitt ss-weiss ss-sets nur-desktop" id="sets" aria-labelledby="ss-sets-titel" hidden>
     <div class="ss-raster" id="ss-sets-inhalt"></div>
   </section>
