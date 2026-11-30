@@ -7,7 +7,9 @@
 // v3: Startseite offline → Offline-Seite statt gespeicherter Hülle; /img/studio, /img/brand, /img/icons stale-while-revalidate
 // v4: Teilnahmebedingungen /mitmachen wie die übrigen Rechtsseiten; Entwürfe-Seiten (/entwuerfe, /e/<id>, /von/<Kennung>) nur übers Netz
 // v5: Desktop-Startseite (Neugestaltung ab 701 px): neue Styles/Module, Schrift Jost unter /fonts, Szenen-Bilder unter /img/startseite
-const VERSION = 'formsam-v5';
+// v6: Deko der Szenen neu gezeichnet (pampas.svg, zweige.svg unter gleichem Namen, Lage aus der Vasenöffnung) — ohne Wechsel käme beim
+//     ersten Besuch die alte Zeichnung (stale-while-revalidate) zur neuen Lage; Banner mit Gravur, großes Bildzeichen in der Story
+const VERSION = 'formsam-v6';
 const IMMUTABLE_CACHE = VERSION + '-immutable';
 const DYNAMIC_CACHE = VERSION + '-dynamic';
 const KNOWN_CACHES = [IMMUTABLE_CACHE, DYNAMIC_CACHE];

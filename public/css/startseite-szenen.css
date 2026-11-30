@@ -46,10 +46,12 @@ body.ss .ss-b-buehne { position: absolute; inset: 0; z-index: 1; width: 100%; ma
 body.ss .ss-b-buehne.ss-b-voll { max-width: none; }
 body.ss .ss-b-v { position: absolute; left: var(--x, 50%); bottom: var(--y, 8%); height: var(--h, 50%); transform: translateX(-50%); }
 body.ss .ss-b-bild { position: relative; z-index: 2; display: block; width: 100%; height: 100%; }
-/* Deko steckt in der Vase: hinter dem Bild (bei Voronoi durch die Zellen sichtbar), Ansatz der Halme = Mitte der Vase */
-body.ss .ss-b-deko { position: absolute; z-index: 1; left: 50%; width: auto; max-width: none; transform: translateX(-50%); }
-body.ss .ss-b-pampas { bottom: 62%; height: 104%; }
-body.ss .ss-b-zweige { bottom: 66%; height: 94%; transform: translateX(-46%); }
+/* Deko steckt in der Vase: Ebene HINTER dem Bild — sie kommt aus der Öffnung (alle Halme/Äste gebündelt in der lichten Weite auf der
+   Oberkante des Rands) und ist darunter vom Vasenkörper verdeckt, bei Voronoi nur durch die Zellen zu sehen; unter dem Boden abgeschnitten.
+   Lage je Vase aus der gemessenen Öffnung (js/ss-bilder.js OEFFNUNG, dekoLage): --d-x Mitte, --d-u Unterkante, --d-h Höhe — alles in
+   % der Vasen-Box, skaliert also mit jeder Breite */
+body.ss .ss-b-deko { position: absolute; z-index: 1; left: var(--d-x, 50%); bottom: var(--d-u, 0%); height: var(--d-h, 100%); width: auto; max-width: none;
+  transform: translateX(-50%); clip-path: inset(0 0 var(--d-clip, 0%) 0); }
 /* weicher, unscharfer Schatten auf der Tischfläche, leicht nach rechts unten versetzt */
 body.ss .ss-b-schatten {
   position: absolute; z-index: 0; left: 63%; bottom: -4.2%; width: 136%; height: 10%; transform: translateX(-50%); border-radius: 50%;
@@ -106,16 +108,20 @@ body.ss .ss-b-banner-text { max-width: 460px; margin: -12px 0 32px; font: 400 16
 body.ss .ss-b-story-in { align-items: center; }
 body.ss .ss-b-story-text { max-width: 560px; }
 body.ss .ss-b-story-text .ss-h2 { margin-bottom: 24px; }
-/* Gedrucktes Bildzeichen über der Eyebrow — klein und ohne Fläche wie am Handy, in Tinte wie das Zeichen im Kopf. Ablauf wie die Story
-   der Handy-Seite (studio.css .story-mark: Keyframes sm-l1 … sm-l5, sm-head, sm-glow, sm-trail; Dauer 2.68s, Verzögerung .3s — Zeitplan
-   tools/check-story-druck.mjs); Start js/ss-bilder.js druckZeichen (.ss-b-bereit, dann .ss-b-drucken bei ≥ 90 % im Bild — eigene
-   Klassen: .reveal aus studio.css blendete das ganze Element aus) */
-body.ss .ss-b-druck { width: 40px; margin: 0 0 28px; }
-body.ss .ss-b-druck svg { display: block; width: 40px; height: auto; fill: var(--ss-tinte); }
+/* Gedrucktes Bildzeichen über der Eyebrow — groß (112–128 px hoch, etwa drei Zeilen der Überschrift) und ohne Fläche, in der
+   Markenfarbe Terrakotta wie das Logo (.fs-build in studio.css, #c86f4a). Ablauf wie die Story der Handy-Seite (studio.css .story-mark:
+   Keyframes sm-l1 … sm-l5, sm-head, sm-glow, sm-trail; Dauer 2.68s, Verzögerung .3s — Zeitplan tools/check-story-druck.mjs): der
+   Druckkopf fährt die fünf Schichten von unten nach oben ab, danach steht das Zeichen ruhig. Der Kopf bleibt zurückhaltend (kleiner als
+   am Handy, gedämpft, schwächeres Glühen). Start js/ss-bilder.js druckZeichen (.ss-b-bereit, dann .ss-b-drucken bei ≥ 90 % im Bild —
+   eigene Klassen: .reveal aus studio.css blendete das ganze Element aus) */
+body.ss .ss-b-druck { --ss-b-druck-h: clamp(112px, 9vw, 128px); width: calc(var(--ss-b-druck-h) * .7899); margin: 0 0 32px; }
+body.ss .ss-b-druck svg { display: block; width: 100%; height: var(--ss-b-druck-h); fill: #c86f4a; }
 body.ss .ss-b-druck .sm-head { opacity: 0; }
-body.ss .ss-b-druck .sm-nozzle { transform: scale(2); }
+body.ss .ss-b-druck .sm-nozzle { transform: scale(1.5); }
 body.ss .ss-b-druck .sm-block, body.ss .ss-b-druck .sm-tip { fill: var(--ss-gedaempft); }
-body.ss .ss-b-druck .sm-tip { fill-opacity: .85; }
+body.ss .ss-b-druck .sm-block { fill-opacity: .8; }
+body.ss .ss-b-druck .sm-tip { fill-opacity: .7; }
+body.ss .ss-b-druck .sm-glow { transform: scale(.75); }
 body.ss .ss-b-druck.ss-b-bereit:not(.ss-b-drucken) > svg > use { opacity: 0; }
 body.ss .ss-b-druck.ss-b-drucken > svg > use { animation: sm-l5 2.68s linear .3s backwards; }
 body.ss .ss-b-druck.ss-b-drucken > svg > use:nth-of-type(2) { animation-name: sm-l4; }
