@@ -73,6 +73,8 @@ body.ss #konfigurator .stage .stage-print {
 body.ss #konfigurator .stage .stage-print.p-ok { color: #2f6a2f; }
 body.ss #konfigurator .stage .stage-print.p-warn { color: #6f4a1b; }
 body.ss #konfigurator .stage .stage-print.p-bad { color: #8f2f16; }
+/* Statuspunkt statt farbigem Emoji (js/ss-konfigurator.js ohneEmoji) */
+body.ss #konfigurator .stage .stage-print::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
 body.ss #konfigurator .stage .stage-openwarn { top: 116px; left: 24px; right: auto; bottom: auto; max-width: 60%; border-radius: var(--ss-radius); font: 400 12px/1.4 var(--ss-inter); }
 body.ss #konfigurator .stage .stage-foto {
   top: 76px; right: 24px; left: auto; bottom: auto; transform: none; width: auto; height: auto; min-height: 30px; padding: 0 12px; border: 0;

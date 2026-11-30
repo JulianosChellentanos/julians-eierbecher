@@ -70,6 +70,8 @@ export function init() {
   kaufLeiste();
   ohnePfeil($('#btn-order'));
   ohnePfeil($('#cta-mini-order'));
+  // Farbige Emoji vor app.js-Texten (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) am Desktop weg — Designsystem: nur dünne Linien-Icons
+  for (const el of [$('#print-badge'), $('#text-warn'), $('#price-aktion'), $('#price-aktion-hint'), $('#vase-note'), $('.ew-konfig-hinweis', sek), $('.linkbtn[data-open-code="show"]', sek)]) ohneEmoji(el);
   window.addEventListener('ovju:zustand', (e) => { item = e.detail?.item || null; anfrage = !!e.detail?.anfrage; planen(); });
   gravurSprung();
   // Auswahl (aria-pressed), Maße, Höhe und Druck-Ampel ändern sich teils vor dem nächsten Preis-Stand → sofort nachziehen
@@ -163,8 +165,8 @@ function silhouette(k, idx) {
 function formKacheln() {
   const box = $('#ss-k-formen');
   const kacheln = formKachelDaten();
-  // Gerenderte Mini-Vasen von Team bilder (/img/startseite/form-<id>.webp, 2× und -1x) erst, wenn #ss-k-formen data-bilder="an" trägt —
-  // bis die Bilder im Zweig liegen, gäbe es sonst sechs 404 je Aufruf; die SVG-Silhouette aus dem echten Profil bleibt der Rückfall
+  // Gerenderte Mini-Vasen (/img/startseite/form-<id>.webp, 2× und -1x), wenn #ss-k-formen data-bilder="an" trägt (index.html, seit der
+  // Zusammenführung an); die SVG-Silhouette aus dem echten Profil bleibt der Rückfall, falls ein Bild fehlt
   const bilder = box.dataset.bilder === 'an';
   box.innerHTML = kacheln.map((k, i) => {
     const bild = bilder ? `<img src="/img/startseite/form-${esc(k.id)}-1x.webp" srcset="/img/startseite/form-${esc(k.id)}-1x.webp 1x, /img/startseite/form-${esc(k.id)}.webp 2x" alt="" width="48" height="60" loading="lazy" decoding="async">` : '';
@@ -266,6 +268,27 @@ function kaufLeiste() {
   // app.js (initPanelCta) setzt die Leiste beim Start und beim Wechsel über 981 px zurück — danach wieder den eigenen Stand
   matchMedia('(min-width: 981px)').addEventListener?.('change', () => setTimeout(setze, 0));
   setTimeout(setze, 0);
+}
+
+/**
+ * Führendes farbiges Emoji („✅ Druckbar …“, „⛔ Gravur …“, „🔥 Aktionspreis …“, „🌾 Für Trockenblumen …“) im ersten Textknoten entfernen;
+ * app.js schreibt diese Texte bei jeder Änderung neu → beobachten. Nur der Anfang wird geändert, und nur, wenn dort ein Emoji steht
+ * (keine Schleife). Das Handy ersetzt dieselben Zeichen durch Linien-Icons (mobile-home.js initIcons) und lädt dieses Modul nicht.
+ */
+// nur farbige Emoji (Emoji-Darstellung bzw. mit Variantenwähler FE0F) — Pfeile wie „↗ Design-Code“ oder „↺ Zurücksetzen“ bleiben
+const EMOJI_VORN = /^\s*(?:(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)\uFE0F?\s*)+/u;
+function ohneEmoji(el) {
+  if (!el) return;
+  const weg = () => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.nodeValue.trim()) continue;
+      if (EMOJI_VORN.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(EMOJI_VORN, '');
+      break;
+    }
+  };
+  new MutationObserver(weg).observe(el, { childList: true, characterData: true, subtree: true });
+  weg();
 }
 
 /** „In den Warenkorb ↗“ → ohne Pfeil (Entwurf: reine Versalien); app.js schreibt den Text bei jeder Preisänderung neu */
