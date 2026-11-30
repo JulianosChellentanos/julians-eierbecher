@@ -42,6 +42,12 @@ export function sterneHTML(wert, label) {
 /** „4,8“ */
 export const schnittText = (s) => ZAHL1.format(Number(s) || 0);
 const bewertungenWort = (n) => (n === 1 ? 'Bewertung' : 'Bewertungen');
+/**
+ * Überschrift der Bewertungen: „von Kund:innen“ nur, wenn ALLE Stimmen über die Bestellnummer einer abgeschlossenen Bestellung geprüft
+ * sind (/api/startseite → bewertungen.geprueft) — die Behauptung, Bewertungen stammten von Käufer:innen, ist ohne angemessene Prüfung
+ * stets unzulässig (UWG Anhang zu § 3 Abs. 3 Nr. 23b). Sonst neutral.
+ */
+export const bewertungenTitel = (b) => (b?.geprueft === true ? 'Das sagen Kund:innen.' : 'Stimmen zu formsam.');
 
 // ---------------------------------------------------------------------------
 // Angebote: laufende Aktion (Preise schon reduziert) und beworbener Gutschein-Code
@@ -157,7 +163,7 @@ function bewertungen() {
       social.hidden = false;
       // ohne Social-Links steht in der Spalte nur die Bewertung → Überschrift passend
       const titel = $('#ss-fuss-social-titel');
-      if (titel && !$$('#ss-fuss-social-liste li').length) titel.textContent = 'Kundenstimmen';
+      if (titel && !$$('#ss-fuss-social-liste li').length) titel.textContent = 'Bewertungen';
     }
   }
   if (fussLink) fussLink.hidden = false;
@@ -172,8 +178,8 @@ function bewertungen() {
     </figure></li>`;
   }).join('');
   box.innerHTML = `<div class="ss-t-kopf">
-      <p class="ss-eyebrow">Warum formsam?</p>
-      <h2 class="ss-h2" id="ss-bewertungen-titel">Das sagen unsere Kund:innen.</h2>
+      <p class="ss-eyebrow">Warum <span class="nm">formsam</span>?</p>
+      <h2 class="ss-h2" id="ss-bewertungen-titel">${esc(bewertungenTitel(b))}</h2>
     </div>
     ${liste.length ? `<ul class="ss-t-stimmen${liste.length < 4 ? ' ss-t-wenige' : ''}" id="ss-t-stimmen">${karten}</ul>` : ''}
     <div class="ss-t-schnitt">
@@ -234,7 +240,7 @@ function siegel() {
   }
 }
 
-/** „Unsere Vasen bei dir zuhause“: Fotos der Kategorie galerie (wie die Handy-Seite), 2fr 1fr 1fr, höchstens fünf; ohne Fotos aus */
+/** „formsam bei dir zuhause“ bzw. „Zuhause bei formsam“: Fotos der Kategorie galerie (wie die Handy-Seite), 2fr 1fr 1fr, höchstens fünf; ohne Fotos aus */
 const istKi = (f) => /(^|[-_/])(ki|ai)([-_.]|$)/i.test(String(f).replace(/^.*\//, ''));
 async function zuhause() {
   const sec = $('#ss-zuhause'), box = $('#ss-zuhause-inhalt');
@@ -253,8 +259,8 @@ async function zuhause() {
     return `<li class="ss-t-foto"><img src="${esc(g.file)}" alt="Vase von formsam${kunden && !ki ? ' bei einer Kundin oder einem Kunden zuhause' : ''}${ki ? ' (KI-Inszenierung)' : ''}" loading="lazy" decoding="async">${ki ? '<mark class="ss-t-ki">KI-Inszenierung</mark>' : ''}</li>`;
   }).join('');
   box.innerHTML = `<div class="ss-kopfzeile">
-      <div><p class="ss-eyebrow">Inspiration</p><h2 class="ss-h2" id="ss-zuhause-titel">${kunden ? 'Unsere Vasen bei dir zuhause' : 'Zuhause bei formsam'}</h2></div>
-      ${insta ? `<a class="ss-link" href="${esc(insta)}" target="_blank" rel="noopener">formsam auf Instagram${NEUES_FENSTER}</a>` : ''}
+      <div><p class="ss-eyebrow">Inspiration</p><h2 class="ss-h2" id="ss-zuhause-titel">${kunden ? 'formsam bei dir zuhause' : 'Zuhause bei formsam'}</h2></div>
+      ${insta ? `<a class="ss-link" href="${esc(insta)}" target="_blank" rel="noopener"><span><span class="nm">formsam</span> auf Instagram</span>${NEUES_FENSTER}</a>` : ''}
     </div>
     <ul class="ss-t-fotos ss-t-fotos-${fotos.length}">${kacheln}</ul>`;
   // Foto nicht ladbar → Kachel weg (statt eines leeren Rahmens)

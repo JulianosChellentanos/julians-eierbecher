@@ -7409,7 +7409,12 @@ async function anfrageBearbeiten(req, res) {
         if (patch.startseite !== undefined) {
           startseiteNeu = startseiteLib.startseiteAus(patch.startseite, settings.startseite, {
             galerieIdGibts: (id) => galerie.some((e) => e.id === id),
-            bestellungGibts: (nr) => existsSync(path.join(ORDERS, nr, 'order.json')),
+            // „Kauf geprüft“ nur mit einer abgeschlossenen Bestellung (Rechnung bzw. /complete) — eine nie abgeschlossene Kasse ist kein Kauf
+            // (und wird nach 14 Tagen aufgeräumt); unlesbar → nicht geprüft
+            bestellungGibts: (nr) => {
+              if (!ORDER_ID_RE.test(nr)) return false;
+              try { const o = JSON.parse(readFileSync(path.join(ORDERS, nr, 'order.json'), 'utf8')); return !!(o && o.orderId === nr && (o.completedAt || o.invoiceNo)); } catch { return false; }
+            },
           });
         }
       } catch (err) { return send(res, err.httpCode || 400, { ok: false, error: err.message }); }

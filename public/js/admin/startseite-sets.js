@@ -16,7 +16,7 @@ const stSetsEntwuerfe = () => (Array.isArray(GALERIE) ? GALERIE : []).filter((e)
 function stSetsStartbestand() {
   const ids = stSetsEntwuerfe().filter((e) => !e.ownerUserId).map((e) => e.id);
   const out = [];
-  if (ids.length >= 3) out.push({ id: stSetId(), name: 'Trio', beschreibung: 'Drei Vasen aus unseren Entwürfen, zusammen bestellt.', label: '', eintraege: ids.slice(0, 3), aktiv: true });
+  if (ids.length >= 3) out.push({ id: stSetId(), name: 'Trio', beschreibung: 'Drei Vasen aus den formsam-Entwürfen, zusammen bestellbar.', label: '', eintraege: ids.slice(0, 3), aktiv: true });
   if (ids.length >= 5) out.push({ id: stSetId(), name: 'Duo', beschreibung: 'Zwei Vasen, die zueinander passen.', label: '', eintraege: ids.slice(3, 5), aktiv: true });
   return out;
 }
@@ -37,7 +37,9 @@ function stSetHTML(s, i, n) {
   const entwuerfe = stSetsEntwuerfe();
   const option = (wahl) => {
     const bekannt = entwuerfe.some((e) => e.id === wahl);
-    const fremd = wahl && !bekannt ? `<option value="${esc(wahl)}" selected>${esc(wahl)} – nicht (mehr) freigegeben, fällt im Shop weg</option>` : '';
+    // nicht (mehr) freigegeben bzw. gelöscht: bleibt gewählt (der Server nimmt einen schon gespeicherten Entwurf an), fällt im Shop aber weg
+    const gibts = Array.isArray(GALERIE) ? GALERIE.some((e) => e?.id === wahl) : true;
+    const fremd = wahl && !bekannt ? `<option value="${esc(wahl)}" selected>${esc(wahl)} – ${gibts ? 'nicht (mehr) freigegeben' : 'gibt es nicht mehr'}, fällt im Shop weg</option>` : '';
     return `<option value="">— kein Entwurf —</option>${fremd}${entwuerfe.map((e) => `<option value="${esc(e.id)}"${e.id === wahl ? ' selected' : ''}>${esc(e.titel)} · ${e.ownerUserId ? `von ${esc(e.alias || '')}` : 'formsam'} (${esc(e.id)})</option>`).join('')}`;
   };
   const id = esc(s.id);
@@ -59,7 +61,7 @@ function stSetsRender() {
   const n = stSets.liste.length, eigene = stSets.modus === 'eigene';
   const ohneGalerie = !Array.isArray(GALERIE);
   box.innerHTML = `<div class="card" id="st-sets-karte">
-    <h2>🧺 Sets <small>— Abschnitt „Unsere Sets“ der Startseite</small></h2>
+    <h2>🧺 Sets <small>— Abschnitt „Sets“ der Startseite</small></h2>
     <p class="muted">Ein Set sind 2 bis 4 freigegebene Entwürfe aus „Galerie-Entwürfe“. Der Preis im Shop ist die Summe der Entwürfe (Mengenrabatt nur je gleichem Design); „Set in den Warenkorb“ legt alle auf einmal ab. Labels wie „Bestseller“ oder „Beliebtes Set“ nur setzen, wenn sie stimmen.</p>
     <div class="row st-sets-modus" role="radiogroup" aria-label="Sets auf der Startseite">
       <label class="inline"><input type="radio" name="st-sets-modus" value="start"${stSets.modus === 'start' ? ' checked' : ''}> Startbestand <small class="muted">(Trio und Duo aus den formsam-Entwürfen, ohne Label)</small></label>

@@ -8,8 +8,8 @@
 
 const ST_V_QUELLEN = [['mail', 'per E-Mail'], ['bestellung', 'aus einer Bestellung'], ['andere', 'auf anderem Weg']];
 // Vorschläge für den Pflichthinweis — die beiden ehrlichen Fälle (§ 5b Abs. 3 UWG: ob und wie geprüft wird, dass die Stimmen von echten Kund:innen stammen)
-const ST_V_HINWEIS_GEPRUEFT = 'Wir zeigen nur Kundenstimmen, die wir anhand der Bestellnummer einer Bestellung bei formsam zugeordnet haben.';
-const ST_V_HINWEIS_OFFEN = 'Wir prüfen nicht, ob die Kundenstimmen von Personen stammen, die bei formsam gekauft haben. Stimmen mit dem Vermerk „Kauf geprüft“ haben wir anhand der Bestellnummer einer Bestellung zugeordnet.';
+const ST_V_HINWEIS_GEPRUEFT = 'Ich zeige nur Kundenstimmen, die ich anhand der Bestellnummer einer Bestellung bei formsam zugeordnet habe.';
+const ST_V_HINWEIS_OFFEN = 'Ich prüfe nicht, ob die Kundenstimmen von Personen stammen, die bei formsam gekauft haben. Stimmen mit dem Vermerk „Kauf geprüft“ habe ich anhand der Bestellnummer einer Bestellung zugeordnet.';
 let stV = null;   // { hinweis, liste[], siegel[], presse[], code, kundenfotos } — Arbeitsstand des Formulars
 let stVLogos = [];   // /api/gallery-Dateien der Kategorie „logo“
 
@@ -23,7 +23,7 @@ function stVGeruest() {
   box.dataset.fertig = '1';
   box.innerHTML = `
   <div class="card" id="st-v-stimmen-karte">
-    <h2>⭐ Kundenstimmen <small>— Abschnitt „Das sagen unsere Kund:innen“, Sterne im Hero und im Fuß</small></h2>
+    <h2>⭐ Kundenstimmen <small>— Abschnitt „Bewertungen“, Sterne im Hero und im Fuß</small></h2>
     <p class="muted">Erscheinen nur mit Pflichthinweis und mindestens einer Stimme – vorher zeigt die Startseite nirgends Sterne. <b>Anzahl und Durchschnitt zählen alle Einträge</b>: bitte jede eingegangene Bewertung eintragen, auch die weniger guten, sonst wären Schnitt und Anzahl irreführend. Als Zitat (Vorname, Text, Datum) erscheint eine Stimme nur, wenn die Person der Veröffentlichung zugestimmt hat und „zeigen“ an ist. Nichts erfinden, nichts umformulieren.</p>
     <label style="margin-top:12px"><span>Hinweis zur Prüfung der Kundenstimmen <small>Pflicht (§ 5b Abs. 3 UWG): ob und wie du prüfst, dass die Stimmen von echten Kund:innen stammen — steht sichtbar unter den Bewertungen</small></span>
       <textarea id="st-v-hinweis" rows="3" maxlength="400"></textarea></label>
@@ -56,7 +56,7 @@ function stVGeruest() {
   <div class="card" id="st-v-zuhause-karte">
     <h2>🏡 Fotos „bei dir zuhause“ <small>— Galerie-Fotos aus „Produktfotos &amp; Galerie“</small></h2>
     <label class="inline" style="margin-top:6px"><input type="checkbox" id="st-v-kundenfotos"> Die Galerie-Fotos zeigen Vasen bei Kund:innen – und sie haben der Veröffentlichung zugestimmt</label>
-    <p class="muted" style="margin-top:8px">Mit Häkchen heißt der Abschnitt „Unsere Vasen bei dir zuhause“, ohne „Zuhause bei formsam“ (eigene Fotos). Ohne Galerie-Fotos ist er ausgeblendet. <span id="st-v-fotos-zahl"></span></p>
+    <p class="muted" style="margin-top:8px">Mit Häkchen heißt der Abschnitt „formsam bei dir zuhause“, ohne „Zuhause bei formsam“ (eigene Fotos). Ohne Galerie-Fotos ist er ausgeblendet. <span id="st-v-fotos-zahl"></span></p>
   </div>`;
 
   // Eingaben → Arbeitsstand (admin.js markiert den Bereich bei input/change als ungespeichert)
@@ -117,6 +117,8 @@ function stVPruefen() {
   const schnitt = n ? stV.liste.reduce((s, e) => s + (+e.sterne || 0), 0) / n : 0;
   $('#st-v-summe').textContent = n
     ? `${n} ${n === 1 ? 'Stimme' : 'Stimmen'} · Durchschnitt ${stVZahl(Math.round(schnitt * 10) / 10)} von 5 · ${sichtbar} als Zitat sichtbar${stV.hinweis.trim() ? '' : ' · ohne Pflichthinweis erscheint nichts'}`
+      // Überschrift wie lib/startseite.js bewertungenOeffentlich (geprueft) und js/ss-vertrauen.js bewertungenTitel (UWG Anhang Nr. 23b)
+      + ` · Überschrift „${stV.liste.every((e) => String(e.bestellNr || '').trim()) ? 'Das sagen Kund:innen.' : 'Stimmen zu formsam.'}“ (von „Kund:innen“ spricht sie nur, wenn jede Stimme eine Bestellnummer hat)`
     : 'Noch keine Kundenstimmen – der Abschnitt bleibt ausgeblendet.';
   const w = $('#st-v-hinweis-warnung');
   const ohneNr = stV.liste.filter((e) => !String(e.bestellNr || '').trim()).length;
@@ -171,7 +173,8 @@ function stVRender() {
   const alle = [...new Set([...codes, ...(stV.code ? [stV.code] : [])])];
   $('#st-v-code').innerHTML = `<option value="">— keiner —</option>${alle.map((c) => `<option value="${esc(c)}"${c === stV.code ? ' selected' : ''}>${esc(c)}</option>`).join('')}`;
   $('#st-v-kundenfotos').checked = !!stV.kundenfotos;
-  $('#st-v-bestellungen').innerHTML = (DATA?.orders || []).slice(0, 300).map((o) => o?.orderId ? `<option value="${esc(o.orderId)}">` : '').join('');
+  // nur abgeschlossene Bestellungen (Rechnung bzw. Abschluss) — eine abgebrochene Kasse ist kein Kauf (der Server lehnt sie ab)
+  $('#st-v-bestellungen').innerHTML = (DATA?.orders || []).filter((o) => o?.orderId && (o.completedAt || o.invoiceNo)).slice(0, 300).map((o) => `<option value="${esc(o.orderId)}">`).join('');
   stVPruefen();
 }
 
