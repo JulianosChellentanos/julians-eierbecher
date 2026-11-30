@@ -1,7 +1,389 @@
-// formsam — Desktop-Startseite: Kategorie-Kacheln, Meistgeliebte Designs, Alle Entwürfe, Sets, Geld verdienen, Entdecken-Menü, Suche, Uhren — Team designs.
+// formsam — Desktop-Startseite: „Beliebte Designs“ (Karussell), Sets, Entdecken-Menü, Suche — Team designs.
 // Lädt nur ab 701 px (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
-// kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite, js/startseite-daten.js), preise: Promise von /api/pricing
-// (pricing.js preiseGeladen) }. Gemeinsame Helfer: esc, sichereUrl, $, $$ aus ./startseite-daten.js; Preise: ./pricing.js (abPreis, fmt …).
-// Arbeitsbereich und Grenzen: tmp-tests/redesign/arbeitspakete.md
+// kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite), preise: Promise von /api/pricing }.
+//
+// Beliebte Designs (#ss-designs, Platz „Meistgeliebte Designs“ des Entwurfs): bis zu 8 freigegebene Galerie-Entwürfe in der Reihenfolge der
+//   Galerie (/api/galerie?sort=beliebt: hervorgehoben → Herzen → Bestellungen). Bild: Render des kuratierten Entwurfs (Team bilder,
+//   data-ss-szene="karte"), sonst das Bild des Eintrags (KI-Bilder mit Kennzeichnung). Badge nur, wenn es stimmt (BADGE-Regeln unten) oder
+//   der Inhaber es gesetzt hat (label). Keine Sterne — es gibt keine Bewertungen je Entwurf. Herz, Detail-Dialog und Warenkorb laufen über
+//   js/galerie.js (gleiche Regeln wie die Galerie). Preis = genauer Preis der Konfiguration (pricing.js), bei Aktion mit Bezugspreis.
+// Sets (#sets): /api/startseite → sets (Admin → Startseite → Sets; ohne Pflege Startbestand). Preis = Summe der Positionen über pricing.js
+//   linePrice — Mengenrabatt nur je gleichem Design (wie im Warenkorb); „Set in den Warenkorb“ legt alle Positionen auf einmal ab (mit
+//   galerieId wie die Galerie). Ohne Sets bleibt der Abschnitt aus.
+// Entdecken-Menü: „Mit formsam Geld verdienen“ nur bei laufendem Programm. Suche: js/ss-suche.js.
+// Alle Texte aus Konten und Admin nur über esc().
+import { $, $$, esc } from './startseite-daten.js';
+import * as bilder from './ss-bilder.js';
+import { fmt, unitParts, referenzpreis, referenzText, versandHTML, linePrice, getColors, colorByRef, onAktionEnde } from './pricing.js';
+import { addToCart, getCart, openCart, MAX_POSITIONEN } from './cart.js';
+import { getAuthHeaders } from './auth.js';
+import { galerieAnmelden, galerieHerz, galerieDetail, galerieZeile, galeriePosten } from './galerie.js';
+import { openAnfrage } from './anfrage.js';
+import { showToast, bumpCart } from './mobile.js';
+import { PRODUCTS, PATTERNS } from './geometry.js';
+import { initSuche } from './ss-suche.js';
 
-export function init(kontext) { /* Team designs */ }
+/** Badge-Regeln (nur wahr): Label des Inhabers > „Bestseller“ > „Neu“ > „Empfohlen“ (vom Inhaber hervorgehoben, wie in der Galerie) */
+export const BADGE = Object.freeze({
+  bestsellerMin: 5,   // „Bestseller“: mindestens so oft bestellt (bezahlt, nicht storniert, ohne Bestellungen des Erstellers — Zählung der Galerie) …
+  bestsellerRang: 3,  // … und unter den 3 meistbestellten aller freigegebenen Entwürfe (nur, wenn die ganze Galerie geladen ist)
+  neuTage: 30,        // „Neu“: Entwurf aus der Community, vor höchstens 30 Tagen freigegeben (der Startbestand des Shops ist nicht „neu“)
+});
+const KARTEN = 8, SEITE = 24, MAX_LADEN = 96;
+const reduziert = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let kontext = null;
+let galerie = { alle: [], vollstaendig: false };
+let sets = [];
+
+// ---------------------------------------------------------------------------
+// Daten
+// ---------------------------------------------------------------------------
+async function ladeGalerie() {
+  const alle = [];
+  let von = 0, gesamt = 0;
+  while (von < MAX_LADEN) {
+    const r = await fetch(`/api/galerie?sort=beliebt&von=${von}&anzahl=${SEITE}`, { headers: { accept: 'application/json', ...getAuthHeaders() } })
+      .then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r?.ok || !Array.isArray(r.eintraege)) break;
+    alle.push(...r.eintraege);
+    gesamt = Number(r.gesamt) || alle.length;
+    if (!r.mehr) break;
+    von += SEITE;
+  }
+  galerie = { alle, vollstaendig: alle.length >= gesamt };
+  galerieAnmelden(alle);
+  return galerie;
+}
+/** Farben sind da (app.js setzt sie nach /api/colors) — höchstens ~10 s warten, dann ohne */
+function farbenDa() {
+  return new Promise((ok) => {
+    let n = 0;
+    const warte = () => { if (getColors().length || ++n > 40) ok(); else setTimeout(warte, 250); };
+    warte();
+  });
+}
+
+/** Badge eines Entwurfs (null = keins) — Regeln BADGE oben */
+export function badgeFuer(e, { alle = [], vollstaendig = false, jetzt = Date.now() } = {}) {
+  if (typeof e?.label === 'string' && e.label.trim()) return e.label.trim();
+  if (vollstaendig && (e.bestellt | 0) >= BADGE.bestsellerMin) {
+    const rang = [...alle].filter((x) => (x.bestellt | 0) >= BADGE.bestsellerMin).sort((a, b) => (b.bestellt | 0) - (a.bestellt | 0)).slice(0, BADGE.bestsellerRang);
+    if (rang.some((x) => x.id === e.id)) return 'Bestseller';
+  }
+  const frei = Date.parse(e?.freigegebenAt || '');
+  if (!e?.kuratiert && Number.isFinite(frei) && jetzt - frei >= 0 && jetzt - frei <= BADGE.neuTage * 864e5) return 'Neu';
+  if (e?.hervorgehoben) return 'Empfohlen';
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Bausteine
+// ---------------------------------------------------------------------------
+const cm = (mm) => `${String(Math.round(mm) / 10).replace('.', ',')} cm`;
+function merkmale(e) {
+  const c = e.config || {};
+  const form = c.preset === 'eigene' ? 'Eigene Form' : PRODUCTS[c.product || 'vase']?.presets?.[c.preset]?.label || '';
+  return [form, PATTERNS[c.pattern] || '', c.height ? cm(c.height) : ''].filter(Boolean).join(' · ');
+}
+const farbeVon = (e) => colorByRef(e?.config?.color, null);
+/** Name des Bildes eines kuratierten Entwurfs (Render von Team bilder) oder null */
+const renderName = (e) => { try { return typeof bilder.bildFuerKonfig === 'function' ? bilder.bildFuerKonfig(e?.config) : null; } catch { return null; } };
+const herzSvg = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20s-7.2-4.4-8.6-9.1C2.5 7.6 4.6 4.8 7.6 4.8c1.9 0 3.4 1 4.4 2.6 1-1.6 2.5-2.6 4.4-2.6 3 0 5.1 2.8 4.2 6.1C19.2 15.6 12 20 12 20z" fill="var(--ss-d-herz, none)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const pfeilSvg = '<svg class="ss-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+function herzKnopf(e) {
+  const n = Math.max(0, e.likes | 0);
+  const label = `${e.geliked ? 'Herz zurücknehmen' : 'Herz geben'}: „${e.titel}“ (${n} ${n === 1 ? 'Herz' : 'Herzen'})`;
+  return `<button type="button" class="ss-d-herz${e.geliked ? ' an' : ''}" data-ss-d-herz="${esc(e.id)}" aria-pressed="${e.geliked ? 'true' : 'false'}" aria-label="${esc(label)}"${e.eigener ? ' title="Dein eigener Entwurf"' : ''}>${herzSvg}${n ? `<span aria-hidden="true">${n}</span>` : ''}</button>`;
+}
+/** Bild einer Karte: Render (Szene „karte“, Team bilder) oder Bild des Eintrags (KI gekennzeichnet) oder ruhiger Platzhalter */
+function kartenBild(e) {
+  const r = renderName(e);
+  if (r) return `<div class="ss-szene ss-szene-studio ss-d-szene" data-ss-szene="karte" data-ss-design="${esc(r.replace(/^design-/, ''))}" aria-hidden="true"></div>`;
+  if (e.bild) return `<img src="${esc(e.bild)}" alt="" width="290" height="330" loading="lazy" decoding="async" data-ss-d-img>${e.ki ? '<mark class="ki-tag ss-d-ki">KI-Inszenierung</mark>' : ''}`;
+  return platzhalter(e);
+}
+function platzhalter(e) {
+  const hex = /^#[0-9a-f]{6}$/i.test(farbeVon(e)?.hex || '') ? farbeVon(e).hex : '#d9cfbf';
+  return `<span class="ss-d-platzhalter" style="--ss-d-farbe:${hex}" aria-hidden="true"><svg viewBox="0 0 78.99 100" focusable="false"><use href="#fs-l5"/><use href="#fs-l4"/><use href="#fs-l3"/><use href="#fs-l2"/><use href="#fs-l1"/></svg></span>`;
+}
+/** Preis einer Karte: genauer Stückpreis der Konfiguration; bei Aktion mit niedrigstem Preis der letzten 30 Tage (§ 11 PAngV) */
+function preisHTML(e) {
+  const it = galeriePosten(e);
+  const q = unitParts(it);
+  if (!(q.unit > 0)) return '';
+  const ref = referenzpreis(it), ship = versandHTML({ kurz: true });
+  const zzgl = ship ? ` <small class="ss-d-versand">${ship}</small>` : '';
+  if (!ref) return `<span class="ss-preis">${fmt(q.unit)}</span>${zzgl}`;
+  return `<span class="ss-preis ss-d-aktion">${fmt(q.unit)}</span> <s class="ss-d-streich" title="${esc(referenzText(ref.tiefst))}"><span class="ss-unsichtbar">${esc(referenzText(ref.tiefst))}: </span>${fmt(ref.tiefst)}</s>${zzgl}`;
+}
+/** Farbe des Entwurfs (wahr: genau diese Farbe) und wie viele weitere bestellbare Farben es im Konfigurator gibt */
+function farbenHTML(e) {
+  const c = farbeVon(e);
+  if (!c) return '';
+  const weitere = getColors().filter((x) => x && x.id !== c.id && x.active !== false && x.aufAnfrage !== true).length;
+  const hex = /^#[0-9a-f]{6}$/i.test(c.hex || '') ? c.hex : '#d9cfbf';
+  return `<p class="ss-d-farben"><span class="ss-d-punkt" style="--ss-d-farbe:${hex}" aria-hidden="true"></span>${esc(c.name)}${c.aufAnfrage ? ' <span class="ss-d-anfrage">(auf Anfrage)</span>' : ''}`
+    + `${weitere ? ` <span class="ss-d-weitere" title="In ${weitere} weiteren Farben gestaltbar (Anpassen im Konfigurator)">+${weitere}<span class="ss-unsichtbar"> weitere Farben im Konfigurator</span></span>` : ''}</p>`;
+}
+function karteHTML(e, i, n, badge) {
+  const meta = [e.von ? `von ${e.von}` : 'formsam-Entwurf', e.bestellt > 0 ? `${e.bestellt}-mal bestellt` : ''].filter(Boolean).join(' · ');
+  return `<li class="ss-d-folie" role="group" aria-roledescription="Folie" aria-label="${i + 1} von ${n}">
+    <article class="ss-d-karte" data-ss-d="${esc(e.id)}">
+      <div class="ss-d-bild">
+        <button type="button" class="ss-d-bild-knopf" data-ss-d-open="${esc(e.id)}" tabindex="-1" aria-hidden="true">${kartenBild(e)}</button>
+        ${badge ? `<span class="ss-d-badge">${esc(badge)}</span>` : ''}
+        ${herzKnopf(e)}
+      </div>
+      <h3 class="ss-d-name"><button type="button" data-ss-d-open="${esc(e.id)}" aria-label="${esc(`„${e.titel}“ ansehen: ${merkmale(e)}`)}">${esc(e.titel)}</button></h3>
+      <p class="ss-d-meta">${esc(meta)}</p>
+      <p class="ss-d-preis">${preisHTML(e)}</p>
+      ${farbenHTML(e)}
+    </article>
+  </li>`;
+}
+
+// ---------------------------------------------------------------------------
+// Beliebte Designs: Karussell
+// ---------------------------------------------------------------------------
+function designsRender() {
+  const sek = $('#ss-designs'), box = $('#ss-designs-inhalt');
+  if (!sek || !box) return;
+  const karten = galerie.alle.slice(0, KARTEN);
+  sek.hidden = !karten.length;
+  if (!karten.length) { box.innerHTML = ''; return; }
+  const spurAlt = $('#ss-d-spur');
+  const pos = spurAlt ? spurAlt.scrollLeft : 0;
+  box.innerHTML = `<div class="ss-d-spur" id="ss-d-spur" role="region" aria-roledescription="Karussell" aria-label="Beliebte Designs – mit ← und → blättern" tabindex="0"><ul class="ss-d-reihe">${karten.map((e, i) => karteHTML(e, i, karten.length, badgeFuer(e, galerie))).join('')}</ul></div>`;
+  const spur = $('#ss-d-spur');
+  spur.scrollLeft = pos;
+  for (const img of $$('img[data-ss-d-img]', spur)) {
+    img.addEventListener('error', () => { const e = galerie.alle.find((x) => x.id === img.closest('[data-ss-d]')?.dataset.ssD); img.nextElementSibling?.matches('.ss-d-ki') && img.nextElementSibling.remove(); img.outerHTML = platzhalter(e || {}); }, { once: true });
+  }
+  try { bilder.fuelleSzenen?.(spur); } catch { /* Szenen bleiben CSS */ }
+  spur.addEventListener('scroll', pfeileStand, { passive: true });
+  $('#ss-d-pfeile').hidden = false;
+  pfeileStand();
+}
+function schritt(spur) {
+  const k = spur.querySelector('.ss-d-folie');
+  if (!k) return spur.clientWidth;
+  const gap = parseFloat(getComputedStyle(k.parentElement).columnGap) || 20;
+  const w = k.getBoundingClientRect().width + gap;
+  return Math.max(1, Math.floor((spur.clientWidth + gap) / w)) * w;
+}
+function pfeileStand() {
+  const spur = $('#ss-d-spur');
+  if (!spur) return;
+  const zurueck = $('#ss-d-zurueck'), weiter = $('#ss-d-weiter');
+  const amAnfang = spur.scrollLeft <= 2, amEnde = spur.scrollLeft + spur.clientWidth >= spur.scrollWidth - 2;
+  zurueck.disabled = amAnfang; weiter.disabled = amEnde;
+  $('#ss-d-pfeile').classList.toggle('ss-d-alle-sichtbar', amAnfang && amEnde);
+}
+function karussell() {
+  $('#ss-d-zurueck')?.addEventListener('click', () => { const s = $('#ss-d-spur'); s?.scrollBy({ left: -schritt(s), behavior: reduziert() ? 'auto' : 'smooth' }); });
+  $('#ss-d-weiter')?.addEventListener('click', () => { const s = $('#ss-d-spur'); s?.scrollBy({ left: schritt(s), behavior: reduziert() ? 'auto' : 'smooth' }); });
+  // Tastatur: ←/→ springt im Karussell von Karte zu Karte (Fokus auf den Namen), Pos1/Ende an den Anfang/das Ende
+  $('#ss-designs-inhalt')?.addEventListener('keydown', (ev) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
+    const folien = $$('.ss-d-folie', ev.currentTarget);
+    const i = folien.findIndex((f) => f.contains(document.activeElement));
+    if (i < 0) return;   // Fokus auf der Spur selbst: der Browser scrollt mit ←/→
+    const j = ev.key === 'Home' ? 0 : ev.key === 'End' ? folien.length - 1 : Math.max(0, Math.min(folien.length - 1, i + (ev.key === 'ArrowRight' ? 1 : -1)));
+    ev.preventDefault();
+    const ziel = folien[j].querySelector('.ss-d-name button');
+    ziel?.focus({ preventScroll: true });
+    folien[j].scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reduziert() ? 'auto' : 'smooth' });
+  });
+  window.addEventListener('resize', pfeileStand, { passive: true });
+}
+
+// ---------------------------------------------------------------------------
+// Sets
+// ---------------------------------------------------------------------------
+/** Preis eines Sets: Summe der Zeilen wie im Warenkorb — gleiche Entwürfe zusammen (Mengenrabatt nur je gleichem Design) */
+export function setPreis(set) {
+  const gruppen = new Map();
+  for (const e of set.eintraege || []) { const g = gruppen.get(e.id); if (g) g.qty++; else gruppen.set(e.id, { e, qty: 1 }); }
+  let summe = 0;
+  for (const { e, qty } of gruppen.values()) {
+    const it = { ...galeriePosten(e), qty };
+    const l = linePrice(it);
+    if (!(l.line > 0)) return null;
+    summe += l.line;
+  }
+  return Math.round(summe * 100) / 100;
+}
+const VORTEILE = [
+  ['Ein Klick, alle Vasen', 'Das ganze Set auf einmal in den Warenkorb.'],
+  ['Jede einzeln anpassbar', 'Form, Oberfläche und Farbe im Konfigurator.'],
+  ['Einzeln für dich gedruckt', 'Erst, wenn du bestellst.'],
+];
+const VORTEIL_SVG = [
+  '<path d="M3 4.5h2.3l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9.6" cy="19.3" r="1.2"/><circle cx="16.6" cy="19.3" r="1.2"/>',
+  '<path d="M15.2 4.8 19.2 8.8 8.6 19.4l-4.8.8.8-4.8z"/><path d="m13.4 6.6 4 4"/>',
+  '<path d="M7 4h10M6 8h12M5 12h14M6 16h12M8 20h8"/>',
+];
+/** Bild eines Sets: Szene mit den Renders (Team bilder, nur wenn ALLE Entwürfe kuratiert und unverändert sind), sonst die Bilder der Entwürfe */
+function setBild(set, { mini = false } = {}) {
+  const namen = (set.eintraege || []).map(renderName);
+  const titel = (set.eintraege || []).map((e) => e.titel).join(', ');
+  if (namen.length >= 2 && namen.every(Boolean)) {
+    if (mini) return `<span class="ss-d-mini ss-d-mini-render" aria-hidden="true">${namen.slice(0, 4).map((n) => `<img src="/img/startseite/${esc(n)}-1x.webp" alt="" loading="lazy" decoding="async">`).join('')}</span>`;
+    return `<div class="ss-szene ss-d-sets-szene" data-ss-szene="sets" data-ss-set="${esc(set.id)}" role="img" aria-label="${esc(`Set „${set.name}“: ${titel}`)}"></div>`;
+  }
+  const teile = (set.eintraege || []).slice(0, 4);
+  const ki = teile.some((e) => e.ki && e.bild);
+  const zellen = teile.map((e) => (e.bild ? `<img src="${esc(e.bild)}" alt="" loading="lazy" decoding="async" data-ss-d-img>` : platzhalter(e))).join('');
+  if (mini) return `<span class="ss-d-mini ss-d-mini-${teile.length}" aria-hidden="true">${zellen}</span>`;
+  return `<div class="ss-d-collage ss-d-collage-${teile.length}" role="img" aria-label="${esc(`Set „${set.name}“: ${titel}`)}">${zellen}${ki ? '<mark class="ki-tag ss-d-ki">KI-Inszenierung</mark>' : ''}</div>`;
+}
+function setTeilHTML(e) {
+  const it = galeriePosten(e), q = unitParts(it), c = farbeVon(e);
+  return `<li class="ss-d-teil">
+    <span class="ss-d-teil-bild">${e.bild ? `<img src="${esc(e.bild)}" alt="" width="56" height="56" loading="lazy" decoding="async" data-ss-d-img>` : platzhalter(e)}</span>
+    <span class="ss-d-teil-text"><button type="button" class="ss-d-teil-name" data-ss-d-open="${esc(e.id)}">${esc(e.titel)}</button><small>${esc([merkmale(e), c?.name || ''].filter(Boolean).join(' · '))}</small></span>
+    <span class="ss-preis ss-d-teil-preis">${q.unit > 0 ? fmt(q.unit) : ''}</span>
+  </li>`;
+}
+function setKnopf(set) {
+  const z = (set.eintraege || []).map(galerieZeile);
+  if (z.some((x) => x.fehler)) return '<button type="button" class="ss-btn ss-btn-primaer" disabled>Gerade nicht bestellbar</button>';
+  if (z.some((x) => x.anfrage)) return `<button type="button" class="ss-btn ss-btn-primaer" data-ss-d-set-korb="${esc(set.id)}">Farbe anfragen</button>`;
+  return `<button type="button" class="ss-btn ss-btn-primaer" data-ss-d-set-korb="${esc(set.id)}">Set in den Warenkorb</button>`;
+}
+function setZeileHTML(set, offen) {
+  const preis = setPreis(set), n = set.eintraege.length, id = esc(set.id);
+  const ship = versandHTML({ kurz: true });
+  return `<li class="ss-d-set${offen ? ' offen' : ''}" data-ss-d-set="${id}">
+    <div class="ss-d-set-zeile">
+      ${setBild(set, { mini: true })}
+      <div class="ss-d-set-info">
+        ${set.label ? `<p class="ss-d-set-label">${esc(set.label)}</p>` : ''}
+        <h3 class="ss-d-set-name">${esc(set.name)}</h3>
+        <p class="ss-d-set-text">${esc([set.beschreibung, `${n} Vasen`].filter(Boolean).join(' · '))}</p>
+      </div>
+      <p class="ss-d-set-preis">${preis ? `<span class="ss-preis">${fmt(preis)}</span>` : ''}</p>
+      <button type="button" class="ss-d-set-auf ss-link" aria-expanded="${offen ? 'true' : 'false'}" aria-controls="ss-d-set-${id}">Set ansehen<svg class="ss-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="ss-d-set-detail" id="ss-d-set-${id}"${offen ? '' : ' hidden'}>
+      <ul class="ss-d-teile">${set.eintraege.map(setTeilHTML).join('')}</ul>
+      <div class="ss-d-set-fuss">
+        <p class="ss-d-summe"><span>Zusammen</span> ${preis ? `<span class="ss-preis">${fmt(preis)}</span>` : ''}${ship ? ` <small>${ship}</small>` : ''}</p>
+        ${setKnopf(set)}
+      </div>
+      <p class="ss-klein ss-d-set-hinweis">Jede Vase ist ein eigener Entwurf aus der Galerie. Mengenrabatt gilt je gleichem Design.</p>
+    </div>
+  </li>`;
+}
+let setOffen = null;   // ID des aufgeklappten Sets (Szene links zeigt es); null = keins aufgeklappt, Szene zeigt das erste
+function setsRender() {
+  const sek = $('#sets'), box = $('#ss-sets-inhalt');
+  if (!sek || !box) return;
+  sek.hidden = !sets.length;
+  if (!sets.length) { box.innerHTML = ''; return; }
+  const zeige = sets.find((s) => s.id === setOffen) || sets[0];
+  box.innerHTML = `<div class="ss-zwei ss-d-sets${sets.some((s) => s.id === setOffen) ? ' ss-d-offen' : ''}">
+    <div class="ss-d-sets-bild" id="ss-d-sets-bild">${setBild(zeige)}</div>
+    <div class="ss-d-sets-text">
+      <p class="ss-eyebrow">Unsere Sets</p>
+      <h2 class="ss-h2" id="ss-sets-titel">Zusammen gedacht.</h2>
+      <p class="ss-text ss-d-sets-sub">Zwei bis vier Vasen aus unseren Entwürfen, die du zusammen bestellst – mit einem Klick.</p>
+      <ul class="ss-d-vorteile">${VORTEILE.map(([t, s], i) => `<li><svg class="ss-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${VORTEIL_SVG[i]}</g></svg><span><b>${t}</b>${s}</span></li>`).join('')}</ul>
+      <ul class="ss-d-setliste">${sets.map((s) => setZeileHTML(s, s.id === setOffen)).join('')}</ul>
+    </div>
+  </div>`;
+  for (const img of $$('img[data-ss-d-img]', box)) img.addEventListener('error', () => img.remove(), { once: true });
+  try { bilder.fuelleSzenen?.(box); } catch { /* Szene bleibt CSS */ }
+}
+function setUmschalten(id) {
+  setOffen = setOffen === id ? null : id;
+  for (const li of $$('.ss-d-set')) {
+    const an = li.dataset.ssDSet === setOffen;
+    li.classList.toggle('offen', an);
+    li.querySelector('.ss-d-set-auf')?.setAttribute('aria-expanded', String(an));
+    const d = li.querySelector('.ss-d-set-detail');
+    if (d) d.hidden = !an;
+  }
+  $('.ss-d-sets')?.classList.toggle('ss-d-offen', !!setOffen);
+  const set = sets.find((s) => s.id === setOffen) || sets[0];
+  const bild = $('#ss-d-sets-bild');
+  if (bild && set) { bild.innerHTML = setBild(set); for (const img of $$('img[data-ss-d-img]', bild)) img.addEventListener('error', () => img.remove(), { once: true }); try { bilder.fuelleSzenen?.(bild); } catch { /* CSS */ } }
+}
+/** Alle Positionen eines Sets auf einmal in den Warenkorb (gleiche Zeilen wie aus der Galerie, mit galerieId) */
+export function setInDenWarenkorb(id) {
+  const set = sets.find((s) => s.id === id);
+  if (!set) return false;
+  const zeilen = set.eintraege.map(galerieZeile);
+  const f = zeilen.find((z) => z.fehler);
+  if (f) { showToast(f.fehler, 4500); return false; }
+  const a = zeilen.find((z) => z.anfrage);
+  if (a) { openAnfrage(a.anfrage); return false; }
+  // Platz: höchstens MAX_POSITIONEN verschiedene Positionen (gleiche Designs erhöhen nur die Menge — wie cart.js addToCart)
+  const vorhanden = new Set(getCart().map((it) => it.sig));
+  const neu = new Set(zeilen.map((z) => JSON.stringify({ ...z.zeile.config, colorName: z.zeile.colorName })).filter((s) => !vorhanden.has(s)));
+  if (getCart().length + neu.size > MAX_POSITIONEN) { showToast(`Im Warenkorb ist nicht genug Platz für das ganze Set (höchstens ${MAX_POSITIONEN} verschiedene Designs).`, 5000); return false; }
+  let n = 0;
+  for (const z of zeilen) if (addToCart(z.zeile, { silent: true })) n++;
+  if (n) { bumpCart(); openCart(); }
+  return n === zeilen.length;
+}
+
+// ---------------------------------------------------------------------------
+// Herz, Detail, Sets — ein Hörer für den Abschnitt (auch für später eingefügte Karten)
+// ---------------------------------------------------------------------------
+function klicks() {
+  document.addEventListener('click', (ev) => {
+    const t = ev.target.closest?.('[data-ss-d-herz],[data-ss-d-open],[data-ss-d-set-korb],.ss-d-set-auf');
+    if (!t) return;
+    if (t.dataset.ssDHerz) return galerieHerz(t.dataset.ssDHerz);
+    if (t.dataset.ssDOpen) { if (!galerieDetail(t.dataset.ssDOpen)) location.href = `/?entwurf=${encodeURIComponent(t.dataset.ssDOpen)}`; return; }
+    if (t.dataset.ssDSetKorb) return setInDenWarenkorb(t.dataset.ssDSetKorb);
+    if (t.classList.contains('ss-d-set-auf')) setUmschalten(t.closest('[data-ss-d-set]')?.dataset.ssDSet);
+  });
+  // Herz an anderer Stelle (Detail-Dialog, Galerie) geändert → Karte nachziehen
+  window.addEventListener('ovju:galerie-herz', (ev) => {
+    const { id, likes, geliked } = ev.detail || {};
+    const e = galerie.alle.find((x) => x.id === id);
+    if (!e) return;
+    Object.assign(e, { likes, geliked });
+    for (const b of $$(`[data-ss-d-herz="${CSS.escape(id)}"]`)) {
+      const fokus = document.activeElement === b;
+      b.outerHTML = herzKnopf(e);
+      if (fokus) $(`[data-ss-d-herz="${CSS.escape(id)}"]`)?.focus();
+    }
+  });
+  // An-/Abmeldung: Herzen und „eigener Entwurf“ neu
+  const neu = () => ladeGalerie().then(designsRender).catch(() => {});
+  window.addEventListener('ovju:angemeldet', neu);
+  window.addEventListener('ovju:abgemeldet', neu);
+}
+
+// ---------------------------------------------------------------------------
+// Entdecken-Menü: „Mit formsam Geld verdienen“ nur bei laufendem Programm (gleiche Angabe wie der Abschnitt, /api/pricing → empfehlungSaetze)
+// ---------------------------------------------------------------------------
+function menue(p) {
+  const li = $('#ss-d-menue-geld');
+  if (li) li.hidden = !p?.empfehlungSaetze;
+}
+
+export function init(k) {
+  kontext = k;
+  karussell();
+  klicks();
+  const preise = kontext?.preise || Promise.resolve(null);
+  preise.then(menue).catch(() => {});
+  const daten = (kontext?.daten || Promise.resolve(null)).catch(() => null);
+  // Galerie und Startseiten-Daten parallel; gezeichnet wird mit Preisen und (wenn möglich) Farben
+  Promise.all([ladeGalerie().catch(() => galerie), daten, preise.catch(() => null)]).then(async ([, d]) => {
+    sets = Array.isArray(d?.sets) ? d.sets.filter((s) => s && Array.isArray(s.eintraege) && s.eintraege.length >= 2) : [];
+    galerieAnmelden(sets.flatMap((s) => s.eintraege));
+    await farbenDa();
+    designsRender();
+    setsRender();
+  }).catch((err) => console.error('Startseite (designs):', err));
+  // Aktion beginnt/endet: Preise neu
+  onAktionEnde(() => { designsRender(); setsRender(); });
+  initSuche({ galerie: () => galerie.alle, daten });
+}
