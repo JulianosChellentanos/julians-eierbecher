@@ -1,7 +1,277 @@
 // formsam — Desktop-Startseite: Konfigurator (Abschnitt 5, #konfigurator / #gestalten) — Team konfigurator.
 // Lädt nur ab 701 px (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
-// kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite, js/startseite-daten.js), preise: Promise von /api/pricing
-// (pricing.js preiseGeladen) }. Gemeinsame Helfer: esc, sichereUrl, $, $$ aus ./startseite-daten.js; Preise: ./pricing.js (abPreis, fmt …).
-// Arbeitsbereich und Grenzen: tmp-tests/redesign/arbeitspakete.md
+// Es gibt EINEN Konfigurator (app.js) für Handy und Desktop — dieses Modul baut nichts nach, es ordnet nur an und ergänzt:
+//   • Form-Kacheln (01 Form): Grundformen des Shops mit den echten Höhen der formsam-Entwürfe (studio-designs.js); ein Klick übernimmt nur
+//     die Grundform (Ereignis „ovju:form“ → app.js: Form, Höhe, Breite; Oberfläche, Farbe und Gravur bleiben). Mini-Vase als SVG aus dem
+//     echten Profil (geometry.js); gerenderte Bilder von Team bilder (/img/startseite/form-*.webp), sobald #ss-k-formen data-bilder="an" trägt
+//   • Werte rechts in den Schritt-Köpfen, Zusammenfassung und Maße in der Infoleiste der Live-Vorschau, „Vorschau vereinfacht“ nur, wenn die
+//     Vorschau wirklich gröber rechnet als die Druckdatei (Tablet ≤ 980 px beim Laden: quality 0,55; Gehämmert und Voronoi: eigenes, feineres
+//     Druck-Raster — geometry.js/voronoi-shell.js exportRes)
+//   • Lieferzeit am Preis („zzgl. Versand · Lieferung in 5–8 Werktagen“, je Farbe wie Warenkorb und Server: pricing.js itemLieferzeit)
+//   • „Mehr Optionen“ je Schritt (Feinregler, aria-expanded), Gravurfeld immer offen (der Haken entfällt am Desktop, er folgt dem Text)
+//   • Preis und Kaufknopf immer im Blick: die kompakte Preisleiste #cta-mini (app.js hält Preis, Versand und Knopf aktuell) klebt unten,
+//     solange der Konfigurator zu sehen ist und „In den Warenkorb“ des Preisbereichs nicht
+// Stand des Designs: Ereignis „ovju:zustand“ (app.js renderPrices, dieselbe Position wie Preis und Lieferzeit); Auswahlknöpfe (aria-pressed)
+// sofort aus dem DOM. Handy (≤ 700 px) unberührt: dort lädt dieses Modul nicht, die neuen Elemente tragen .nur-desktop.
+import { STUDIO_DESIGNS } from './studio-designs.js';
+import { sampleProfile, PRODUCTS, PATTERNS } from './geometry.js';
+import { getPricing, fmtPlus, colorByRef, colorSurcharge, itemLieferzeit, itemAnfrageFarbe, preiseGeladen } from './pricing.js';
+import { esc, $, $$ } from './startseite-daten.js';
 
-export function init(kontext) { /* Team konfigurator */ }
+const FINISH = { glanz: 'glänzend', metall: 'metallic' };
+const VEREINFACHT_MUSTER = new Set(['gehaemmert', 'skelett']);   // Vorschau-Raster gröber als die Druckdatei (exportRes)
+// = app.js IS_SMALL beim Laden: Vorschau mit quality 0,55 (ohne Fenster — node-Test — false)
+const KLEIN = typeof matchMedia === 'function' && matchMedia('(max-width: 980px)').matches;
+// Reihenfolge und Höhen wie im Entwurf (Twist, Orbit, Flow, Drop, Column, Freiform) — Namen der Grundformen aus dem Shop (Warenkorb,
+// Rechnung und Galerie nennen dieselben), Bilder nach den festen Namen von Team bilder (form-<studioId>.webp)
+export const FORM_IDS = ['twist', 'orbit', 'flow', 'drop', 'column', 'own'];
+export const cm = (mm) => `${(Math.round(mm) / 10).toLocaleString('de-DE', { maximumFractionDigits: 1 })}\u00a0cm`;
+export const formName = (preset, product = 'vase') => (preset === 'eigene' ? 'Freiform' : PRODUCTS[product]?.presets[preset]?.label || '');
+const dativ = (t) => String(t || '').replace(/\b(Werkt|T)age\b/g, '$1agen');   // wie cart.js data-lieferzeit="dativ"
+
+/** Form-Kacheln: Grundform, Höhe, Breite (und Freiform-Linie) der formsam-Entwürfe — Name wie im Warenkorb, Maß = Höhe der Kachel */
+export function formKachelDaten() {
+  return FORM_IDS.map((id) => STUDIO_DESIGNS.find((d) => d.id === id))
+    .filter((d) => d && (d.config.preset === 'eigene' || PRODUCTS.vase.presets[d.config.preset]))
+    .map((d) => {
+      const c = d.config, eigene = c.preset === 'eigene', name = formName(c.preset);
+      return {
+        id: d.id, preset: c.preset, name, mass: eigene ? 'Eigene Linie' : cm(c.height),
+        label: eigene ? 'Freiform – eigene Linie ziehen' : `${name}, ${cm(c.height)} hoch`,
+        // was ein Klick übernimmt (app.js „ovju:form“): Freiform nur die Linie (eine schon gezogene eigene bleibt), Höhe bleibt
+        detail: eigene ? { preset: 'eigene', customPoints: c.customPoints } : { preset: c.preset, height: c.height, width: c.width ?? 1 },
+        config: c,
+      };
+    });
+}
+/** „Vorschau vereinfacht“: nur, wenn die Vorschau gröber rechnet als die Druckdatei (Tablet-Qualität oder Gehämmert/Voronoi) */
+export const vorschauVereinfacht = (pattern, klein = KLEIN) => !!klein || VEREINFACHT_MUSTER.has(pattern);
+/** Lieferzeit am Preis: „ · Lieferung in 5–8 Werktagen“ (je Farbe, Farbschrift die längere) bzw. „ · Lieferzeit auf Anfrage“; geschützte
+ *  Leerzeichen und ein Wortverbinder hinter dem Strich, damit die Angabe nicht mitten in „5–8 Werktagen“ bricht */
+export function lieferText(it, anfrageFarbe = false) {
+  if (!it) return '';
+  const lz = anfrageFarbe || itemAnfrageFarbe(it) ? 'Lieferzeit auf Anfrage' : `Lieferung in ${dativ(itemLieferzeit(it))}`;
+  return ` · ${lz.replace(/ /g, '\u00a0').replace(/–/g, '–\u2060')}`;
+}
+
+let item = null;        // letzter Stand aus „ovju:zustand“
+let anfrage = false;
+let geplant = false;
+
+export function init() {
+  const sek = $('#konfigurator');
+  if (!sek || !$('#ss-k-formen')) return;
+  sek.classList.add('ss-k');
+  $('.stage', sek)?.classList.toggle('ss-k-klein', KLEIN);
+  formKacheln();
+  mehrOptionen();
+  gravurFeld();
+  offenHalten($('#vase-note'), (el) => !!el.textContent.trim());
+  kaufLeiste();
+  ohnePfeil($('#btn-order'));
+  ohnePfeil($('#cta-mini-order'));
+  window.addEventListener('ovju:zustand', (e) => { item = e.detail?.item || null; anfrage = !!e.detail?.anfrage; planen(); });
+  gravurSprung();
+  // Auswahl (aria-pressed), Maße, Höhe und Druck-Ampel ändern sich teils vor dem nächsten Preis-Stand → sofort nachziehen
+  new MutationObserver(planen).observe($('.config-grid', sek), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-pressed'] });
+  preiseGeladen.then(planen);
+  planen();
+}
+
+/** Mehrere Änderungen in einem Zug → einmal aktualisieren (Mikrotask statt Bildwechsel: auch bei langsamer 3D-Bühne sofort) */
+function planen() {
+  if (geplant) return;
+  geplant = true;
+  queueMicrotask(() => { geplant = false; aktualisieren(); });
+}
+
+/** Werte aus dem Stand: Auswahl sofort aus den Knöpfen, der Rest aus dem letzten Preis-Stand von app.js */
+function stand() {
+  const c = item?.config || {};
+  const sw = $('#swatches .swatch[aria-pressed="true"]');
+  return {
+    preset: $('#preset-row .preset-btn[aria-pressed="true"]')?.dataset.preset || c.preset || '',
+    pattern: $('.pattern-btn[data-pattern][aria-pressed="true"]')?.dataset.pattern || c.pattern || '',
+    hoehe: parseFloat($('#s-height')?.value) || c.height || 0,
+    farbe: sw?.dataset.id || item?.color || '',
+    farbName: sw?.dataset.name || item?.colorName || '',
+    text: String(c.text ?? '').trim(),
+  };
+}
+
+function setzeText(el, t) { if (el && el.textContent !== t) el.textContent = t; }
+
+function aktualisieren() {
+  const s = stand();
+  // Die Kacheln sind Vasenformen; ist (nach Freischalten im Admin) ein anderes Produkt gewählt, gelten wieder dessen Form-Knöpfe
+  const produkt = item?.product || 'vase';
+  $('#konfigurator')?.classList.toggle('ss-k-andere-form', produkt !== 'vase');
+  // 01 Form: aktive Kachel, Wert „Flasche · 15 cm“
+  for (const b of $$('#ss-k-formen .ss-k-form')) { const an = String(b.dataset.preset === s.preset); if (b.getAttribute('aria-pressed') !== an) b.setAttribute('aria-pressed', an); }
+  const form = s.preset ? `${formName(s.preset, produkt)}${s.hoehe ? ` · ${cm(s.hoehe)}` : ''}` : '';
+  setzeText($('[data-ss-k-wert="form"]'), form);
+  // 02 Oberfläche
+  const muster = PATTERNS[s.pattern] || '';
+  setzeText($('[data-ss-k-wert="muster"]'), muster);
+  // 03 Gravur: Aufpreis aus /api/pricing
+  const g = Math.max(0, Number(getPricing()?.gravur) || 0);
+  setzeText($('[data-ss-k-wert="gravur"]'), g > 0 ? fmtPlus(g) : '');
+  // 04 Farbe: Name · Finish · Aufpreis
+  const f = colorByRef(s.farbe, s.farbName), sur = colorSurcharge(s.farbe, s.farbName);
+  const farbe = s.farbName ? [s.farbName, FINISH[f?.finish] || '', sur > 0 ? fmtPlus(sur) : ''].filter(Boolean).join(' · ') : '';
+  setzeText($('[data-ss-k-wert="farbe"]'), farbe);
+  // Infoleiste der Vorschau
+  const teile = [formName(s.preset, produkt), s.hoehe ? cm(s.hoehe) : '', muster, s.farbName, s.text ? 'mit Gravur' : ''].filter(Boolean);
+  setzeText($('#ss-k-zusammen'), teile.join(' · '));
+  setzeText($('#ss-k-masse'), $('#dim-info')?.textContent.trim() || '');
+  const vereinfacht = $('#ss-k-vereinfacht');
+  if (vereinfacht) {
+    const an = vorschauVereinfacht(s.pattern);
+    vereinfacht.hidden = !an;
+    vereinfacht.title = KLEIN
+      ? 'Auf kleineren Bildschirmen rechnet die Vorschau mit gröberem Raster als die Druckdatei. Form und Maße stimmen.'
+      : 'Bei dieser Oberfläche rechnet die Vorschau mit gröberem Raster als die Druckdatei. Form und Maße stimmen, feine Kanten wirken weicher.';
+  }
+  // Lieferzeit am Preis (Körperfarbe, bei Farbschrift die längere; „auf Anfrage“ wie Kaufknopf und Preis-Hinweis)
+  const ship = $('#price-ship');
+  if (ship && item && getPricing()) {
+    const t = lieferText(item, anfrage);
+    if (ship.dataset.ssKLiefer !== t) ship.dataset.ssKLiefer = t;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 01 Form: Kacheln
+// ---------------------------------------------------------------------------
+function silhouette(k, idx) {
+  const cfg = k.config, eigene = cfg.preset === 'eigene';
+  const points = eigene ? cfg.customPoints : PRODUCTS.vase.presets[cfg.preset]?.points;
+  if (!Array.isArray(points)) return '';
+  const H = cfg.height || 180, W = 48, VH = 60, mmPx = 52 / 180;       // gleicher Maßstab für alle Kacheln: 18 cm = 52 px
+  const h = H * mmPx, rx = 45 * (cfg.width || 1) * mmPx, cx = W / 2, unten = VH - 4;
+  const prof = sampleProfile(points, 28);
+  let p = '';
+  prof.forEach(([t, r], i) => { p += `${i ? 'L' : 'M'}${(cx + r * rx).toFixed(1)} ${(unten - t * h).toFixed(1)} `; });
+  for (let i = prof.length - 1; i >= 0; i--) p += `L${(cx - prof[i][1] * rx).toFixed(1)} ${(unten - prof[i][0] * h).toFixed(1)} `;
+  const id = `ss-k-verlauf-${idx}`;
+  return `<svg viewBox="0 0 ${W} ${VH}" aria-hidden="true" focusable="false"><defs><linearGradient id="${id}" x1="0" x2="1" y1="0" y2="0.25">`
+    + `<stop offset="0" stop-color="#efe8dc"/><stop offset=".5" stop-color="#d3c6b2"/><stop offset="1" stop-color="#a99a83"/></linearGradient></defs>`
+    + `<ellipse cx="${cx}" cy="${unten + 1}" rx="${(rx * 0.95).toFixed(1)}" ry="2" fill="#1c1b19" opacity=".08"/>`
+    + `<path d="${p}Z" fill="url(#${id})"/></svg>`;
+}
+
+function formKacheln() {
+  const box = $('#ss-k-formen');
+  const kacheln = formKachelDaten();
+  // Gerenderte Mini-Vasen von Team bilder (/img/startseite/form-<id>.webp, 2× und -1x) erst, wenn #ss-k-formen data-bilder="an" trägt —
+  // bis die Bilder im Zweig liegen, gäbe es sonst sechs 404 je Aufruf; die SVG-Silhouette aus dem echten Profil bleibt der Rückfall
+  const bilder = box.dataset.bilder === 'an';
+  box.innerHTML = kacheln.map((k, i) => {
+    const bild = bilder ? `<img src="/img/startseite/form-${esc(k.id)}-1x.webp" srcset="/img/startseite/form-${esc(k.id)}-1x.webp 1x, /img/startseite/form-${esc(k.id)}.webp 2x" alt="" width="48" height="60" loading="lazy" decoding="async">` : '';
+    return `<button type="button" class="ss-k-form" data-preset="${esc(k.preset)}" data-id="${esc(k.id)}" aria-pressed="false" aria-label="${esc(k.label)}">`
+      + `<span class="ss-k-form-bild">${silhouette(k, i)}${bild}</span><span class="ss-k-form-name">${esc(k.name)}</span><span class="ss-k-form-mass">${esc(k.mass)}</span></button>`;
+  }).join('');
+  box.addEventListener('click', (e) => {
+    const k = kacheln.find((x) => x.id === e.target.closest('.ss-k-form')?.dataset.id);
+    if (!k) return;
+    window.dispatchEvent(new CustomEvent('ovju:form', { detail: k.detail }));
+    planen();
+  });
+  // Bild geladen → Silhouette weg; Bild fehlt → Bild weg, Silhouette bleibt (load/error steigen nicht auf: Erfassungsphase)
+  box.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') e.target.closest('.ss-k-form-bild')?.classList.add('mit-bild'); }, true);
+  box.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
+}
+
+// ---------------------------------------------------------------------------
+// „Mehr Optionen“ je Schritt
+// ---------------------------------------------------------------------------
+function mehrOptionen() {
+  for (const b of $$('#konfigurator .ss-k-mehr')) {
+    const ziel = document.getElementById(b.getAttribute('aria-controls'));
+    if (!ziel) { b.hidden = true; continue; }
+    b.addEventListener('click', () => {
+      const auf = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', String(auf));
+      ziel.classList.toggle('ss-k-offen', auf);   // Fokus bleibt auf dem Knopf (Aufklapp-Muster); der Inhalt folgt direkt danach
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 03 Gravur: Feld immer offen; der Haken (#c-gravur, am Desktop ausgeblendet) folgt dem Text — Preis und Bestellung hängen wie bisher am
+// Text (app.js: state.text aus dem Feld; ohne Text keine Gravur, kein Aufpreis)
+// ---------------------------------------------------------------------------
+function gravurFeld() {
+  const opts = $('#gravur-options'), feld = $('#i-text'), haken = $('#c-gravur');
+  if (!opts || !feld) return;
+  offenHalten(opts, () => true);
+  feld.placeholder = 'Name oder kurzer Text';
+  const folgen = () => { if (haken) haken.checked = !!feld.value.trim(); };
+  feld.addEventListener('input', folgen);
+  folgen();
+}
+
+/** Sprungziel #gestalten-gravur (z. B. Banner „persönliche Gravur“): Schritt 03 unter dem Kopf, Fokus ins Gravurfeld */
+function gravurSprung() {
+  const fokus = () => setTimeout(() => $('#i-text')?.focus({ preventScroll: true }), 0);
+  if (location.hash === '#gestalten-gravur') fokus();
+  window.addEventListener('hashchange', () => { if (location.hash === '#gestalten-gravur') fokus(); });
+  // derselbe Link ein zweites Mal ändert die Adresse nicht (kein hashchange)
+  document.addEventListener('click', (e) => { if (e.target.closest?.('a[href$="#gestalten-gravur"]') && location.hash === '#gestalten-gravur') fokus(); });
+}
+
+/** Ein Element, das app.js/mobile.js per hidden ausblenden (Gravur-Optionen ohne Haken, Vasen-Hinweis außerhalb des Form-Reiters), am Desktop
+ *  sichtbar halten, solange bedingung(el) gilt — der Desktop zeigt alle Schritte zugleich */
+function offenHalten(el, bedingung) {
+  if (!el) return;
+  const pruefen = () => { if (el.hidden && bedingung(el) && matchMedia('(min-width: 701px)').matches) el.hidden = false; };
+  new MutationObserver(pruefen).observe(el, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
+  pruefen();
+}
+
+// ---------------------------------------------------------------------------
+// Preis und Kaufknopf immer im Blick
+// ---------------------------------------------------------------------------
+function kaufLeiste() {
+  const mini = $('#cta-mini'), kauf = $('#btn-order'), grid = $('#konfigurator .config-grid');
+  if (!mini || !kauf || !grid || !('IntersectionObserver' in window)) return;
+  let kaufSichtbar = true, gridSichtbar = false;
+  const setze = () => {
+    const an = gridSichtbar && !kaufSichtbar;
+    mini.classList.toggle('ss-k-an', an);
+    mini.inert = !an;
+    mini.setAttribute('aria-hidden', String(!an));
+  };
+  // Oben verdeckt der klebende Kopf — in der einspaltigen Fassung (Tablet hochkant) zusätzlich die klebende Vorschau darüber
+  const stage = $('#konfigurator .stage');
+  let io = null, oben = -1;
+  const beobachten = () => {
+    const kopf = parseInt(getComputedStyle(document.body).getPropertyValue('--ss-kopf-h'), 10) || 84;
+    const neu = kopf + (matchMedia('(max-width: 860px)').matches && stage ? stage.offsetHeight : 0);
+    if (neu === oben) return;
+    oben = neu;
+    io?.disconnect();
+    io = new IntersectionObserver((eintraege) => {
+      for (const e of eintraege) {
+        if (e.target === kauf) kaufSichtbar = e.isIntersecting && e.intersectionRatio >= 0.6;
+        else gridSichtbar = e.isIntersecting;
+      }
+      setze();
+    }, { rootMargin: `-${oben}px 0px 0px 0px`, threshold: [0, 0.6, 1] });
+    io.observe(kauf); io.observe(grid);
+  };
+  beobachten();
+  let warte = 0;
+  addEventListener('resize', () => { clearTimeout(warte); warte = setTimeout(beobachten, 200); });
+  // app.js (initPanelCta) setzt die Leiste beim Start und beim Wechsel über 981 px zurück — danach wieder den eigenen Stand
+  matchMedia('(min-width: 981px)').addEventListener?.('change', () => setTimeout(setze, 0));
+  setTimeout(setze, 0);
+}
+
+/** „In den Warenkorb ↗“ → ohne Pfeil (Entwurf: reine Versalien); app.js schreibt den Text bei jeder Preisänderung neu */
+function ohnePfeil(el) {
+  if (!el) return;
+  const weg = () => { const t = el.textContent; if (/\s*↗\s*$/.test(t)) el.textContent = t.replace(/\s*↗\s*$/, ''); };
+  new MutationObserver(weg).observe(el, { childList: true, characterData: true, subtree: true });
+  weg();
+}
