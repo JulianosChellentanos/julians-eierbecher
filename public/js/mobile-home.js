@@ -853,7 +853,9 @@ function initRest() {
   if (note && panel) {
     const det = document.createElement('details'); det.className = 'm-note';
     det.innerHTML = `<summary><i class="m-ico" aria-hidden="true">${ICON.info}</i>Für Trockenblumen · i. d. R. wasserfest <span>Details</span></summary>`;
-    det.appendChild(note); panel.appendChild(det);
+    // vor „Sonderwunsch?“/„Zurücksetzen“ (hängt mobile.js initMobileShell ans Panel-Ende): die Reihenfolge darf nicht davon abhängen, ob
+    // dieses Modul vor oder nach initMobileShell läuft (studio.js lädt seit der Desktop-Startseite per import() nach)
+    det.appendChild(note); panel.insertBefore(det, panel.querySelector(':scope > .m-angebot, :scope > .m-reset-row'));
     // mobile.js blendet #vase-note je Tab aus (hidden-Attribut) – in der Kapsel steuert allein das Aufklappen, also den Hinweis dort immer sichtbar halten
     note.hidden = false;
     new MutationObserver(() => { if (note.hidden) note.hidden = false; }).observe(note, { attributeFilter: ['hidden'] });
