@@ -25,7 +25,7 @@ const SWR_PREFIXES = ['/css/', '/js/'];
 const NEVER_PREFIXES = ['/api/', '/orders/', '/admin', '/sw.js', '/robots.txt', '/sitemap.xml'];
 // Eigene Seiten des Servers (Rechtstexte, lib/legal.js): Network-First unter ihrer EIGENEN Adresse — nie auf die App-Shell „/“
 // umbiegen (sonst zeigte /impressum offline wie online den Shop); offline ohne Kopie im Cache → Offline-Seite
-const PAGE_PATHS = ['/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'];
+const PAGE_PATHS = ['/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen', '/uhren', '/faq'];   // /uhren, /faq: eigene Seiten (lib/seiten.js)
 // Galerie: /entwuerfe (Startseite mit Sprung zum Bereich), Teilen-Seiten /e/<id> und Ersteller-Seiten /von/<Kennung> (leiten sofort in
 // den Shop weiter, mit ?ref) gehen als Seitenaufrufe außerhalb der App-Shell unverändert ans Netz — nie gespeichert, offline die Offline-Seite
 

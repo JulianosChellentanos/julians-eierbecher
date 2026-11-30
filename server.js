@@ -26,6 +26,8 @@ import { chmodSync } from 'node:fs';   // Dateirechte der Bestandsordner (unten 
 import * as empf from './lib/empfehlung.js';
 // Desktop-Startseite (Neugestaltung ab 701 px): Social-Links, Kontakt, Kundenstimmen, Siegel/Presse, Sets, beworbener Code — settings.startseite
 import * as startseiteLib from './lib/startseite.js';
+// Desktop-Startseite, Team designs: eigene Seiten /uhren („Coming soon“) und /faq im Startseiten-Look (Abschnitt „Seiten Uhren und FAQ“)
+import * as seitenLib from './lib/seiten.js';
 import { adminEmpfehlungAuszahlung, empfehlungGuthaben } from './lib/mail-templates.js';
 import { AsyncLocalStorage } from 'node:async_hooks';   // je Anfrage: angemeldeter Admin-Benutzer (Historie „wer“)
 import { registrierungPruefen, anmeldungPruefen, registrierungsOptionen, anmeldeOptionen, WebAuthnFehler } from './lib/webauthn.js';
@@ -1049,6 +1051,8 @@ function galerieNormal(e) {
     ...(isoOderNull(e.freigabeMailAt) ? { freigabeMailAt: e.freigabeMailAt } : {}),
     ...(typeof e.einverstandenFassung === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.einverstandenFassung) ? { einverstandenFassung: e.einverstandenFassung } : {}),
     ...(isoOderNull(e.bildAt) ? { bildAt: e.bildAt } : {}),
+    // optionales Label des Inhabers für die Karten der Desktop-Startseite (z. B. „Signature“) — nur gesetzt, wenn es stimmt
+    ...(typeof e.label === 'string' && galerieLib.labelAus(e.label).text ? { label: galerieLib.labelAus(e.label).text } : {}),
   };
 }
 function loadGalerie() {
@@ -1352,6 +1356,8 @@ async function galerieAdminWerte(b, { mitAlias = false } = {}) {
   }
   if (b.sort !== undefined) { const n = typeof b.sort === 'number' || typeof b.sort === 'string' ? Number(b.sort) : NaN; if (!Number.isInteger(n) || n < -999 || n > 999) return { error: 'Reihenfolge: ganze Zahl von −999 bis 999' }; werte.sort = n; }
   if (b.hervorgehoben !== undefined) { if (typeof b.hervorgehoben !== 'boolean') return { error: 'hervorgehoben: an oder aus (true/false)' }; werte.hervorgehoben = b.hervorgehoben; }
+  // Label für die Karten der Desktop-Startseite ('' = keins) — Object.assign übernimmt es, '' löscht es unten
+  if (b.label !== undefined) { const t = galerieLib.labelAus(b.label); if (t.error) return { error: t.error }; werte.label = t.text; }
   return { werte };
 }
 /** Eintrag für den Admin: mit Konto, Bildadresse (null = kein Bild, nicht freigebbar) und gleichen Entwürfen in anderen Einträgen */
@@ -1536,6 +1542,7 @@ async function galerieRoute(req, res, p, url) {
         if (e.status === 'frei' && werte.bild === null && !bildVomCode && !e.bildAt) return send(res, 400, { ok: false, feld: 'bild', error: 'Ein freigegebener Entwurf braucht ein Bild – bitte eines aus der Liste wählen (oder das Vorschaubild des Design-Codes übernehmen), sonst erst verstecken.' });
         if (bildVomCode && !(await galerieBildVomCode(e))) return send(res, 400, { ok: false, feld: 'bild', error: 'Für diesen Design-Code gibt es kein Vorschaubild – bitte ein Bild aus der Liste wählen.' });
         Object.assign(e, werte);
+        if (e.label === '') delete e.label;
         break;
       }
       case 'loeschen': galerieEntfernen(e.id); console.log(`🖼️  Galerie: Eintrag ${e.id} von ${adminName(req)} gelöscht`); return send(res, 200, { ok: true, geloescht: true });
@@ -4946,7 +4953,7 @@ function newWiderrufRef(list) {
 
 // ---------------------------------------------------------------------------
 // Anfragen (data/anfragen.json) — „Farbe anfragen“ (Farbe nur auf Anfrage) und „Individuelles Angebot“ aus dem Shop
-//   POST /api/anfrage { anlass: 'farbe'|'angebot', farbe?: Farb-ID, name, email, nachricht, benachrichtigen?, code?: Design-Code,
+//   POST /api/anfrage { anlass: 'farbe'|'angebot'|'uhren', farbe?: Farb-ID (nicht bei uhren), name, email, nachricht, benachrichtigen?, code?: Design-Code,
 //        website: '' (Falle für Bots) } → { ok, id, antwortVon }
 //   Jede Anfrage geht als Meldung an den Shop (adminTo, sonst Firmen-Adresse; Reply-To = Kundin, Auto-Submitted wie alle automatischen
 //   Mails) und landet in der Anfrageliste im Admin. Bewusst KEINE Mail an die angegebene Adresse — sonst könnte jeder über das
@@ -4964,7 +4971,7 @@ const ANFRAGE_MONATE = 12;
 const ANFRAGE_IP_MAX = 5;      // Anfragen je Anschluss (IP, IPv6-/64) und Stunde
 const ANFRAGE_48_MAX = 10;     // Anfragen je IPv6-/48 und Stunde — ein einzelner Anschluss mit vielen /64-Netzen schöpft die Gesamtgrenze nicht allein aus
 const ANFRAGE_ALLE_MAX = 50;   // Anfragen insgesamt je Stunde — eine verteilte Flut füllt weder Postfach noch Mailserver
-const ANFRAGE_ANLAESSE = ['farbe', 'angebot'];
+const ANFRAGE_ANLAESSE = ['farbe', 'angebot', 'uhren'];   // uhren: „Gib mir Bescheid“ von der Seite /uhren (Coming soon) — ohne Farbe, ohne Design-Code
 const ANFRAGE_STATUS = ['offen', 'erledigt'];
 const ANFRAGE_ID_RE = /^AF-\d{6}-[A-F0-9]{4}$/;
 const ANFRAGE_NACHRICHT_MAX = 3000;
@@ -5046,7 +5053,7 @@ function anfrageAus(body) {
   if (!nachricht) return { error: 'Bitte schreib mir kurz, was du dir wünschst.', feld: 'nachricht' };
   if ([...nachricht].length > ANFRAGE_NACHRICHT_MAX) return { error: `Die Nachricht ist zu lang (höchstens ${ANFRAGE_NACHRICHT_MAX} Zeichen).`, feld: 'nachricht' };
   let farbe = null;
-  const fid = typeof body.farbe === 'string' ? body.farbe.trim().slice(0, 60) : '';
+  const fid = anlass !== 'uhren' && typeof body.farbe === 'string' ? body.farbe.trim().slice(0, 60) : '';
   if (fid) {
     const c = (settings.colors || []).find((x) => x?.id === fid && x.active !== false);
     if (!c) return { error: 'Diese Farbe gibt es im Shop nicht (mehr) – bitte lade die Seite neu.' };
@@ -5057,7 +5064,7 @@ function anfrageAus(body) {
     anfrage: {
       anlass, farbe, name: n.name, email, nachricht,
       benachrichtigen: anlass === 'farbe' && body.benachrichtigen === true,
-      code: /^[A-Z0-9]{4,20}$/.test(code) && designs[code] ? code : null,
+      code: anlass !== 'uhren' && /^[A-Z0-9]{4,20}$/.test(code) && designs[code] ? code : null,
     },
   };
 }
@@ -5379,11 +5386,11 @@ function robotsTxt() {
   return ['User-agent: *', 'Disallow: /admin', 'Disallow: /orders/', 'Disallow: /api/admin/', 'Disallow: /api/auth/', '',
     `Sitemap: ${oeffentlicheAdresse()}/sitemap.xml`, ''].join('\n');
 }
-/** sitemap.xml: Startseite, /entwuerfe und die Rechtsseiten aus LEGAL_ROUTES (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
+/** sitemap.xml: Startseite, /entwuerfe, /faq (/uhren nicht — Coming soon) und die Rechtsseiten aus LEGAL_ROUTES (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
 function sitemapXml() {
   const base = oeffentlicheAdresse();
   // /entwuerfe (Startseite mit Sprung zu „Entwürfe zum Nachbestellen“), solange dort etwas steht; Teilen- und Ersteller-Seiten nicht (noindex)
-  const urls = ['/', ...(galerie.some(galerieSichtbar) ? ['/entwuerfe'] : []), ...LEGAL_ROUTES.map((r) => `/${r}`)].map((u) => `  <url><loc>${esc(base + u)}</loc></url>`);
+  const urls = ['/', ...(galerie.some(galerieSichtbar) ? ['/entwuerfe'] : []), '/faq', ...LEGAL_ROUTES.map((r) => `/${r}`)].map((u) => `  <url><loc>${esc(base + u)}</loc></url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 /**
@@ -5581,6 +5588,41 @@ function sendBelegFehler(res, code) {
   <p><a href="/">Zum Shop</a></p></main></body></html>`;
   res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', ...(code === 429 ? { 'Retry-After': '900' } : {}) });
   res.end(html);
+}
+
+// ---------------------------------------------------------------------------
+// Seiten Uhren und FAQ (Desktop-Startseite, Team designs; lib/seiten.js): /uhren = „Uhren – Coming soon“ mit „Gib mir Bescheid“ (Link
+// /#uhren-bescheid → Anfrageformular mit Anlass „uhren“), /faq = „So funktioniert es“ + häufige Fragen aus content.json mit FAQPage-JSON-LD.
+// Gleiche Platzhalter wie im Shop (Lieferzeit inkl. „einzelne Farben länger“, Liefergebiet, Kontaktadresse). Nur GET/HEAD (sonst 405),
+// /uhren/ und /faq/ → 301, gepackt und mit ETag wie die Rechtsseiten; Wartungstor davor wie bei der Startseite (nicht frei).
+// ---------------------------------------------------------------------------
+let seitenZeichen = null;   // Pfad des Bildzeichens (img/brand/formsam-zeichen.svg) für den Kopf — einmal gelesen
+function seitenZeichenPfad() {
+  if (seitenZeichen === null) {
+    try { seitenZeichen = readFileSync(path.join(PUBLIC, 'img/brand/formsam-zeichen.svg'), 'utf8').match(/\sd="([^"]+)"/)?.[1] || ''; } catch { seitenZeichen = ''; }
+  }
+  return seitenZeichen;
+}
+function contentJson() {
+  try { return JSON.parse(readFileSync(path.join(PUBLIC, 'content.json'), 'utf8')) || {}; } catch { return {}; }
+}
+async function eigeneSeite(req, res, p, url) {
+  const m = p.match(/^\/(uhren|faq)(\/?)$/);
+  if (!m) return false;
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET, HEAD'); send(res, 405, 'Methode nicht erlaubt', 'text/plain; charset=utf-8'); return true; }
+  if (m[2]) { res.writeHead(301, { Location: `/${m[1]}${url.search}`, 'Cache-Control': 'no-cache' }); res.end(); return true; }
+  const base = oeffentlicheAdresse(), zeichen = seitenZeichenPfad();
+  let html;
+  if (m[1] === 'uhren') html = seitenLib.uhrenSeite({ base, zeichen });
+  else {
+    const c = contentJson();
+    const werte = { lieferzeit: preisRegel.lieferzeitAllgemein(settings.colors, lieferzeitText(settings)), liefergebiet: String(settings.shop?.liefergebiet || '').trim() || 'Deutschland',
+      kontaktMail: anfrageAntwortAdresse() };
+    html = seitenLib.faqSeite({ faq: c.faq, schritte: c.steps, werte, base, zeichen });
+  }
+  const etagBasis = `p-${crypto.createHash('sha1').update(html).digest('base64url').slice(0, 20)}`;
+  await sendeGepackt(req, res, 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }, `seite:${m[1]}`, html, { etagBasis });
+  return true;
 }
 
 /**
@@ -7985,6 +8027,9 @@ async function anfrageBearbeiten(req, res) {
         ...(code === 503 ? { 'Retry-After': '300' } : {}),
       }, `recht:${slug}`, out);
     }
+
+    // --- Seiten Uhren („Coming soon“) und FAQ im Startseiten-Look (lib/seiten.js) — hinter dem Wartungstor wie die Startseite
+    if (await eigeneSeite(req, res, p, url)) return;
 
     // --- robots.txt und sitemap.xml aus der öffentlichen Adresse (robots.txt ist auch im Wartungsmodus erreichbar: „Disallow: /“)
     if ((p === '/robots.txt' || p === '/sitemap.xml') && (req.method === 'GET' || req.method === 'HEAD')) {

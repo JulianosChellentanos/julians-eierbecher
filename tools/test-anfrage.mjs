@@ -482,7 +482,7 @@ async function main() {
   const anfrageAbschnitt = ds.match(/<section id="anfrage"[\s\S]*?<\/section>/)?.[0] || '';
   check(anfrageAbschnitt && /Art\.(&nbsp;| )6 Abs\.(&nbsp;| )1 lit\.(&nbsp;| )b DSGVO/.test(anfrageAbschnitt) && /lit\.(&nbsp;| )f DSGVO/.test(anfrageAbschnitt) && anfrageAbschnitt.includes('12 Monaten')
     && anfrageAbschnitt.includes('eigenen Mailserver') && anfrageAbschnitt.includes('keine automatische Mail') && anfrageAbschnitt.includes('unsichtbares Feld'), 'Datenschutz: Abschnitt „Anfrageformular“ (Daten, Zweck, lit. b/f, eigener Mailserver, 12 Monate)', anfrageAbschnitt.slice(0, 200));
-  check(ds.includes('dem Anfrageformular und der Widerrufsfunktion zählt der Server') && ds.includes('<dt>Anfragen (Farbe anfragen, individuelles Angebot)</dt>') && ds.includes('jeder Anfrage über das Anfrageformular'),
+  check(ds.includes('dem Anfrageformular und der Widerrufsfunktion zählt der Server') && ds.includes('<dt>Anfragen (Farbe anfragen, individuelles Angebot, Uhren)</dt>') && ds.includes('jeder Anfrage über das Anfrageformular'),
     'Datenschutz: Bremse, Speicherdauer und Benachrichtigung nennen die Anfragen');
   const agb = (await req('GET', '/agb')).text;
   check(/Die Lieferzeit beträgt 5–8 Werktage\. Ist bei der gewählten Farbe eine andere Lieferzeit angegeben, gilt diese/.test(agb) && agb.includes('gilt für die ganze Bestellung die längste Lieferzeit ihrer Positionen'),

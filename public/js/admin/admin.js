@@ -1438,7 +1438,7 @@ async function wrSetStatus(ref, status) {
 let ANFRAGEN = null;      // null = nicht geladen bzw. Endpoint fehlt
 let AF_ERR = '';
 let AF_ALL = false;       // erledigte Anfragen ausgeklappt
-const AF_ANLASS = { farbe: 'Farbe anfragen', angebot: 'Individuelles Angebot' };
+const AF_ANLASS = { farbe: 'Farbe anfragen', angebot: 'Individuelles Angebot', uhren: '⌚ Uhren: Bescheid geben' };   // uhren: Seite /uhren (Coming soon)
 const afOffen = () => (ANFRAGEN || []).filter((a) => a.status !== 'erledigt');
 /** Offene Anfragen — vor dem ersten Laden die Zahl aus /api/admin/data */
 const afOffenCount = () => (ANFRAGEN ? afOffen().length : Math.max(0, Math.round(Number(DATA?.anfragenOffen) || 0)));
@@ -1457,7 +1457,7 @@ function afItemHTML(a) {
   const codeTxt = code.replace(/(.{3})(?=.)/g, '$1-');
   return `<div class="wr-item ${done ? 'erledigt' : 'offen'}" id="af-${id}">
       <div class="wr-head"><span class="badge ${done ? 'wr-erledigt' : 'wr-offen'}">${done ? '✓ erledigt' : 'offen'}</span><b>${esc(AF_ANLASS[a.anlass] || 'Anfrage')}</b>${a.farbe?.name ? `<span>· ${a.farbe.schrift ? 'Schriftfarbe' : 'Farbe'} <b>${esc(a.farbe.name)}</b></span>` : ''}<span class="muted">${fmtDT(a.at)} Uhr</span><span class="muted ref">${id}</span></div>
-      <div class="wr-who"><b>${esc(a.name)}</b> · <a href="mailto:${esc(a.email)}">${esc(a.email)}</a>${a.anlass === 'farbe' ? `<br><span class="muted">Benachrichtigen, sobald bestellbar:</span> ${a.benachrichtigen ? '<b>ja</b>' : 'nein'}` : ''}${code ? `<br><span class="muted">Design-Code:</span> <a href="/?d=${encodeURIComponent(code)}" target="_blank" rel="noopener">${esc(codeTxt)}</a>` : ''}</div>
+      <div class="wr-who"><b>${esc(a.name)}</b> · <a href="mailto:${esc(a.email)}">${esc(a.email)}</a>${a.anlass === 'farbe' ? `<br><span class="muted">Benachrichtigen, sobald bestellbar:</span> ${a.benachrichtigen ? '<b>ja</b>' : 'nein'}` : ''}${a.anlass === 'uhren' ? '<br><span class="muted">Möchte Bescheid bekommen, sobald es Uhren gibt.</span>' : ''}${code ? `<br><span class="muted">Design-Code:</span> <a href="/?d=${encodeURIComponent(code)}" target="_blank" rel="noopener">${esc(codeTxt)}</a>` : ''}</div>
       <div class="wr-msg">${esc(String(a.nachricht || '').trim())}</div>
       <div class="wr-foot">
         ${done ? `<button class="mini ghost" data-af-id="${id}" data-af-status="offen">↺ Wieder offen</button>` : `<button class="mini acc" data-af-id="${id}" data-af-status="erledigt">✓ Erledigt</button>`}
@@ -1530,7 +1530,7 @@ function widerrufCard(o) {
 //        | { geloescht } | null, config (config.text = Gravur, wird öffentlich), teilenUrl, gleich: [{ id, titel, status, wer }], gleicheForm (andere
 //        Farbe, sonst gleich) }], bilder: [Pfade] }
 //   POST /api/admin/galerie { id, aktion: freigeben | ablehnen (grund) | verstecken | bearbeiten (titel, beschreibung, alias, bild: null = eigenes
-//        Bild | '#code' = Vorschaubild des Codes übernehmen | Pfad, sort, hervorgehoben) | loeschen } · POST /api/admin/galerie-neu { code, titel, beschreibung, bild }
+//        Bild | '#code' = Vorschaubild des Codes übernehmen | Pfad, sort, hervorgehoben, label = Badge der Karte auf der Desktop-Startseite, '' = keins) | loeschen } · POST /api/admin/galerie-neu { code, titel, beschreibung, bild }
 // Texte aus Kundenkonten (Titel, Beschreibung, Anzeigename, Konto) nur maskiert; Aktionen über data-Attribute (eigener Klick-Hörer unten).
 // ---------------------------------------------------------------------------
 let GALERIE = null;       // null = nicht geladen
@@ -1571,6 +1571,7 @@ function gaItemHTML(e) {
           ${e.ownerUserId ? `<label>Anzeigename <input type="text" id="ga-a-${id}" maxlength="30" value="${esc(e.alias || '')}"></label>` : ''}
           <label>Reihenfolge <input type="number" id="ga-s-${id}" min="-999" max="999" step="1" value="${Number(e.sort) || 0}"></label>
           <label>Bild <select id="ga-b-${id}">${gaBildOptionen(e.bild, e)}</select></label>
+          <label>Label auf der Startseite <small>optional, z. B. „Signature“ – nur, wenn es stimmt („Bestseller“ und „Neu“ setzt der Shop selbst)</small><input type="text" id="ga-l-${id}" maxlength="24" value="${esc(e.label || '')}"></label>
           <label class="wide">Beschreibung <input type="text" id="ga-d-${id}" maxlength="200" value="${esc(e.beschreibung || '')}"></label>
           <div class="row wide"><button class="mini acc" data-ga-id="${id}" data-ga-akt="speichern">💾 Speichern</button><button class="mini ghost" data-ga-id="${id}" data-ga-akt="zu">Abbrechen</button></div></div>`
       : '';
@@ -1585,7 +1586,7 @@ function gaItemHTML(e) {
   return `<div class="wr-item ga-item ${esc(e.status)}" id="ga-${id}">
       ${e.bildUrl ? `<img src="${esc(e.bildUrl)}" alt="" loading="lazy">` : '<div class="ga-ohne-bild">⚠️ kein Bild</div>'}
       <div>
-        <div class="wr-head"><span class="badge ga-${esc(e.status)}">${esc(GA_STATUS[e.status] || e.status)}</span>${e.hervorgehoben ? '<span class="badge">★ hervorgehoben</span>' : ''}<b>${esc(e.titel)}</b>
+        <div class="wr-head"><span class="badge ga-${esc(e.status)}">${esc(GA_STATUS[e.status] || e.status)}</span>${e.hervorgehoben ? '<span class="badge">★ hervorgehoben</span>' : ''}${e.label ? `<span class="badge">🏷 ${esc(e.label)}</span>` : ''}<b>${esc(e.titel)}</b>
           <span class="muted">· ♥ ${Number(e.likes) || 0} · ${Number(e.bestellt) || 0}× bestellt · Reihenfolge ${Number(e.sort) || 0}</span><span class="muted ref">${id}</span></div>
         <div class="wr-who">${wer}<br><span class="muted">Design-Code:</span> <a href="/?d=${encodeURIComponent(e.code)}" target="_blank" rel="noopener">${esc(gaCode(e.code))}</a>
           · <span class="muted">eingereicht ${fmtDT(e.createdAt)}${e.freigegebenAt ? ` · freigegeben ${fmtDT(e.freigegebenAt)}` : ''}</span>${e.ki ? ' · <span class="muted">Bild: KI-Inszenierung</span>' : ''}
@@ -1648,7 +1649,7 @@ async function gaKlick(id, akt) {
   }
   if (akt === 'speichern') {
     const v = (k) => $(`#ga-${k}-${CSS.escape(id)}`);
-    const werte = { titel: v('t').value, beschreibung: v('d').value, sort: Number(v('s').value), bild: v('b').value || null, ...(v('a') ? { alias: v('a').value } : {}) };
+    const werte = { titel: v('t').value, beschreibung: v('d').value, sort: Number(v('s').value), bild: v('b').value || null, ...(v('a') ? { alias: v('a').value } : {}), ...(v('l') ? { label: v('l').value } : {}) };
     if (await gaAktion(id, 'bearbeiten', werte)) toast('Gespeichert', 'ok');
     return;
   }
