@@ -27,7 +27,7 @@ function startseiteFuellen() {
   for (const t of STARTSEITE_TEILE) { try { t.fuellen(st); } catch (e) { console.error('Startseite:', e); } }
 }
 /** Meldung des Servers gehört zum Bereich Startseite? (dann springt admin.js dorthin) */
-const STARTSEITE_FEHLER = /^(Startseite|Social-Links|Instagram|Pinterest|YouTube|Facebook|TikTok|Kontakt|Erreichbarkeit|Beworbener Code|Hinweis zur Prüfung|Kundenstimme|Siegel|Presse|Set)\b/;
+const STARTSEITE_FEHLER = /^(Startseite|Social-Links|Instagram|Pinterest|YouTube|Facebook|TikTok|Kontakt|Erreichbarkeit|Beworbener Code|Hinweis zur Prüfung|Kundenstimme|Siegel|Presse|Set|Zuhause)\b/;
 function startseiteFehler(msg) { return STARTSEITE_FEHLER.test(String(msg || '')); }
 
 // --- Social-Links & Kontakt -------------------------------------------------

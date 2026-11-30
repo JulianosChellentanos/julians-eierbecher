@@ -5414,10 +5414,15 @@ function startseiteOeffentlich() {
     kontakt: { email: anfrageAntwortAdresse() || '', telefon: s.kontakt?.telefonZeigen && tel ? tel : '', erreichbarkeit: s.kontakt?.erreichbarkeit || '' },
     aktionCode: startseiteLib.aktionCodeOeffentlich(s.aktion?.code, settings.coupons),
     bewertungen: startseiteLib.bewertungenOeffentlich(s.bewertungen),
-    siegel: s.siegel || [], presse: s.presse || [],
+    // Vertrauen (Team vertrauen): Siegel/Presse nur vom Inhaber bestätigt, Bild nur, wenn die Datei noch da ist; „Zuhause“: Herkunft der Fotos
+    siegel: startseiteLib.nachweiseOeffentlich(s.siegel, { bildGibts: startseiteBildGibts }),
+    presse: startseiteLib.nachweiseOeffentlich(s.presse, { bildGibts: startseiteBildGibts }),
+    zuhause: startseiteLib.zuhauseOeffentlich(s.zuhause),
     sets: startseiteLib.setsOeffentlich(s.sets ?? null, { eintragVon, kuratiert }),
   };
 }
+/** Bild eines Siegels/Presseeintrags (/img/gallery/<Datei>, Muster geprüft in lib/startseite.js) existiert noch? */
+const startseiteBildGibts = (bild) => /^\/img\/gallery\/[\w.-]+$/.test(bild) && !bild.includes('..') && existsSync(path.join(PUBLIC, 'img', 'gallery', bild.slice('/img/gallery/'.length)));
 function startseite() {
   const file = path.join(PUBLIC, 'index.html');
   if (!existsSync(file)) return null;
@@ -7032,13 +7037,15 @@ async function anfrageBearbeiten(req, res) {
       const files = (await readdir(dir)).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort();
       return send(res, 200, files.map((f) => ({
         file: `/img/gallery/${f}`,
-        cat: (f.match(/^(eierbecher|vase|galerie)-/) || [, 'galerie'])[1],
+        // „logo“ (Desktop-Startseite, Team vertrauen): Logos von Siegeln/Presse — Admin → Startseite lädt sie hoch; sie erscheinen nicht in
+        // „Zuhause bei formsam“ (nur galerie) und nicht als Produktfoto (app.js nimmt nur bestellbare Produkte)
+        cat: (f.match(/^(eierbecher|vase|galerie|logo)-/) || [, 'galerie'])[1],
       })));
     }
     const mImg = p.match(/^\/api\/admin\/gallery\/([a-zA-Z0-9._-]+)$/);
     if (req.method === 'PUT' && p === '/api/admin/gallery') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
-      const cat = ['eierbecher', 'vase', 'galerie'].includes(url.searchParams.get('cat')) ? url.searchParams.get('cat') : 'galerie';
+      const cat = ['eierbecher', 'vase', 'galerie', 'logo'].includes(url.searchParams.get('cat')) ? url.searchParams.get('cat') : 'galerie';   // logo: Siegel/Presse (Admin → Startseite)
       const rawName = (url.searchParams.get('name') || 'foto.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
       if (!/\.(jpe?g|png|webp)$/i.test(rawName)) return send(res, 400, { ok: false, error: 'Nur JPG/PNG/WebP' });
       const body = await readBody(req, 10 * 1024 * 1024);

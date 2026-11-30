@@ -1,4 +1,144 @@
-/* formsam — Desktop-Startseite: Vertrauen (Team vertrauen). Aktionsleiste mit Aktion/Code (#ss-leiste, #aktion-bar), Bewertungszeile im
-   Hero (#ss-hero-bewertung), Bewertungen (#ss-bewertungen), Siegel/Presse (#ss-siegel), Banner-Text (#ss-banner-inhalt), Story (#ss-story),
-   Aktionsblock (#ss-aktion), „Unsere Vasen bei dir zuhause“ (#ss-zuhause), Kontakt (#ss-kontakt), Fuß-Feinschliff (#ss-fuss).
-   Nur ab 701 px. */
+/* formsam — Desktop-Startseite: Vertrauen (Team vertrauen). Aktionsleiste mit Aktion/Code (#ss-leiste; die Handy-Leiste #aktion-bar ist
+   ab 701 px aus), Bewertungszeile im Hero (#ss-hero-bewertung), Bewertungen (#ss-bewertungen), Siegel/Presse (#ss-siegel), Aktionsblock
+   (#ss-aktion), „Unsere Vasen bei dir zuhause“ (#ss-zuhause), Kontakt (#ss-kontakt), Fuß-Feinschliff (#ss-fuss). Inhalte: js/ss-vertrauen.js.
+   Nur ab 701 px (media im link-Tag). Eigene Klassen mit Präfix ss-t-. */
+
+body.ss :is(#ss-aktion, #ss-siegel, #ss-zuhause) { scroll-margin-top: var(--ss-kopf-h); }
+
+/* ---------- Aktionsleiste: eine Leiste für Aktion, Code und neutralen Satz ---------- */
+/* Das Gerüst blendet .ss-leiste bei laufender Aktion aus und zeigt #aktion-bar (aktion.js) — hier zeigt .ss-leiste die Aktion selbst
+   (gleiche Zahlen aus pricing.js, Countdown .aktion-countdown hält aktion.js aktuell); #aktion-bar bleibt für das Handy */
+body.ss.has-aktion .ss-leiste { display: flex; }
+body.ss #aktion-bar { display: none !important; }
+body.ss .ss-t-leiste-angebot { font-weight: 400; }
+body.ss .ss-t-leiste-angebot b { font-weight: 500; }
+body.ss .ss-leiste .ss-t-punkt { display: inline-block; margin: 0 .85em; opacity: .7; }
+body.ss .ss-leiste a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+body.ss .ss-leiste .aktion-countdown { white-space: nowrap; font-family: inherit; }   /* style.css setzt die Serifenschrift des Handys */
+
+/* ---------- Sterne (Grafik mit Textalternative; genauer Schnitt über die Breite der gefüllten Reihe) ---------- */
+body.ss .ss-t-sterne { position: relative; display: inline-block; flex: none; width: 80px; height: 16px; color: var(--ss-tinte); vertical-align: -2px; }
+body.ss .ss-t-sterne svg { display: block; width: 80px; height: 16px; }
+body.ss .ss-t-sterne-leer { fill: none; stroke: currentColor; stroke-width: 1.6; opacity: .5; }
+body.ss .ss-t-sterne-voll { position: absolute; inset: 0 auto 0 0; overflow: hidden; }
+body.ss .ss-t-sterne-voll svg { fill: currentColor; stroke: currentColor; stroke-width: 1.6; }
+
+/* Hero: „★★★★★ 4,8/5 aus 12 Bewertungen“ (Inter 13 px) — führt zu den Bewertungen samt Pflichthinweis */
+body.ss .ss-t-hero-bewertung { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ss-sekundaer); text-decoration: none; }
+body.ss .ss-t-hero-bewertung:hover span { text-decoration: underline; text-underline-offset: 3px; }
+body.ss .ss-hero-meta { flex-wrap: wrap; row-gap: 0; }
+
+/* ---------- Bewertungen (Seitengrund, vier Karten) ---------- */
+body.ss .ss-bewertungen { background: var(--ss-grund); }
+body.ss .ss-t-kopf { text-align: center; margin-bottom: 48px; }
+body.ss .ss-t-stimmen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ss-kacheln); margin: 0; padding: 0; list-style: none; }
+body.ss .ss-t-stimmen.ss-t-wenige { grid-template-columns: repeat(auto-fit, minmax(0, 322px)); justify-content: center; }
+body.ss .ss-t-stimme { display: flex; }
+body.ss .ss-t-stimme:focus { outline: 2px solid var(--ss-tinte); outline-offset: 3px; }
+body.ss .ss-t-stimme figure { display: flex; flex-direction: column; gap: 16px; width: 100%; margin: 0; padding: 28px 28px 26px; background: var(--ss-weiss);
+  border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); }
+body.ss .ss-t-zitat { margin: 0; }
+body.ss .ss-t-zitat p { margin: 0; font: 400 15px/1.6 var(--ss-inter); color: var(--ss-sekundaer); overflow-wrap: anywhere; }
+body.ss .ss-t-zitat p.ss-t-gekuerzt { display: -webkit-box; -webkit-line-clamp: 6; line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+body.ss .ss-t-weiter { align-self: flex-start; min-height: 44px; margin: -12px 0 -8px; padding: 0; border: 0; background: none; color: var(--ss-tinte); cursor: pointer;
+  font: 400 13px/1.3 var(--ss-inter); text-decoration: underline; text-underline-offset: 3px; }
+body.ss .ss-t-stimme figcaption { display: flex; flex-direction: column; gap: 2px; margin-top: auto; }
+body.ss .ss-t-name { font: 600 14px/1.4 var(--ss-inter); color: var(--ss-tinte); }
+body.ss .ss-t-meta { font: 400 13px/1.4 var(--ss-inter); color: var(--ss-gedaempft); }
+body.ss .ss-t-meta .ss-t-punkt { margin: 0 .5em; }
+body.ss .ss-t-schnitt { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 18px; margin-top: 40px; }
+body.ss .ss-t-schnitt p { margin: 0; display: flex; align-items: baseline; gap: 10px; }
+body.ss .ss-t-schnitt .ss-t-sterne { width: 100px; height: 20px; }
+body.ss .ss-t-schnitt .ss-t-sterne svg { width: 100px; height: 20px; }
+body.ss .ss-t-schnitt-wert { font: 300 32px/1 var(--ss-jost); color: var(--ss-tinte); }
+body.ss .ss-t-schnitt-anzahl { font: 400 14px/1.4 var(--ss-inter); color: var(--ss-sekundaer); }
+body.ss .ss-t-alle { min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+body.ss .ss-t-hinweis { max-width: 760px; margin: 20px auto 0; text-align: center; font: 400 13px/1.55 var(--ss-inter); color: var(--ss-gedaempft); }
+body.ss .ss-t-hinweis b { font-weight: 600; color: var(--ss-sekundaer); }
+
+/* ---------- Siegel und Presse (weiß, zwei Gruppen nebeneinander) ---------- */
+body.ss .ss-siegel { background: var(--ss-weiss); padding-block: 56px; border-block: 1px solid var(--ss-linie); }
+body.ss .ss-t-nachweise { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 40px 96px; }
+body.ss .ss-t-gruppe { text-align: center; }
+body.ss .ss-t-gruppe-titel { margin-bottom: 20px; }
+body.ss .ss-t-logos { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin: 0; padding: 0; list-style: none; }
+body.ss .ss-t-logos li { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 148px; }
+body.ss .ss-t-logo { display: flex; align-items: center; justify-content: center; width: 148px; height: 96px; padding: 14px; background: var(--ss-weiss);
+  border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); color: var(--ss-tinte); text-decoration: none; }
+body.ss a.ss-t-logo:hover { border-color: var(--ss-rahmen); }
+body.ss .ss-t-logo img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+body.ss .ss-t-logo-name { font: 400 15px/1.3 var(--ss-jost); text-align: center; overflow-wrap: anywhere; }
+body.ss .ss-t-logo-zusatz { font: 400 12px/1.4 var(--ss-inter); color: var(--ss-gedaempft); text-align: center; }
+
+/* ---------- Aktionsblock (Greige-Band, mittig) ---------- */
+body.ss .ss-aktion { padding-block: 72px; }
+body.ss .ss-t-aktion { display: flex; flex-direction: column; align-items: center; max-width: 900px; margin: 0 auto; text-align: center; }
+body.ss .ss-t-aktion .ss-h2 { margin-bottom: 16px; }
+body.ss .ss-t-aktion-satz { margin: 0 0 28px; font: 400 15px/1.6 var(--ss-inter); color: var(--ss-sekundaer); }
+body.ss .ss-t-code { font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+body.ss .ss-t-aktion-bed { max-width: 720px; margin: 20px 0 0; font: 400 12px/1.55 var(--ss-inter); color: var(--ss-gedaempft-band); }
+body.ss .ss-t-aktion-extra { max-width: 720px; margin: 24px 0 0; padding-top: 20px; border-top: 1px solid var(--ss-rahmen); font: 400 14px/1.6 var(--ss-inter); color: var(--ss-sekundaer); }
+body.ss .ss-t-aktion-extra .ss-t-aktion-bed { display: block; margin-top: 6px; }
+
+/* ---------- „Unsere Vasen bei dir zuhause“: 2fr 1fr 1fr, zwei Zeilen à 252 px ---------- */
+body.ss .ss-zuhause { background: var(--ss-grund); }
+body.ss .ss-zuhause .ss-kopfzeile .ss-link { display: inline-flex; align-items: center; min-height: 44px; }
+body.ss .ss-t-fotos { display: grid; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat(2, 252px); gap: 16px; margin: 0; padding: 0; list-style: none; }
+body.ss .ss-t-foto { position: relative; overflow: hidden; background: var(--ss-wand-mitte); }
+body.ss .ss-t-foto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+body.ss .ss-t-fotos > .ss-t-foto:first-child { grid-row: span 2; }
+body.ss .ss-t-fotos-4 > .ss-t-foto:nth-child(4) { grid-column: span 2; }
+body.ss .ss-t-fotos-3 > .ss-t-foto:not(:first-child) { grid-column: span 2; }
+body.ss .ss-t-fotos-2 { grid-template-columns: 2fr 1fr; }
+body.ss .ss-t-fotos-2 > .ss-t-foto:nth-child(2) { grid-row: span 2; }
+body.ss .ss-t-fotos-1 { grid-template-columns: minmax(0, 896px); }
+body.ss .ss-t-ki { position: absolute; left: 12px; bottom: 12px; padding: 6px 8px; border-radius: var(--ss-radius); background: rgba(255, 255, 255, .94);
+  color: var(--ss-tinte); font: 500 11px/1 var(--ss-jost); letter-spacing: .14em; text-transform: uppercase; }
+
+/* ---------- Kontakt (Greige-Band): formsam · Individuelles Angebot · drei Vorteile ---------- */
+body.ss .ss-t-kontakt { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--ss-spalten); align-items: start; }
+body.ss .ss-t-marke { margin: 0 0 18px; font: 400 28px/1.2 var(--ss-jost); color: var(--ss-tinte); }
+body.ss .ss-t-kontakt-liste { margin: 0; padding: 0; list-style: none; font: 400 14px/1.6 var(--ss-inter); color: var(--ss-sekundaer); }
+body.ss .ss-t-kontakt-liste li + li { margin-top: 8px; }
+body.ss .ss-t-kontakt-liste a { color: var(--ss-tinte); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; overflow-wrap: anywhere; }
+body.ss .ss-t-kontakt-titel { margin: 0 0 16px; font: 300 40px/1.12 var(--ss-jost); letter-spacing: -.01em; color: var(--ss-tinte); }
+body.ss .ss-t-kontakt-angebot .ss-text { max-width: 480px; margin-bottom: 24px; }
+body.ss .ss-t-kontakt-fein { margin: 14px 0 0; font-size: 12px; }
+body.ss .ss-t-kontakt-fein a { color: inherit; text-underline-offset: 2px; }
+body.ss .ss-t-vorteile { margin: 4px 0 0; padding: 0; list-style: none; }
+body.ss .ss-t-vorteile li { position: relative; margin: 0 0 14px; padding-left: 24px; font: 400 16px/1.5 var(--ss-jost); color: var(--ss-tinte); }
+body.ss .ss-t-vorteile li::before { content: ''; position: absolute; left: 2px; top: .62em; width: 7px; height: 7px; border-radius: 50%; background: var(--ss-tinte); }
+
+/* ---------- Fuß: Bewertungszeile in der vierten Spalte ---------- */
+body.ss .ss-t-fuss-bewertung { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 0; font: 400 13px/1.5 var(--ss-inter); color: var(--ss-gedaempft); }
+body.ss .ss-fuss .ss-t-fuss-bewertung a { color: var(--ss-sekundaer) !important; text-decoration: none; }
+body.ss .ss-fuss .ss-t-fuss-bewertung a:hover { text-decoration: underline; text-underline-offset: 3px; }
+body.ss .ss-t-fuss-bewertung b { font-weight: 600; color: var(--ss-tinte); }
+/* Gerüst: „.ss-fuss :is(p, a) { font-size: inherit }“ (gegen den alten Fuß) — hier bewusst klein wie im Entwurf */
+body.ss .ss-fuss p.ss-t-fuss-bewertung, body.ss .ss-fuss .ss-t-fuss-bewertung a { font-size: 13px; }
+
+/* ---------- Laptop und Tablet ---------- */
+@media (max-width: 1180px) {
+  body.ss .ss-t-stimmen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.ss .ss-t-stimmen.ss-t-wenige { grid-template-columns: repeat(auto-fit, minmax(0, 360px)); }
+}
+@media (max-width: 1023px) {
+  /* Kontakt: formsam | Angebot nebeneinander, die drei Vorteile als Zeile darunter (Lese- und Tab-Reihenfolge bleibt wie im HTML) */
+  body.ss .ss-t-kontakt { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 40px var(--ss-spalten); }
+  body.ss .ss-t-vorteile { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; }
+  body.ss .ss-t-vorteile li { margin: 0; }
+  body.ss .ss-t-kontakt-titel { font-size: 32px; }
+  body.ss .ss-t-fotos { grid-template-rows: repeat(2, 200px); gap: 12px; }
+  body.ss .ss-t-nachweise { gap: 32px 56px; }
+  body.ss .ss-siegel { padding-block: 48px; }
+}
+@media (max-width: 900px) {
+  /* Aktionsleiste in einer Zeile halten (Angebot samt Bedingungen ist sonst zweizeilig) */
+  body.ss .ss-leiste { font-size: 12px; letter-spacing: .1em; }
+  body.ss .ss-leiste .ss-t-punkt { margin: 0 .6em; }
+}
+@media (max-width: 820px) {
+  body.ss .ss-t-fotos { grid-template-rows: repeat(2, 170px); }
+  body.ss .ss-t-logos li, body.ss .ss-t-logo { width: 132px; }
+  body.ss .ss-t-logo { height: 88px; }
+}

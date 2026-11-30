@@ -37,11 +37,12 @@ console.log('\n— Regeln (lib/startseite.js)');
   check(wirft(() => S.socialAus({ instagram: 'https://evil.example/instagram.com' }), /^Instagram: .*instagram\.com/) && wirft(() => S.socialAus({ youtube: 'http://youtube.com/x' }), /^YouTube: nur https/)
     && wirft(() => S.socialAus({ facebook: 'javascript:alert(1)' }), /^Facebook/) && wirft(() => S.socialAus({ tiktok: 'https://user:pw@tiktok.com/' }), /^TikTok/),
   'Social: fremde Domain, http, javascript:, Anmeldedaten → 400 mit Plattformnamen');
-  const st = (o = {}) => ({ id: 'abc123', name: 'Anna', text: 'Schöne Vase, gut verpackt.', sterne: 5, datum: '2026-11-01', quelle: 'mail', ...o });
+  // einwilligung: true — als Zitat erscheint eine Stimme nur mit Einwilligung (Team vertrauen; geprüft in test-startseite-vertrauen.mjs)
+  const st = (o = {}) => ({ id: 'abc123', name: 'Anna', text: 'Schöne Vase, gut verpackt.', sterne: 5, datum: '2026-11-01', quelle: 'mail', einwilligung: true, ...o });
   const b = S.bewertungenAus({ hinweis: 'Wir prüfen nicht, ob die Stimmen von Kund:innen stammen, die die Vase gekauft haben.', liste: [st(), st({ id: 'abc124', sterne: 3, zeigen: false })] }, { heute: '2026-11-29' });
   const pub = S.bewertungenOeffentlich(b);
   check(pub.anzahl === 2 && pub.schnitt === 4 && pub.liste.length === 1 && pub.liste[0].id === 'abc123' && !('bestellNr' in pub.liste[0]),
-    'Kundenstimmen: Anzahl/Schnitt über alle Einträge, Zitate nur „zeigen“, ohne Bestellnummer');
+    'Kundenstimmen: Anzahl/Schnitt über alle Einträge, Zitate nur „zeigen“ (mit Einwilligung), ohne Bestellnummer');
   check(S.bewertungenOeffentlich({ hinweis: '', liste: b.liste }) === null && S.bewertungenOeffentlich({ hinweis: 'x', liste: [] }) === null, 'ohne Pflichthinweis oder ohne Einträge: keine Bewertungen (null)');
   check(wirft(() => S.bewertungenAus({ hinweis: 'x', liste: [st({ datum: '2026-12-24' })] }, { heute: '2026-11-29' }), /Zukunft/)
     && wirft(() => S.bewertungenAus({ hinweis: 'x', liste: [st({ sterne: 6 })] }), /Sterne 1 bis 5/)
