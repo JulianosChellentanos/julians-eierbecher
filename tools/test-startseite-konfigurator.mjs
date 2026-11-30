@@ -76,7 +76,7 @@ console.log('\n— Stil (css/startseite-konfigurator.css)');
   const teile = (sel) => { const out = []; let t = '', tiefe = 0; for (const ch of sel) { if (ch === '(') tiefe++; if (ch === ')') tiefe--; if (ch === ',' && !tiefe) { out.push(t); t = ''; } else t += ch; } return [...out, t]; };
   const offen = regeln.filter((sel) => teile(sel).some((t) => !/^(body\.ss\b|html:has\(body\.ss\b)/.test(t.trim())));
   check(!offen.length, `alle Regeln nur auf der Desktop-Startseite (body.ss) — ${regeln.length} Regeln`, offen.slice(0, 5));
-  check(/aspect-ratio: 608 \/ 700/.test(css) && /position: sticky; top: calc\(var\(--ss-kopf-h\) \+ 24px\)/.test(css) && /--ss-tisch: 18%/.test(css), 'Vorschau 608 : 700, klebt unter dem Kopf, Tischband');
+  check(/aspect-ratio: 608 \/ 700/.test(css) && /position: sticky; top: calc\(var\(--ss-kopf-oben\) \+ 24px\)/.test(css) && /--ss-tisch: 18%/.test(css), 'Vorschau 608 : 700, klebt unter dem Kopf (--ss-kopf-oben: in niedrigen Fenstern klebt der Kopf nicht), Tischband');
   check(/@container ss-k-panel \(min-width: 560px\) \{[^}]*repeat\(6, minmax\(0, 1fr\)\)/.test(css) && /\.ss-k-formen \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(css),
     'Form-Kacheln: eine Reihe wie im Entwurf, bei schmaler Spalte 3 × 2');
   check(/#i-text \{[^}]*height: var\(--ss-knopf\)/.test(css) && /\.cta-btns \.btn \{[^}]*min-height: var\(--ss-knopf\)/.test(css) && /\.cta-mini \.btn-primary \{[^}]*min-height: var\(--ss-knopf\)/.test(css),

@@ -30,11 +30,23 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause�
   für beide Breiten. `#entwuerfe` und `#geld-verdienen` zieht `js/startseite.js` am Desktop an ihre Plätze (am Handy bleiben sie, wo sie sind);
   „Alle Entwürfe“ erscheint am Desktop nach „Alle Designs ansehen“ bzw. über `/entwuerfe`, `/?entwurf=`, `/?von=` (`body.ss-alle-designs`).
 - **Laden:** `css/startseite*.css` mit `media="(min-width: 701px)"`; `js/startseite.js` (und die Bereichsmodule `ss-*.js`) nur ab 701 px,
-  die 3D-Formenwelt `studio.js` nur bis 700 px (zwei WebGL-Szenen weniger am Desktop). Überschreitet die Breite die Grenze erst später
-  (Handy hochkant geladen und quer gedreht, Fenster verkleinert), lädt das Lade-Skript am Ende von `index.html` das fehlende Modul einmal
-  nach — sonst gälten die Stile der anderen Fassung ohne ihr Skript (keine Formwahl, Warenkorb-Knopf ohne Wirkung). `#entwuerfe` und
-  `#geld-verdienen` wandern dabei zwischen Desktop-Platz und Handy-Stelle (Merker-Kommentar, `startseite.js plaetze`). Kein Dunkelmodus ab 701 px (das Früh-Skript im
+  die 3D-Formenwelt `studio.js` (lädt `mobile-home.js`) nur bis 700 px (zwei WebGL-Szenen weniger am Desktop) — die Fassung wird beim Laden
+  gewählt. **Wechsel über die Grenze** (Handy gedreht, Fenster schmaler/breiter gezogen, Zoom): Die Seite lädt neu (Lade-Skript am Ende
+  von `index.html`). Beide Fassungen bauen beim Laden um (`mobile-home.js`: Oberflächen-Katalog, Weiter-/Fertig-Knöpfe, Preisleiste,
+  Linien-Icons; die Desktop-Module: Plätze, Form-Kacheln, Texte ohne Emoji), und `app.js`, `mobile.js`, `galerie.js`, `surface-story.js`
+  richten sich nach der Breite beim Laden — ein Nachladen des fehlenden Moduls ließ die Bausteine der einen Fassung in der anderen stehen.
+  Neu geladen wird 300 ms nach der letzten Änderung, nicht während ein Dialog oder die Vollbild-Vorschau offen ist (dann beim Schließen;
+  bis dahin wandern `#entwuerfe`/`#geld-verdienen` zwischen Desktop-Platz und Handy-Stelle, `startseite.js plaetze`) und nicht beim Drucken.
+  Der Entwurf im Konfigurator bleibt (`app.js` sichert ihn auch beim Verlassen der Seite, `pagehide`, und stellt ihn danach ohne Hinweis wieder
+  her), Warenkorb und Anmeldung ohnehin; die Seite springt an den Abschnitt zurück, in dem man war (Konfigurator, Entwürfe, Geld verdienen —
+  `sessionStorage` `ovju-fassungswechsel`, gelesen im Früh-Skript), sonst nach oben. Kein Dunkelmodus ab 701 px (das Früh-Skript im
   `<head>` setzt `html.dark` nur bis 700 px, der Umschalter fehlt dort); am Handy wie bisher.
+- **Niedrige Fenster** (bis 500 px hoch: Handy quer wie 844 × 390, 932 × 430, 740 × 360, kleines Laptop-Fenster): Desktop-Fassung, aber der
+  Kopf klebt nicht (`--ss-kopf-oben: 0`, danach richten sich klebende Teile und Sprungziele), die Live-Vorschau klebt nur in ihrer eigenen
+  Spalte und ist so hoch wie das Fenster − 48 px; bis 860 px Breite stehen Vorschau und Schritte nebeneinander (sonst eine Spalte mit der
+  Vorschau oben, die das ganze Fenster füllte), die Preisleiste ist flacher (≈ 64 px). Frei zum Bedienen bleiben beim Durchscrollen
+  ≥ 290 px statt 10 px. Entschieden statt der Handy-Startseite im Querformat: Die Handy-Seite ist für 360–430 px Breite gebaut (Hero als
+  Vollbild-Bühne, Sheets), die Desktop-Fassung braucht nur diese Regeln, und ein Handy wechselt beim Drehen ohnehin die Fassung (Neuladen).
 - **Schrift:** Jost (SIL OFL) selbst gehostet, `public/fonts/jost-latin.woff2` (Latein, Gewichte 300–500, 24 KB), Lizenz
   `public/fonts/jost-OFL.txt`, Herkunft in `docs/LICENSES.md` — kein Abruf bei Google. Fließtext weiter Inter.
 - **Nichts erfunden:** Kundenstimmen (samt Pflichthinweis nach § 5b Abs. 3 UWG), Sterne, Siegel, Presse, Social-Links, Kundenfotos und
@@ -88,6 +100,18 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause�
     (`--serif` im Dialog). Am Handy unverändert.
   - *Kontakt:* unter 1200 px zweispaltig (dreispaltig bräche „Individuelles Angebot anfragen“ um).
   - *JSON-LD:* Die häufigen Fragen zeichnet nur noch `/faq` als FAQPage aus (vorher dieselben Fragen auch auf `/`).
+- **Nachprüfung (30.11.2026):**
+  - *Grenze 701 px:* Neuladen beim Wechsel statt Nachladen des fehlenden Moduls (siehe „Laden“); *Handy quer:* siehe „Niedrige Fenster“.
+  - *Sets* unter 1280 px in zwei gleich breiten Spalten (mit der 608-px-Szene blieben dem Text bei 1024 px nur 304 px).
+  - *Kopf* 1280–1399 px: 24 px Spaltenabstand und eine Suche ab 150 px — vorher reichte der rechte Block bei 1280 px bis 5 px an den
+    Fensterrand, jetzt hält er die 40 px.
+  - *Dialoge* auch innen im Designsystem (`startseite.js dialoge()`, `css/startseite.css` „Dialoge“): keine farbigen Emoji in Knöpfen,
+    Überschriften, `summary`, Hinweisen, Status und Platzhaltern (auch 🗑/👁 ohne Variantenwähler; 🗑 wird ein Linien-Icon), keine
+    Ausrufezeichen („Bestellung eingegangen.“, „Hallo, Erika.“, Knopf „Schließen“ statt „Super!“), alle Ecken 2 px (Bilder ohne), Links und
+    Akzent in Tinte, Warnungen im Rot-Braun der Druck-Ampel, Reiter und Anlass-Auswahl wie Chips, Code-Pille als Linie, Umriss-Knöpfe in
+    Versalien, Designs einer Liste untereinander, Toast eckig. Texte der Kundschaft (Listen-, Entwurfs- und Anzeigenamen, Beschreibungen,
+    alles in „…“) bleiben unverändert. cart.js, auth.js, lists.js & Co. schreiben ihre Texte bei jeder Änderung neu, daher beobachtet ein
+    MutationObserver je Dialog. Am Handy (Modul lädt dort nicht) alles wie bisher.
 - Test: `node tools/test-startseite.mjs` (Regeln, Gerüst, Kontraste, Instanz mit Admin-Speichern, Nacharbeit der Prüfung); dazu je Bereich
   `tools/test-startseite-{bilder,konfigurator,designs,vertrauen}.mjs` (siehe die Unterabschnitte).
 
@@ -122,7 +146,9 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
 - **Aufbau:** Kopf mittig („Dein Konfigurator“, „Gestalte deine eigene Vase.“), zwei Spalten im 1360-px-Raster. Links die Live-Vorschau im
   Seitenverhältnis 608 : 700 auf Wand, Lichtstrahl und Tischband (`.ss-szene`, die echte 3D-Bühne ist transparent darüber), klebt unter dem
   Kopf; „Live-Vorschau“, Infoleiste mit „Form · Höhe · Oberfläche · Farbe“ und den Maßen. Rechts 01 Form · 02 Oberfläche · 03 Gravur ·
-  04 Farbe mit dem gewählten Wert rechts im Schritt-Kopf, darunter der Preisblock. Unter 861 px eine Spalte, Vorschau oben klebend.
+  04 Farbe mit dem gewählten Wert rechts im Schritt-Kopf, darunter der Preisblock. Unter 861 px eine Spalte, Vorschau oben klebend — außer
+  in niedrigen Fenstern (bis 500 px hoch, Handy quer): dort Vorschau (Fensterhöhe − 48 px) und Schritte nebeneinander, Infoleiste der
+  schmalen Vorschau zweizeilig.
 - **01 Form:** sechs Kacheln (Flasche 18 cm, Kugel 13 cm, Kurve 18 cm, Tropfen 17 cm, Zylinder 17 cm, Freiform) — Reihenfolge und Höhen der
   formsam-Entwürfe (`studio-designs.js` Twist, Orbit, Flow, Drop, Column, Freiform), Namen der Grundformen wie in Warenkorb, Rechnung und
   Galerie. Ein Klick übernimmt **nur** Grundform, Höhe und Breite (Ereignis `ovju:form`, app.js); Oberfläche, Farbe und Gravur bleiben. Die
