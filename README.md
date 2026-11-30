@@ -17,9 +17,9 @@ Marke, Farben, Schriften und Logo-Dateien: [docs/marke.md](docs/marke.md).
 
 Interaktive 3D-Formenwelt mit sechs direkt übernehmbaren Entwürfen, Live-Silhouetteneditor, KI-Produktfotos auf Basis der tatsächlichen Modelle, Scroll-Animationen, Darkmode und responsivem Layout. Die Szenen pausieren außerhalb des Sichtbereichs und respektieren reduzierte Bewegung. Gestaltung und Bildherkunft: [docs/studio-redesign.md](docs/studio-redesign.md).
 
-## Desktop-Startseite (Neugestaltung ab 701 px)
+## Startseite (Desktop)
 
-Ab 701 px Breite zeigt die Startseite die neue Gestaltung nach Chris' Entwurf (Laptop 1440 px, Raster 1360 px): Aktionsleiste, Kopf
+Neugestaltung ab 701 px. Ab 701 px Breite zeigt die Startseite die neue Gestaltung nach Chris' Entwurf (Laptop 1440 px, Raster 1360 px): Aktionsleiste, Kopf
 (Logo, Navigation „Vasen gestalten · Beliebte Designs · Sets · Uhren (Coming soon) · Entdecken“, Suche, Konto, Warenkorb), Hero, USP-Leiste,
 Konfigurator (`#konfigurator`, Sprungziel `#gestalten`), Kategorie-Kacheln, „Meistgeliebte Designs“, Sets (`#sets`), Bewertungen, Siegel/
 Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuhause“, Kontakt, Fuß — in dieser festen Reihenfolge. **Unter
@@ -38,12 +38,38 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuha
   ein beworbener Gutschein-Code erscheinen nur, wenn sie im Admin gepflegt sind — sonst bleibt der Teil ausgeblendet. Kein Newsletter;
   Zahlarten im Fuß nur die angebotenen (Überweisung, PayPal nur aktiv); keine Öffnungszeiten.
 - **Daten:** `settings.startseite` (`lib/startseite.js`: Vorgaben, Prüfung, öffentliche Sicht) mit `social`, `kontakt`, `aktion`,
-  `bewertungen`, `siegel`, `presse`, `sets` (`null` = Startbestand „Trio“/„Duo“ aus kuratierten Entwürfen ohne Label, `[]` = keine). Bestand
+  `bewertungen`, `siegel`, `presse`, `zuhause`, `sets` (`null` = Startbestand „Trio“/„Duo“ aus kuratierten Entwürfen ohne Label, `[]` = keine). Bestand
   ohne Feld bekommt beim Start die Vorgaben (alles leer). Gespeichert über `POST /api/admin/settings` (`startseite`, jeder enthaltene Teil
   ganz geprüft, 400 mit Meldung; beide Admin-Rollen), Admin → 🏠 Startseite. Öffentlich: `GET /api/startseite` (Social, Kontakt,
   gültiger Code, Kundenstimmen nur mit Hinweis — Anzahl und Schnitt über **alle** Einträge —, Siegel, Presse, Sets mit den öffentlichen
   Feldern ihrer freigegebenen Entwürfe).
-- Test: `node tools/test-startseite.mjs` (Regeln, Gerüst, Kontraste, Instanz mit Admin-Speichern).
+- **Woher was kommt** (Abschnitt → Quelle; ohne Daten ausgeblendet):
+
+  | Abschnitt | Quelle | ohne Daten |
+  |---|---|---|
+  | Aktionsleiste | laufende Aktion (Admin → Aktionen), sonst beworbener Gutschein (Admin → 🏠 Startseite → Gutschein) | neutraler Satz „3D-gedruckt in Deutschland · Lieferung in …“ |
+  | Hero-Sterne, Bewertungen, Fuß-Bewertungszeile | Kundenstimmen samt Pflichthinweis (Admin → 🏠 Startseite → Kundenstimmen) | Hero zeigt „Vasen ab … zzgl. Versand“, Abschnitt aus |
+  | Kacheln, Hero, Banner, Story | fest (Renders der echten Geometrie, `public/img/startseite/`) | — |
+  | Konfigurator | `app.js`, Preise/Farben/Lieferzeit aus `/api/pricing`, `/api/colors` | — |
+  | Beliebte Designs | freigegebene Galerie-Entwürfe (`/api/galerie?sort=beliebt`), Labels aus Admin → Galerie-Entwürfe | Abschnitt aus |
+  | Sets | Admin → 🏠 Startseite → Sets (ohne Pflege Trio/Duo aus den formsam-Entwürfen) | bei „Keine Sets“ aus, Kachel führt dann zu allen Entwürfen |
+  | Siegel/Presse | Admin → 🏠 Startseite → Siegel & Presse (nur „bestätigt“) | aus |
+  | Aktionsblock | laufende Aktion und/oder beworbener Code | aus |
+  | „Zuhause“ | Admin → Produktfotos & Galerie (Kategorie galerie), Häkchen „Kundenfotos“ | aus |
+  | Kontakt, Fuß | Einstellungen (E-Mail, Telefon nur mit Häkchen, Social-Links), Zahlarten (PayPal nur aktiv) | nur E-Mail, keine Social-Spalte |
+- **Erreichbar außerhalb der festen Abschnittsfolge:** „So funktioniert es“ und die FAQ auf `/faq` (Entdecken, Fuß „Service“, Suche), alle
+  Entwürfe auf `/entwuerfe` (Kachel „Beliebte Designs“, „Alle Designs ansehen“, Entdecken), „Mit formsam Geld verdienen“ (nur bei laufendem
+  Programm, nach der Story und im Entdecken-Menü), Uhren auf `/uhren` (Kopf und Fuß, „Coming soon“). Die Formenwelt, die Oberflächen-Story
+  und die Druck-Animation des Bildzeichens gibt es weiter auf dem Handy; am Desktop übernimmt der Konfigurator (Formen und Oberflächen).
+- **Zusammenführung der vier Bereiche** (Zweig `redesign`): Die Kachel „Beliebte Designs“ führt zu allen Entwürfen (`/entwuerfe`), Navigation
+  und Hero-Knopf zum Karussell (`#ss-designs`). Die Form-Kacheln des Konfigurators zeigen die gerenderten Mini-Vasen (`data-bilder="an"`).
+  Farbige Emoji vor den Texten aus `app.js` (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) blendet `ss-konfigurator.js` am Desktop aus
+  (Designsystem: nur dünne Linien-Icons; die Druck-Ampel trägt dafür einen Statuspunkt). Am Handy hängt `mobile-home.js` den Hinweis
+  „Für Trockenblumen“ vor „Sonderwunsch?“/„Zurücksetzen“ ein — unabhängig davon, ob `studio.js` (seit dem Umbau per `import()`) vor oder nach
+  `initMobileShell` läuft. Logos von Siegeln/Presse stehen nicht in der Bildauswahl der Galerie-Entwürfe. Service Worker `formsam-v5`
+  (gegenüber dem Stand vor dem Umbau einmal erhöht).
+- Test: `node tools/test-startseite.mjs` (Regeln, Gerüst, Kontraste, Instanz mit Admin-Speichern); dazu je Bereich
+  `tools/test-startseite-{bilder,konfigurator,designs,vertrauen}.mjs` (siehe die Unterabschnitte).
 
 ### Desktop-Startseite: Szenen und Bilder
 
@@ -79,8 +105,8 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
   formsam-Entwürfe (`studio-designs.js` Twist, Orbit, Flow, Drop, Column, Freiform), Namen der Grundformen wie in Warenkorb, Rechnung und
   Galerie. Ein Klick übernimmt **nur** Grundform, Höhe und Breite (Ereignis `ovju:form`, app.js); Oberfläche, Farbe und Gravur bleiben.
   Freiform nimmt die Linie des Entwurfs nur, solange es noch keine eigene gibt, und zeigt den Formen-Editor. Mini-Vasen: SVG aus dem echten
-  Profil (`geometry.js`); gerenderte Bilder von Team bilder (`/img/startseite/form-<id>.webp`) zeigt die Kachel erst mit
-  `<div id="ss-k-formen" … data-bilder="an">` (sonst gäbe es bis dahin 404) — fehlt ein Bild, bleibt die Silhouette.
+  Profil (`geometry.js`); darüber die gerenderten Mini-Vasen (`/img/startseite/form-<id>.webp`, eingeschaltet mit
+  `<div id="ss-k-formen" … data-bilder="an">`) — fehlt ein Bild, bleibt die Silhouette.
 - **02 Oberfläche / 03 Gravur / 04 Farbe:** die vorhandenen Knöpfe als Pills (Aufpreis klein aus `/api/pricing`), das Gravurfeld immer offen
   (der Haken `#c-gravur` ist am Desktop aus und folgt dem Text; Aufpreis nur mit Text, Grenze 30 Zeichen, Zähler im Feld, nicht vorbefüllt),
   runde Farbfelder mit Namen (echte Filamente aus `/api/colors`, „Anfrage“-Zeichen, Aufpreis). **Mehr Optionen** je Schritt (Knopf mit
@@ -971,6 +997,10 @@ tools/
   test-pdf-einbau.mjs      PDF-Belege/-Rechtstexte im Shop: Mail-Anhänge, Route, Erneut, Rückfälle (eigene Instanz + Fake-SMTP)
   test-konfigurator.mjs    Maßangabe Ø, Entwürfe in Reglerbereichen, Service Worker (nachgebaut), Startseite/CSS/Bedienhilfen (ohne Browser)
   test-startseite.mjs      Desktop-Startseite: settings.startseite, /api/startseite, Gerüst in index.html, Kontraste, Jost (eigene Instanz)
+  test-startseite-bilder.mjs        Desktop-Startseite: Renders (Maße, Alpha, Konfigurationen gültig), Szenen, Hero/Kacheln/Banner/Story
+  test-startseite-konfigurator.mjs  Desktop-Startseite: Konfigurator-Markup, Stil nur body.ss, Form-Kacheln, Lieferzeit, Haken in app.js
+  test-startseite-designs.mjs       Desktop-Startseite: /uhren, /faq, Galerie-Label, Sets, Anfrage „uhren“, Karussell/Suche (eigene Instanz)
+  test-startseite-vertrauen.mjs     Desktop-Startseite: Kundenstimmen, Siegel/Presse, Zuhause, Aktion/Code, Logo-Upload, Datenschutz (eigene Instanz)
 deploy/                    Produktivserver: systemd, nginx (+ Logformat), Sicherung, Update, journald/logrotate, Mailserver
 docs/marke.md              Markenleitfaden
 docs/rechtstexte.md        Notiz zu den Rechtstexten (Annahmen, offene Punkte, PDF-Anhänge)
@@ -1198,6 +1228,10 @@ node tools/test-pdf.mjs && node tools/test-html-pdf.mjs && node tools/test-legal
 node tools/test-pdf-einbau.mjs                     # PDF-Belege und -Rechtstexte in Mails, Route, Erneut, Rückfälle (eigene Instanz)
 node tools/test-konfigurator.mjs                   # Ø-Angabe, Entwürfe, Service Worker, Startseite/Bedienhilfen (ohne Server, ohne Browser)
 node tools/test-startseite.mjs                     # Desktop-Startseite: Datenmodell, /api/startseite, Gerüst, Kontraste (eigene Instanz)
+node tools/test-startseite-bilder.mjs              # Desktop-Startseite: Renders und Szenen (eigene Instanz, ohne Browser)
+node tools/test-startseite-konfigurator.mjs        # Desktop-Startseite: Konfigurator (ohne Server, ohne Browser)
+node tools/test-startseite-designs.mjs             # Desktop-Startseite: Uhren, FAQ, Sets, Label, Suche (eigene Instanz)
+node tools/test-startseite-vertrauen.mjs           # Desktop-Startseite: Bewertungen, Siegel/Presse, Zuhause, Aktion (eigene Instanz)
 ```
 
 Der Validator prüft: Dateikonsistenz, degenerierte Dreiecke, NaN, Bounding Box,

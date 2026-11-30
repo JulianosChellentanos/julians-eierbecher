@@ -109,6 +109,16 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   const paare = [['gedaempft', 'grund'], ['gedaempft', 'weiss'], ['gedaempft-band', 'greige'], ['gedaempft-band', 'wand-mitte'], ['gedaempft-band', 'studio-unten'], ['sekundaer', 'wand-dunkel'], ['tinte', 'grund']];
   const schwach = paare.filter(([a, b]) => !(t(a) && t(b) && k(t(a), t(b)) >= 4.5));
   check(!schwach.length, 'Text-Tokens ≥ 4,5:1 auf ihren Flächen', schwach);
+  // Zusammenführung der vier Bereiche
+  const mh = lies('public/js/mobile-home.js'), sk = lies('public/js/ss-konfigurator.js'), srv = lies('server.js');
+  check(/panel\.insertBefore\(det, panel\.querySelector\(':scope > \.m-angebot, :scope > \.m-reset-row'\)\)/.test(mh) && !/panel\.appendChild\(det\)/.test(mh),
+    'Handy: „Für Trockenblumen“ steht vor „Sonderwunsch?“/„Zurücksetzen“, egal ob studio.js (import()) vor oder nach initMobileShell läuft');
+  check(/id="ss-k-formen" data-bilder="an"/.test(html) && /<a class="ss-b-kachel" href="\/entwuerfe" data-ss-alle-designs>/.test(html) && /<a class="ss-btn ss-btn-umriss" href="#ss-designs">Beliebte Designs<\/a>/.test(html),
+    'Form-Kacheln mit gerenderten Mini-Vasen; Kachel „Beliebte Designs“ → alle Entwürfe, Hero-Knopf → Karussell');
+  check(/function ohneEmoji\(el\)/.test(sk) && /\['#print-badge'\]|\$\('#print-badge'\)/.test(sk) && /stage-print::before/.test(lies('public/css/startseite-konfigurator.css')),
+    'Konfigurator am Desktop ohne farbige Emoji (Druck-Ampel mit Statuspunkt)');
+  check(/!\/\^logo-\/\.test\(f\)/.test(srv.slice(srv.indexOf('async function galerieBildAuswahl'), srv.indexOf('async function galerieBildAuswahl') + 900)),
+    'Bildauswahl der Galerie-Entwürfe ohne Logos von Siegeln/Presse (Kategorie logo)');
 }
 
 // ---------------------------------------------------------------------------
