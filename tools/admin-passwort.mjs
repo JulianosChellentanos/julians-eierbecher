@@ -33,7 +33,8 @@ const lies = (file, leer) => {
     process.exit(1);
   }
 };
-const schreib = (file, wert) => { const tmp = `${file}.tmp-${process.pid}`; writeFileSync(tmp, JSON.stringify(wert, null, 2)); renameSync(tmp, file); };
+// nur für den Eigentümer lesbar (wie der Dienst mit UMask=0077) — Passwort-Hashes und Passkeys, auch bei sudo -u formsam mit Umask 002
+const schreib = (file, wert) => { const tmp = `${file}.tmp-${process.pid}`; writeFileSync(tmp, JSON.stringify(wert, null, 2), { mode: 0o600 }); renameSync(tmp, file); };
 const file = path.join(dir, 'settings.json');
 const settings = lies(file, {});
 if (!settings || typeof settings !== 'object' || Array.isArray(settings)) { console.error(`❌ ${file} ist kein JSON-Objekt – bitte erst reparieren.`); process.exit(1); }
