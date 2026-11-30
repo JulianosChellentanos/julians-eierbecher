@@ -69,10 +69,12 @@ export function init() {
   offenHalten($('#vase-note'), (el) => !!el.textContent.trim());
   kaufLeiste();
   radNurMitStrg($('.stage', sek));
+  szenenHoehe($('.stage', sek));
   ohnePfeil($('#btn-order'));
   ohnePfeil($('#cta-mini-order'));
   // Farbige Emoji vor app.js-Texten (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) am Desktop weg — Designsystem: nur dünne Linien-Icons
-  for (const el of [$('#print-badge'), $('#text-warn'), $('#price-aktion'), $('#price-aktion-hint'), $('#vase-note'), $('.ew-konfig-hinweis', sek), $('.linkbtn[data-open-code="show"]', sek)]) ohneEmoji(el);
+  // (auch der Bedien-Hinweis auf Tablets „☝️ Mit einem Finger drehen …“)
+  for (const el of [$('#print-badge'), $('#text-warn'), $('#price-aktion'), $('#price-aktion-hint'), $('#vase-note'), $('.ew-konfig-hinweis', sek), $('.linkbtn[data-open-code="show"]', sek), $('.stage-hint .sh-mob', sek)]) ohneEmoji(el);
   window.addEventListener('ovju:zustand', (e) => { item = e.detail?.item || null; anfrage = !!e.detail?.anfrage; planen(); });
   gravurSprung();
   // Auswahl (aria-pressed), Maße, Höhe und Druck-Ampel ändern sich teils vor dem nächsten Preis-Stand → sofort nachziehen
@@ -287,6 +289,7 @@ function kaufLeiste() {
   beobachten();
   let warte = 0;
   addEventListener('resize', () => { clearTimeout(warte); warte = setTimeout(beobachten, 200); });
+  addEventListener('ss:kopf', beobachten);   // js/startseite.js hat die Kopfhöhe neu gemessen (--ss-kopf-oben)
   // app.js (initPanelCta) setzt die Leiste beim Start und beim Wechsel über 981 px zurück — danach wieder den eigenen Stand
   matchMedia('(min-width: 981px)').addEventListener?.('change', () => setTimeout(setze, 0));
   setTimeout(setze, 0);
@@ -308,6 +311,17 @@ function radNurMitStrg(stage) {
   if (hinweis) hinweis.textContent = 'Ziehen zum Drehen · Strg + Mausrad zum Zoomen';
   const flaeche = $('#viewer', stage);
   if (flaeche) flaeche.setAttribute('aria-label', '3D-Vorschau deiner Vase – ziehen zum Drehen, Strg und Mausrad zum Zoomen');
+}
+
+/**
+ * Szenen-Chips auf der Bühne: passen sie nicht in eine Zeile (schmale Vorschau, Handy quer), brechen sie um, statt am Rand angeschnitten
+ * zu werden. Druck-Ampel, Öffnungs-Warnung und Szenenbilder stehen darunter — ihre Lage folgt der tatsächlichen Höhe der Chips
+ * (--ss-k-szenen-h an der Bühne, css/startseite-konfigurator.css; eine Zeile 36 px, ausgeblendete Chips 0)
+ */
+function szenenHoehe(stage) {
+  const chips = stage && $('#scene-chips', stage);
+  if (!chips || typeof ResizeObserver !== 'function') return;
+  new ResizeObserver(() => stage.style.setProperty('--ss-k-szenen-h', `${chips.offsetHeight}px`)).observe(chips);
 }
 
 /** „In den Warenkorb ↗“ → ohne Pfeil (Entwurf: reine Versalien); app.js schreibt den Text bei jeder Preisänderung neu */

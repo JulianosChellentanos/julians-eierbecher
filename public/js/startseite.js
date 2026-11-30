@@ -75,6 +75,7 @@ function schliesseMenue(fokusZurueck = false) {
   if (fokusZurueck) knopf.focus();
 }
 function kopf() {
+  kopfHoehe();
   const knopf = $('#ss-entdecken-knopf'), menue = $('#ss-entdecken-menue');
   if (knopf && menue) {
     knopf.addEventListener('click', () => {
@@ -115,6 +116,27 @@ function kopf() {
     if (zahlAlt) new MutationObserver(spiegel).observe(zahlAlt, { childList: true, subtree: true, characterData: true });
     spiegel();
   }
+}
+
+/**
+ * Höhe des klebenden Kopfs samt Unterkante → --ss-kopf-ist am body. Danach richten sich klebende Teile (Live-Vorschau, Sets-Bild) und
+ * Sprungziele (--ss-kopf-oben, css/startseite.css): sie schließen bündig an die Unterkante an. Die festen Werte dort (85, 115, 111 px)
+ * gelten bis zur ersten Messung; bricht die Navigation um (größere Schrift, schmales Fenster), stimmt es trotzdem. ss-konfigurator.js
+ * hört auf „ss:kopf“ (Preisleiste: was oben verdeckt ist).
+ */
+function kopfHoehe() {
+  const el = $('.ss-kopf');
+  if (!el || typeof ResizeObserver !== 'function') return;
+  let alt = '';
+  new ResizeObserver(() => {
+    const h = el.getBoundingClientRect().height;
+    if (!h) return;
+    const wert = `${Math.round(h * 100) / 100}px`;
+    if (wert === alt) return;
+    alt = wert;
+    document.body.style.setProperty('--ss-kopf-ist', wert);
+    window.dispatchEvent(new Event('ss:kopf'));
+  }).observe(el);
 }
 
 // ---------------------------------------------------------------------------

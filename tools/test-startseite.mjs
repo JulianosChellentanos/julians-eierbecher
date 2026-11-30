@@ -149,13 +149,24 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   check(!falsch.length && dt('Super!', true) === 'Super' && dt('🗑') === '', 'Dialog-Texte: Emoji weg (auch 👁/🗑 ohne FE0F, Leerraum richtig), „!“ → „.“ (Knopf: entfällt), Text in „…“ und ↗ ♥ ⬇ © bleiben', falsch);
   // Prüfungsbefund: Handy quer / niedrige Fenster — Kopf, klebende Vorschau und Preisleiste verdeckten den ganzen Konfigurator
   const sk2 = lies('public/css/startseite-konfigurator.css'), sd = lies('public/css/startseite-designs.css'), sv = lies('public/css/startseite-vertrauen.css');
-  check(/--ss-kopf-oben: var\(--ss-kopf-h\);/.test(ss) && /@media \(max-height: 500px\) \{\s*body\.ss \{ --ss-kopf-oben: 0px; \}\s*body\.ss \.ss-kopf \{ position: relative; \}/.test(ss)
+  check(/--ss-kopf-oben: var\(--ss-kopf-ist, var\(--ss-kopf-hoehe\)\);/.test(ss) && /@media \(max-height: 500px\) \{\s*body\.ss \{ --ss-kopf-oben: 0px; \}\s*body\.ss \.ss-kopf \{ position: relative; \}/.test(ss)
     && ![ss, sk2, sd, sv].some((c) => /(top|scroll-margin(-top)?): [^;]*var\(--ss-kopf-h\)|100vh - var\(--ss-kopf-h\)/.test(c)),
   'niedrige Fenster (≤ 500 px hoch): Kopf klebt nicht; klebende Teile und Sprungziele rechnen mit --ss-kopf-oben');
   check(/@media \(max-width: 860px\) and \(max-height: 500px\) \{\s*body\.ss #konfigurator \.config-grid \{ grid-template-columns: auto minmax\(0, 1fr\);/.test(sk2)
     && /top: 24px; z-index: auto; width: calc\(\(100vh - 48px\) \* 608 \/ 700\); height: auto; aspect-ratio: 608 \/ 700;/.test(sk2)
     && /matchMedia\('\(max-width: 860px\) and \(min-height: 501px\)'\)/.test(lies('public/js/ss-konfigurator.js')) && /getPropertyValue\('--ss-kopf-oben'\)/.test(lies('public/js/ss-konfigurator.js')),
   'Handy quer: Vorschau (Fensterhöhe − 48 px) neben den Schritten statt klebend darüber; Preisleiste rechnet mit der neuen Lage');
+  // Zweite Nachprüfung: 5-px-Streifen zwischen klebendem Kopf (111/115 px) und klebender Vorschau (116/124 px) — Kopfhöhe stimmt und wird gemessen
+  check(/--ss-kopf-hoehe: 85px;/.test(ss) && /body\.ss \{[^}]*--ss-kopf-hoehe: 115px; \}/.test(ss) && /body\.ss \{[^}]*--ss-kopf-hoehe: 111px; \}/.test(ss) && !/--ss-kopf-h: 1[12][46]px/.test(ss)
+    && /^function kopfHoehe\(\) \{/m.test(sj) && /document\.body\.style\.setProperty\('--ss-kopf-ist', wert\);/.test(sj) && /new ResizeObserver\(/.test(sj)
+    && /addEventListener\('ss:kopf', beobachten\);/.test(lies('public/js/ss-konfigurator.js')),
+  'Kopfhöhe samt Unterkante (85/115/111 px), gemessen per ResizeObserver (--ss-kopf-ist): klebende Vorschau und Sprungziele schließen ohne Streifen an');
+  // Zweite Nachprüfung: Dialoge 701–980 px als Bottom-Sheet am linken Rand (style.css) — am Desktop mittig wie ab 981 px
+  check(/@media \(max-width: 980px\) \{\s*body\.ss dialog \{ margin: auto; max-height: calc\(100dvh - 32px\); padding-bottom: 0; animation: none; \}\s*body\.ss dialog:not\(\.scene-lightbox\) \{ width: calc\(100vw - 48px[^}]*max-width: 440px; \}\s*body\.ss dialog::before \{ content: none; \}\s*body\.ss #foto-modal \{ max-width: 780px; \}/.test(ss),
+    'Dialoge 701–980 px mittig in ihrer Breite (kein Bottom-Sheet am linken Rand, kein Griff), 24 px vom Rand');
+  // Zweite Nachprüfung: Umriss-Knöpfe in Dialogen 52 px („sonst wie Primärbutton“), auch das Schließen-Kreuz (52 × 52)
+  check(/body\.ss dialog \.btn-ghost \{ min-height: var\(--ss-knopf\);/.test(ss) && /body\.ss dialog \.btn-ghost\[id\$="-close"\] \{ min-width: var\(--ss-knopf\); padding: 0; \}/.test(ss)
+    && !/body\.ss dialog \.btn-ghost[^{]*\{[^}]*min-height: 44px/.test(ss), 'Umriss-Knöpfe in Dialogen 52 px hoch, Schließen-Kreuz 52 × 52');
   check(/@media \(min-width: 1280px\) and \(max-width: 1399px\) \{\s*body\.ss \.ss-kopf-in \{ column-gap: 24px; \}\s*body\.ss \.ss-suche \{ width: clamp\(150px, calc\(14vw - 30px\), 200px\); \}/.test(ss),
     'Kopf 1280–1399 px: 24 px Spaltenabstand, Suche ab 150 px — der Warenkorb hält den 40-px-Rand');
   check(/@media \(max-width: 1279px\) \{[^}]*\}?\s*[^@]*body\.ss \.ss-d-sets \{ grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\); \}/.test(sd.slice(sd.indexOf('@media (max-width: 1279px)'))),

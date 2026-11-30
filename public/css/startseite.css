@@ -42,8 +42,11 @@ body.ss {
   --ss-kacheln: 24px;           /* Abstand in Kachelreihen */
   --ss-radius: 2px;
   --ss-knopf: 52px;             /* Knopfhöhe */
-  --ss-kopf-h: 84px;            /* Kopfhöhe (klebt oben) */
-  --ss-kopf-oben: var(--ss-kopf-h);   /* was der klebende Kopf oben verdeckt (Abstand klebender Teile, Sprungziele); niedrige Fenster: 0 */
+  --ss-kopf-h: 84px;            /* Höhe der Kopfzeile ab 1280 px (Entwurf), ohne die 1-px-Unterkante */
+  --ss-kopf-hoehe: 85px;        /* ganzer klebender Kopf samt Unterkante: ab 1280 px 84 + 1, zweizeilig 115 bzw. 111 px (unten) */
+  /* was der klebende Kopf oben verdeckt (Abstand klebender Teile, Sprungziele): die gemessene Höhe (--ss-kopf-ist, js/startseite.js),
+     bis dahin --ss-kopf-hoehe; niedrige Fenster: 0 */
+  --ss-kopf-oben: var(--ss-kopf-ist, var(--ss-kopf-hoehe));
 
   /* Grundwerte der bestehenden Bausteine (Konfigurator, Dialoge) auf die neue Palette — nur hier, nur ab 701 px */
   --bg: #f6f3ee; --bg-soft: #efe9df; --card: #ffffff; --ink: #1c1b19; --ink-soft: #6c675f; --line: #e3ddd2;
@@ -302,9 +305,14 @@ body.ss dialog .ls-occ .occ-chip { min-height: 40px; font: 400 14px/1.2 var(--ss
 body.ss dialog .seg .pattern-btn:is(.active, [aria-pressed="true"]), body.ss dialog .ls-occ .occ-chip:is(.active, [aria-pressed="true"]) {
   border: 2px solid var(--ss-tinte); padding: 0 15px; background: #fff; box-shadow: none;
 }
-/* Umriss-Knöpfe wie im Designsystem (Jost 500, Versalien) — auch die kleinen im Code-Dialog und in Listen: 12 px mit etwas engerer
-   Laufweite, damit „Zu einer Liste hinzufügen“ & Co. in ihre Zeile passen (die Knopfzeile unten behält 13 px, .modal-btns) */
-body.ss dialog .btn-ghost { min-height: 44px; padding-inline: 20px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+/* Umriss-Knöpfe wie im Designsystem (Jost 500, Versalien, 52 px hoch wie die Hauptknöpfe: „sonst wie Primärbutton“, „Buttons mindestens
+   52 px“) — auch die kleinen im Code-Dialog, in Listen, Galerie und Kasse; ihre Schrift 12 px mit etwas engerer Laufweite, damit
+   „Zu einer Liste hinzufügen“ & Co. in ihre Zeile passen (die Knopfzeile unten behält 13 px, .modal-btns). Das Schließen-Kreuz oben
+   rechts ist ein quadratischer Umriss-Knopf (52 × 52, so hoch wie „‹ Warenkorb“ daneben in der Kasse); Eingabefelder neben einem Knopf
+   (Gutschein, Listen-Code) wachsen mit. Kleiner bleiben nur Bedienteile, die keine Knöpfe im Sinne des Entwurfs sind: Reiter und Anlass
+   (Chips), Code-Pille, Mengen-Stepper − / +, Papierkorb im Warenkorb und Textlinks */
+body.ss dialog .btn-ghost { min-height: var(--ss-knopf); padding-inline: 20px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+body.ss dialog .btn-ghost[id$="-close"] { min-width: var(--ss-knopf); padding: 0; }
 body.ss dialog .ls-mine > p { grid-column: 1 / -1; }   /* „Noch keine Liste …“ über die ganze Breite statt in einer Rasterzelle */
 body.ss dialog .ls-grid { grid-template-columns: minmax(0, 1fr); }   /* Designs einer Liste untereinander: die Knöpfe in Versalien passen in eine Zeile */
 /* Pillen und Marken: Design-Code an der Position, Anlass, Rabatt — eckig, Linie statt rosa Fläche */
@@ -321,6 +329,17 @@ body.ss dialog .ci-del { display: inline-flex; padding: 4px; opacity: .7; }
 body.ss dialog .ci-del .ss-i, body.ss dialog .ls-del .ss-i { width: 18px; height: 18px; }
 body.ss dialog :is(.ls-codebig, .ls-name-edit, .ls-title h2) { font-family: var(--ss-jost); font-weight: 400; }
 body.ss dialog summary { font-family: var(--ss-jost); font-weight: 500; }
+/* Tablet und Handy quer (701–980 px): style.css zeigt Dialoge dort als Bottom-Sheet des Handys — am linken Rand (Warenkorb und Kasse
+   560 px breit bei x 0), sonst über die volle Breite, mit Griff und runden Ecken oben. Am Desktop stehen sie wie ab 981 px mittig in ihrer
+   Breite (440 px; Warenkorb/Kasse 560, Listen/Entwurf 760, Anfrage 520, Szenenbilder 780 — style.css je Dialog), mindestens 24 px vom Rand
+   (auch neben der Kamera-Aussparung quer gehaltener Handys), höchstens Fensterhöhe − 32 px, ohne Griff und Einblend-Animation. Was die
+   Sheets für Finger mitbringen, bleibt: 16-px-Felder (kein iOS-Zoom), Knöpfe untereinander über die ganze Breite */
+@media (max-width: 980px) {
+  body.ss dialog { margin: auto; max-height: calc(100dvh - 32px); padding-bottom: 0; animation: none; }
+  body.ss dialog:not(.scene-lightbox) { width: calc(100vw - 48px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); max-width: 440px; }
+  body.ss dialog::before { content: none; }
+  body.ss #foto-modal { max-width: 780px; }
+}
 /* Toast (Bestätigungen wie „Liste gespeichert“): eckig, ohne Schatten */
 body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: var(--ss-tinte); color: #fff; font: 500 14px/1.4 var(--ss-inter); }
 
@@ -332,7 +351,7 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
 /* ---------- Laptop und Tablet (701–1279 px) ---------- */
 @media (max-width: 1279px) {
   /* Kopf zweizeilig (eine Zeile braucht ≈ 1280 px): Logo + Suche/Konto/Warenkorb, darunter die Navigation */
-  body.ss { --ss-rand: 32px; --ss-abstand: 72px; --ss-spalten: 48px; --ss-kopf-h: 124px; }
+  body.ss { --ss-rand: 32px; --ss-abstand: 72px; --ss-spalten: 48px; --ss-kopf-hoehe: 115px; }   /* 14 + 44 (Logo-Zeile) + 56 (Navigation) + 1 */
   body.ss .ss-kopf-in { height: auto; grid-template-columns: auto 1fr; grid-template-areas: 'logo rechts' 'nav nav'; row-gap: 0; padding-top: 14px; }
   body.ss .ss-logo { grid-area: logo; }
   body.ss .ss-kopf-rechts { grid-area: rechts; justify-self: end; }
@@ -340,7 +359,7 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
   body.ss .ss-menue { top: calc(100% + 6px); }
 }
 @media (max-width: 1023px) {
-  body.ss { --ss-rand: 24px; --ss-abstand: 64px; --ss-spalten: 32px; --ss-kopf-h: 116px; }
+  body.ss { --ss-rand: 24px; --ss-abstand: 64px; --ss-spalten: 32px; --ss-kopf-hoehe: 111px; }   /* 14 + 44 + 52 + 1 */
   body.ss .ss-nav { gap: 20px; min-height: 52px; }
   body.ss .ss-nav > a, body.ss .ss-entdecken-knopf { font-size: 12px; letter-spacing: .12em; }
   body.ss .ss-btn { padding-inline: 24px; }

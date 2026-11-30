@@ -53,22 +53,28 @@ body.ss #konfigurator .ss-k-info {
   gap: 16px; padding: 9px 16px; background: rgba(255, 255, 255, .94); pointer-events: none;
 }
 body.ss #konfigurator .ss-k-zusammen { display: flex; flex-direction: column; gap: 3px; min-width: 0; margin: 0; }
-body.ss #konfigurator #ss-k-zusammen { font: 400 14px/1.35 var(--ss-inter); color: var(--ss-tinte); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-body.ss #konfigurator .ss-k-masse { font: 400 12px/1.35 var(--ss-inter); color: var(--ss-gedaempft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Zusammenfassung und Maße brechen um, statt mit „…“ zu enden (keine abgeschnittenen Texte; lange Fassungen wie „… · Elfenbein · mit Gravur“) */
+body.ss #konfigurator #ss-k-zusammen { font: 400 14px/1.35 var(--ss-inter); color: var(--ss-tinte); }
+body.ss #konfigurator .ss-k-masse { font: 400 12px/1.35 var(--ss-inter); color: var(--ss-gedaempft); }
 body.ss #konfigurator .ss-k-masse:empty { display: none; }
 body.ss #konfigurator .ss-k-vereinfacht { flex: none; margin: 0; font: 400 13px/1.35 var(--ss-inter); color: var(--ss-gedaempft); pointer-events: auto; cursor: help; }
 
-/* Bedienelemente auf der Bühne: ruhig, weiß, eckig */
+/* Bedienelemente auf der Bühne: ruhig, weiß, eckig.
+   Szenen-Chips: passen sie nicht in eine Zeile, brechen sie um — keine angeschnittenen Chips (style.css blendete sie bis 980 px am rechten
+   Rand aus und ließ sie seitlich scrollen, auch wenn alle hineinpassten). Druck-Ampel, Szenenbilder und Öffnungs-Warnung stehen darunter
+   und rücken mit der tatsächlichen Höhe der Chips (--ss-k-szenen-h an der Bühne, js/ss-konfigurator.js; eine Zeile 36 px → 76 bzw. 116 px)
+   nach unten; !important gegen „top: 65px !important“ aus configurator-studio.css bis 980 px */
 body.ss #konfigurator .stage .scene-chips {
   top: 24px; right: 24px; left: auto; bottom: auto; transform: none; max-width: calc(100% - 210px); padding: 3px; gap: 2px;
   border: 0; border-radius: var(--ss-radius); background: rgba(255, 255, 255, .92); box-shadow: none; backdrop-filter: none;
+  flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none;
 }
 body.ss #konfigurator .stage .scene-chip {
   min-height: 30px; padding: 0 10px; border-radius: var(--ss-radius); font: 400 12px/1 var(--ss-inter); color: var(--ss-tinte); background: transparent;
 }
 body.ss #konfigurator .stage .scene-chip.active { background: var(--ss-tinte); color: #fff; box-shadow: none; }
 body.ss #konfigurator .stage .stage-print {
-  top: 76px; left: 24px; right: auto; bottom: auto; max-width: calc(100% - 48px); padding: 7px 10px; border: 0; border-radius: var(--ss-radius);
+  top: calc(var(--ss-k-szenen-h, 36px) + 40px) !important; left: 24px; right: auto; bottom: auto; max-width: calc(100% - 48px); padding: 7px 10px; border: 0; border-radius: var(--ss-radius);
   background: rgba(255, 255, 255, .92); backdrop-filter: none; font: 500 12px/1.3 var(--ss-inter); white-space: normal;
 }
 /* Text in Tinte (keine zusätzliche Akzentfarbe); der Stand steht im Wortlaut und im Statuspunkt statt farbigem Emoji (js/ss-konfigurator.js ohneEmoji) */
@@ -76,9 +82,9 @@ body.ss #konfigurator .stage .stage-print { color: var(--ss-tinte); --ss-k-ampel
 body.ss #konfigurator .stage .stage-print.p-warn { --ss-k-ampel: #8a5a14; }
 body.ss #konfigurator .stage .stage-print.p-bad { --ss-k-ampel: #8f2f16; }
 body.ss #konfigurator .stage .stage-print::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--ss-k-ampel); vertical-align: 1px; }
-body.ss #konfigurator .stage .stage-openwarn { top: 116px; left: 24px; right: auto; bottom: auto; max-width: 60%; border-radius: var(--ss-radius); font: 400 12px/1.4 var(--ss-inter); }
+body.ss #konfigurator .stage .stage-openwarn { top: calc(var(--ss-k-szenen-h, 36px) + 80px); left: 24px; right: auto; bottom: auto; max-width: 60%; border-radius: var(--ss-radius); font: 400 12px/1.4 var(--ss-inter); }
 body.ss #konfigurator .stage .stage-foto {
-  top: 76px; right: 24px; left: auto; bottom: auto; transform: none; width: auto; height: auto; min-height: 30px; padding: 0 12px; border: 0;
+  top: calc(var(--ss-k-szenen-h, 36px) + 40px) !important; right: 24px; left: auto; bottom: auto; transform: none; width: auto; height: auto; min-height: 30px; padding: 0 12px; border: 0;
   border-radius: var(--ss-radius); background: rgba(255, 255, 255, .92); backdrop-filter: none; box-shadow: none;
   font: 400 12px/30px var(--ss-inter); color: var(--ss-tinte);
 }
@@ -91,21 +97,17 @@ body.ss #konfigurator .stage .sb-pill { bottom: 112px; border-radius: var(--ss-r
 /* Tablet (701–980 px, Bedienung wie am Handy: mobile.js): Vollbild-Knopf oben rechts, Szenen links daneben */
 body.ss #konfigurator .stage .stage-full-btn { top: 24px !important; right: 24px; width: 36px; height: 36px; border: 0; border-radius: var(--ss-radius); background: rgba(255, 255, 255, .92); box-shadow: none; backdrop-filter: none; }
 body.ss #konfigurator .stage.ss-k-klein .scene-chips { right: 68px; max-width: calc(100% - 250px); }
-/* Schmale Bühne (Laptop 1024, unter 560 px): die Szenen brauchen die obere Zeile — die Beschriftung „Live-Vorschau“ ist nur Zierde */
+/* Schmale Bühne (Laptop 1024, Tablet, unter 560 px): die Szenen brauchen die obere Zeile — die Beschriftung „Live-Vorschau“ ist nur Zierde.
+   Infoleiste: die Zusammenfassung bekommt eine eigene Zeile (neben „Vorschau vereinfacht“ bliebe ihr bei 410–450 px nur die halbe Breite);
+   Maße und „Vorschau vereinfacht“ teilen sich die nächste, wenn sie hineinpassen */
 @container ss-k-buehne (max-width: 559px) {
   body.ss #konfigurator .ss-k-live { display: none; }
+  body.ss #konfigurator .ss-k-info { flex-flow: row wrap; align-items: baseline; justify-content: flex-start; gap: 2px 12px; }
+  body.ss #konfigurator .ss-k-zusammen { display: contents; }
+  body.ss #konfigurator #ss-k-zusammen { flex: 1 0 100%; }
   body.ss #konfigurator .stage .scene-chips { left: 24px; right: auto; max-width: calc(100% - 48px); }
-  body.ss #konfigurator .stage.ss-k-klein .scene-chips { max-width: calc(100% - 92px); }
+  body.ss #konfigurator .stage.ss-k-klein .scene-chips { right: auto; max-width: calc(100% - 92px); }
   body.ss #konfigurator .stage .scene-chip { padding: 0 8px; }
-}
-
-/* Schmale Vorschau (unter 400 px: niedrige Fenster, Handy quer): Infoleiste zweizeilig — nebeneinander bräche die Zusammenfassung nach
-   dem ersten Wort ab („Flasche · …“) */
-@container ss-k-buehne (max-width: 399px) {
-  body.ss #konfigurator .ss-k-info { flex-direction: column; align-items: stretch; gap: 2px; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; }
-  body.ss #konfigurator .ss-k-vereinfacht { font-size: 12px; }
-  /* Bedien-Hinweis („Mit einem Finger drehen · zwei Finger zoomen“) bricht um, statt über den Rand der Vorschau zu laufen */
-  body.ss #konfigurator .stage .stage-hint { width: max-content; max-width: calc(100% - 32px); white-space: normal; text-align: center; }
 }
 
 /* ---------- Auswahl (rechts) ---------- */
@@ -377,8 +379,7 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   body.ss #konfigurator .stage:not(.stage-full) {
     top: var(--ss-kopf-oben); z-index: 7; width: 100%; aspect-ratio: auto; height: clamp(300px, 42vh, 460px);
   }
-  body.ss #konfigurator .stage .stage-print { top: 72px; }
-  body.ss #konfigurator .stage .stage-foto { top: 72px; }
+  body.ss #konfigurator .stage :is(.stage-print, .stage-foto) { top: calc(var(--ss-k-szenen-h, 36px) + 36px) !important; }   /* eine Zeile: 72 px */
   body.ss #konfigurator .stage .stage-hint, body.ss #konfigurator .stage .sb-pill { bottom: 96px; }
   body.ss #konfigurator .panel :is(a, button, input, select, [tabindex]) { scroll-margin-top: calc(var(--ss-kopf-oben) + clamp(300px, 42vh, 460px) + 16px); }
 }
@@ -400,6 +401,29 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   body.ss #konfigurator .stage:not(.stage-full) {
     top: 24px; z-index: auto; width: calc((100vh - 48px) * 608 / 700); height: auto; aspect-ratio: 608 / 700;
   }
-  body.ss #konfigurator .stage .stage-print, body.ss #konfigurator .stage .stage-foto { top: 76px; }
   body.ss #konfigurator .stage .stage-hint, body.ss #konfigurator .stage .sb-pill { bottom: 112px; }
+}
+
+/* ---------- Schmale Vorschau (unter 400 px: Handy quer, niedrige Fenster) ----------
+   Steht nach den Regeln für niedrige Fenster, damit es dort gilt. Bedienelemente 12 statt 24 px vom Rand. Rechts oben eine Spalte für
+   die Symbol-Knöpfe: Vollbild (Tablet), darunter Szenenbilder als Symbol ▧ (ausgeschrieben „▧ Szenenbilder“ blieb neben der Druck-Ampel
+   kein Platz; Name und Titel bleiben). Links die Szenen (umbrechend), darunter Druck-Ampel und Öffnungs-Warnung.
+   Ohne Vollbild-Knopf (Maus, ab 981 px) bekommen die Szenen die ganze Breite und das Symbol steht rechts neben der Druck-Ampel.
+   Infoleiste enger am Rand; die Zusammenfassung bricht um statt „Flasche · 15 cm · Rippen · Elfen…“ (Aufbau wie unter 560 px). */
+@container ss-k-buehne (max-width: 399px) {
+  body.ss #konfigurator .ss-k-info { left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; }
+  body.ss #konfigurator .ss-k-vereinfacht { font-size: 12px; }
+  body.ss #konfigurator .stage .scene-chips { top: 12px; left: 12px; max-width: calc(100% - 24px); }
+  body.ss #konfigurator .stage.ss-k-klein .scene-chips { max-width: calc(100% - 68px); }
+  body.ss #konfigurator .stage .stage-full-btn { top: 12px !important; right: 12px; }
+  body.ss #konfigurator .stage .stage-foto {
+    top: calc(var(--ss-k-szenen-h, 36px) + 20px) !important; right: 12px; width: 36px; height: 36px; min-height: 0; padding: 0;
+    display: grid; place-items: center; font-size: 0; line-height: 0;
+  }
+  body.ss #konfigurator .stage .stage-foto::before { content: '▧'; font: 400 18px/1 var(--ss-inter); color: var(--ss-tinte); }
+  body.ss #konfigurator .stage.ss-k-klein .stage-foto { top: 56px !important; }
+  body.ss #konfigurator .stage .stage-print { top: calc(var(--ss-k-szenen-h, 36px) + 20px) !important; left: 12px; max-width: calc(100% - 68px); }
+  body.ss #konfigurator .stage .stage-openwarn { top: calc(var(--ss-k-szenen-h, 36px) + 60px); left: 12px; max-width: calc(100% - 68px); }
+  /* Bedien-Hinweis („Mit einem Finger drehen · zwei Finger zoomen“) bricht um, statt über den Rand der Vorschau zu laufen */
+  body.ss #konfigurator .stage .stage-hint { width: max-content; max-width: calc(100% - 32px); white-space: normal; text-align: center; }
 }

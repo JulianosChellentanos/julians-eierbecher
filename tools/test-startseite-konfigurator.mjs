@@ -77,6 +77,15 @@ console.log('\n— Stil (css/startseite-konfigurator.css)');
   const offen = regeln.filter((sel) => teile(sel).some((t) => !/^(body\.ss\b|html:has\(body\.ss\b)/.test(t.trim())));
   check(!offen.length, `alle Regeln nur auf der Desktop-Startseite (body.ss) — ${regeln.length} Regeln`, offen.slice(0, 5));
   check(/aspect-ratio: 608 \/ 700/.test(css) && /position: sticky; top: calc\(var\(--ss-kopf-oben\) \+ 24px\)/.test(css) && /--ss-tisch: 18%/.test(css), 'Vorschau 608 : 700, klebt unter dem Kopf (--ss-kopf-oben: in niedrigen Fenstern klebt der Kopf nicht), Tischband');
+  // Zweite Nachprüfung: schmale Vorschau (Handy quer) — Zusammenfassung mit „…“, Szenen-Chips angeschnitten
+  check(/\.stage \.scene-chips \{[^}]*flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none;/.test(css)
+    && /\.stage \.stage-print \{\s*top: calc\(var\(--ss-k-szenen-h, 36px\) \+ 40px\) !important;/.test(css) && /\.stage \.stage-foto \{\s*top: calc\(var\(--ss-k-szenen-h, 36px\) \+ 40px\) !important;/.test(css)
+    && /stage\.style\.setProperty\('--ss-k-szenen-h', `\$\{chips\.offsetHeight\}px`\)/.test(js) && /szenenHoehe\(\$\('\.stage', sek\)\);/.test(js),
+  'Szenen-Chips brechen um statt angeschnitten/ausgeblendet; Druck-Ampel und Szenenbilder folgen ihrer Höhe (--ss-k-szenen-h)');
+  check(!/(#ss-k-zusammen|\.ss-k-masse) \{[^}]*(white-space: nowrap|text-overflow: ellipsis)/.test(css) && /@container ss-k-buehne \(max-width: 559px\) \{[^@]*\.ss-k-info \{ flex-flow: row wrap;[^@]*\.ss-k-zusammen \{ display: contents; \}[^@]*#ss-k-zusammen \{ flex: 1 0 100%; \}/.test(css)
+    && /@container ss-k-buehne \(max-width: 399px\) \{[^@]*\.stage \.stage-foto::before \{ content: '▧';/.test(css) && css.lastIndexOf('@container ss-k-buehne (max-width: 399px)') > css.indexOf('@media (max-width: 860px) and (max-height: 500px)'),
+  'Infoleiste: Zusammenfassung und Maße brechen um (kein „…“), unter 560 px eigene Zeile; unter 400 px Szenenbilder als Symbol (Regel nach den niedrigen Fenstern)');
+  check(/\$\('\.stage-hint \.sh-mob', sek\)\]\) ohneEmoji\(el\)/.test(js), 'Bedien-Hinweis auf Tablets ohne „☝️“');
   check(/@container ss-k-panel \(min-width: 560px\) \{[^}]*repeat\(6, minmax\(0, 1fr\)\)/.test(css) && /\.ss-k-formen \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(css),
     'Form-Kacheln: eine Reihe wie im Entwurf, bei schmaler Spalte 3 × 2');
   check(/#i-text \{[^}]*height: var\(--ss-knopf\)/.test(css) && /\.cta-btns \.btn \{[^}]*min-height: var\(--ss-knopf\)/.test(css) && /\.cta-mini \.btn-primary \{[^}]*min-height: var\(--ss-knopf\)/.test(css),

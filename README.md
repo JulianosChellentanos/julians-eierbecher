@@ -47,6 +47,7 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause�
   Vorschau oben, die das ganze Fenster füllte), die Preisleiste ist flacher (≈ 64 px). Frei zum Bedienen bleiben beim Durchscrollen
   ≥ 290 px statt 10 px. Entschieden statt der Handy-Startseite im Querformat: Die Handy-Seite ist für 360–430 px Breite gebaut (Hero als
   Vollbild-Bühne, Sheets), die Desktop-Fassung braucht nur diese Regeln, und ein Handy wechselt beim Drehen ohnehin die Fassung (Neuladen).
+  Kleine Handys quer (unter 701 px breit, z. B. 667 × 375, 640 × 360) bekommen wie bisher die Handy-Startseite (dieselbe wie in `main`).
 - **Schrift:** Jost (SIL OFL) selbst gehostet, `public/fonts/jost-latin.woff2` (Latein, Gewichte 300–500, 24 KB), Lizenz
   `public/fonts/jost-OFL.txt`, Herkunft in `docs/LICENSES.md` — kein Abruf bei Google. Fließtext weiter Inter.
 - **Nichts erfunden:** Kundenstimmen (samt Pflichthinweis nach § 5b Abs. 3 UWG), Sterne, Siegel, Presse, Social-Links, Kundenfotos und
@@ -112,6 +113,25 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause�
     Versalien, Designs einer Liste untereinander, Toast eckig. Texte der Kundschaft (Listen-, Entwurfs- und Anzeigenamen, Beschreibungen,
     alles in „…“) bleiben unverändert. cart.js, auth.js, lists.js & Co. schreiben ihre Texte bei jeder Änderung neu, daher beobachtet ein
     MutationObserver je Dialog. Am Handy (Modul lädt dort nicht) alles wie bisher.
+- **Zweite Nachprüfung (30.11.2026):**
+  - *Schmale Live-Vorschau* (Handy quer, Tablet, Laptop 1024): Die Szenen-Chips brechen um, statt am Rand angeschnitten zu werden
+    (`style.css` blendete sie bis 980 px rechts aus und ließ sie seitlich scrollen, auch wenn alle hineinpassten). Druck-Ampel, Szenenbilder
+    und Öffnungs-Warnung stehen darunter und folgen der gemessenen Höhe der Chips (`--ss-k-szenen-h`, ResizeObserver in
+    `ss-konfigurator.js szenenHoehe`). Zusammenfassung („Flasche · 15 cm · Rippen · Elfenbein“) und Maße brechen um statt mit „…“ zu enden;
+    unter 560 px Bühnenbreite steht die Zusammenfassung in einer eigenen Zeile, Maße und „Vorschau vereinfacht“ teilen sich die nächste.
+    Unter 400 px: Bedienelemente 12 px vom Rand, rechts oben eine Spalte für Vollbild und Szenenbilder (als Symbol ▧, Name bleibt). Der
+    Bedien-Hinweis auf Tablets steht ohne „☝️“.
+  - *Kopfhöhe:* Die klebenden Teile rechneten mit 116 bzw. 124 px Kopf, er ist aber samt Unterkante 111 (701–1023 px) bzw. 115 px
+    (1024–1279 px) hoch — darüber lief ein 5-px-Streifen der Schritte durch, Sprungziele lagen 5–9 px tiefer. Jetzt `--ss-kopf-hoehe`
+    85/115/111 px und die gemessene Höhe (`--ss-kopf-ist`, ResizeObserver in `startseite.js kopfHoehe`, Ereignis `ss:kopf` für die
+    Preisleiste); `--ss-kopf-h` ist nur noch die Höhe der einzeiligen Kopfzeile (84 px).
+  - *Dialoge 701–980 px* (Tablet, Handy quer): mittig in ihrer Breite wie ab 981 px statt als Bottom-Sheet des Handys am linken Rand
+    (Warenkorb und Kasse standen bei x 0–560), ohne Griff, höchstens Fensterhöhe − 32 px. Die Bedienung im Dialog (16-px-Felder,
+    Knöpfe untereinander) bleibt.
+  - *Umriss-Knöpfe in Dialogen* 52 px hoch wie die Hauptknöpfe (vorher 44/48 px), das Schließen-Kreuz 52 × 52; Felder neben einem Knopf
+    (Gutschein, Listen-Code) wachsen mit. Kleiner bleiben Bedienteile, die im Entwurf keine Knöpfe sind: Reiter und Anlass (Chips, 44/40 px),
+    Code-Pille, Mengen-Stepper − / +, Papierkorb im Warenkorb, Textlinks — und der Kaufknopf der flachen Preisleiste in niedrigen
+    Fenstern (44 px, siehe „Niedrige Fenster“).
 - Test: `node tools/test-startseite.mjs` (Regeln, Gerüst, Kontraste, Instanz mit Admin-Speichern, Nacharbeit der Prüfung); dazu je Bereich
   `tools/test-startseite-{bilder,konfigurator,designs,vertrauen}.mjs` (siehe die Unterabschnitte).
 
@@ -147,8 +167,8 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
   Seitenverhältnis 608 : 700 auf Wand, Lichtstrahl und Tischband (`.ss-szene`, die echte 3D-Bühne ist transparent darüber), klebt unter dem
   Kopf; „Live-Vorschau“, Infoleiste mit „Form · Höhe · Oberfläche · Farbe“ und den Maßen. Rechts 01 Form · 02 Oberfläche · 03 Gravur ·
   04 Farbe mit dem gewählten Wert rechts im Schritt-Kopf, darunter der Preisblock. Unter 861 px eine Spalte, Vorschau oben klebend — außer
-  in niedrigen Fenstern (bis 500 px hoch, Handy quer): dort Vorschau (Fensterhöhe − 48 px) und Schritte nebeneinander, Infoleiste der
-  schmalen Vorschau zweizeilig.
+  in niedrigen Fenstern (bis 500 px hoch, Handy quer): dort Vorschau (Fensterhöhe − 48 px) und Schritte nebeneinander. Auf schmaler Bühne
+  brechen Szenen-Chips und Infoleiste um, nichts endet mit „…“ (siehe „Zweite Nachprüfung“).
 - **01 Form:** sechs Kacheln (Flasche 18 cm, Kugel 13 cm, Kurve 18 cm, Tropfen 17 cm, Zylinder 17 cm, Freiform) — Reihenfolge und Höhen der
   formsam-Entwürfe (`studio-designs.js` Twist, Orbit, Flow, Drop, Column, Freiform), Namen der Grundformen wie in Warenkorb, Rechnung und
   Galerie. Ein Klick übernimmt **nur** Grundform, Höhe und Breite (Ereignis `ovju:form`, app.js); Oberfläche, Farbe und Gravur bleiben. Die
