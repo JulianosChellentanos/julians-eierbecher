@@ -136,7 +136,7 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
   check(links.join(',') === '#gestalten,/entwuerfe+alle,#sets' && titel.join(',') === 'Vasen gestalten,Beliebte Designs,Sets' && /<h2 class="ss-unsichtbar" id="ss-kacheln-titel">/.test(kacheln)
     && ['kachel-gestalten', 'kachel-designs', 'kachel-sets'].every((n) => kacheln.includes(`data-ss-szene="${n}" aria-hidden="true"`)) && /<li id="ss-b-kachel-sets">/.test(kacheln),
   'Kacheln: Vasen gestalten → #gestalten, Beliebte Designs → /entwuerfe, Sets → #sets; Überschriften h2 → h3; Szenen');
-  check(/id="ss-banner-titel">Jetzt auch mit persönlicher Gravur\.<\/h2>/.test(banner) && /href="#gestalten" data-ss-gravur>Jetzt gestalten<\/a>/.test(banner)
+  check(/id="ss-banner-titel">Mit persönlicher Gravur\.<\/h2>/.test(banner) && /href="#gestalten" data-ss-gravur>Jetzt gestalten<\/a>/.test(banner)
     && /data-ss-szene="banner"/.test(banner) && /class="ss-szene ss-szene-dunkel/.test(banner), 'Banner: dunkle Szene, Überschrift, Knopf zum Konfigurator (Fokus ins Gravurfeld)');
   check(/Eierbechern aus dem/.test(story) && /<span class="ss-b-name">Julian<\/span><span class="ss-b-rolle">Gründer<\/span>/.test(story) && (story.match(/<li class="ss-tag">/g) || []).length === 3
     && (story.match(/<li><b>/g) || []).length === 3 && /<details class="ss-b-mehr">\s*<summary class="ss-link">Mehr über <span class="nm">formsam<\/span><\/summary>/.test(story)

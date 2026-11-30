@@ -8,7 +8,7 @@
 // Druckstatus „vorher“, Einstellungen mit baseRev → 409; ohne Angabe wie bisher, aber nie ein Status-Rückschritt — auch kein
 // Nachdruck aus „gedruckt“ ohne „vorher“), Kompression
 // (gzip 9 / Brotli 11 aus dem Speicher, q-Werte, Vary, ETag je Fassung, If-None-Match mit W/ und Listen, HEAD), JSON-LD der
-// Startseite (Organization, WebSite, FAQPage; kein Product/Offer; Anschrift nur ohne Platzhalter). Exit 0 = alles bestanden.
+// Startseite (Organization, WebSite; FAQPage nur auf /faq; kein Product/Offer; Anschrift nur ohne Platzhalter). Exit 0 = alles bestanden.
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import http from 'node:http';
@@ -224,10 +224,13 @@ try {
   const typen = (ld[0]?.['@graph'] || []).map((x) => x['@type']);
   check(ld.length === 1 && typen.includes('Organization') && typen.includes('WebSite'), 'JSON-LD mit Organization und WebSite', typen);
   check(!/"(Product|Offer|AggregateOffer)"/.test(JSON.stringify(ld)), 'kein Product/Offer');
-  const faq = ld[0]['@graph'].find((x) => x['@type'] === 'FAQPage');
+  // Häufige Fragen nur auf /faq ausgezeichnet (dieselben Fragen an zwei Adressen wären doppelt; am Desktop zeigt die Startseite sie nicht)
+  check(!typen.includes('FAQPage'), 'Startseite ohne FAQPage (steht auf /faq)', typen);
   const content = JSON.parse(readFileSync(path.join(ROOT, 'public', 'content.json'), 'utf8'));
-  check(faq && faq.mainEntity.length === content.faq.length && faq.mainEntity.every((q) => !/[<>]/.test(q.acceptedAnswer.text)), 'FAQPage aus content.json (FAQ-Bereich sichtbar), Antworten als Text', faq?.mainEntity?.length);
-  check(/5–8 Werktage/.test(JSON.stringify(faq)), 'Lieferzeit aus den Einstellungen eingesetzt');
+  const faqLd = ldAus((await req('GET', '/faq')).text);
+  const faq = faqLd.find((x) => x['@type'] === 'FAQPage');
+  check(faqLd.length === 1 && faq && faq.mainEntity.length === content.faq.length && faq.mainEntity.every((q) => !/[<>]/.test(q.acceptedAnswer.text)), '/faq: FAQPage aus content.json, Antworten als Text', faq?.mainEntity?.length);
+  check(/5–8 Werktage/.test(JSON.stringify(faq)), '/faq: Lieferzeit aus den Einstellungen eingesetzt');
   let org = ld[0]['@graph'].find((x) => x['@type'] === 'Organization');
   check(org.name === 'formsam' && !org.address && /^https?:\/\/[^/]+\/$/.test(org.url), 'Organization ohne Platzhalter-Anschrift (Musterstraße)', org);
   r = await admin('POST', '/api/admin/settings', { company: { street: 'Lindenweg 7', zip: '80331', city: 'München', phone: '+49 89 1234567' } });

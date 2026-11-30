@@ -90,7 +90,11 @@ console.log('\n— Stil (css/startseite-konfigurator.css)');
   const k = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const eigene = [...new Set([...css.matchAll(/color: (#[0-9a-f]{6})\b/g)].map((m) => m[1]))];
   const schwach = eigene.filter((f) => k(f, '#f6f3ee') < 4.5 || k(f, '#ffffff') < 4.5);
-  check(eigene.length >= 3 && !schwach.length, `eigene Textfarben ≥ 4,5:1 auf Grund und Weiß (${eigene.join(', ')})`, schwach);
+  check(eigene.length >= 2 && !schwach.length, `eigene Textfarben ≥ 4,5:1 auf Grund und Weiß (${eigene.join(', ')})`, schwach);
+  // Druck-Ampel: Text in Tinte (keine zusätzliche Akzentfarbe), der Stand im Statuspunkt — Grafik ≥ 3:1 auf der weißen Plakette
+  const ampel = [...css.matchAll(/--ss-k-ampel: (#[0-9a-f]{6})/g)].map((m) => m[1]);
+  check(ampel.length === 3 && ampel.every((f) => k(f, '#ffffff') >= 3) && /\.stage-print \{ color: var\(--ss-tinte\)/.test(css) && !/\.stage-print\.p-(ok|warn|bad) \{ color:/.test(css),
+    `Druck-Ampel: Text in Tinte, Statuspunkt ≥ 3:1 (${ampel.join(', ')})`);
 }
 
 // ---------------------------------------------------------------------------

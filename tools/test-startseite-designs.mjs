@@ -41,8 +41,14 @@ console.log('\n— Seiten /uhren und /faq (lib/seiten.js)');
   check(Seiten.faqText('<b>A</b> &amp; <a href="/x">B</a>', werte) === 'A & B', 'FAQ als reiner Text (JSON-LD)');
   const u = Seiten.uhrenSeite({ base: 'https://www.formsam.example', zeichen: 'M0 0h10v10z', jahr: 2026 });
   const ut = sichtbarerText(u);
-  check(/<h1[^>]*>Uhren\.<br>Coming soon\.<\/h1>/.test(u) && u.includes(Seiten.UHREN_SATZ) && u.includes('href="/#uhren-bescheid"') && /Gib mir Bescheid/.test(ut),
-    '/uhren: „Uhren – Coming soon“, ein wahrer Satz, „Gib mir Bescheid“ → Anfrageformular');
+  check(/<h1[^>]*>Uhren\.<br><span lang="en">Coming soon\.<\/span><\/h1>/.test(u) && u.includes(Seiten.UHREN_SATZ) && u.includes('href="/#uhren-bescheid"') && /Gib mir Bescheid/.test(ut),
+    '/uhren: „Uhren – Coming soon“ (englisch ausgezeichnet), ein wahrer Satz, „Gib mir Bescheid“ → Anfrageformular');
+  // Sprecherrolle „ich“ (Julian) wie im Formular; das Versprechen „sobald es sie gibt“ nennt die Aufbewahrung (Anfragen: höchstens 12 Monate)
+  const ft = sichtbarerText(Seiten.faqSeite({ faq: [], schritte: [], werte, jahr: 2026 }));
+  check(!/\b(wir|Wir|uns|unsere[mnrs]?)\b/.test(ut + ' ' + ft) && /sage ich dir Bescheid/.test(ut) && /bis zu 12 Monate/.test(ut) && Seiten.ANFRAGE_MONATE === 12
+    && /hebe ich dafür bis zu 12 Monate auf/.test(lies('public/js/anfrage.js')) && /const ANFRAGE_MONATE = seitenLib\.ANFRAGE_MONATE/.test(lies('server.js')),
+    '/uhren, /faq und Uhren-Formular: „ich“, Aufbewahrung des Wunsches (bis zu 12 Monate) genannt', (ut + ft).match(/.{0,30}\b(wir|Wir|uns|unsere[mnrs]?)\b.{0,30}/)?.[0]);
+  check(!Seiten.uhrenSeite({ mitSets: false, jahr: 2026 }).includes('/#sets') && Seiten.uhrenSeite({ jahr: 2026 }).includes('/#sets'), '/uhren: „Sets“ im Kopf nur mit Sets');
   check(!/€|in den warenkorb|bestellen\b(?! kannst du sie noch nicht)/i.test(ut.replace('Bestellen kannst du sie noch nicht', '')) && !/<form|<img/.test(u), '/uhren: kein Preis, kein Kauf, keine Bilder von Uhren, die es nicht gibt');
   check(/<title>Uhren – Coming soon · formsam<\/title>/.test(u) && u.includes('<link rel="canonical" href="https://www.formsam.example/uhren">') && u.includes('aria-current="page">Uhren'), '/uhren: Titel, Canonical, aktueller Menüpunkt');
   const content = JSON.parse(lies('public/content.json'));

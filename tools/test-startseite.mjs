@@ -65,6 +65,17 @@ console.log('\n— Regeln (lib/startseite.js)');
   check(S.aktionCodeOeffentlich('HERBST10', C, '2026-11-29')?.wert === 10 && ['GH-ABCD-EFGH', 'ALT', 'KNAPP', 'AUS', 'GIBTSNICHT'].every((c) => S.aktionCodeOeffentlich(c, C, '2026-11-29') === null),
     'beworbener Code: nur aktiver, gültiger Rabatt-Gutschein (kein Guthaben, nicht abgelaufen, ohne Einlösegrenze)');
   check(wirft(() => S.startseiteAus({ gibtsnicht: 1 }, v), /unbekannter Teil/) && S.startseiteAus({ kontakt: { telefonZeigen: true } }, v).social.instagram === '', 'Patch: unbekannter Teil → 400, sonst nur enthaltene Teile ersetzt');
+  // Prüfungsbefund: Ein gelöschter Entwurf in einem gespeicherten Set (bzw. eine verschwundene Bestellung an einer Stimme) blockierte jedes Speichern
+  const set1 = [{ id: 'set001', name: 'Duo', eintraege: ['AB34F6BB', 'QQQQQQQQ'] }];
+  check(S.setsAus(set1, { galerieIdGibts: gal, vorher: set1 })[0].eintraege.join() === 'AB34F6BB,QQQQQQQQ' && wirft(() => S.setsAus([{ ...set1[0], eintraege: ['AB34F6BB', 'RRRRRRRR'] }], { galerieIdGibts: gal, vorher: set1 }), /RRRRRRRR gibt es nicht/)
+    && S.startseiteAus({ sets: set1, kontakt: { telefonZeigen: true } }, { ...v, sets: set1 }, { galerieIdGibts: gal }).sets.length === 1,
+  'Sets: gelöschter Entwurf aus dem gespeicherten Stand blockiert das Speichern nicht (fällt öffentlich weg); neu gewählte unbekannte → 400');
+  const mitNr = { hinweis: 'x', liste: [st({ bestellNr: 'FS-261101-ABC123' })] };
+  check(S.bewertungenAus(mitNr, { bestellungGibts: () => false, vorher: mitNr }).liste[0].bestellNr === 'FS-261101-ABC123'
+    && wirft(() => S.bewertungenAus({ hinweis: 'x', liste: [st({ bestellNr: 'FS-261101-ABC124' })] }, { bestellungGibts: () => false, vorher: mitNr }), /nie abgeschlossen/),
+  'Kundenstimmen: schon geprüfte Bestellnummer derselben Stimme bleibt erlaubt; neue unbekannte bzw. nie abgeschlossene → 400');
+  check(S.bewertungenOeffentlich(S.bewertungenAus(mitNr)).geprueft === true && pub.geprueft === false,
+    'öffentlich: geprueft nur, wenn jede Stimme eine Bestellnummer hat (Überschrift „Kund:innen“ nur dann, UWG Anhang Nr. 23b)');
 }
 
 // ---------------------------------------------------------------------------
@@ -79,8 +90,14 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   check(/<section class="ss-usp nur-desktop"/.test(html) && html.indexOf('class="ss-usp') < html.indexOf('id="gestalten"') && html.indexOf('id="ss-hero"') < html.indexOf('class="ss-usp'), 'USP-Leiste zwischen Hero und Konfigurator');
   check(/@media \(max-width: 700px\) \{ \.nur-desktop \{ display: none !important; \} \}/.test(style), 'Desktop-Bausteine auf dem Handy aus (style.css)');
   check([...html.matchAll(/<link rel="stylesheet" href="css\/startseite[^"]*\.css"([^>]*)>/g)].every((m) => /media="\(min-width: 701px\)"/.test(m[1])) && /startseite-konfigurator\.css/.test(html), 'Startseiten-Styles nur ab 701 px');
-  check(/if \(matchMedia\('\(max-width: 700px\)'\)\.matches\) import\('\/js\/studio\.js'\)/.test(html) && !/<script type="module" src="\/js\/studio\.js">/.test(html), '3D-Formenwelt (studio.js) nur auf dem Handy');
-  check(/if \(matchMedia\('\(min-width: 701px\)'\)\.matches\) import\('\/js\/startseite\.js'\)/.test(html), 'Desktop-Modul nur ab 701 px');
+  // Laden je Breite; überschreitet die Breite die Grenze später (Handy quer gedreht, Fenster verkleinert), lädt das fehlende Modul einmal nach
+  const lader = html.slice(html.indexOf("const handy = matchMedia('(max-width: 700px)')"), html.indexOf('</script>', html.indexOf("const handy = matchMedia('(max-width: 700px)')")));
+  check(/if \(handy\.matches && !studio\) \{ studio = true; import\('\/js\/studio\.js'\); \}/.test(lader) && !/<script type="module" src="\/js\/studio\.js">/.test(html), '3D-Formenwelt (studio.js) nur auf dem Handy');
+  check(/if \(!handy\.matches && !desktop\) \{ desktop = true; import\('\/js\/startseite\.js'\); \}/.test(lader) && /laden\(\);\s*handy\.addEventListener\?\.\('change', laden\)/.test(lader),
+    'Desktop-Modul nur ab 701 px; beim Wechsel über die Grenze lädt das fehlende Modul nach (Handy quer gedreht)');
+  const sj = lies('public/js/startseite.js');
+  check(/document\.createComment\(`Platz am Handy: #\$\{el\.id\}`\)/.test(sj) && /desktop\.addEventListener\?\.\('change', ordnen\)/.test(sj),
+    '#entwuerfe/#geld-verdienen kommen beim Wechsel unter 701 px an ihre Handy-Stelle zurück');
   check(/matchMedia\('\(max-width: 700px\)'\)\.matches && \(t === 'dark'/.test(html) && /color-scheme: light/.test(ss), 'kein Dunkelmodus ab 701 px (Früh-Skript nur bis 700 px)');
   const h1 = [...html.matchAll(/<h1\b[^>]*>/g)].map((m) => m[0]);
   check(h1.length === 2 && h1.some((t) => /id="hero-headline"/.test(t)) && h1.some((t) => /class="ss-h1"/.test(t)) && /<section class="ss-hero nur-desktop"/.test(html) && /body\.ss \.form-hero/.test(ss),
@@ -94,7 +111,20 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   check(!/Newsletter|Apple Pay|Klarna|Mastercard|Visa|Amex|Öffnungszeiten/i.test(sichtbar) && /Überweisung \(Vorkasse\)/.test(sichtbar) && /id="ss-zahl-paypal" hidden/.test(html), 'Fuß: nur angebotene Zahlarten (PayPal erst, wenn aktiv), kein Newsletter, keine Öffnungszeiten');
   check(/<a href="\/widerruf#widerrufen">Vertrag widerrufen<\/a>/.test(neu) && ['/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].every((u) => neu.includes(`href="${u}"`)), 'Fuß: alle Rechtsseiten und „Vertrag widerrufen“');
   check(/Nicht spülmaschinengeeignet, nicht über 50&nbsp;°C/.test(neu) && /Voronoi hält kein Wasser/.test(neu) && /keine Standfestigkeit/.test(neu) && /id="ss-hersteller"/.test(neu), 'Fuß: Produkthinweise und Hersteller (GPSR)');
-  check(/<span class="ss-bald">Coming soon<\/span>/.test(html) && /href="\/uhren"/.test(html), 'Navigation „Uhren“ mit Hinweis „Coming soon“');
+  check(/<span class="ss-bald" lang="en">Coming soon<\/span>/.test(html) && /href="\/uhren"/.test(html), 'Navigation „Uhren“ mit Hinweis „Coming soon“ (lang="en")');
+  check(/<a href="#sets" data-ss-sets-link>Sets<\/a>/.test(html) && /<li data-ss-sets-link><a href="#sets">Sets<\/a><\/li>/.test(html)
+    && /for \(const el of \$\$\('\[data-ss-sets-link\]'\)\) el\.hidden = !sets\.length;/.test(lies('public/js/ss-designs.js')), '„Sets“ in Kopf und Fuß nur, wenn es Sets gibt (sonst kein toter Link)');
+  check(!/\b(Wir|wir|uns|unsere[mnrs]?|Unsere[mnrs]?)\b/.test(sichtbar), 'Sprecherrolle: Julian spricht als „ich“ (kein „wir/uns/unsere“ in den neuen Abschnitten)', (sichtbar.match(/.{0,30}\b(Wir|wir|uns|unsere[mnrs]?|Unsere[mnrs]?)\b.{0,30}/) || [])[0]);
+  check(/id="ss-banner-titel">Mit persönlicher Gravur\.<\/h2>/.test(html) && !/Jetzt auch/.test(sichtbar), 'Banner ohne „Jetzt auch“ (die Gravur ist keine Neuheit)');
+  check(/@media \(min-width: 1400px\) \{\s*body\.ss \.ss-kopf-in \{ grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/.test(ss) && /body\.ss \.ss-suche input \{ width: 100%; \}/.test(ss),
+    'Kopf: Navigation ab 1400 px in der Seitenmitte, die Suche gibt nach');
+  check(/body\.ss \.ss-kacheln:has\(\+ \.ss-designs:not\(\[hidden\]\)\) \{ padding-bottom: 8px; \}/.test(ss), 'gleicher Grund hintereinander: ein Abstand statt zweier (Kacheln → Beliebte Designs)');
+  check(/body\.ss dialog \{ --serif: var\(--ss-jost\);[^}]*border-radius: var\(--ss-radius\)/.test(ss) && /body\.ss dialog :is\(\.btn-primary, \.btn-lg\) \{ min-height: var\(--ss-knopf\)/.test(ss)
+    && /for \(const h of \$\$\('dialog h2'\)\) ohneEmoji\(h\);/.test(sj), 'Dialoge am Desktop im Designsystem (Jost, 2 px, Knöpfe 52 px, Überschriften ohne Emoji)');
+  check(/<div class="ss-b-druck" aria-hidden="true"><svg class="fs-build"/.test(html) && !/class="story-mark ss-b-druck"/.test(html)
+    && /\.ss-b-druck\.ss-b-drucken > svg > use \{ animation: sm-l5 2\.68s linear \.3s backwards; \}/.test(lies('public/css/startseite-szenen.css'))
+    && /\.story-mark\.printing>svg>use\{animation:sm-l5 2\.68s linear \.3s backwards\}/.test(lies('public/css/studio.css')) && /function druckZeichen\(\)/.test(lies('public/js/ss-bilder.js')),
+    'Story am Desktop: Bildzeichen wird gedruckt (gleiche Keyframes und Dauer wie die Handy-Story, ohne .story-mark)');
   check(/aria-expanded="false" aria-controls="ss-entdecken-menue"/.test(html) && /role="combobox"[^>]*aria-controls="ss-suche-liste"/.test(html) && /id="ss-korb" aria-label=/.test(html), 'Kopf: Entdecken-Menü, Suche (combobox) und Warenkorb mit Namen');
   const jost = path.join(ROOT, 'public/fonts/jost-latin.woff2');
   check(existsSync(jost) && statSync(jost).size < 40000 && readFileSync(jost).subarray(0, 4).toString('latin1') === 'wOF2' && /SIL OPEN FONT LICENSE/i.test(lies('public/fonts/jost-OFL.txt')),
@@ -115,8 +145,17 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
     'Handy: „Für Trockenblumen“ steht vor „Sonderwunsch?“/„Zurücksetzen“, egal ob studio.js (import()) vor oder nach initMobileShell läuft');
   check(/id="ss-k-formen" data-bilder="an"/.test(html) && /<a class="ss-b-kachel" href="\/entwuerfe" data-ss-alle-designs>/.test(html) && /<a class="ss-btn ss-btn-umriss" href="#ss-designs">Beliebte Designs<\/a>/.test(html),
     'Form-Kacheln mit gerenderten Mini-Vasen; Kachel „Beliebte Designs“ → alle Entwürfe, Hero-Knopf → Karussell');
-  check(/function ohneEmoji\(el\)/.test(sk) && /\['#print-badge'\]|\$\('#print-badge'\)/.test(sk) && /stage-print::before/.test(lies('public/css/startseite-konfigurator.css')),
-    'Konfigurator am Desktop ohne farbige Emoji (Druck-Ampel mit Statuspunkt)');
+  check(/export function ohneEmoji\(el\)/.test(lies('public/js/startseite-daten.js')) && /ohneEmoji \} from '\.\/startseite-daten\.js'/.test(sk) && /\$\('#print-badge'\)/.test(sk)
+    && /stage-print::before \{[^}]*background: var\(--ss-k-ampel\)/.test(lies('public/css/startseite-konfigurator.css')) && /stage-print \{ color: var\(--ss-tinte\)/.test(lies('public/css/startseite-konfigurator.css')),
+    'Konfigurator am Desktop ohne farbige Emoji (Druck-Ampel: Text in Tinte, Stand im Statuspunkt)');
+  // Prüfungsbefunde Konfigurator: Kachel-Höhe, Mausrad über der klebenden Vorschau, Preisleiste am Panel-Ende
+  check(/const h = an && s\.hoehe \? s\.hoehe : k\.config\.height;/.test(sk) && /if \(knopf\.getAttribute\('aria-pressed'\) === 'true'\) return;/.test(sk),
+    'Form-Kacheln: die gewählte zeigt die aktuelle Höhe, ein zweiter Klick darauf ändert nichts');
+  check(/stage\.addEventListener\('wheel', \(e\) => \{\s*if \(e\.ctrlKey \|\| e\.metaKey \|\| stage\.classList\.contains\('stage-full'\)\) return;\s*e\.stopPropagation\(\);\s*\}, \{ capture: true, passive: true \}\)/.test(sk)
+    && /Strg \+ Mausrad zum Zoomen/.test(sk), 'Mausrad über der Live-Vorschau scrollt die Seite; Zoomen mit Strg/⌘ + Rad (Hinweis angepasst)');
+  check(/const an = gridSichtbar && !kaufSichtbar && endeUnten;/.test(sk) && /\.panel \.ss-k-panel-ende \{ order: 2; height: 0; margin: -36px 0 0; \}/.test(lies('public/css/startseite-konfigurator.css')),
+    'Preisleiste nur, solange das Panel-Ende unter dem Bildschirm liegt (verdeckt den Produkthinweis nicht)');
+  check(/if \(!spur \|\| document\.activeElement !== spur \|\| \(ev\.key !== 'Home' && ev\.key !== 'End'\)\) return;/.test(lies('public/js/ss-designs.js')), 'Karussell: Pos1/Ende auch mit Fokus auf der Spur');
   check(/!\/\^logo-\/\.test\(f\)/.test(srv.slice(srv.indexOf('async function galerieBildAuswahl'), srv.indexOf('async function galerieBildAuswahl') + 900)),
     'Bildauswahl der Galerie-Entwürfe ohne Logos von Siegeln/Presse (Kategorie logo)');
 }
@@ -181,8 +220,32 @@ async function main() {
     check(r.status === 400 && /Bestellung FS-261101-ABC123 gibt es nicht/.test(r.json?.error || ''), 'Kundenstimme mit unbekannter Bestellnummer → 400', r.json);
     r = await speichern({ sets: [{ id: 'set001', name: 'Duo', eintraege: ['QQQQQQQQ', 'RRRRRRRR'] }] });
     check(r.status === 400 && /^Set 1/.test(r.json?.error || ''), 'Set mit unbekannten Entwürfen → 400', r.json);
+    // Eigenes Set, dann wird einer seiner Entwürfe gelöscht: Speichern anderer Einstellungen (die Admin-Seite schickt sets immer mit) geht weiter
+    const kur = d.sets[0].eintraege.map((e) => e.id);
+    const eigen = [{ id: 'set002', name: 'Mein Trio', beschreibung: '', label: '', eintraege: kur, aktiv: true }];
+    r = await speichern({ sets: eigen });
+    check(r.status === 200, 'eigenes Set aus drei Entwürfen gespeichert', r.json?.error);
+    r = await admin('POST', '/api/admin/galerie', { id: kur[0], aktion: 'loeschen' });
+    check(r.status === 200, 'Galerie-Entwurf aus dem Set gelöscht', r.json);
+    r = await speichern({ sets: eigen, kontakt: { telefonZeigen: false, erreichbarkeit: '' } });
+    const nachLoeschen = (await req('GET', '/api/startseite')).json.sets;
+    check(r.status === 200 && nachLoeschen.length === 1 && nachLoeschen[0].eintraege.length === 2, 'gelöschter Entwurf im Set blockiert das Speichern nicht; öffentlich fällt er weg (Set mit 2 Entwürfen)', [r.status, r.json?.error, nachLoeschen?.map((x) => x.eintraege.length)]);
+    // „Kauf geprüft“ nur mit abgeschlossener Bestellung
+    const best = (nr, abgeschlossen) => { mkdirSync(path.join(ORDERS, nr), { recursive: true }); writeFileSync(path.join(ORDERS, nr, 'order.json'), JSON.stringify({ orderId: nr, createdAt: new Date().toISOString(), status: 'neu', invoiceNo: abgeschlossen ? 'RE-2026-0001' : null, completedAt: abgeschlossen ? new Date().toISOString() : null, lines: [] })); };
+    best('FS-261101-ABC124', false); best('FS-261101-ABC125', true);
+    const stimme = (nr) => ({ bewertungen: { hinweis: 'Ich zeige nur Kundenstimmen, die ich anhand der Bestellnummer einer Bestellung bei formsam zugeordnet habe.', liste: [{ id: 'abc123', name: 'Anna', text: 'Schöne Vase, gut verpackt.', sterne: 4, datum: '2026-11-01', quelle: 'bestellung', bestellNr: nr, einwilligung: true }] } });
+    r = await speichern(stimme('FS-261101-ABC124'));
+    check(r.status === 400 && /nie abgeschlossen/.test(r.json?.error || ''), 'Kundenstimme mit nie abgeschlossener Kasse → 400 (kein Kauf)', r.json);
+    r = await speichern(stimme('FS-261101-ABC125'));
+    check(r.status === 200 && (await req('GET', '/api/startseite')).json.bewertungen?.geprueft === true, 'Kundenstimme mit abgeschlossener Bestellung: „Kauf geprüft“, alle geprüft', r.json?.error);
+    rmSync(path.join(ORDERS, 'FS-261101-ABC125'), { recursive: true, force: true });
+    r = await speichern({ ...stimme('FS-261101-ABC125'), kontakt: { telefonZeigen: false, erreichbarkeit: '' } });
+    check(r.status === 200, 'Bestellung einer schon geprüften Stimme fehlt inzwischen: Speichern geht weiter', r.json?.error);
+    const mitSets = await req('GET', '/uhren');
+    check(mitSets.text.includes('href="/#sets"'), '/uhren: „Sets“ im Kopf, solange es Sets gibt');
     r = await speichern({ sets: [] });
     check(r.status === 200 && (await req('GET', '/api/startseite')).json.sets.length === 0 && (await req('GET', '/api/startseite')).json.social.length === 1, 'Sets [] = bewusst keine; andere Teile bleiben');
+    check(!(await req('GET', '/uhren')).text.includes('href="/#sets"') && !(await req('GET', '/faq')).text.includes('href="/#sets"'), '/uhren und /faq: ohne Sets kein „Sets“ im Kopf (kein toter Link)');
     r = await speichern({ gibtsnicht: true });
     check(r.status === 400 && /unbekannter Teil/.test(r.json?.error || ''), 'unbekannter Teil → 400');
     r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), startseite: '{"toString":1}' });

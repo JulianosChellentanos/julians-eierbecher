@@ -95,7 +95,11 @@ console.log('\n— Dateien (index.html, CSS, Modul, Admin, Datenschutz)');
   check(!/\[[A-Za-zÄÖÜäöü][^\]]*\]/.test(sichtbar.replace(/\[data-[^\]]+\]|\[hidden\]|\[\w+="[^"]*"\]/g, '')), 'Modul: keine Platzhalter in eckigen Klammern');
   check(!/!(?!=)/.test(sichtbar.replace(/!==?|!\w|!\(|!\$|!\[|!\.|!\s*\w/g, '')) && !/\b(beste[nrs]?|einzigartig\w*|nachhaltig\w*|umweltfreundlich\w*|klimaneutral\w*|OVJU|Newsletter|Apple Pay|Klarna|Öffnungszeit\w*)\b/i.test(sichtbar),
     'Modul: Tonalität (keine Ausrufezeichen, Superlative, Umwelt-Schlagworte, kein Newsletter, keine fremden Zahlarten)');
-  check(!/\b(zufriedene|Bestseller|Kundenfavorit|Bestbewertet)\b/.test(sichtbar) && /Das sagen unsere Kund:innen\./.test(js) && !/Kundenfoto\b/.test(sichtbar), 'keine ungeprüften Behauptungen („zufriedene“, „Bestseller“, „Kundenfoto“)');
+  check(!/\b(zufriedene|Bestseller|Kundenfavorit|Bestbewertet)\b/.test(sichtbar) && !/Kundenfoto\b/.test(sichtbar), 'keine ungeprüften Behauptungen („zufriedene“, „Bestseller“, „Kundenfoto“)');
+  // „von Kund:innen“ nur, wenn alle Stimmen über eine Bestellung geprüft sind (UWG Anhang zu § 3 Abs. 3 Nr. 23b), sonst neutral
+  check(V.bewertungenTitel({ geprueft: true }) === 'Das sagen Kund:innen.' && V.bewertungenTitel({ geprueft: false }) === 'Stimmen zu formsam.' && V.bewertungenTitel({}) === 'Stimmen zu formsam.'
+    && /\$\{esc\(bewertungenTitel\(b\)\)\}/.test(js) && !/unsere Kund/.test(js), 'Überschrift der Bewertungen: „Kund:innen“ nur mit geprüften Stimmen, sonst „Stimmen zu formsam.“');
+  check(/<span><span class="nm">formsam<\/span> auf Instagram<\/span>/.test(js) && !/\b(Unsere|unsere)\b/.test(sichtbar), '„formsam auf Instagram“ klein, keine „unsere“-Texte (Sprecherrolle „ich“)');
   check(/aktionProzentGueltig\(a\)/.test(js) && /class="aktion-countdown" data-aktion-id=/.test(js) && /onAktionEnde\(/.test(js), 'Aktion: Prozent nur mit gültigem Bezugspreis, Countdown über aktion.js, neu zeichnen bei Ablauf');
   check(/b\.hinweis && Number\(b\.anzahl\) > 0/.test(js) && /Hinweis zu den Bewertungen:/.test(js) && /ss-t-hero-bewertung" href="#ss-bewertungen"/.test(js), 'Bewertungen nur mit Pflichthinweis; Hinweis sichtbar; Hero-Sterne führen zum Hinweis');
   check(/target="_blank" rel="noopener"/.test(js) && /sichereUrl\(e\.url\)/.test(js) && /sichereUrl\(\(daten\?\.social/.test(js), 'fremde Links nur https (sichereUrl), neues Fenster mit noopener');

@@ -22,7 +22,7 @@ Interaktive 3D-Formenwelt mit sechs direkt übernehmbaren Entwürfen, Live-Silho
 Neugestaltung ab 701 px. Ab 701 px Breite zeigt die Startseite die neue Gestaltung nach Chris' Entwurf (Laptop 1440 px, Raster 1360 px): Aktionsleiste, Kopf
 (Logo, Navigation „Vasen gestalten · Beliebte Designs · Sets · Uhren (Coming soon) · Entdecken“, Suche, Konto, Warenkorb), Hero, USP-Leiste,
 Konfigurator (`#konfigurator`, Sprungziel `#gestalten`), Kategorie-Kacheln, „Meistgeliebte Designs“, Sets (`#sets`), Bewertungen, Siegel/
-Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuhause“, Kontakt, Fuß — in dieser festen Reihenfolge. **Unter
+Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause“, Kontakt, Fuß — in dieser festen Reihenfolge. **Unter
 701 px bleibt die bisherige Handy-Startseite unverändert** (`mobile-home.js`, `mobile.css`); beide stehen in derselben `index.html`.
 
 - **Aufbau:** neue Bausteine tragen `.nur-desktop` (auf dem Handy aus, `style.css`), Klassen mit Präfix `ss-`; `<body class="ss">`. Die
@@ -30,7 +30,10 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuha
   für beide Breiten. `#entwuerfe` und `#geld-verdienen` zieht `js/startseite.js` am Desktop an ihre Plätze (am Handy bleiben sie, wo sie sind);
   „Alle Entwürfe“ erscheint am Desktop nach „Alle Designs ansehen“ bzw. über `/entwuerfe`, `/?entwurf=`, `/?von=` (`body.ss-alle-designs`).
 - **Laden:** `css/startseite*.css` mit `media="(min-width: 701px)"`; `js/startseite.js` (und die Bereichsmodule `ss-*.js`) nur ab 701 px,
-  die 3D-Formenwelt `studio.js` nur bis 700 px (zwei WebGL-Szenen weniger am Desktop). Kein Dunkelmodus ab 701 px (das Früh-Skript im
+  die 3D-Formenwelt `studio.js` nur bis 700 px (zwei WebGL-Szenen weniger am Desktop). Überschreitet die Breite die Grenze erst später
+  (Handy hochkant geladen und quer gedreht, Fenster verkleinert), lädt das Lade-Skript am Ende von `index.html` das fehlende Modul einmal
+  nach — sonst gälten die Stile der anderen Fassung ohne ihr Skript (keine Formwahl, Warenkorb-Knopf ohne Wirkung). `#entwuerfe` und
+  `#geld-verdienen` wandern dabei zwischen Desktop-Platz und Handy-Stelle (Merker-Kommentar, `startseite.js plaetze`). Kein Dunkelmodus ab 701 px (das Früh-Skript im
   `<head>` setzt `html.dark` nur bis 700 px, der Umschalter fehlt dort); am Handy wie bisher.
 - **Schrift:** Jost (SIL OFL) selbst gehostet, `public/fonts/jost-latin.woff2` (Latein, Gewichte 300–500, 24 KB), Lizenz
   `public/fonts/jost-OFL.txt`, Herkunft in `docs/LICENSES.md` — kein Abruf bei Google. Fließtext weiter Inter.
@@ -52,15 +55,18 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuha
   | Kacheln, Hero, Banner, Story | fest (Renders der echten Geometrie, `public/img/startseite/`) | — |
   | Konfigurator | `app.js`, Preise/Farben/Lieferzeit aus `/api/pricing`, `/api/colors` | — |
   | Beliebte Designs | freigegebene Galerie-Entwürfe (`/api/galerie?sort=beliebt`), Labels aus Admin → Galerie-Entwürfe | Abschnitt aus |
-  | Sets | Admin → 🏠 Startseite → Sets (ohne Pflege Trio/Duo aus den formsam-Entwürfen) | bei „Keine Sets“ aus, Kachel führt dann zu allen Entwürfen |
+  | Sets | Admin → 🏠 Startseite → Sets (ohne Pflege Trio/Duo aus den formsam-Entwürfen) | bei „Keine Sets“ aus; Kachel führt dann zu allen Entwürfen, „Sets“ in Kopf und Fuß (auch auf `/uhren`, `/faq`) entfällt |
   | Siegel/Presse | Admin → 🏠 Startseite → Siegel & Presse (nur „bestätigt“) | aus |
   | Aktionsblock | laufende Aktion und/oder beworbener Code | aus |
   | „Zuhause“ | Admin → Produktfotos & Galerie (Kategorie galerie), Häkchen „Kundenfotos“ | aus |
   | Kontakt, Fuß | Einstellungen (E-Mail, Telefon nur mit Häkchen, Social-Links), Zahlarten (PayPal nur aktiv) | nur E-Mail, keine Social-Spalte |
 - **Erreichbar außerhalb der festen Abschnittsfolge:** „So funktioniert es“ und die FAQ auf `/faq` (Entdecken, Fuß „Service“, Suche), alle
   Entwürfe auf `/entwuerfe` (Kachel „Beliebte Designs“, „Alle Designs ansehen“, Entdecken), „Mit formsam Geld verdienen“ (nur bei laufendem
-  Programm, nach der Story und im Entdecken-Menü), Uhren auf `/uhren` (Kopf und Fuß, „Coming soon“). Die Formenwelt, die Oberflächen-Story
-  und die Druck-Animation des Bildzeichens gibt es weiter auf dem Handy; am Desktop übernimmt der Konfigurator (Formen und Oberflächen).
+  Programm, nach der Story und im Entdecken-Menü), Uhren auf `/uhren` (Kopf und Fuß, „Coming soon“). Die Formenwelt und die Oberflächen-Story
+  gibt es weiter auf dem Handy; am Desktop übernimmt der Konfigurator (Formen und Oberflächen). Die Druck-Animation des Bildzeichens steht
+  am Desktop über der Story („Schicht für Schicht, nur für dich.“): dieselben Keyframes `sm-*` (studio.css) mit eigenen Klassen
+  (`.ss-b-druck`, `.ss-b-bereit`/`.ss-b-drucken`, `css/startseite-szenen.css`, Start `ss-bilder.js druckZeichen`) — bewusst ohne `.story-mark`
+  und `.reveal`, weil `studio.js` am Handy die erste `.story-mark` der Seite nimmt und `.reveal` das ganze Element ausblendet.
 - **Zusammenführung der vier Bereiche** (Zweig `redesign`): Die Kachel „Beliebte Designs“ führt zu allen Entwürfen (`/entwuerfe`), Navigation
   und Hero-Knopf zum Karussell (`#ss-designs`). Die Form-Kacheln des Konfigurators zeigen die gerenderten Mini-Vasen (`data-bilder="an"`).
   Farbige Emoji vor den Texten aus `app.js` (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) blendet `ss-konfigurator.js` am Desktop aus
@@ -68,7 +74,21 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuha
   „Für Trockenblumen“ vor „Sonderwunsch?“/„Zurücksetzen“ ein — unabhängig davon, ob `studio.js` (seit dem Umbau per `import()`) vor oder nach
   `initMobileShell` läuft. Logos von Siegeln/Presse stehen nicht in der Bildauswahl der Galerie-Entwürfe. Service Worker `formsam-v5`
   (gegenüber dem Stand vor dem Umbau einmal erhöht).
-- Test: `node tools/test-startseite.mjs` (Regeln, Gerüst, Kontraste, Instanz mit Admin-Speichern); dazu je Bereich
+- **Nacharbeit nach der Prüfung (30.11.2026):**
+  - *Sprecherrolle:* Julian spricht als „ich“ wie im übrigen Shop („Du entwirfst, ich drucke.“, Rechtstexte, FAQ) — auch in den neuen Texten
+    (Hero, Kontakt, Story, Sets, `/uhren`, `/faq`, Vorschläge für den Bewertungs-Hinweis). „Unsere Sets“ heißt „Sets“, „Unsere Vasen bei dir
+    zuhause“ „formsam bei dir zuhause“. Banner „Mit persönlicher Gravur.“ (die Gravur ist keine Neuheit), FAQ „Ja, gern.“, Countdown
+    „endet in 5 Tagen“ (Kurzform „noch 5 Tage“).
+  - *Kopf:* ab 1400 px steht die Navigation in der Seitenmitte (`minmax(0, 1fr) auto minmax(0, 1fr)`, die Suche gibt bis 150 px nach);
+    darunter mittig zwischen Logo und Suche, unter 1280 px zweizeilig.
+  - *Abstände:* zwei Abschnitte auf demselben Grund hintereinander bekommen einen Abstand statt zweier (Konfigurator → Kacheln, Kacheln →
+    „Beliebte Designs“, ausgeblendete Abschnitte dazwischen zählen nicht; `:has()`). Sets: Szene 608 px, 64 px Abstand zum Text.
+  - *Dialoge* (Warenkorb, Kasse, Konto, Listen, Design-Code, Anfrage, Entwürfe) am Desktop im Designsystem: Jost-Überschriften ohne farbiges
+    Emoji, 2 px Radius, Linie statt Schatten, Hauptknöpfe 52 px in Versalien, Felder 48 px mit Rahmen `#cfc7b9`, Preise in Jost
+    (`--serif` im Dialog). Am Handy unverändert.
+  - *Kontakt:* unter 1200 px zweispaltig (dreispaltig bräche „Individuelles Angebot anfragen“ um).
+  - *JSON-LD:* Die häufigen Fragen zeichnet nur noch `/faq` als FAQPage aus (vorher dieselben Fragen auch auf `/`).
+- Test: `node tools/test-startseite.mjs` (Regeln, Gerüst, Kontraste, Instanz mit Admin-Speichern, Nacharbeit der Prüfung); dazu je Bereich
   `tools/test-startseite-{bilder,konfigurator,designs,vertrauen}.mjs` (siehe die Unterabschnitte).
 
 ### Desktop-Startseite: Szenen und Bilder
@@ -84,8 +104,10 @@ Bilder `public/img/startseite/`; Herkunft, Konfigurationen und Neu-Rendern: [doc
   steht statt Sternen die wahre Preiszeile „Vasen ab … zzgl. Versand“ (`pricing.js abPreis`, günstigste bestellbare Variante); gibt es eine
   Bewertungszeile (`#ss-hero-bewertung`), entfällt sie.
 - **Kacheln:** „Vasen gestalten“ (→ `#gestalten`), „Beliebte Designs“ (→ `/entwuerfe`), „Sets“ (→ `#sets`, nur wenn es Sets gibt; ist der
-  Abschnitt aus, führt sie zu allen Entwürfen). **Banner:** „Jetzt gestalten“ springt zum Konfigurator und setzt den Fokus ins Gravurfeld.
-  **Story:** Julians Geschichte (Eierbecher), drei Fakten, „Julian · Gründer“, Tags, „Mehr über formsam“ (aufklappbar: Herkunft des Namens).
+  Abschnitt aus, führt sie zu allen Entwürfen). **Banner** „Mit persönlicher Gravur.“: „Jetzt gestalten“ springt zum Konfigurator und setzt
+  den Fokus ins Gravurfeld.
+  **Story:** gedrucktes Bildzeichen (Druck-Animation, siehe oben), Julians Geschichte (Eierbecher), drei Fakten, „Julian · Gründer“, Tags,
+  „Mehr über formsam“ (aufklappbar: Herkunft des Namens, „Du entwirfst, ich drucke.“).
 - **Leistung:** Hero ≈ 50 KB Bilder (1×), alles andere `loading="lazy"` mit festen Maßen; das verborgene KI-Bild des alten Heros lädt ab 701 px
   nicht mehr (`<source media>` mit Platzhalter). Startseite bei 1440 px: 2,60 statt 2,76 MB beim Laden, 2,71 statt 4,60 MB ganz gescrollt.
   Tablet (701–1023 px) mit eigener Anordnung.
@@ -103,7 +125,9 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
   04 Farbe mit dem gewählten Wert rechts im Schritt-Kopf, darunter der Preisblock. Unter 861 px eine Spalte, Vorschau oben klebend.
 - **01 Form:** sechs Kacheln (Flasche 18 cm, Kugel 13 cm, Kurve 18 cm, Tropfen 17 cm, Zylinder 17 cm, Freiform) — Reihenfolge und Höhen der
   formsam-Entwürfe (`studio-designs.js` Twist, Orbit, Flow, Drop, Column, Freiform), Namen der Grundformen wie in Warenkorb, Rechnung und
-  Galerie. Ein Klick übernimmt **nur** Grundform, Höhe und Breite (Ereignis `ovju:form`, app.js); Oberfläche, Farbe und Gravur bleiben.
+  Galerie. Ein Klick übernimmt **nur** Grundform, Höhe und Breite (Ereignis `ovju:form`, app.js); Oberfläche, Farbe und Gravur bleiben. Die
+  gewählte Kachel zeigt die Höhe, die die Vase gerade hat (wie Kopf, Infoleiste und Preis), die übrigen die Höhe, die ein Klick übernimmt; ein
+  zweiter Klick auf die gewählte ändert nichts.
   Freiform nimmt die Linie des Entwurfs nur, solange es noch keine eigene gibt, und zeigt den Formen-Editor. Mini-Vasen: SVG aus dem echten
   Profil (`geometry.js`); darüber die gerenderten Mini-Vasen (`/img/startseite/form-<id>.webp`, eingeschaltet mit
   `<div id="ss-k-formen" … data-bilder="an">`) — fehlt ein Bild, bleibt die Silhouette.
@@ -115,12 +139,18 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
 - **Preis:** „Dein Preis“, Preis in Jost 40 px (Aktion mit Streichpreis und § 11-PAngV-Hinweis, Aufpreise, Mengenrabatt wie bisher aus
   app.js), „zzgl. Versand · Lieferung in …“ — die Lieferzeit je Farbe bzw. Farbschrift nach derselben Regel wie Warenkorb und Server
   (`pricing.js itemLieferzeit`, „Lieferzeit auf Anfrage“), „In den Warenkorb“ bzw. „Farbe anfragen“ (52 px), STL-Knopf nur mit Download.
-  Ist der Kaufknopf nicht im Bild, klebt die kompakte Preisleiste `#cta-mini` unten (Preis, Versand, Kaufknopf; `.ss-k-an`, sonst `inert`).
+  Ist der Kaufknopf nicht im Bild, klebt die kompakte Preisleiste `#cta-mini` unten (Preis, Versand, Kaufknopf; `.ss-k-an`, sonst `inert`) —
+  aber nur, solange das Panel-Ende (Marke `#ss-k-panel-ende`) unter dem Bildschirmrand liegt: sonst stünde sie an ihrem Platz über dem
+  Produkthinweis und wiederholte Preis und Knopf direkt unter dem Preisbereich.
   „Sonderwunsch?“ steht am Desktop immer als ganzer Satz, der Produkthinweis (Trockenblumen, 50 °C) unter dem Preis.
 - **„Vorschau vereinfacht“** steht nur, wenn es stimmt: Tablet bis 980 px beim Laden (Vorschau mit `quality` 0,55) sowie Gehämmert und Voronoi
   (Druckdatei mit feinerem Raster, `exportRes`). Sonst rechnet die Vorschau mit demselben Raster wie die Druckdatei.
 - **Erreichbar bleiben:** Inspiration, Design-Code (anzeigen/eingeben, Galerie einreichen, Listen), Zurücksetzen und Entwurf-Hinweis
-  (Werkzeugzeile über den Schritten), Szenen und Szenenbilder auf der Bühne, Druck-Ampel, Öffnungs-Hinweis, Vollbild (Tablet), Download.
+  (Werkzeugzeile über den Schritten), Szenen und Szenenbilder auf der Bühne, Druck-Ampel (Text in Tinte, der Stand als farbiger Statuspunkt),
+  Öffnungs-Hinweis, Vollbild (Tablet), Download.
+- **Mausrad über der Vorschau:** Die Bühne klebt neben den Schritten und nimmt die halbe Breite ein — das Rad scrollt deshalb am Desktop die
+  Seite, gezoomt wird mit Strg (bzw. ⌘) + Rad oder der Zwei-Finger-Geste des Trackpads (Hinweis „Strg + Mausrad zum Zoomen“); im Vollbild
+  wie bisher. Umsetzung: Erfassungs-Hörer an `.stage` (`ss-konfigurator.js radNurMitStrg`), app.js/OrbitControls bleiben unverändert.
 - **Haken in app.js** (klein, benannt, am Handy ohne Wirkung): `ovju:form` (nur Grundform übernehmen) und `ovju:zustand` (Stand je
   Preisberechnung: `{ item, anfrage }`, dieselbe Position wie Preis und Lieferzeit).
 - Test: `node tools/test-startseite-konfigurator.mjs` (Markup, Stil nur `body.ss`, Kacheln, Lieferzeit-Regel, „Vorschau vereinfacht“, Haken).
@@ -132,7 +162,7 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
 
 - **Beliebte Designs** (Platz „Meistgeliebte Designs“ des Entwurfs; Superlativ und „beliebt bei unseren Kund:innen“ wären ohne Herzen nicht
   wahr): Karussell mit bis zu 8 freigegebenen Galerie-Entwürfen in der Reihenfolge der Galerie (`/api/galerie?sort=beliebt`: hervorgehoben →
-  Herzen → Bestellungen), Karten 290 px mit Pfeilen, Wischen (scroll-snap), ←/→/Pos1/Ende. Bild: Render des kuratierten Entwurfs (Team bilder,
+  Herzen → Bestellungen), Karten 290 px mit Pfeilen, Wischen (scroll-snap), ←/→/Pos1/Ende (Pos1/Ende auch mit Fokus auf der Spur). Bild: Render des kuratierten Entwurfs (Team bilder,
   `data-ss-szene="karte"`, `ss-bilder.js bildFuerKonfig`), sonst das Bild des Eintrags (KI-Bilder gekennzeichnet). **Keine Sterne** (es gibt
   keine Bewertungen je Entwurf); statt dessen „formsam-Entwurf“/„von …“ und „N-mal bestellt“. Preis = genauer Preis der Konfiguration
   (`pricing.js`, bei Aktion mit niedrigstem Preis der letzten 30 Tage), Farbpunkt = Farbe des Entwurfs, „+N“ = weitere bestellbare Farben im
@@ -144,7 +174,10 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
 - **Sets** (`#sets`, Admin → 🏠 Startseite → Sets): „Startbestand“ (`null`: Trio aus den ersten drei, Duo aus den nächsten zwei
   formsam-Entwürfen nach der Reihenfolge-Zahl — stabil, ohne Label), „Eigene Sets“ (2–4 freigegebene Entwürfe, Name, Beschreibung, Label nur
   wenn wahr, an/aus; höchstens 6) oder „Keine Sets“ (`[]`, Abschnitt aus). Ein Set mit weniger als zwei noch freigegebenen Entwürfen entfällt
-  im Shop. Preis = Summe der Positionen über `pricing.js linePrice` — Mengenrabatt nur je gleichem Design, wie im Warenkorb. „Set ansehen“
+  im Shop; ein schon gespeicherter Entwurf, den es nicht mehr gibt (zurückgezogen, Konto gelöscht, vom Admin gelöscht), blockiert das
+  Speichern der Einstellungen nicht (Admin zeigt „gibt es nicht mehr, fällt im Shop weg“) — nur neu gewählte prüft der Server streng. Ohne
+  Sets entfällt „Sets“ auch in Kopf und Fuß (`data-ss-sets-link`) und auf `/uhren`, `/faq`. Preis = Summe der Positionen über
+  `pricing.js linePrice` — Mengenrabatt nur je gleichem Design, wie im Warenkorb. „Set ansehen“
   klappt die Teile auf (Einzelpreise, Detail-Dialog), „Set in den Warenkorb“ legt alle Positionen auf einmal ab — mit `galerieId` wie aus
   der Galerie (unverändert bestellt zählt es für den Entwurf und seine Provision); Farbe nur auf Anfrage → „Farbe anfragen“, voller Warenkorb
   → Hinweis statt halbem Set. Links die Szene des Sets (Team bilder, nur wenn alle Entwürfe kuratiert und unverändert sind), sonst die Bilder
@@ -159,10 +192,12 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
 - **`/uhren`** („Uhren. Coming soon.“): ein wahrer Satz („formsam arbeitet an Uhren aus dem 3D-Drucker.“), kein Bild, kein Preis, kein
   Bestellen; „Gib mir Bescheid“ → `/#uhren-bescheid` öffnet das vorhandene Anfrageformular mit Anlass **`uhren`** (ohne Farbe und
   Design-Code; Server: `ANFRAGE_ANLAESSE`, Admin → Anfragen „⌚ Uhren: Bescheid geben“, Meldung an den Shop, Datenschutzerklärung Abschnitt
-  Anfrageformular). Navigation „Uhren · Coming soon“ im Kopf und Fuß. Nicht in der Sitemap.
+  Anfrageformular). Navigation „Uhren · Coming soon“ (`lang="en"`) im Kopf und Fuß. Nicht in der Sitemap. Seite und Formular sagen „ich“
+  und nennen, wie lange der Wunsch aufgehoben wird: „bis zu 12 Monate“ (= `ANFRAGE_MONATE`, `lib/seiten.js`, danach löscht der Shop die
+  Anfrage; Datenschutzerklärung „Anfrageformular“).
 - **`/faq`**: „So funktioniert es“ (drei Schritte aus `content.json steps`) und die Fragen aus `content.json faq` mit Ankern `#frage-N`,
-  Platzhalter wie im Shop (Lieferzeit inkl. „einzelne Farben länger“, Liefergebiet, Kontaktadresse), FAQPage-JSON-LD, in der Sitemap. Die
-  FAQ-JSON-LD der Startseite bleibt, solange `#faq-list` im HTML steht.
+  Platzhalter wie im Shop (Lieferzeit inkl. „einzelne Farben länger“, Liefergebiet, Kontaktadresse), FAQPage-JSON-LD, in der Sitemap. Nur
+  hier stehen die Fragen als FAQPage (die Startseite zeichnet sie nicht doppelt aus).
 - Beide Seiten: Startseiten-Look (Jost, hell, selbst gehostete Schriften), Kopf mit Bildzeichen und Navigation, Fuß mit allen Rechtsseiten,
   funktionieren auch auf dem Handy; hinter dem Wartungstor wie die Startseite, Schutz-Kopfzeilen, ETag/Kompression, `/uhren/` → 301,
   POST → 405; Service Worker: in `PAGE_PATHS` (Netz zuerst, offline die Offline-Seite).
@@ -188,17 +223,22 @@ Jeder Teil erscheint nur mit echten Daten, sonst bleibt er `hidden` — es gibt 
   Datum, „Kauf geprüft“ bei Bestellnummer) erscheint eine Stimme nur mit Häkchen **„Einwilligung zur Veröffentlichung liegt vor“** und „zeigen“.
   Sterne als Grafik mit Textalternative, genau bis zum Schnitt gefüllt (4,8 → 96 %). Vier Karten, „Alle Bewertungen ansehen“ klappt die übrigen
   auf; lange Zitate mit „Weiterlesen“. Der Hinweis steht sichtbar unter dem Schnitt; die Hero-Sterne verlinken dorthin. Keine Szenen auf den
-  Karten (kein erfundenes Kundenfoto).
+  Karten (kein erfundenes Kundenfoto). **Überschrift:** „Das sagen Kund:innen.“ nur, wenn **jede** Stimme über die Bestellnummer einer
+  abgeschlossenen Bestellung zugeordnet ist (`/api/startseite` → `bewertungen.geprueft`), sonst „Stimmen zu formsam.“ — die Behauptung,
+  Bewertungen stammten von Käufer:innen, ist ohne angemessene Prüfung stets unzulässig (UWG Anhang zu § 3 Abs. 3 Nr. 23b); der Fußlink heißt
+  „Bewertungen“. „Kauf geprüft“ nur mit einer **abgeschlossenen** Bestellung (Rechnung bzw. Abschluss; eine abgebrochene Kasse ist kein Kauf
+  und lehnt der Server ab); eine schon geprüfte Nummer derselben Stimme blockiert das Speichern nicht, falls die Bestellung später fehlt.
 - **Siegel und Presse** (`#ss-siegel`): Einträge mit Name, Link (bei Siegeln Pflicht: Nachweis), optional Logo und Zusatz; öffentlich nur mit
   Häkchen **„bestätigt“**. Logos lädt der Admin in der eigenen Bild-Kategorie **`logo`** hoch (Dateiname `logo-…`, `PUT /api/admin/gallery?cat=logo`)
   — sie erscheinen nicht in der Foto-Galerie; fehlt die Datei, zeigt die Seite den Namen.
-- **„Unsere Vasen bei dir zuhause“** (`#ss-zuhause`): bis zu fünf Fotos der Kategorie Galerie (Admin → Produktfotos & Galerie), Raster 2fr 1fr 1fr.
-  Überschrift nur mit Häkchen „Die Galerie-Fotos zeigen Vasen bei Kund:innen“ (`settings.startseite.zuhause.kundenfotos`) „Unsere Vasen bei
-  dir zuhause“, sonst „Zuhause bei formsam“. KI-Bilder (Dateiname mit `ki`/`ai`) tragen „KI-Inszenierung“. „formsam auf Instagram“ nur mit Link.
+- **„formsam bei dir zuhause“** (`#ss-zuhause`): bis zu fünf Fotos der Kategorie Galerie (Admin → Produktfotos & Galerie), Raster 2fr 1fr 1fr.
+  Überschrift nur mit Häkchen „Die Galerie-Fotos zeigen Vasen bei Kund:innen“ (`settings.startseite.zuhause.kundenfotos`) „formsam bei
+  dir zuhause“, sonst „Zuhause bei formsam“. KI-Bilder (Dateiname mit `ki`/`ai`) tragen „KI-Inszenierung“. „formsam auf Instagram“ (Marke
+  klein, `.nm`) nur mit Link.
 - **Kontakt** (`#ss-kontakt`): E-Mail (Antwortadresse wie überall), Telefon nur mit Häkchen, Erreichbarkeits-Satz nur, wenn gepflegt — keine
   Öffnungszeiten; statt Newsletter „Etwas Eigenes im Sinn?“ mit **Individuelles Angebot anfragen** (Anfrageformular) und drei Vorteilen
   (Lieferzeit aus den Einstellungen).
-- **Fuß**: Social aus den Daten (Gerüst), darunter die Bewertungszeile; „Kundenstimmen“ und „Siegel & Presse“ in „Service“ nur mit Daten.
+- **Fuß**: Social aus den Daten (Gerüst), darunter die Bewertungszeile; „Bewertungen“ und „Siegel & Presse“ in „Service“ nur mit Daten.
 - **Datenschutz**: Abschnitt „Kundenstimmen und Fotos auf der Startseite“ (Einwilligung, Zählung ohne Einwilligung, Bestellnummer nie
   öffentlich) samt Speicherdauer; Stand der Rechtstexte 30.11.2026.
 - Test: `node tools/test-startseite-vertrauen.mjs` (Regeln, Anzeige-Helfer, Dateien, Instanz mit Logo-Upload und Datenschutz).
@@ -352,7 +392,7 @@ allgemeine Lieferzeit und sind normal bestellbar — es ist nichts nachzutragen.
   - Die Bestellung speichert ihre Lieferzeit beim Anlegen (`order.lieferzeit`); Bestellbestätigung, Rechnung (Lieferzeit und
     voraussichtlicher Leistungsmonat) und „Erneut senden“ lesen sie dort (`lib/lieferfrist.js` `bestellLieferzeitText`). Ältere
     Bestellungen ohne das Feld: wie bisher die allgemeine Lieferzeit. Ausgestellte Belege bleiben unverändert.
-  - Startseite (Trust-Zeile, „So geht’s“, FAQ, auch das FAQ-JSON-LD) nennt die allgemeine Lieferzeit (`data-lieferzeit`, vor der
+  - Startseite (Trust-Zeile, „So geht’s“, FAQ) und das FAQ-JSON-LD auf `/faq` nennen die allgemeine Lieferzeit (`data-lieferzeit`, vor der
     Farbwahl) — braucht eine bestellbare Farbe länger, mit Einschränkung: „5–8 Werktage, einzelne Farben länger“, in knappen Kacheln
     (`data-lieferzeit="kurz"`, Handy) die Spanne „5–14 Werktage“ (`lieferzeitAllgemein`). Die FAQ sagt, dass eine eigene Lieferzeit an
     der Farbe steht. AGB § 7 und Versandseite enthalten die Regel, die Versandseite listet Farben mit abweichender Lieferzeit und Farben
@@ -830,7 +870,7 @@ node server.js          # → http://localhost:4488
 
 | Route | Zweck |
 |---|---|
-| `/` | Landingpage + Konfigurator; Canonical und Vorschau-Adressen (og:url, og:image, twitter:image) setzt der Server aus der öffentlichen Shop-Adresse ein (leer/lokal → `https://www.formsam.com`), dazu strukturierte Daten (JSON-LD: Organization aus den Firmendaten — Anschrift/Telefon/E-Mail nur, wenn eingetragen und kein Platzhalter —, WebSite und, solange die Startseite den FAQ-Bereich zeigt, FAQPage aus `content.json`; bewusst kein Product/Offer, die Preise hängen von der Gestaltung ab), ETag aus dem Ergebnis |
+| `/` | Landingpage + Konfigurator; Canonical und Vorschau-Adressen (og:url, og:image, twitter:image) setzt der Server aus der öffentlichen Shop-Adresse ein (leer/lokal → `https://www.formsam.com`), dazu strukturierte Daten (JSON-LD: Organization aus den Firmendaten — Anschrift/Telefon/E-Mail nur, wenn eingetragen und kein Platzhalter — und WebSite; die FAQPage steht nur auf `/faq`; bewusst kein Product/Offer, die Preise hängen von der Gestaltung ab), ETag aus dem Ergebnis |
 | `/robots.txt`, `/sitemap.xml` | vom Server aus der öffentlichen Adresse: gesperrt sind `/admin`, `/orders/`, `/api/admin/`, `/api/auth/` (Preise, Farben, Texte, JS, CSS bleiben frei); Sitemap = Startseite, `/entwuerfe` (solange die Galerie Einträge zeigt) und sechs Rechtsseiten (mit `/mitmachen`); Teilen- und Ersteller-Seiten nicht (noindex). Im Wartungsmodus `Disallow: /` |
 | `/admin` | Admin: Bestellungen, Status, Einstellungen (Anmeldung mit Passkey oder E-Mail + Passwort, siehe [Admin-Benutzer](#admin-benutzer-und-passkeys)); `/admin?einladung=…` = Einrichtung über einen Einladungslink |
 | `/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand`, `/mitmachen` | Rechtsseiten, aus den Einstellungen gerendert (`lib/legal.js`); `/mitmachen` = Teilnahmebedingungen Galerie + Empfehlungsprogramm |
