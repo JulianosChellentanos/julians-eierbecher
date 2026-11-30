@@ -428,3 +428,322 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   /* Bedien-Hinweis („Mit einem Finger drehen · zwei Finger zoomen“) bricht um, statt über den Rand der Vorschau zu laufen */
   body.ss #konfigurator .stage .stage-hint { width: max-content; max-width: calc(100% - 32px); white-space: normal; text-align: center; }
 }
+
+/* =====================================================================================================================================
+   Handy (bis 700 px, hoch und quer) — Team a (tmp-tests/redesign/handy-plan.md 4.1, 10.1 E3, 10.3). Neues Aussehen, bewährte Bedienung:
+   Reiter 01–04 (mobile.js), nur der aktive Schritt; Bühne randlos und angedockt 270 px (body.konf-stuck, --stage-h-stuck); Preisleiste
+   #mobile-bar statt #cta-mini; „Weiter: …“, Dreh-Hinweis, Ankunft, Gestalten-Leiste aus js/ss-handy-konfigurator.js (body.ss-ka).
+   Vertrag mit dem Kopf (js/startseite.js): Bühne und Reiter kleben unter dem Kopf (--ss-ka-oben = gemessene Kopfhöhe); gleitet der Kopf
+   im angedockten Zustand weg (body.ss-kopf-weg, 200 ms), gleiten Bühne und Reiter im selben Takt mit (transform) — so bleibt kein
+   Streifen zwischen Kopf, Bühne und Reiter. Keine Höhen-Weiche: quer gelten dieselben Regeln, nur kompakter über die vorhandenen
+   Bühnenhöhen von style.css (--stage-h-full/--stage-h-stuck je Ausrichtung). Ab 701 px gilt nichts hiervon.
+   ===================================================================================================================================== */
+@media (max-width: 700px) {
+  body.ss { --ss-ka-oben: var(--ss-kopf-ist, var(--ss-kopf-hoehe)); }
+
+  /* ---------- Abschnitt und Kopf: linksbündig wie alle Handy-Abschnitte ---------- */
+  body.ss #konfigurator.configurator { padding: var(--ss-abstand) 0 40px; }
+  body.ss #konfigurator .ss-k-kopf {
+    max-width: none; margin: 0 0 24px; text-align: left;
+    padding-inline: max(var(--ss-rand), env(safe-area-inset-left, 0px)) max(var(--ss-rand), env(safe-area-inset-right, 0px));
+  }
+  body.ss #konfigurator .ss-k-kopf .ss-h2 { margin-bottom: 12px; }
+  body.ss #konfigurator .ss-k-kopf .ss-text { max-width: none; margin: 0; }
+
+  /* ---------- Raster: Bühne randlos, darunter die Reiter, dann der aktive Schritt ---------- */
+  body.ss #konfigurator .config-grid { grid-template-columns: minmax(0, 1fr); gap: 0; max-width: none; padding: 0; }
+  /* Bühne: so hoch wie bisher (--stage-h: voll --stage-h-full, angedockt --stage-h-stuck); unten ein Rand in Reiterhöhe, den die Reiter mit
+     negativem Rand zurückholen — am Ende des Konfigurators lösen sich beide gemeinsam (--ss-ka-reiter-h, gemessen) */
+  body.ss #konfigurator .stage:not(.stage-full) {
+    position: sticky; top: var(--ss-ka-oben); z-index: 20; justify-self: stretch;
+    width: 100%; height: var(--stage-h); aspect-ratio: auto; margin: 0 0 var(--ss-ka-reiter-h, 53px);
+    transition: height .38s cubic-bezier(.22, 1, .36, 1), transform .2s ease;
+  }
+  /* Größenabfrage der Bühne auch in der Höhe (ihre Höhe steht fest: --stage-h bzw. Vollbild) — für die Infozeile, nicht für das Fenster */
+  body.ss #konfigurator .stage:not(.stage-full), body.ss #konfigurator .stage.stage-full { container: ss-k-buehne / size; }
+  body.ss #konfigurator .ss-k-live { display: none; }
+  body.ss.ss-kopf-weg #konfigurator .stage:not(.stage-full), body.ss.ss-kopf-weg #konfigurator .config-grid > .mtabs {
+    transform: translateY(calc(env(safe-area-inset-top, 0px) - var(--ss-ka-oben)));
+  }
+  /* Kamera-Rahmen am Handy (app.js IS_PHONE: Rahmen × 1,24, Blickziel 0,46 der Höhe → der Fuß steht bei ≈ 73 % der 3D-Fläche): die
+     Tischkante liegt dort (28 %), Szenen-Chips und Infozeile liegen auf dem Tischband. Im vollen Zustand mit Infozeile reicht die 3D-Fläche
+     11 % über die Bühne hinaus (oben abgeschnitten, dort ist nur Wand) — so steht die Vase über der Infozeile statt hinter ihr; angedockt,
+     ohne Infozeile und im Vollbild füllt sie die Bühne. Der Übergang folgt dem Andocken (0,38 s), app.js zieht den Renderer nach */
+  body.ss #konfigurator .stage .ss-k-szene, body.ss #konfigurator .stage.ss-k-klein .ss-k-szene { --ss-tisch: 28%; }
+  body.ss #konfigurator .stage:not(.stage-full) #viewer, body.ss #konfigurator .stage.stage-full #viewer {
+    inset: 0 0 auto; height: 100%; transition: top .38s cubic-bezier(.22, 1, .36, 1), height .38s cubic-bezier(.22, 1, .36, 1);
+  }
+  body.ss:not(.konf-stuck) #konfigurator .stage:not(.stage-full) #viewer { top: -11%; height: 111%; }
+  @container ss-k-buehne (max-height: 299px) { body.ss:not(.konf-stuck) #konfigurator .stage:not(.stage-full) #viewer { top: 0; height: 100%; } }
+
+  /* Bedienelemente auf der Bühne: links oben Druck-Ampel (Statuspunkt) und Öffnungs-Warnung, rechts oben eine Spalte Symbol-Knöpfe
+     (Vollbild, Inspiration, Szenenbilder: 40 px sichtbar, 44 px Treffer), unten die Szenen in EINER wischbaren Zeile, darüber im vollen
+     Zustand die Infozeile mit „Vorschau vereinfacht“ */
+  body.ss #konfigurator .stage .stage-print {
+    top: 12px !important; left: 12px; right: auto; bottom: auto; max-width: calc(100% - 80px); min-height: 32px; display: inline-flex; align-items: center;
+    padding: 0 12px; font: 500 12px/1.2 var(--ss-inter); white-space: nowrap;
+  }
+  body.ss #konfigurator .stage .stage-print::before { flex: none; }
+  body.ss #konfigurator .stage .stage-openwarn {
+    top: 52px; left: 12px; right: auto; bottom: auto; max-width: calc(100% - 80px); padding: 7px 10px; border: 0;
+    background: rgba(255, 255, 255, .92); color: var(--ss-tinte); font: 400 12px/1.4 var(--ss-inter);
+  }
+  body.ss #konfigurator .stage .stage-openwarn.err { color: #8f2f16; }
+  body.ss #konfigurator .stage :is(#btn-fullscreen, #btn-foto), body.ss #konfigurator .config-grid #btn-fullscreen ~ .stage-dice-btn {
+    position: absolute; z-index: 6; left: auto; right: 12px; bottom: auto; transform: none;
+    display: grid !important; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0; margin: 0;
+    border: 0; border-radius: var(--ss-radius); background: rgba(255, 255, 255, .92); box-shadow: none; backdrop-filter: none;
+    color: var(--ss-tinte); font-size: 0; line-height: 0; cursor: pointer;
+  }
+  body.ss #konfigurator .stage #btn-fullscreen { top: 12px !important; }
+  body.ss #konfigurator .config-grid #btn-fullscreen ~ .stage-dice-btn { top: 56px; }
+  body.ss #konfigurator .stage #btn-foto { top: 100px !important; }
+  /* flache Bühne (Handy quer, angedockt ≈ 120–200 px): die Symbol-Knöpfe nebeneinander statt untereinander */
+  @container ss-k-buehne (max-height: 199px) {
+    body.ss #konfigurator .config-grid #btn-fullscreen ~ .stage-dice-btn { top: 12px; right: 56px; }
+    body.ss #konfigurator .stage #btn-foto { top: 12px !important; right: 100px; }
+  }
+  body.ss #konfigurator .stage :is(.stage-full-btn, .stage-foto, .stage-dice-btn)::after { content: ''; position: absolute; inset: -2px; border-radius: 0; }
+  body.ss #konfigurator .stage :is(.stage-full-btn, .stage-foto, .stage-dice-btn):active { background: #fff; transform: none; }
+  body.ss #konfigurator .stage #btn-foto[aria-busy="true"]::before { animation: sb-glow 1s ease-in-out infinite; }   /* Szenenbilder werden gerechnet */
+  /* Linien-Icons (1,5 px) als Maske in Tinte — die Knöpfe behalten ihren Text (mobile.js schreibt ✕/⤢, Name in aria-label/title) */
+  body.ss #konfigurator .stage :is(.stage-full-btn, .stage-foto, .stage-dice-btn)::before {
+    content: ''; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--ss-ka-icon) center / contain no-repeat; mask: var(--ss-ka-icon) center / contain no-repeat;
+  }
+  body.ss #konfigurator .stage .stage-full-btn { --ss-ka-icon: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5'/%3E%3C/svg%3E"); }
+  body.ss #konfigurator .stage .stage-full-btn[aria-pressed="true"] { --ss-ka-icon: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='m6 6 12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+  body.ss #konfigurator .stage .stage-dice-btn { --ss-ka-icon: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 4h4v4M4 20 20 4M20 16v4h-4M14.5 14.5 20 20M4 4l5 5'/%3E%3C/svg%3E"); }
+  body.ss #konfigurator .stage .stage-foto { --ss-ka-icon: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='14' rx='1'/%3E%3Ccircle cx='9' cy='10' r='1.6'/%3E%3Cpath d='m4 17 5-4.5 3.5 3 3-2.5 4.5 4'/%3E%3C/svg%3E"); }
+  /* Szenen-Chips: eine Zeile, waagerecht wischbar (Rand-Verlauf rechts zeigt, dass es weitergeht), 36 px hoch, 44 px Treffer */
+  body.ss #konfigurator .stage #scene-chips {
+    top: auto; bottom: 10px; left: 10px; right: 10px; max-width: none; z-index: 5; padding: 2px; gap: 2px; flex-wrap: nowrap; align-items: center;
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; background: rgba(255, 255, 255, .92);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+  body.ss #konfigurator .stage #scene-chips::-webkit-scrollbar { display: none; }
+  body.ss #konfigurator .stage .scene-chip { position: relative; flex: none; min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; font-size: 13px; }
+  body.ss #konfigurator .stage .scene-chip:last-child { margin-right: 20px; }
+  body.ss #konfigurator .stage .scene-chip::after { content: ''; position: absolute; left: -1px; right: -1px; top: -4px; bottom: -4px; }
+  /* Schutzstreifen (js/ss-handy-konfigurator.js): unsichtbar unter und um die Chip-Zeile — ein knapp verfehlter Tipp dreht die Vase nicht,
+     senkrechtes Wischen dort scrollt die Seite */
+  body.ss #konfigurator .stage .m-chip-guard { position: absolute; left: 0; right: 0; bottom: 0; height: 62px; z-index: 3; touch-action: pan-y; }
+  body.ss #konfigurator .stage.stage-full .m-chip-guard { display: none; }
+  /* Infozeile über den Chips: „Flasche · 15 cm · Rippen · Elfenbein“, Maße und „Vorschau vereinfacht“ — angedockt aus */
+  body.ss #konfigurator .ss-k-info {
+    left: 10px; right: 10px; bottom: 58px; padding: 7px 12px; flex-flow: row wrap; align-items: baseline; justify-content: flex-start; gap: 0 10px;
+    background: rgba(255, 255, 255, .92); transition: opacity .2s;
+  }
+  body.ss #konfigurator .ss-k-zusammen { display: contents; }
+  body.ss #konfigurator #ss-k-zusammen { flex: 1 0 100%; font-size: 13px; }
+  body.ss #konfigurator .ss-k-masse, body.ss #konfigurator .ss-k-vereinfacht { font-size: 12px; }
+  /* unten steht immer nur eines: Infozeile, Dreh-Hinweis, Rechen-Kapsel oder Toast — angedockt und in kleiner Bühne (unter 300 px: 320 × 568,
+     quer) ohne Infozeile */
+  body.ss.konf-stuck #konfigurator .stage:not(.stage-full) .ss-k-info,
+  body.ss #konfigurator .stage:is(.is-building, :has(.stage-hint.ss-ka-zeigen)) .ss-k-info,
+  body.ss.ss-ka-toast.has-mbar:not(.m-konf-out) #konfigurator .stage .ss-k-info { opacity: 0; visibility: hidden; }
+  @container ss-k-buehne (max-height: 299px) { body.ss #konfigurator .ss-k-info { display: none; } }
+  /* Dreh-Hinweis: klein über den Chips (bzw. der Infozeile); kommt, wenn die Bühne im Bild steht, geht nach 4 s oder beim ersten
+     Berühren (js/ss-handy-konfigurator.js .ss-ka-zeigen); solange der Toast steht, weicht er (body.ss-ka-toast) */
+  body.ss #konfigurator .stage .stage-hint, body.ss #konfigurator .stage:has(.stage-openwarn:not([hidden])) .stage-hint {
+    top: auto; bottom: 62px; max-width: calc(100% - 32px); padding: 7px 12px; animation: none; opacity: 0; transform: translate(-50%, 6px);
+    font: 400 12px/1.3 var(--ss-inter); white-space: normal; text-align: center; transition: opacity .35s, transform .35s;
+  }
+  body.ss #konfigurator .stage .stage-hint.ss-ka-zeigen { opacity: 1; transform: translateX(-50%); }
+  body.ss.ss-ka-toast #konfigurator .stage .stage-hint { opacity: 0 !important; transition: opacity .15s; }
+  body.ss #konfigurator .stage .sb-pill { bottom: 62px; padding: 7px 12px; border: 0; background: rgba(255, 255, 255, .94); box-shadow: none; font: 500 12px/1.2 var(--ss-inter); color: var(--ss-tinte); }
+  /* angedockt: Chip-Zeile flacher */
+  body.ss.konf-stuck #konfigurator .stage:not(.stage-full) .scene-chip { padding: 0 10px; }
+
+  /* Vollbild (mobile.js: Verlaufseintrag, Escape und Zurück schließen): Wand-Szene als Grund, Knöpfe oben rechts, Chips unten */
+  body.ss #konfigurator .stage.stage-full { background: var(--ss-wand-mitte); }
+  body.ss #konfigurator .stage.stage-full .stage-print { top: calc(12px + env(safe-area-inset-top, 0px)) !important; left: max(12px, env(safe-area-inset-left, 0px)); }
+  body.ss #konfigurator .stage.stage-full .stage-openwarn { top: calc(52px + env(safe-area-inset-top, 0px)); }
+  body.ss #konfigurator .stage.stage-full #btn-fullscreen { top: calc(12px + env(safe-area-inset-top, 0px)) !important; right: max(12px, env(safe-area-inset-right, 0px)); width: 44px; height: 44px; }
+  body.ss #konfigurator .stage.stage-full #btn-fullscreen ~ .stage-dice-btn { top: calc(64px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); width: 44px; height: 44px; }
+  body.ss #konfigurator .stage.stage-full #btn-foto { top: calc(116px + env(safe-area-inset-top, 0px)) !important; right: max(12px, env(safe-area-inset-right, 0px)); width: 44px; height: 44px; }
+  body.ss #konfigurator .stage.stage-full #scene-chips { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
+  body.ss #konfigurator .stage.stage-full .ss-k-info { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
+  body.ss #konfigurator .stage.stage-full :is(.stage-hint, .sb-pill) { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
+
+  /* ---------- Reiter 01–04: weiß, gleich breit, Nummer Jost 11 px über dem Namen (Inter 13 px), aktiv Tinte mit 2-px-Unterstrich ---------- */
+  body.ss #konfigurator .config-grid > .mtabs {
+    display: grid !important; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    position: sticky; top: calc(var(--ss-ka-oben) + var(--stage-h)); z-index: 19; width: 100%; max-width: none; min-width: 0;
+    margin: calc(-1 * var(--ss-ka-reiter-h, 53px)) 0 0; gap: 0;
+    padding: 0 max(4px, env(safe-area-inset-right, 0px)) 0 max(4px, env(safe-area-inset-left, 0px));
+    border: 0; border-bottom: 1px solid var(--ss-linie); border-radius: 0; background: #fff; box-shadow: none; backdrop-filter: none; overflow: visible;
+    transition: top .38s cubic-bezier(.22, 1, .36, 1), transform .2s ease;
+  }
+  body.ss #konfigurator .config-grid > .mtabs::before { content: none; }
+  body.ss #konfigurator .config-grid > .mtabs { container: ss-ka-reiter / inline-size; }
+  body.ss #konfigurator .config-grid > .mtabs .mtab {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 52px;
+    padding: 6px 2px; border: 0; border-radius: 0; background: none; box-shadow: none; animation: none;
+    font: 400 13px/1.2 var(--ss-inter); color: var(--ss-gedaempft); white-space: nowrap; cursor: pointer;
+  }
+  body.ss #konfigurator .config-grid > .mtabs .mtab-ic { font: 500 11px/1 var(--ss-jost); letter-spacing: .12em; color: inherit; transform: none !important; }
+  body.ss #konfigurator .config-grid > .mtabs .mtab.active { color: var(--ss-tinte); background: none; box-shadow: none; }
+  body.ss #konfigurator .config-grid > .mtabs .mtab.active::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; background: var(--ss-tinte); }
+  body.ss #konfigurator .config-grid > .mtabs .mtab:focus-visible { outline: 2px solid var(--ss-tinte); outline-offset: -4px; }
+  /* breite Reiterleiste (Handy quer): Nummer und Name in einer Zeile, 44 px — mehr Platz für den Schritt */
+  @container ss-ka-reiter (min-width: 560px) {
+    body.ss #konfigurator .config-grid > .mtabs .mtab { flex-direction: row; gap: 8px; min-height: 44px; padding-block: 4px; }
+  }
+
+  /* ---------- Panel: nur der aktive Schritt (Hereingleiten wie bisher), danach Hinweis-Kapsel, Sonderwunsch, Zurücksetzen, Entwurf ---------- */
+  body.ss #konfigurator .panel {
+    gap: 20px; margin: 0; padding: 20px max(var(--ss-rand), env(safe-area-inset-right, 0px)) 32px max(var(--ss-rand), env(safe-area-inset-left, 0px));
+    transition: margin-top .38s cubic-bezier(.22, 1, .36, 1);
+  }
+  /* angedockt: die eingesparte Bühnenhöhe als Rand oben — der Inhalt (und alles darunter) springt nicht (wie style.css am Handy) */
+  body.ss.konf-stuck #konfigurator .panel { margin-top: calc(var(--stage-h-full) - var(--stage-h)); }
+  body.ss #konfigurator :is(.panel-head, .panel-cta, .cta-mini, .ss-k-panel-ende) { display: none; }
+  body.ss #konfigurator .panel .ctrl:not(.active) { display: none; }
+  body.ss #konfigurator .panel .ctrl.active.from-right { animation: tabInR .32s cubic-bezier(.22, 1, .36, 1) !important; }
+  body.ss #konfigurator .panel .ctrl.active.from-left { animation: tabInL .32s cubic-bezier(.22, 1, .36, 1) !important; }
+  body.ss #konfigurator .panel .ctrl > h3 { margin-bottom: 14px; font-size: 20px; }
+  /* Reihenfolge nach den Schritten: Hinweis-Kapsel, Sonderwunsch, Zurücksetzen, Entwurf-Hinweis („Rückgängig“ direkt beim Zurücksetzen) */
+  body.ss #konfigurator .panel > .ss-ka-hinweis { order: 1; }
+  body.ss #konfigurator .panel > .angebot-zeile { order: 2; margin: 0; font: 400 13px/1.6 var(--ss-inter); color: var(--ss-gedaempft); }
+  body.ss #konfigurator .panel > .m-reset-row { order: 3; margin: -12px 0 0; }
+  body.ss #konfigurator .panel > .draft-note { order: 4; }
+  body.ss #konfigurator .panel > .angebot-zeile .linkbtn { padding-block: 12px; margin-block: -12px; }   /* Treffer 44 px, Zeile bleibt */
+  body.ss #konfigurator .m-reset-row .linkbtn { display: inline-flex; align-items: center; min-height: 44px; padding: 0; font: 400 13px/1.2 var(--ss-inter); color: var(--ss-sekundaer); text-decoration: underline; text-underline-offset: 3px; }
+  body.ss #konfigurator .panel .draft-note .linkbtn { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; }
+
+  /* „Weiter: …“ (Umriss, 52 px, volle Breite), im letzten Reiter „Fertig · In den Warenkorb“ bzw. „Fertig · Farbe anfragen“ gefüllt */
+  body.ss #konfigurator .m-next {
+    display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: var(--ss-knopf); margin: 28px 0 0; padding: 0 16px;
+    border: 1px solid var(--ss-tinte); border-radius: var(--ss-radius); background: transparent; color: var(--ss-tinte); cursor: pointer;
+    font: 500 13px/1.2 var(--ss-jost); letter-spacing: .14em; text-transform: uppercase; transition: background-color .15s, color .15s;
+  }
+  body.ss #konfigurator .m-next[hidden] { display: none; }
+  body.ss #konfigurator .m-next:active { background: var(--ss-greige); }
+  body.ss #konfigurator .m-next.m-next-done { background: var(--ss-tinte); color: #fff; }
+  body.ss #konfigurator .m-next.m-next-done:active { background: var(--ss-sekundaer); }
+
+  /* Hinweis-Kapsel „Für Trockenblumen · i. d. R. wasserfest — Details“ (aufklappbar, Volltext) */
+  body.ss #konfigurator .ss-ka-hinweis { margin: 4px 0 0; padding: 0 14px; border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); background: #fff; }
+  body.ss #konfigurator .ss-ka-hinweis summary {
+    display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; list-style: none;
+    font: 400 13px/1.35 var(--ss-inter); color: var(--ss-sekundaer);
+  }
+  body.ss #konfigurator .ss-ka-hinweis summary::-webkit-details-marker { display: none; }
+  body.ss #konfigurator .ss-ka-hinweis summary .ss-i { width: 18px; height: 18px; color: var(--ss-gedaempft); }
+  body.ss #konfigurator .ss-ka-hinweis-mehr { margin-left: auto; flex: none; color: var(--ss-tinte); text-decoration: underline; text-underline-offset: 3px; }
+  body.ss #konfigurator .ss-ka-hinweis[open] .ss-ka-hinweis-mehr { display: none; }
+  body.ss #konfigurator .ss-ka-hinweis #vase-note { display: block; margin: 0; padding: 0 0 14px; font: 400 13px/1.55 var(--ss-inter); color: var(--ss-gedaempft); }
+
+  /* ---------- Inhalte der Schritte: wie am Desktop, Ziele ≥ 44 px, Felder 16 px ---------- */
+  body.ss #konfigurator .ss-k-form { min-height: 112px; padding: 10px 4px; }
+  body.ss #konfigurator .ss-k-form[aria-pressed="true"] { padding: 9px 3px; }
+  body.ss #konfigurator .ss-k-form-bild { margin-bottom: 6px; }
+  body.ss #konfigurator .panel :is(.flow-btn, .rim-btn, .font-chip, .style-chip) { min-height: 44px; }
+  body.ss #konfigurator .panel .style-chip .sc-ic { display: none; }   /* Stil-Chips ohne farbige Emoji (🪙 🔨 🎨 …), Aufpreis bleibt */
+  body.ss #konfigurator .panel .pattern-btn[data-pattern] { padding: 0 14px !important; }
+  body.ss #konfigurator #i-text { font-size: 16px; }
+  body.ss #konfigurator .ss-k-mehr { min-height: 44px; }
+  body.ss #konfigurator :is(.ss-k-fein, #surface-sliders).ss-k-offen { padding: 16px; }
+  body.ss #konfigurator #shape-editor:not([hidden]) { grid-template-columns: 120px minmax(0, 1fr); gap: 10px 16px; }
+  body.ss #konfigurator #shape-editor #profile-svg { width: 120px; height: 160px; }
+  /* 04 Farbe: Kreise 40 px mit Namen (5 je Zeile bei 390 px, 4 bei 320 px), Namen brechen um statt „…“ */
+  body.ss #konfigurator .panel #swatches .swatch::after { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; line-height: 1.25; hyphens: auto; -webkit-hyphens: auto; }
+  body.ss #konfigurator .ss-ka-lieferzeit { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; font: 400 13px/1.4 var(--ss-inter); color: var(--ss-sekundaer); }
+  body.ss #konfigurator .ss-ka-lieferzeit[hidden] { display: none; }
+  body.ss #konfigurator .ss-ka-lieferzeit .ss-i { width: 20px; height: 20px; color: var(--ss-gedaempft); }
+  /* Download der Druckdatei: unter 360 px als Textlink hier (in der Preisleiste ist dort nur Platz für Code und Kaufknopf) */
+  body.ss #konfigurator .ss-ka-download { display: none; margin: 8px 0 0; }
+  body.ss #konfigurator .ss-ka-download .linkbtn {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; font: 400 13px/1.3 var(--ss-inter); color: var(--ss-tinte);
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+  body.ss #konfigurator .ss-ka-download .ss-i { width: 18px; height: 18px; }
+  /* Fokus per Tastatur nicht unter Bühne und Reiter (angedockt) bzw. der Preisleiste */
+  body.ss #konfigurator .panel :is(a, button, input, select, [tabindex]) {
+    scroll-margin: calc(env(safe-area-inset-top, 0px) + var(--stage-h-stuck) + var(--ss-ka-reiter-h, 53px) + 12px) 0 calc(var(--ss-unten-h, 0px) + 16px);
+  }
+
+  /* Entwürfe-Hinweis unter dem Konfigurator */
+  body.ss #konfigurator .ew-konfig-hinweis { max-width: none; margin: 8px 0 0; padding-inline: max(var(--ss-rand), env(safe-area-inset-left, 0px)) max(var(--ss-rand), env(safe-area-inset-right, 0px)); text-align: left; font-size: 14px; }
+  body.ss #konfigurator .ew-konfig-hinweis a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+
+  /* ---------- Preisleiste #mobile-bar: weiß, eckig, Linie oben; Preis (Streichpreis), „/ Stück“ bzw. Aufpreise, „zzgl. Versand“, Design-Code,
+     Download (nur wenn erlaubt, ab 360 px), „In den Warenkorb“ — nichts wird mit „…“ gekürzt ---------- */
+  body.ss .mobile-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; left: 0; right: 0; bottom: 0;
+    padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    border: 0; border-top: 1px solid var(--ss-linie); border-radius: 0; background: #fff; box-shadow: none; color: var(--ss-tinte);
+    visibility: hidden; transition: transform .3s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .3s;
+  }
+  body.ss .mobile-bar.show { visibility: visible; transition: transform .3s cubic-bezier(.22, 1, .36, 1), visibility 0s; }
+  /* unterhalb des Konfigurators fährt sie aus (body.m-konf-out) — dort übernimmt die Gestalten-Leiste */
+  body.ss.m-konf-out .mobile-bar.show { transform: translateY(calc(100% + 2px)); visibility: hidden; transition: transform .3s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .3s; }
+  body.ss .mobile-bar::before { content: none; }
+  body.ss .mobile-bar { container: ss-ka-preisleiste / inline-size; }
+  /* breite Leiste (Handy quer): Preis, „/ Stück“ und „zzgl. Versand“ in einer Zeile — die Leiste wird flacher */
+  @container ss-ka-preisleiste (min-width: 540px) {
+    body.ss .mobile-bar .mb-price { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+  }
+  body.ss .mobile-bar [hidden] { display: none !important; }
+  body.ss .mobile-bar > * { flex: none; }
+  body.ss .mobile-bar .mb-ref { flex: 1 0 100%; margin: 0 0 6px; white-space: normal; overflow: visible; text-overflow: clip; font: 400 11px/1.35 var(--ss-inter); color: var(--ss-gedaempft); }
+  body.ss .mobile-bar .mb-price { flex: 1 1 0; display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.2; }
+  body.ss .mobile-bar .mb-main { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+  body.ss .mobile-bar .mb-price b { min-height: 0; font: 400 22px/1.1 var(--ss-jost); letter-spacing: -.01em; color: var(--ss-tinte); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  body.ss .mobile-bar .mb-price b.aktion { color: #8f2f16; }
+  body.ss .mobile-bar .mb-price .uvp { font: 400 13px/1.1 var(--ss-jost); color: var(--ss-gedaempft); white-space: nowrap; }
+  body.ss .mobile-bar .mb-price small { font: 400 12px/1.3 var(--ss-inter); color: var(--ss-gedaempft); white-space: normal; }
+  body.ss .mobile-bar .mb-price .mb-ship { white-space: nowrap; }
+  body.ss .mobile-bar .mb-price small .aktion-badge { display: inline-block; padding: 1px 5px; border-radius: var(--ss-radius); background: var(--ss-tinte); color: #fff; font: 500 11px/1.4 var(--ss-inter); }
+  body.ss .mobile-bar .mb-price small .mb-aktion-hint { padding: 12px 0; margin: -12px 0; border: 0; background: none; color: #8f2f16; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  body.ss .mobile-bar .mb-ship a { position: relative; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  body.ss .mobile-bar .mb-ship a::after { content: ''; position: absolute; left: -8px; right: -8px; top: -14px; bottom: -16px; }
+  /* Code und Download als ein Paar Symbol-Knöpfe (je 40 × 44 px, 44 px Treffer), ohne Lücke dazwischen */
+  body.ss .mobile-bar .mb-dl {
+    position: relative; display: grid; place-items: center; width: 40px; height: 44px; padding: 0; margin: 0 -3px;
+    border: 0; border-radius: var(--ss-radius); background: none; color: var(--ss-tinte); font-size: 0; cursor: pointer;
+  }
+  body.ss .mobile-bar .mb-dl + .mb-dl { margin-left: -6px; }
+  body.ss .mobile-bar .mb-dl::after { content: ''; position: absolute; inset: 0 -2px; }
+  body.ss .mobile-bar .mb-dl .ss-i { width: 22px; height: 22px; }
+  body.ss .mobile-bar .mb-dl:active { background: var(--ss-grund); }
+  body.ss .mobile-bar .mb-cart {
+    min-width: 0; height: 48px; padding: 0 16px; overflow: visible; text-overflow: clip; white-space: nowrap;
+    border: 1px solid var(--ss-tinte); border-radius: var(--ss-radius); background: var(--ss-tinte); color: #fff; box-shadow: none;
+    font: 500 12px/1.2 var(--ss-jost); letter-spacing: .1em; text-transform: uppercase; transition: background-color .15s;
+  }
+  body.ss .mobile-bar .mb-cart:active { transform: none; background: var(--ss-sekundaer); }
+  @media (max-width: 389px) { body.ss .mobile-bar .mb-cart { padding-inline: 12px; letter-spacing: .07em; } }
+
+  /* ---------- Gestalten-Leiste (Nachfolger der Pille): unten fest, weiß, Linie oben; „Vasen ab … zzgl. Versand“ und „Jetzt gestalten ↓/↑“ ---------- */
+  body.ss .ss-ka-leiste {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 140; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px max(var(--ss-rand), env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(var(--ss-rand), env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--ss-linie); background: #fff;
+    transform: translateY(calc(100% + 2px)); visibility: hidden; transition: transform .3s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .3s;
+  }
+  body.ss .ss-ka-leiste.ss-ka-an { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.22, 1, .36, 1), visibility 0s; }
+  body.ss .ss-ka-leiste[hidden] { display: none; }
+  body.ss .ss-ka-leiste-preis { min-width: 0; margin: 0; font: 400 13px/1.4 var(--ss-inter); color: var(--ss-gedaempft); }
+  body.ss .ss-ka-leiste-preis .ss-preis { font-size: 16px; color: var(--ss-tinte); }
+  body.ss .ss-ka-leiste-preis .ss-b-versand { white-space: nowrap; }
+  body.ss .ss-ka-leiste-preis a { position: relative; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  body.ss .ss-ka-leiste-preis a::after { content: ''; position: absolute; left: -8px; right: -8px; top: -15px; bottom: -15px; }
+  body.ss .ss-ka-leiste-knopf { flex: none; gap: 8px; min-height: 48px; margin-left: auto; padding: 0 18px; letter-spacing: .12em; }
+  body.ss .ss-ka-leiste-knopf .ss-i { width: 18px; height: 18px; transition: transform .2s; }
+  body.ss .ss-ka-leiste-knopf[data-richtung="hoch"] .ss-i { transform: rotate(180deg); }
+
+  /* ---------- Toast: eckig in Tinte; im Konfigurator über den Szenen-Chips (nie auf der Vase, nie über Reitern), sonst über der Leiste ---------- */
+  body.ss #toast {
+    bottom: calc(var(--ss-unten-h, 0px) + 12px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 32px); padding: 9px 14px;
+    font: 500 13px/1.35 var(--ss-inter); transition: transform .25s cubic-bezier(.22, 1, .36, 1), opacity .2s;
+  }
+  body.ss.has-mbar:not(.m-konf-out) #toast { top: calc(var(--ss-ka-oben) + var(--stage-h) - 98px); bottom: auto; transform: translate(-50%, 8px); }
+  body.ss.has-mbar.ss-kopf-weg:not(.m-konf-out) #toast { top: calc(env(safe-area-inset-top, 0px) + var(--stage-h) - 98px); }
+  body.ss.has-mbar:not(.m-konf-out) #toast.show { transform: translate(-50%, 0); }
+}
+/* Handy unter 360 px: Download aus der Preisleiste in den Reiter Farbe (nur wenn erlaubt) */
+@media (max-width: 359px) {
+  body.ss #mobile-bar #mb-download { display: none; }
+  body.ss:not(.stl-aus) #konfigurator .ss-ka-download { display: block; }
+}

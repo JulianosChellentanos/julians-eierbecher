@@ -1042,12 +1042,22 @@
     <button type="button" class="btn btn-primary" id="ew-ein-done-close">Schließen</button>
   </div>
 </dialog>
+<!-- Preisleiste des Konfigurators am Handy (mobile.js: sichtbar, solange die Bühne im Bild ist; app.js: Preis, Streichpreis, Versand, Knopf).
+     Neues Design (css/startseite-konfigurator.css, Block „Handy“): weiß, eckig, Linien-Icons; Download nur, wenn erlaubt (body.stl-aus), unter
+     360 px als Textlink im Reiter Farbe (js/ss-handy-konfigurator.js) -->
 <div class="mobile-bar" id="mobile-bar" hidden>
   <div class="mb-ref" id="mb-ref" hidden></div>
   <div class="mb-price"><span class="mb-main"><b id="mb-price">24,90 €</b><s class="uvp" id="mb-uvp" hidden></s></span><small id="mb-sub">pro Stück</small><small class="mb-ship" id="mb-ship">zzgl. <a href="/versand" target="_blank" rel="noopener">Versand</a></small></div>
-  <button class="mb-dl mb-code" data-open-code="show" title="Design-Code" aria-label="Design-Code anzeigen">🔖</button>
-  <button class="mb-dl" id="mb-download" title="Druckdatei (STL) herunterladen" aria-label="Druckdatei herunterladen">⬇</button>
-  <button class="mb-cart" id="mb-cart">In den Warenkorb ↗</button>
+  <button class="mb-dl mb-code" data-open-code="show" title="Design-Code" aria-label="Design-Code anzeigen"><svg class="ss-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.8 3.8h10.4v16.4L12 16.4l-5.2 3.8z"/></svg></button>
+  <button class="mb-dl" id="mb-download" title="Druckdatei (STL) herunterladen" aria-label="Druckdatei herunterladen"><svg class="ss-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v10.5"/><path d="m7.6 10.2 4.4 4.4 4.4-4.4"/><path d="M5 19.5h14"/></svg></button>
+  <button class="mb-cart" id="mb-cart">In den Warenkorb</button>
+</div>
+<!-- Gestalten-Leiste (nur Handy; Nachfolger der klebenden Pille der alten Handy-Seite): „Jetzt gestalten“ führt auf die Bühne, daneben die
+     Preiszeile des Hero („Vasen ab … zzgl. Versand“). Erscheint, sobald der Hero-Knopf aus dem Bild ist; weg im Konfigurator (dort die
+     Preisleiste), bei offenem Dialog, Menü oder Suche und über dem Fuß — js/ss-handy-konfigurator.js leisten() -->
+<div class="ss-ka-leiste ss-nur-handy" id="ss-gestalten-leiste" hidden>
+  <p class="ss-ka-leiste-preis" id="ss-gestalten-preis" hidden></p>
+  <button type="button" class="ss-btn ss-btn-primaer ss-ka-leiste-knopf" id="ss-gestalten-knopf" data-richtung="runter">Jetzt gestalten<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil-unten"/></svg></button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 

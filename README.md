@@ -184,11 +184,66 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
   Admin-Speichern, Nacharbeit der Prüfung); dazu je Bereich `tools/test-startseite-{bilder,konfigurator,designs,vertrauen}.mjs` (siehe die
   Unterabschnitte).
 
-### Startseite am Handy: Konfigurator und Dialoge (folgt)
+### Startseite am Handy: Konfigurator und Dialoge
 
-Platzhalter für Team a (Plan `tmp-tests/redesign/handy-plan.md`, Abschnitte 4.1, 4.2, 6.2 und „Änderungen nach Planprüfung“): Konfigurator
-im neuen Aussehen mit der bewährten Handy-Bedienung (Reiter, Weiter-Knöpfe, Preisleiste, Vollbild, Gesten), Gestalten-Leiste, Dialoge als
-Bottom-Sheets.
+Team a (Plan `tmp-tests/redesign/handy-plan.md`, 4.1, 4.2, 6.2 und „Änderungen nach Planprüfung“): Der Konfigurator steht am Handy
+(bis 700 px, hoch **und** quer — Planprüfung E3) im neuen Design und behält die bewährte Handy-Bedienung. Gestaltung im Block
+`@media (max-width: 700px)` am Ende von `css/startseite-konfigurator.css` bzw. `css/startseite-dialoge.css`, Bedienung aus `app.js`/`mobile.js`
+(unverändert) und dem neuen Modul `js/ss-handy-konfigurator.js` (lädt `ss-konfigurator.js init` per `import()` nur, wenn die Seite bis
+700 px breit geladen wurde; `body.ss-ka`). Ab 701 px ändert sich nichts.
+
+- **Bühne:** randlos über die volle Breite, so hoch wie bisher (`--stage-h-full`, angedockt `--stage-h-stuck` = 270 px bei 390 × 844;
+  quer die kleineren Werte aus `style.css`), Wand-Szene des Desktops hinter der transparenten 3D-Fläche, Tischkante bei 28 % (dort steht der
+  Fuß bei der Handy-Kamera von `app.js IS_PHONE`). Links oben die Druck-Ampel (Statuspunkt, Kurzform „Druckbar“), darunter die
+  Öffnungs-Warnung; rechts oben eine Spalte Symbol-Knöpfe mit Linien-Icons — Vollbild, Inspiration (Zufallsdesign), Szenenbilder — je
+  40 px sichtbar, 44 px Treffer (flache Bühne unter 200 px: nebeneinander). Unten die Szenen-Chips in **einer** wischbaren Zeile (36 px,
+  Treffer 44 px, Rand-Verlauf), darunter der unsichtbare Schutzstreifen gegen Fehl-Drehen; im vollen Zustand darüber die Infozeile
+  „Flasche · 15 cm · Rippen · Elfenbein“ mit Maßen und „Vorschau vereinfacht“ (die Handy-Vorschau rechnet immer gröber). Dort unten steht
+  immer nur eines: Infozeile, Dreh-Hinweis, „Vorschau wird berechnet …“ oder Toast; angedockt und in Bühnen unter 300 px (320 × 568, quer)
+  ohne Infozeile. Im vollen Zustand reicht die 3D-Fläche 11 % über die Bühne hinaus (oben nur Wand), damit die Vase über der Infozeile steht.
+  Ladebalken, Dreh-Hinweis (zeigt sich, wenn die Bühne ≥ 0,9 s zu ≥ 60 % im Bild steht, 4 s, weg beim ersten Berühren) und Toast wie
+  bisher, ohne Emoji. Name der 3D-Fläche je Eingabeart („mit einem Finger drehen, mit zwei Fingern zoomen“).
+- **Kopf und Andocken:** Bühne und Reiter kleben unter dem Kopf (`--ss-ka-oben` = gemessene Kopfhöhe). Angedockt (`body.konf-stuck`,
+  `mobile.js` mit Hysterese) gleitet der Kopf weg (`body.ss-kopf-weg`, Gerüst) und Bühne und Reiter gleiten im selben Takt mit
+  (`transform`, 200 ms) — kein Streifen zwischen Kopf, Bühne und Reiter; das Panel bekommt die eingesparte Bühnenhöhe als Rand, der Inhalt
+  springt nicht. Am Ende des Konfigurators rollen Bühne und Reiter gemeinsam aus (`--ss-ka-reiter-h`, gemessen).
+- **Reiter 01–04** (`#mtabs`, `mobile.js`): wieder sichtbar, weiß, gleich breit, Nummer Jost 11 px über dem Namen (Inter 13 px), aktiv Tinte
+  mit 2-px-Unterstrich, 52 px hoch (quer einzeilig, 44 px); nur der aktive Schritt ist sichtbar und gleitet herein. Wischen und Haptik wie
+  bisher. Inhalte wie am Desktop samt „Mehr Optionen“: 01 Form-Kacheln 3 × 2, 02 Pills 44 px, 03 Gravurfeld 52 px mit 16 px Schrift (immer
+  offen, der Haken folgt dem Text), 04 Farbkreise 40 px mit Namen (5 je Zeile bei 390, 4 bei 320 px; Namen trennen statt „…“), darunter die
+  Lieferzeit der Farbe; Stil-Chips und Verlauf ohne Emoji. Am Ende jedes Reiters „Weiter: Oberfläche →“ … (Umriss, 52 px), im letzten
+  „Fertig · In den Warenkorb“ bzw. „Fertig · Farbe anfragen“ (gefüllt). „Weiter“ landet immer 12 px unter den angedockten Reitern
+  (`reiterAngedocktUnten`: Safe-Area + `--stage-h-stuck` + Reiterhöhe — der Zielwert, nicht die laufende Lage), aus vollem wie aus
+  angedocktem Zustand gleich. Danach: Hinweis-Kapsel „Für Trockenblumen · i. d. R. wasserfest — Details“ (aufklappbar, Volltext),
+  „Sonderwunsch? … individuelles Angebot“, „Zurücksetzen“, Entwurf-Hinweis („Rückgängig“ direkt beim Zurücksetzen), „Lieber etwas
+  Fertiges? … Entwürfe“. Preisblock und `#cta-mini` sind am Handy aus.
+- **Preisleiste `#mobile-bar`:** weiß, Linie oben, eckig, Safe-Area; links Preis (Jost 22 px, bei Aktion mit Streichpreis und darüber dem
+  Hinweis zum niedrigsten Preis der letzten 30 Tage), „pro Stück“ bzw. Aufpreise/Aktion, „zzgl. Versand“ (Link, Treffer 44 px); rechts
+  Design-Code und Download als Linien-Icons (Download nur, wenn erlaubt — unter 360 px als Textlink im Reiter Farbe), „In den Warenkorb“
+  (Tinte, 48 px, Jost Versalien). Nichts wird mit „…“ gekürzt; quer steht der Preisblock in einer Zeile. Unterhalb des Konfigurators fährt
+  sie aus (`body.m-konf-out`).
+- **Gestalten-Leiste** `#ss-gestalten-leiste` (Nachfolger der klebenden Pille): unten fest, weiß, „Vasen ab … zzgl. Versand“ (gespiegelt aus
+  der Preiszeile des Hero, `pricing.js abPreis`) und „Jetzt gestalten“ mit Pfeil ↓/↑ (je nachdem, ob der Konfigurator darunter oder
+  darüber liegt). Erscheint, sobald der Hero-Knopf aus dem Bild ist; weg im Konfigurator (dort die Preisleiste — erst nach deren
+  Ausfahrt), bei offenem Dialog, Menü oder Suche, im Vollbild und über dem Fuß. `--ss-unten-h` am `body` = Höhe der sichtbaren Leiste
+  unten (der Fuß lässt Platz), dazu `scroll-padding-bottom` am `<html>`.
+- **Vollbild** wie bisher (eigener Verlaufseintrag, Escape und Zurück-Taste schließen): Wand-Szene als Grund, Knöpfe weiß/eckig rechts oben,
+  Szenen-Chips unten, Safe-Areas.
+- **Ankunft auf der Bühne:** `#gestalten` (Hero, Kacheln, Menü, Suche, Gestalten-Leiste) und `#konfigurator` (Galerie „Anpassen“, Listen,
+  Design-Code) tragen einen negativen `scroll-margin-top` — die Bühne steht danach genau unter dem Kopf, nicht die Überschrift. Der Banner
+  „Mit persönlicher Gravur“ öffnet den Reiter Gravur, landet ebenso und setzt den Fokus ins Feld. Nach einer Übergabe wird die Landung einmal
+  nachgeführt; der federnde Puls entfällt.
+- **Dialoge** (Warenkorb, Kasse, Bestätigung, Konto, Listen, Design-Code, Anfrage, Entwurf, Einreichen, Szenenbilder) als Bottom-Sheets:
+  volle Breite, höchstens 92dvh, oben 2 px Radius, Griff 36 × 4 px, Kopf mit Titel (Jost 300 24 px) und Schließen 44 × 44 — der Kopf bleibt
+  beim Scrollen oben, der Inhalt scrollt —, Hauptknöpfe 52 px über die ganze Breite (Knopfzeilen untereinander, Hauptknopf oben), Felder
+  48 px mit 16 px Schrift, Beschriftungen Inter 13/500, Ziele ≥ 44 px (Mengen-Stepper, Papierkorb, Code-Pille, Anlass-Chips, Textlinks).
+  Die Kasse bleibt eine Seite im Blatt: Zusammenfassung und „Zahlungspflichtig bestellen“ stehen unmittelbar untereinander am Ende.
+  Texte ohne Emoji und Ausrufezeichen (`startseite.js dialoge()`), Toast eckig in Tinte (im Konfigurator über den Szenen-Chips, sonst
+  über der Leiste unten). Funktionen unverändert.
+- **Leistung:** keine zweite WebGL-Szene, keine Messung im Scroll-Takt außer den vorhandenen (rAF-gebündelt), Icons als Masken bzw. Inline-SVG
+  (kein Bildabruf); das Modul lädt nur am Handy.
+- Test: `node tools/test-startseite-konfigurator.mjs` (Abschnitt „Handy“: Block, Reiter, Vertrag mit dem Kopf, Ziele, Leisten, Dialoge) und
+  `node tools/test-konfigurator.mjs` (die früheren Prüfungen von `mobile-home.js` gleichwertig am neuen Modul).
 
 ### Startseite am Handy: Abschnitte (folgt)
 

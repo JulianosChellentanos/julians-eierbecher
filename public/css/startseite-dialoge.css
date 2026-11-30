@@ -95,3 +95,72 @@ body.ss dialog summary { font-family: var(--ss-jost); font-weight: 500; }
 }
 /* Toast (Bestätigungen wie „Liste gespeichert“): eckig, ohne Schatten */
 body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: var(--ss-tinte); color: #fff; font: 500 14px/1.4 var(--ss-inter); }
+
+/* =====================================================================================================================================
+   Handy (bis 700 px, hoch und quer) — Team a (tmp-tests/redesign/handy-plan.md 4.2): alle Dialoge (Warenkorb, Kasse, Bestätigung, Konto,
+   Listen, Design-Code, Anfrage, Entwurf, Entwurf einreichen, Szenenbilder) als Bottom-Sheet im neuen Design: volle Breite, höchstens 92dvh,
+   oben 2 px Radius, Griff 36 × 4 px, Kopf mit Titel (Jost 300 24 px) und Schließen 44 × 44 — der Kopf bleibt beim Scrollen oben stehen,
+   der Inhalt scrollt —, Hauptknopf 52 px über die ganze Breite, Felder 48 px mit 16 px Schrift (kein iOS-Zoom), Beschriftungen Inter 13/500,
+   Ziele ≥ 44 px. Funktionen unverändert (cart.js, auth.js, lists.js, designcode.js, anfrage.js, galerie.js). Das Menü-Blatt des Kopfs
+   (#ss-menue-blatt) und die alte Bild-Lightbox sind ausgenommen.
+   ===================================================================================================================================== */
+@media (max-width: 700px) {
+  body.ss dialog:not(#ss-menue-blatt):not(.scene-lightbox) {
+    width: 100%; max-width: none; max-height: 92dvh; margin: auto 0 0; padding: 0 0 env(safe-area-inset-bottom, 0px);
+    border: 0; border-top: 1px solid var(--ss-linie); border-radius: var(--ss-radius) var(--ss-radius) 0 0; background: #fff;
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  }
+  body.ss dialog:not(#ss-menue-blatt):not(.scene-lightbox)::before {
+    content: ''; display: block; width: 36px; height: 4px; margin: 8px auto 0; border-radius: var(--ss-radius); background: var(--ss-rahmen);
+  }
+  /* Innenleben: 20 px Rand (16 px unter 360 px), Safe-Area seitlich */
+  body.ss dialog :is(.cart-wrap, .co-wrap, .auth-wrap, .foto-wrap, .confirm) {
+    gap: 14px; background: #fff;
+    padding: 4px max(var(--ss-rand), env(safe-area-inset-right, 0px)) 24px max(var(--ss-rand), env(safe-area-inset-left, 0px));
+  }
+  body.ss dialog .auth-wrap form, body.ss dialog .confirm form, body.ss dialog .co-wrap form { padding: 0; }
+  body.ss dialog .confirm.dc, body.ss dialog .confirm.ew-m { align-items: stretch; text-align: left; }
+  /* Kopf: Titel links, Schließen rechts (44 × 44); klebt oben, solange der Inhalt scrollt */
+  body.ss dialog :is(.cart-head, .co-head) {
+    position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 60px;
+    margin: 0 calc(-1 * max(var(--ss-rand), env(safe-area-inset-right, 0px))) 0 calc(-1 * max(var(--ss-rand), env(safe-area-inset-left, 0px)));
+    padding: 8px max(var(--ss-rand), env(safe-area-inset-right, 0px)) 8px max(var(--ss-rand), env(safe-area-inset-left, 0px));
+    background: #fff; text-align: left;
+  }
+  body.ss dialog :is(.cart-head, .co-head) h2 { flex: 1 1 auto; min-width: 0; margin: 0; text-align: left; font: 300 24px/1.2 var(--ss-jost); letter-spacing: -.005em; }
+  body.ss dialog h2 { font-size: 24px; line-height: 1.2; }
+  body.ss dialog :is(.cart-head, .co-head) > .btn[id$="-close"] { flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 16px; }
+  /* Kasse: „‹ Warenkorb“ links im Kopf, so hoch wie Schließen */
+  body.ss dialog .co-head > #co-back-top { flex: none; min-height: 44px; padding: 0 12px; font-size: 11px; letter-spacing: .1em; }
+  body.ss dialog .co-head:has(> #co-back-top) h2 { text-align: center; }
+  body.ss dialog h3 { font-size: 18px; margin: 6px 0 0; }
+  /* Beschriftungen Inter 13/500, Felder 48 px mit 16 px Schrift */
+  body.ss dialog label { font: 500 13px/1.4 var(--ss-inter); color: var(--ss-sekundaer); }
+  body.ss dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { width: 100%; min-width: 0; font-size: 16px; }
+  body.ss dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select) { min-height: 48px; }
+  /* Hauptknöpfe 52 px über die ganze Breite (Knopfzeilen untereinander, der Hauptknopf oben), Umriss-Knöpfe mindestens 44 px */
+  body.ss dialog :is(.btn-primary, .btn-lg) { min-height: var(--ss-knopf); }
+  body.ss dialog :is(.modal-btns .btn, .auth-wrap form .btn, #cart-checkout, .confirm > .btn, .dc-actions .btn, .dc-tolist, #foto-close, .ls-new .btn) { width: 100%; }
+  body.ss dialog .modal-btns { flex-direction: column-reverse; gap: 10px; }
+  body.ss dialog .modal-btns > span { display: flex; flex-direction: column-reverse; gap: 8px; width: 100%; }
+  body.ss dialog .dc-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  body.ss dialog .dc-codebox { padding: 16px; }
+  body.ss dialog .dc-enter-row .btn, body.ss dialog .coupon-row .btn { min-height: 48px; padding-inline: 18px; }
+  /* Textknöpfe und Links, die allein stehen: Treffer 44 px; Links im Fließtext bekommen die Fläche nach oben und unten, die Zeile bleibt */
+  body.ss dialog .auth-forgot-link { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; padding: 0; }
+  body.ss dialog .tiny :is(a, .linkbtn), body.ss dialog .co-legal a, body.ss dialog label.co-check a { padding-block: 12px; margin-block: -12px; }
+  body.ss dialog label.co-check { min-height: 44px; align-items: center; font: 400 13px/1.5 var(--ss-inter); color: var(--ss-tinte); }
+  body.ss dialog label.co-check input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; }
+  body.ss dialog .pay-row { min-height: 56px; }
+  /* Warenkorb: Mengen-Stepper und Löschen 44 px, Design-Code-Pille mit Trefferfläche */
+  body.ss dialog .ci-qty button, body.ss dialog .ls-item-row .ci-step button { width: 44px; height: 44px; }
+  body.ss dialog .ci-del { width: 44px; height: 44px; display: grid; place-items: center; }
+  body.ss dialog .ci-code { position: relative; }
+  body.ss dialog .ci-code::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
+  /* Listen: Anlass-Chips 44 px */
+  body.ss dialog .ls-occ .occ-chip { min-height: 44px; }
+  /* Konto: Abschnitt „Passwort & Konto“ und „Empfehlen & verdienen“ aufklappbar mit 44-px-Zeile */
+  body.ss dialog .acc-sicher > summary { display: flex; align-items: center; min-height: 44px; }
+  /* Szenenbilder: eine Spalte */
+  body.ss #foto-modal .foto-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -4,12 +4,14 @@
 //   C) Service Worker (public/sw.js in einer nachgebauten Umgebung): Startseite offline → Offline-Seite statt gespeicherter Hülle,
 //      /img/studio|brand|icons stale-while-revalidate (Treffer sofort, im Hintergrund erneuert), /vendor cache-first, VERSION ≠ v2
 //   D) Startseite und Styles: endgültige Texte im HTML (keine Layout-Verschiebung), Gravurfeld ohne Versalien, Schriftfarben-Kugeln im
-//      Knopf, mobile-home.js nur über studio.js (Handy), Formenkarten mit 700-px-srcset, Auswahlknöpfe mit aria-pressed, eigene Dialoge mit
-//      Namen, Kontraste ≥ 4,5:1, Desktop-Preisleiste kompakt
+//      Knopf, Handy-Bedienung (ss-handy-konfigurator.js) nur am Handy, Formen mit Bildfassungen je Dichte, Auswahlknöpfe mit aria-pressed,
+//      eigene Dialoge mit Namen, Kontraste ≥ 4,5:1, Desktop-Preisleiste kompakt
 //   E) Entwurf (Ablauf, Code-Herkunft, nach Bestellung) und Link-Codes: nur „gibt es nicht“ nimmt den Code aus der Adresse, sonst deutscher
 //      Satz statt technischer Meldung (designcode.js in einer kleinen Browser-Attrappe)
-//   F) Startseite nach den Rückmeldungen 11/2026: „Drei Schritte“ direkt unter dem Seitenanfang (Kicker 01–05 in Reihenfolge, Navigation,
-//      Ruhezonen der Handy-Pille), Beispielpreise als „ab …“ (pricing.js abPreis), Musterkacheln nur mit Namen, Kundenbegriff „Oberfläche“
+//   F) Startseite nach den Rückmeldungen 11/2026: „Drei Schritte“ direkt unter dem Seitenanfang (Kicker 01–05 in Reihenfolge, Navigation),
+//      Ruhezonen der Gestalten-Leiste am Handy (früher Pille der alten Handy-Seite, mobile-home.js), Beispielpreise als „ab …“ (pricing.js
+//      abPreis), Kundenbegriff „Oberfläche“ — die Prüfungen der alten Handy-Seite (mobile-home.js) gelten gleichwertig für das neue Modul
+//      js/ss-handy-konfigurator.js (handy-plan.md 6.2)
 // Aufruf: node tools/test-konfigurator.mjs   → Exit 0 = alles bestanden, 1 = Fehler
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -170,7 +172,12 @@ check(/!\(kaufGanz \|\| \(preisGanz && kaufHalb\)\)/.test(panelCta) && /panel\.c
   && /\.panel\.cta-mini-an \.panel-cta\{opacity:0;pointer-events:none\}\.panel\.cta-mini-an \.panel-cta:focus-within\{opacity:1/.test(cs),
 'Leiste nur ohne sichtbaren Kaufknopf (Preis ganz + Knopf ≥ ½ → keine Leiste); liegt sie an, ist der Preisbereich ausgeblendet (fokussiert sichtbar)');
 check(/\.panel-head-btns\{display:grid;grid-template-columns:auto auto;[^}]*\}\.panel-head-btns #btn-random\{grid-column:1\/-1\}/.test(cs), 'Panel-Kopf zweizeilig: „Zurücksetzen“ neben „Design-Code“ (schiebt den Preisbereich nicht nach unten)');
-check(!/<script[^>]+mobile-home\.js/.test(html) && /await import\('\.\/mobile-home\.js'\)/.test(lies('public/js/studio.js')), 'mobile-home.js nur auf dem Handy (über studio.js)');
+// Handy-Bedienung des Konfigurators nur am Handy: früher mobile-home.js über studio.js, jetzt ss-handy-konfigurator.js per import() aus
+// ss-konfigurator.js, wenn die Seite bis 700 px breit geladen wurde; die alte Handy-Seite lädt nicht mehr
+const sk = lies('public/js/ss-konfigurator.js'), hk = lies('public/js/ss-handy-konfigurator.js');
+check(!/<script[^>]+(mobile-home|studio|mobile-sheet|mobile-patterns|mobile-preview)\.js/.test(html) && !/import\([^)]*(studio|mobile-home)\.js/.test(html)
+  && /const HANDY = typeof matchMedia === 'function' && matchMedia\('\(max-width: 700px\)'\)\.matches;/.test(sk) && /if \(HANDY\) import\('\.\/ss-handy-konfigurator\.js'\)/.test(sk),
+  'Handy-Bedienung nur am Handy (ss-handy-konfigurator.js per import() bei ≤ 700 px); mobile-home.js und die alte Handy-Seite laden nicht mehr');
 check(!/loadFont\('helvetiker'\)\.catch/.test(lies('public/js/model-worker.js')), 'Gravurschriften nicht mehr beim Start im Worker');
 // Formenkarten: 700-px-Fassungen für srcset (Anzeige ≈ 400 CSS-px), jede deutlich kleiner als das Original
 for (const d of STUDIO_DESIGNS) {
@@ -178,7 +185,9 @@ for (const d of STUDIO_DESIGNS) {
   const ok = existsSync(path.join(ROOT, 'public', klein)) && statSync(path.join(ROOT, 'public', klein)).size < statSync(path.join(ROOT, 'public', bild)).size / 2;
   check(ok, `Formenkarte ${d.name}: ${klein.split('/').pop()} vorhanden und < ½ des Originals`);
 }
-check(/srcset/.test(lies('public/js/studio.js')) && /dataset\.srcset/.test(lies('public/js/mobile-home.js')), 'Formenkarten mit srcset (Handy: data-srcset beim Heranscrollen)');
+// Formen mit Bildfassungen je Dichte: die Form-Kacheln des Konfigurators (Handy und Desktop) laden 1× bzw. 2× und erst bei Bedarf
+check(/srcset="\/img\/startseite\/form-\$\{esc\(k\.id\)\}-1x\.webp 1x, \/img\/startseite\/form-\$\{esc\(k\.id\)\}\.webp 2x"[^`]*loading="lazy"/.test(sk),
+  'Form-Kacheln mit srcset 1×/2× und loading=lazy (Handy und Desktop)');
 const knoepfe = [...html.matchAll(/<button class="(?:pattern-btn|flow-btn|rim-btn)[^"]*" data-(?:pattern|flow|rim)="[^"]*"[^>]*>/g)].map((x) => x[0]);
 check(knoepfe.length >= 16 && knoepfe.every((k) => /aria-pressed="(true|false)"/.test(k)), `Muster/Verlauf/Rand mit aria-pressed (${knoepfe.length})`);
 check(knoepfe.filter((k) => /aria-pressed="true"/.test(k)).length === 3, 'je Gruppe genau ein Knopf gedrückt (Start)');
@@ -267,24 +276,29 @@ console.log('F Startseite: Reihenfolge, „ab“-Preise, Kacheln, Begriff „Obe
   check(/<p class="eyebrow">01 \/ Von der Idee zu dir<\/p>/.test(main), '„01 / Von der Idee zu dir“');
   const nav = [...(html.match(/<nav>([\s\S]*?)<\/nav>/)?.[1] || '').matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
   check(nav[0] === 'sogehts' && nav.includes('formen') && nav.includes('faq'), `Navigation in Seitenreihenfolge (${nav.join(', ')})`, nav);
-  const mh = lies('public/js/mobile-home.js');
-  check(/zone\(\$\('#steps'\), \$\('#steps'\)\) \|\| zone\(\$\('#faq'\)/.test(mh) && !/const start = \$\('#steps'\), end = \$\('\.m-faq-more'\)/.test(mh),
-    'Handy-Pille: zwei Ruhezonen („Drei Schritte“, FAQ) statt einer von Schritt 3 bis FAQ-Ende (sonst die ganze Seite)');
-  check(/abPreis\('vase', cfg\.pattern \|\| 'glatt'\)/.test(mh) && /<b\$\{p\.ref \? ' class="aktion-price"' : ''\}>ab \$\{fmt\(p\.unit\)\}<\/b>/.test(mh), 'Hero-Preiszeile Handy: „Name ab …“ aus abPreis (nie der Preis der Beispielgröße)');
-  check(/<small>ab<\/small>/.test(mh) && /So wie gezeigt: \$\{fmt\(shown\)\}/.test(mh), 'Detailblatt: „ab …“, darunter „So wie gezeigt: …“ (genauer Preis der gezeigten Vase)');
-  check(!/m-sw-sub|swatchSub|'inklusive'/.test(mh), 'Musterkacheln nur mit Namen (kein „inklusive“/„+3 €“ auf der Kachel)');
-  check(/Oberfläche \$\{surchargeLabel\(p\)\}/.test(mh), 'Aufpreis im Detailblatt („Oberfläche +3 €“)');
-  check(/\$\{MOBILE_PATTERNS\.length\} Oberflächen zur Wahl/.test(mh) && !/09 Muster/.test(mh) && /\$\{n\} Ausgangspunkte/.test(mh), 'Anzahl-Hinweise ohne führende Null, aus der Liste gezählt');
+  // Gestalten-Leiste am Handy (Nachfolger der Pille, früher mobile-home.js syncCta/quietBand): weicht dem Konfigurator (dort die Preisleiste),
+  // Dialogen, Menü, Suche, Vollbild und dem Fuß — statt zweier Ruhezonen („Drei Schritte“, FAQ) der alten Seite, die es nicht mehr gibt
+  check(/const zeigen = heroWeg && !konfNah && !barAn && !fussDa && !anders;/.test(hk) && /const konfNah = k\.top < H - 40 && k\.bottom > H \* 0\.4;/.test(hk),
+    'Handy: Gestalten-Leiste weicht Konfigurator, Dialog, Menü, Suche, Vollbild und Fuß (Ruhezonen der früheren Pille)');
+  // „ab …“-Preise am Handy: Hero-Preiszeile und Gestalten-Leiste aus abPreis (nie der Preis einer Beispielgröße); der genaue Preis des
+  // gezeigten Designs steht in der Preisleiste (früher: Hero-Preiszeile und Detailblatt „ab … / So wie gezeigt“ der alten Handy-Seite)
+  check(/const ab = abPreis\('vase'\);/.test(lies('public/js/ss-bilder.js')) && /\$\('#ss-hero-preis'\), ziel = \$\('#ss-gestalten-preis'\)/.test(hk)
+    && /animateMoney\(\$\('#mb-price'\), total, fmt\)/.test(app), 'Handy: „Vasen ab …“ aus abPreis (Hero, Gestalten-Leiste), genauer Preis des Designs in der Preisleiste');
+  // Oberflächen am Handy wie am Desktop als Pills mit Namen und kleinem Aufpreis (früher Musterkacheln nur mit Namen, Aufpreis im Detailblatt)
+  const skc = lies('public/css/startseite-konfigurator.css');
+  check(/\.panel \.pattern-btn \.sur, body\.ss #konfigurator \.panel \.pattern-btn \.aktion-sur \{[^}]*font: 400 11px\/1 var\(--ss-inter\)/.test(skc) && !/'inklusive'/.test(hk),
+    'Handy: Oberflächen als Pills mit Namen, Aufpreis klein daneben (kein „inklusive“)');
+  check(/\$\$\('\.mtab\[data-tab\]', tabs\)\.map/.test(hk) && !/\b0\d \/ /.test(hk), 'Handy: Reihenfolge und Namen der Weiter-Knöpfe aus der Reiterleiste (keine eigene Zählweise)');
   check(/abPreis\(product\)/.test(app) && !/config: \{ pattern: 'glatt' \} \}/.test(app.slice(app.indexOf('function abPriceHTML'), app.indexOf('function aktionAlternative'))), '„Vasen ab …“ (Hero-Hinweis, Produktkarten) aus abPreis — Minimum über alle Muster');
   check(/\['muster', '02', 'Oberfläche'\]/.test(lies('public/js/mobile.js')), 'Konfigurator-Reiter „02 Oberfläche“ (wie Abschnittstitel und Startseite)');
   for (const t of ['Form, Oberfläche, Farbe, Gravur', 'Form, Oberfläche, Gravur und Farbe', 'Wähle deine Oberfläche']) check(html.includes(t), `Text „${t}“`);
   check(!/09 Muster|02 Muster|Wähle ein Muster|Form, Muster,/.test(html), 'kein „Muster“ als Bereichsname mehr in Startseiten-Texten');
   { // „Struktur“ meinte dasselbe wie „Oberfläche“ (Hero, Formen-Hinweis, Drei Schritte) – „Ganz ohne Struktur“ (Glatt) beschreibt nur die Wand.
     // Hero „Verändere Form, Oberfläche und Farbe.“ statt „Silhouette, Oberfläche …“: so bleibt er am Desktop zweizeilig wie abgenommen (981–1920 px)
-    const ct = JSON.parse(lies('public/content.json')), kurz = mh.match(/steps: \[([^\]]*)\]/)?.[1] || '';
-    const stellen = { 'Hero (content.json)': ct.hero.subheadline, 'Hero (index.html)': html.match(/id="hero-sub">([^<]*)</)?.[1] || '', 'Formen-Hinweis': html.match(/<div class="collection-note">([\s\S]*?)<\/div>/)?.[1] || '', 'Drei Schritte (Desktop)': ct.steps.map((x) => x.text).join(' '), 'Drei Schritte (Handy)': kurz };
+    const ct = JSON.parse(lies('public/content.json')), handy = (hk.match(/'[^'\n]*'|`[^`\n]*`/g) || []).join(' ');
+    const stellen = { 'Hero (content.json)': ct.hero.subheadline, 'Hero (index.html)': html.match(/id="hero-sub">([^<]*)</)?.[1] || '', 'Formen-Hinweis': html.match(/<div class="collection-note">([\s\S]*?)<\/div>/)?.[1] || '', 'Drei Schritte (Desktop)': ct.steps.map((x) => x.text).join(' '), 'Konfigurator am Handy': handy };
     const mit = Object.entries(stellen).filter(([, t]) => !t || /[Ss]truktur/.test(t)).map(([k]) => k);
-    check(!mit.length && /Verändere Form, Oberfläche und Farbe\./.test(ct.hero.subheadline) && /Form \+ Oberfläche \+ Farbe/.test(stellen['Formen-Hinweis']), `ein Begriff „Oberfläche“ statt „Struktur“ (${mit.join(', ') || 'Hero, Formen-Hinweis, Drei Schritte'})`, mit);
+    check(!mit.length && /Verändere Form, Oberfläche und Farbe\./.test(ct.hero.subheadline) && /Form \+ Oberfläche \+ Farbe/.test(stellen['Formen-Hinweis']), `ein Begriff „Oberfläche“ statt „Struktur“ (${mit.join(', ') || 'Hero, Formen-Hinweis, Drei Schritte, Konfigurator am Handy'})`, mit);
   }
   { // Story-Bildzeichen: Fläche blendet mit .reveal → .visible ein, gedruckt wird erst mit .printing (Zeichen selbst ≥ 90 % sichtbar)
     const sj = lies('public/js/studio.js'), sc = lies('public/css/studio.css');

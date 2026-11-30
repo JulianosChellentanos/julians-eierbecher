@@ -150,5 +150,120 @@ console.log('\n— Verhalten (js/ss-konfigurator.js, app.js-Haken)');
   check((app.match(/ovju:form|ovju:zustand/g) || []).length === 2, 'app.js: genau die zwei Haken, nichts sonst geändert an Ereignissen');
 }
 
+// ---------------------------------------------------------------------------
+// Handy (Team a, tmp-tests/redesign/handy-plan.md 4.1/4.2/10): neues Aussehen, bewährte Bedienung — Block am Ende der Datei
+// ---------------------------------------------------------------------------
+console.log('\n— Handy: Konfigurator, Preis- und Gestalten-Leiste, Dialoge (Team a)');
+{
+  const hk = lies('public/js/ss-handy-konfigurator.js'), dl = lies('public/css/startseite-dialoge.css'), mob = lies('public/js/mobile.js');
+  const ohneKommentar = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '');
+  const start = css.indexOf('@media (max-width: 700px) {', css.indexOf('Handy (bis 700 px, hoch und quer) — Team a'));
+  const block = ohneKommentar(css.slice(start));
+  const davor = ohneKommentar(css.slice(0, start));
+  // Block am Dateiende, nur bis 700 px; keine Höhen-Weiche unter 701 px (Planprüfung E2/E3: Tastatur, Drehen) — Container-Abfragen der
+  // Bühne/Leisten richten sich nach deren eigener Größe, nicht nach dem Fenster
+  check(start > 0 && !/@media[^{]*max-width: 700px/.test(davor.replace(/@media \(min-width: 701px\) and \(max-height: 500px\)|@media \(min-width: 701px\) and \(max-width: 860px\) and \(max-height: 500px\)/g, ''))
+    && !/@media[^{]*(max|min)-height/.test(block) && /^@media \(max-width: 700px\) \{/.test(block.trim()) && /@media \(max-width: 359px\) \{/.test(block),
+  'Handy-Block am Dateiende (@media (max-width: 700px), unter 360 px eigener Teil), keine Fensterhöhen-Abfrage darin; Desktop-Regeln davor unverändert');
+  check(/body\.ss #konfigurator \.config-grid > \.mtabs, body\.ss #konfigurator \.panel \.mtabs \{ display: none !important; \}/.test(davor)
+    && /body\.ss #konfigurator \.config-grid > \.mtabs \{\s*display: grid !important;[^}]*position: sticky; top: calc\(var\(--ss-ka-oben\) \+ var\(--stage-h\)\)/.test(block)
+    && /body\.ss #konfigurator \.panel \.ctrl:not\(\.active\) \{ display: none; \}/.test(block),
+  'Reiter am Handy wieder sichtbar (überstimmt die Desktop-Sperre), kleben unter der Bühne; nur der aktive Schritt ist sichtbar');
+  check(/\.mtab-ic \{ font: 500 11px\/1 var\(--ss-jost\)/.test(block) && /\.mtabs \.mtab \{[^}]*min-height: 52px;[^}]*font: 400 13px\/1\.2 var\(--ss-inter\)/.test(block)
+    && /\.mtab\.active::after \{[^}]*height: 2px; background: var\(--ss-tinte\)/.test(block) && /@container ss-ka-reiter \(min-width: 560px\)[^@]*min-height: 44px/.test(block),
+  'Reiter: Nummer Jost 11 px über dem Namen (Inter 13 px), 52 px hoch, aktiv 2-px-Unterstrich in Tinte; breit (quer) einzeilig 44 px');
+  // Vertrag mit dem Kopf (Plan 10.3): Bühne/Reiter unter dem Kopf, gleiten mit ihm weg (gleicher Takt 0,2 s), Höhen wie bisher
+  check(/\.stage:not\(\.stage-full\) \{\s*position: sticky; top: var\(--ss-ka-oben\);[^}]*height: var\(--stage-h\);[^}]*margin: 0 0 var\(--ss-ka-reiter-h, 53px\);[^}]*transform \.2s ease;/.test(block)
+    && /body\.ss\.ss-kopf-weg #konfigurator \.stage:not\(\.stage-full\), body\.ss\.ss-kopf-weg #konfigurator \.config-grid > \.mtabs \{\s*transform: translateY\(calc\(env\(safe-area-inset-top, 0px\) - var\(--ss-ka-oben\)\)\);/.test(block)
+    && /body\.ss \{ --ss-ka-oben: var\(--ss-kopf-ist, var\(--ss-kopf-hoehe\)\); \}/.test(block)
+    && /body\.ss\.ss-kopf-weg \.ss-kopf \{ transform: translateY\(-100%\); visibility: hidden; transition: transform \.2s ease/.test(lies('public/css/startseite.css'))
+    && /body\.ss\.konf-stuck #konfigurator \.panel \{ margin-top: calc\(var\(--stage-h-full\) - var\(--stage-h\)\); \}/.test(block),
+  'Bühne und Reiter kleben unter dem Kopf und gleiten mit ihm weg (transform im Takt des Kopfs, 0,2 s); angedockt springt der Inhalt nicht (Panel-Rand)');
+  check(/--stage-h-stuck: clamp\(240px, 32vh, 290px\)/.test(lies('public/css/style.css')) && /--stage-h-full: clamp\(300px, 42vh, 420px\)/.test(lies('public/css/style.css')),
+    'Bühnenhöhen wie bisher (voll 42vh, angedockt 270 px bei 390 × 844)');
+  // Bühne: Bedienelemente, Ziele ≥ 44 px, ohne Emoji
+  check(/:is\(#btn-fullscreen, #btn-foto\), body\.ss #konfigurator \.config-grid #btn-fullscreen ~ \.stage-dice-btn \{[^}]*width: 40px; height: 40px;/.test(block)
+    && /:is\(\.stage-full-btn, \.stage-foto, \.stage-dice-btn\)::after \{ content: ''; position: absolute; inset: -2px;/.test(block)
+    && /#scene-chips \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/.test(block) && /\.scene-chip \{[^}]*min-height: 36px;/.test(block) && /\.scene-chip::after \{[^}]*top: -4px; bottom: -4px;/.test(block)
+    && /\.m-chip-guard \{[^}]*touch-action: pan-y;/.test(block) && (block.match(/--ss-ka-icon: url\("data:image\/svg\+xml/g) || []).length === 4,
+  'Bühne: Symbol-Knöpfe 40 px (Treffer 44), Linien-Icons als Maske, Szenen-Chips in einer wischbaren Zeile (36 px, Treffer 44), Schutzstreifen');
+  check(/body\.ss\.konf-stuck #konfigurator \.stage:not\(\.stage-full\) \.ss-k-info,\s*body\.ss #konfigurator \.stage:is\(\.is-building, :has\(\.stage-hint\.ss-ka-zeigen\)\) \.ss-k-info/.test(block)
+    && /@container ss-k-buehne \(max-height: 299px\) \{ body\.ss #konfigurator \.ss-k-info \{ display: none; \} \}/.test(block)
+    && /body\.ss #konfigurator \.stage:not\(\.stage-full\), body\.ss #konfigurator \.stage\.stage-full \{ container: ss-k-buehne \/ size; \}/.test(block),
+  'Infozeile mit „Vorschau vereinfacht“ nur im vollen Zustand; unten steht immer nur eines (Info, Dreh-Hinweis, Rechnen, Toast)');
+  check(/\.stage \.stage-hint\.ss-ka-zeigen \{ opacity: 1;/.test(block) && /body\.ss\.ss-ka-toast #konfigurator \.stage \.stage-hint \{ opacity: 0 !important;/.test(block)
+    && /hint\.classList\.add\('ss-ka-zeigen'\)/.test(hk) && /e\.intersectionRatio < 0\.6/.test(hk) && /}, 900\);/.test(hk) && /setTimeout\(weg, 4000\)/.test(hk) && /setTimeout\(zeigen, 2400\)/.test(hk),
+  'Dreh-Hinweis wie bisher: nach 0,9 s mit ≥ 60 % Bühne im Bild, 4 s, nach einer Übergabe hinter dem Toast, weicht dem Toast');
+  // Panel: Weiter-Knöpfe, Hinweis-Kapsel, Felder 16 px
+  check(/body\.ss #konfigurator \.m-next \{[^}]*min-height: var\(--ss-knopf\);[^}]*border: 1px solid var\(--ss-tinte\);[^}]*text-transform: uppercase;/.test(block)
+    && /\.m-next\.m-next-done \{ background: var\(--ss-tinte\); color: #fff; \}/.test(block)
+    && /b\.className = 'm-next ss-ka-weiter'/.test(hk) && /`Weiter: \$\{naechster\[1\]\} →`/.test(hk) && /'Fertig · Farbe anfragen' : 'Fertig · In den Warenkorb'/.test(hk)
+    && /b\.classList\.toggle\('m-next-done', !naechster\)/.test(hk) && /for \(const b of \$\$\('\.m-next-done'\)\)/.test(app),
+  'Weiter-Knöpfe (Umriss 52 px) am Ende jedes Reiters, im letzten gefüllt „Fertig · In den Warenkorb“ bzw. „… Farbe anfragen“ (app.js schreibt .m-next-done um)');
+  check(/activateTab\(naechster, 'right', false, \{ springen: false \}\)/.test(hk) && /reiterAngedocktUnten\(\) - 12/.test(hk) && /behavior: 'instant'/.test(hk) && /}, 600\);/.test(hk)
+    && /height:calc\(env\(safe-area-inset-top, 0px\) \+ var\(--stage-h-stuck\)\)/.test(hk) && /return h \+ leiste\.offsetHeight;/.test(hk)
+    && /export function activateTab\(key, dir, byUser = false, \{ springen = true \} = \{\}\)/.test(mob),
+  '„Weiter“: Reiterwechsel ohne eigenen Sprung, EIN Ziel 12 px unter den angedockten Reitern (Zielwert: Safe-Area + --stage-h-stuck + Reiter), Nachkontrolle nach 0,6 s');
+  check(/panel\.insertBefore\(det, panel\.querySelector\(':scope > \.m-angebot, :scope > \.m-reset-row'\)\)/.test(hk) && /Für Trockenblumen · i\. d\. R\. wasserfest/.test(hk)
+    && /note\.hidden = false;/.test(hk) && /\.panel > \.ss-ka-hinweis \{ order: 1; \}/.test(block) && /\.panel > \.angebot-zeile \{ order: 2;/.test(block)
+    && /\.panel > \.m-reset-row \{ order: 3;/.test(block) && /\.panel > \.draft-note \{ order: 4; \}/.test(block),
+  'Nach den Reitern: Hinweis-Kapsel „Für Trockenblumen“ (Volltext), Sonderwunsch, Zurücksetzen, Entwurf-Hinweis — Reihenfolge unabhängig vom Ladezeitpunkt');
+  check(/body\.ss #konfigurator #i-text \{ font-size: 16px; \}/.test(block) && /:is\(\.flow-btn, \.rim-btn, \.font-chip, \.style-chip\) \{ min-height: 44px; \}/.test(block)
+    && /\.style-chip \.sc-ic \{ display: none; \}/.test(block) && /\.swatch::after \{[^}]*text-overflow: clip;[^}]*hyphens: auto;/.test(block)
+    && /body\.ss #konfigurator :is\(\.panel-head, \.panel-cta, \.cta-mini, \.ss-k-panel-ende\) \{ display: none; \}/.test(block),
+  'Schritte: Gravurfeld 16 px, Chips 44 px, Stil-Chips ohne Emoji, Farbnamen ohne „…“; Preisblock und #cta-mini am Handy aus (Preisleiste)');
+  check(/offenHalten\(el, bedingung\) \{\s*if \(!el\) return;\s*const pruefen = \(\) => \{ if \(el\.hidden && bedingung\(el\)\) el\.hidden = false; \};/.test(js)
+    && /if \(HANDY\) import\('\.\/ss-handy-konfigurator\.js'\)\.then\(\(m\) => m\.init\(\)\)/.test(js) && /const HANDY = typeof matchMedia === 'function' && matchMedia\('\(max-width: 700px\)'\)\.matches;/.test(js),
+  'ss-konfigurator.js: offenHalten ohne 701-Grenze (Gravurfeld immer offen), Handy-Modul nur beim Laden bis 700 px per import()');
+  // Preisleiste und Gestalten-Leiste
+  const bar = html.slice(html.indexOf('<div class="mobile-bar" id="mobile-bar" hidden>'), html.indexOf('<div id="toast"'));
+  check(/<button class="mb-dl mb-code" data-open-code="show" title="Design-Code" aria-label="Design-Code anzeigen"><svg class="ss-i"/.test(bar)
+    && /<button class="mb-dl" id="mb-download" title="Druckdatei \(STL\) herunterladen" aria-label="Druckdatei herunterladen"><svg class="ss-i"/.test(bar)
+    && /<button class="mb-cart" id="mb-cart">In den Warenkorb<\/button>/.test(bar) && !/\p{Extended_Pictographic}/u.test(bar.replace(/<!--[\s\S]*?-->/g, '')),
+  'Preisleiste: Code und Download als benannte Linien-Icons, Kaufknopf ohne Emoji/Pfeil');
+  check(/body\.ss \.mobile-bar \{\s*display: flex;[^}]*border-top: 1px solid var\(--ss-linie\); border-radius: 0; background: #fff; box-shadow: none;/.test(block)
+    && /\.mb-cart \{[^}]*height: 48px;[^}]*text-overflow: clip; white-space: nowrap;/.test(block) && /\.mb-ref \{[^}]*white-space: normal; overflow: visible; text-overflow: clip;/.test(block)
+    && !/text-overflow: ellipsis/.test(block) && /\.mb-ship a::after \{[^}]*top: -14px; bottom: -16px;/.test(block)
+    && /body\.ss\.m-konf-out \.mobile-bar\.show \{ transform:/.test(block) && /@media \(max-width: 359px\) \{\s*body\.ss #mobile-bar #mb-download \{ display: none; \}\s*body\.ss:not\(\.stl-aus\) #konfigurator \.ss-ka-download \{ display: block; \}/.test(block),
+  'Preisleiste weiß/eckig, Kaufknopf 48 px, nichts mit „…“ gekürzt, „zzgl. Versand“ mit 44-px-Treffer; fährt unterhalb aus; Download unter 360 px als Textlink');
+  const leiste = html.slice(html.indexOf('<div class="ss-ka-leiste'), html.indexOf('<div id="toast"'));
+  check(/<div class="ss-ka-leiste ss-nur-handy" id="ss-gestalten-leiste" hidden>/.test(leiste) && /id="ss-gestalten-knopf" data-richtung="runter">Jetzt gestalten<svg class="ss-i"/.test(leiste)
+    && html.indexOf('id="ss-gestalten-leiste"') < html.indexOf('<div id="toast"') && /@media \(min-width: 701px\) \{ body\.ss \.ss-nur-handy \{ display: none !important; \} \}/.test(lies('public/css/startseite.css')),
+  'Gestalten-Leiste vor #toast, nur am Handy (.ss-nur-handy), mit „Jetzt gestalten“ und Pfeil');
+  check(/const zeigen = heroWeg && !konfNah && !barAn && !fussDa && !anders;/.test(hk) && /\['ss-menue-offen', 'ss-suche-offen', 'no-scroll'\]/.test(hk) && /offenerDialog\(\)/.test(hk)
+    && /grid\.getBoundingClientRect\(\)\.bottom < H \* 0\.55/.test(hk) && /sperreBis = Date\.now\(\) \+ 340/.test(hk) && /leiste\.inert = !zeigen;/.test(hk)
+    && /b\.style\.setProperty\('--ss-unten-h', `\$\{h\}px`\)/.test(hk) && /document\.documentElement\.style\.scrollPaddingBottom/.test(hk) && /quelle\.innerHTML/.test(hk) && /#ss-hero-preis/.test(hk),
+  'Gestalten-Leiste: erst nach dem Hero-Knopf, weg im Konfigurator (erst nach Ausfahrt der Preisleiste), bei Dialog, Menü, Suche, Vollbild, über dem Fuß; Preis aus dem Hero; --ss-unten-h und scroll-padding-bottom');
+  // Ankunft, Toast, Barrierefreiheit
+  check(/el\.style\.scrollMarginTop = `\$\{Math\.round\(k - d\)\}px`/.test(hk) && /\[\$\('#gestalten'\), sek\]/.test(hk) && /closest\?\.\('\[data-ss-gravur\]'\)/.test(hk)
+    && /activateTab\('gravur', undefined, false, \{ springen: false \}\)/.test(hk) && /focus\(\{ preventScroll: true \}\)/.test(hk) && !/m-arrive/.test(hk),
+  'Ankunft (Hero, Kacheln, Suche, Galerie, Banner) landet auf der Bühne unter dem Kopf; Banner: Reiter Gravur und Fokus ins Feld; kein Puls');
+  check(/UEBERGABE = 'Dein Entwurf ist im Konfigurator bereit'/.test(hk) && /BEREIT = 'Im Konfigurator bereit'/.test(hk) && /setTimeout\(weg, 1800\)/.test(hk) && /Math\.abs\(scrollY - y0\) > 150/.test(hk)
+    && /body\.ss\.has-mbar:not\(\.m-konf-out\) #toast \{ top: calc\(var\(--ss-ka-oben\) \+ var\(--stage-h\) - 98px\);/.test(block),
+  'Toast: Übergabe kurz („Im Konfigurator bereit“, 1,8 s), weg nach eigenem Scrollen; im Konfigurator über den Szenen-Chips');
+  check(/matchMedia\('\(pointer: coarse\)'\)/.test(hk) && /mit einem Finger drehen, mit zwei Fingern zoomen/.test(hk), '3D-Fläche benannt je Eingabeart (Finger/Maus)');
+  // Dialoge als Bottom-Sheets
+  const dstart = dl.indexOf('@media (max-width: 700px) {'), dblock = ohneKommentar(dl.slice(dstart));
+  check(dstart > 0 && /body\.ss dialog:not\(#ss-menue-blatt\):not\(\.scene-lightbox\) \{\s*width: 100%; max-width: none; max-height: 92dvh; margin: auto 0 0;[^}]*border-radius: var\(--ss-radius\) var\(--ss-radius\) 0 0;/.test(dblock)
+    && /::before \{\s*content: ''; display: block; width: 36px; height: 4px;/.test(dblock) && /:is\(\.cart-head, \.co-head\) \{\s*position: sticky; top: 0;/.test(dblock)
+    && /:is\(\.cart-head, \.co-head\) h2 \{[^}]*font: 300 24px\/1\.2 var\(--ss-jost\)/.test(dblock) && /> \.btn\[id\$="-close"\] \{[^}]*width: 44px; min-width: 44px; height: 44px; min-height: 44px;/.test(dblock)
+    && /:is\(\.btn-primary, \.btn-lg\) \{ min-height: var\(--ss-knopf\); \}/.test(dblock) && /select, textarea\) \{ width: 100%; min-width: 0; font-size: 16px; \}/.test(dblock)
+    && /body\.ss dialog label \{ font: 500 13px\/1\.4 var\(--ss-inter\);/.test(dblock),
+  'Dialoge am Handy: Bottom-Sheet (volle Breite, ≤ 92dvh, 2 px oben, Griff 36 × 4), Kopf klebt (Jost 300 24 px, Schließen 44 × 44), Hauptknopf 52 px, Felder 16 px, Beschriftung Inter 13/500');
+  check(/\.ci-qty button, body\.ss dialog \.ls-item-row \.ci-step button \{ width: 44px; height: 44px; \}/.test(dblock) && /\.ci-del \{ width: 44px; height: 44px;/.test(dblock)
+    && /\.ls-occ \.occ-chip \{ min-height: 44px; \}/.test(dblock) && /\.auth-forgot-link \{[^}]*min-height: 44px;/.test(dblock),
+  'Dialoge am Handy: Stepper, Papierkorb, Anlass-Chips, Textknöpfe ≥ 44 px');
+  check(/@media \(min-width: 701px\) and \(max-width: 980px\) \{\s*body\.ss dialog \{ margin: auto;/.test(dl) && dl.indexOf('@media (min-width: 701px) and (max-width: 980px)') < dstart,
+    'Dialoge 701–980 px unverändert mittig (Regel vor dem Handy-Block)');
+  // Modul ohne Fenster ladbar (node), Konstanten
+  // mobile.js (Reiter der App-Shell) liest beim Laden window.matchMedia — eine kleine Attrappe genügt; das Handy-Modul selbst greift erst in init() aufs DOM
+  const altFenster = globalThis.window;
+  globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {} }) };
+  const H = await import(pathToFileURL(path.join(ROOT, 'public/js/ss-handy-konfigurator.js')).href).catch((e) => ({ fehler: e }));
+  globalThis.window = altFenster;
+  check(!H.fehler && typeof H.init === 'function' && typeof H.reiterAngedocktUnten === 'function' && H.BEREIT === 'Im Konfigurator bereit' && /<svg class="ss-i"/.test(H.ICON?.download || ''),
+    'ss-handy-konfigurator.js lädt ohne Fenster (kein DOM-Zugriff beim Import), init/reiterAngedocktUnten exportiert', H.fehler?.message);
+}
+
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);
