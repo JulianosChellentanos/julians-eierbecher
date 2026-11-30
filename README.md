@@ -55,7 +55,46 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuha
 
 ### Desktop-Startseite: Designs, Sets, Suche, Uhren, FAQ
 
-(folgt)
+„Beliebte Designs“, Sets, Entdecken-Menü, Suche, die volle Galerie und „Mit formsam Geld verdienen“ am Desktop (`js/ss-designs.js`,
+`js/ss-suche.js`, `css/startseite-designs.css`), dazu die eigenen Seiten `/uhren` und `/faq` (`lib/seiten.js`).
+
+- **Beliebte Designs** (Platz „Meistgeliebte Designs“ des Entwurfs; Superlativ und „beliebt bei unseren Kund:innen“ wären ohne Herzen nicht
+  wahr): Karussell mit bis zu 8 freigegebenen Galerie-Entwürfen in der Reihenfolge der Galerie (`/api/galerie?sort=beliebt`: hervorgehoben →
+  Herzen → Bestellungen), Karten 290 px mit Pfeilen, Wischen (scroll-snap), ←/→/Pos1/Ende. Bild: Render des kuratierten Entwurfs (Team bilder,
+  `data-ss-szene="karte"`, `ss-bilder.js bildFuerKonfig`), sonst das Bild des Eintrags (KI-Bilder gekennzeichnet). **Keine Sterne** (es gibt
+  keine Bewertungen je Entwurf); statt dessen „formsam-Entwurf“/„von …“ und „N-mal bestellt“. Preis = genauer Preis der Konfiguration
+  (`pricing.js`, bei Aktion mit niedrigstem Preis der letzten 30 Tage), Farbpunkt = Farbe des Entwurfs, „+N“ = weitere bestellbare Farben im
+  Konfigurator. Herz, Detail-Dialog und Warenkorb laufen über `galerie.js` (gleiche Regeln: Herz nur angemeldet und bestätigt).
+- **Badges** nur, wenn sie stimmen: Label des Inhabers (Admin → Galerie-Entwürfe → Bearbeiten → „Label auf der Startseite“, z. B.
+  „Signature“) > „Bestseller“ (mindestens 5 gezählte Bestellungen und unter den 3 meistbestellten aller freigegebenen Entwürfe; nur, wenn die
+  ganze Galerie geladen ist) > „Neu“ (Entwurf aus der Community, vor höchstens 30 Tagen freigegeben — der Startbestand des Shops ist nicht neu)
+  > „Empfohlen“ (vom Inhaber hervorgehoben). Regeln: `BADGE` in `js/ss-designs.js`.
+- **Sets** (`#sets`, Admin → 🏠 Startseite → Sets): „Startbestand“ (`null`: Trio aus den ersten drei, Duo aus den nächsten zwei
+  formsam-Entwürfen nach der Reihenfolge-Zahl — stabil, ohne Label), „Eigene Sets“ (2–4 freigegebene Entwürfe, Name, Beschreibung, Label nur
+  wenn wahr, an/aus; höchstens 6) oder „Keine Sets“ (`[]`, Abschnitt aus). Ein Set mit weniger als zwei noch freigegebenen Entwürfen entfällt
+  im Shop. Preis = Summe der Positionen über `pricing.js linePrice` — Mengenrabatt nur je gleichem Design, wie im Warenkorb. „Set ansehen“
+  klappt die Teile auf (Einzelpreise, Detail-Dialog), „Set in den Warenkorb“ legt alle Positionen auf einmal ab — mit `galerieId` wie aus
+  der Galerie (unverändert bestellt zählt es für den Entwurf und seine Provision); Farbe nur auf Anfrage → „Farbe anfragen“, voller Warenkorb
+  → Hinweis statt halbem Set. Links die Szene des Sets (Team bilder, nur wenn alle Entwürfe kuratiert und unverändert sind), sonst die Bilder
+  der Entwürfe. Drei Vorteile, alle wahr: ein Klick für alle Vasen, jede einzeln anpassbar, einzeln gedruckt erst nach der Bestellung.
+- **Entdecken-Menü:** Entwürfe der Community, Formen & Oberflächen, So funktioniert es (`/faq#so-gehts`), Häufige Fragen, Über formsam,
+  „Mit formsam Geld verdienen“ (nur bei laufendem Programm), Design-Listen, Design-Code eingeben, Individuelles Angebot.
+- **Suche „Was suchst du?“** im Kopf, nur im Browser: Formen (Entwürfe der Formenwelt → in den Konfigurator), Oberflächen und Farben (im
+  Konfigurator wählen), Galerie-Entwürfe (Titel, Ersteller → Detail), häufige Fragen (`/faq#frage-N`), wichtige Seiten und Funktionen (Konto,
+  Warenkorb, Listen, Rechtsseiten …). combobox/listbox mit ↑/↓, Enter, Escape, Anzahl als Live-Region; nur Deutsch (keine Sprachumschaltung).
+- **Alle Entwürfe** (`/entwuerfe`, „Alle Designs ansehen“) und **Mit formsam Geld verdienen** am Desktop in der Gestaltung der Startseite
+  (gleiche Elemente und Skripte wie am Handy, nur andere Stile).
+- **`/uhren`** („Uhren. Coming soon.“): ein wahrer Satz („formsam arbeitet an Uhren aus dem 3D-Drucker.“), kein Bild, kein Preis, kein
+  Bestellen; „Gib mir Bescheid“ → `/#uhren-bescheid` öffnet das vorhandene Anfrageformular mit Anlass **`uhren`** (ohne Farbe und
+  Design-Code; Server: `ANFRAGE_ANLAESSE`, Admin → Anfragen „⌚ Uhren: Bescheid geben“, Meldung an den Shop, Datenschutzerklärung Abschnitt
+  Anfrageformular). Navigation „Uhren · Coming soon“ im Kopf und Fuß. Nicht in der Sitemap.
+- **`/faq`**: „So funktioniert es“ (drei Schritte aus `content.json steps`) und die Fragen aus `content.json faq` mit Ankern `#frage-N`,
+  Platzhalter wie im Shop (Lieferzeit inkl. „einzelne Farben länger“, Liefergebiet, Kontaktadresse), FAQPage-JSON-LD, in der Sitemap. Die
+  FAQ-JSON-LD der Startseite bleibt, solange `#faq-list` im HTML steht.
+- Beide Seiten: Startseiten-Look (Jost, hell, selbst gehostete Schriften), Kopf mit Bildzeichen und Navigation, Fuß mit allen Rechtsseiten,
+  funktionieren auch auf dem Handy; hinter dem Wartungstor wie die Startseite, Schutz-Kopfzeilen, ETag/Kompression, `/uhren/` → 301,
+  POST → 405; Service Worker: in `PAGE_PATHS` (Netz zuerst, offline die Offline-Seite).
+- Test: `node tools/test-startseite-designs.mjs` (Seiten, Label, Sets, Anfrage „uhren“, Wartung, Quelltext-Regeln für Karussell/Suche).
 
 ### Desktop-Startseite: Bewertungen, Siegel, Story, Aktion, Kontakt, Fuß
 

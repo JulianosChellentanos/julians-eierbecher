@@ -1,0 +1,216 @@
+#!/usr/bin/env node
+// formsam — Prüfung Desktop-Startseite, Team designs: „Beliebte Designs“ (Karussell), Sets (Datenmodell, Admin, Preis, Warenkorb),
+// Entdecken-Menü, Suche, Seiten /uhren („Coming soon“) und /faq, Anfrage-Anlass „uhren“, Label an Galerie-Entwürfen.
+//   node tools/test-startseite-designs.mjs   → Exit 0/1
+// Teil 1 ohne Server (lib/seiten.js, lib/galerie.js, lib/startseite.js, Dateien), Teil 2 mit eigener Shop-Instanz (DATA_DIR/ORDERS_DIR unter
+// tmp-tests/test-startseite-designs/, freier Port, Mail aus). Firmendaten sind erfunden. Die Browser-Logik (Karussell, Suche, Set in den
+// Warenkorb) prüft dieser Test über die Quelltexte und die Daten, die sie bekommt; das Verhalten im Browser steht im README (Bildschirmfotos).
+import net from 'node:net';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIR = path.join(ROOT, 'tmp-tests', 'test-startseite-designs');
+const DATA = path.join(DIR, 'data'), ORDERS = path.join(DIR, 'orders');
+const ADMIN = 'test-designs-admin';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let pass = 0, fail = 0;
+function check(ok, label, detail) {
+  if (ok) { pass++; console.log(`  ✓ ${label}`); return true; }
+  fail++; console.log(`❌ ${label}${detail !== undefined ? ` — ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.slice(0, 700) : ''}`);
+  return false;
+}
+const lies = (f) => readFileSync(path.join(ROOT, f), 'utf8');
+const sichtbarerText = (html) => html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ');
+const TON = /\b(beste[nrs]?|einzigartig\w*|perfekt\w*|meistgeliebt\w*|nachhaltig\w*|umweltfreundlich\w*|klimaneutral\w*|OVJU)\b/i;
+
+const Seiten = await import(path.join(ROOT, 'lib/seiten.js'));
+const G = await import(path.join(ROOT, 'lib/galerie.js'));
+const S = await import(path.join(ROOT, 'lib/startseite.js'));
+const T = await import(path.join(ROOT, 'lib/mail-templates.js'));
+
+// ---------------------------------------------------------------------------
+console.log('\n— Seiten /uhren und /faq (lib/seiten.js)');
+{
+  const werte = { lieferzeit: '6–9 Werktage', liefergebiet: 'Deutschland', kontaktMail: 'hallo@formsam.example' };
+  const a = Seiten.faqHtml('Es dauert <span data-lieferzeit>5–8 Werktage</span>. Frag über das <button type="button" class="linkbtn" data-anfrage="angebot">Anfrageformular</button> oder an <span data-kontakt-mail>die Adresse</span>. <a href="/widerruf">Widerruf</a> <a href="https://evil.example">x</a> <img src=x onerror=alert(1)> &amp; <b>fett</b>', werte);
+  check(a.includes('6–9 Werktage') && a.includes('<a href="/#angebot">Anfrageformular</a>') && a.includes('hallo@formsam.example') && a.includes('<a href="/widerruf">Widerruf</a>')
+    && !/<button|<img|onerror|https:\/\/evil|data-/.test(a) && a.includes('&amp;') && a.includes('<b>fett</b>'), 'FAQ-Antwort: Platzhalter wie im Shop, Anfrage-Knopf → Link, nur eigene Links, sonst kein HTML', a);
+  check(Seiten.faqText('<b>A</b> &amp; <a href="/x">B</a>', werte) === 'A & B', 'FAQ als reiner Text (JSON-LD)');
+  const u = Seiten.uhrenSeite({ base: 'https://www.formsam.example', zeichen: 'M0 0h10v10z', jahr: 2026 });
+  const ut = sichtbarerText(u);
+  check(/<h1[^>]*>Uhren\.<br>Coming soon\.<\/h1>/.test(u) && u.includes(Seiten.UHREN_SATZ) && u.includes('href="/#uhren-bescheid"') && /Gib mir Bescheid/.test(ut),
+    '/uhren: „Uhren – Coming soon“, ein wahrer Satz, „Gib mir Bescheid“ → Anfrageformular');
+  check(!/€|in den warenkorb|bestellen\b(?! kannst du sie noch nicht)/i.test(ut.replace('Bestellen kannst du sie noch nicht', '')) && !/<form|<img/.test(u), '/uhren: kein Preis, kein Kauf, keine Bilder von Uhren, die es nicht gibt');
+  check(/<title>Uhren – Coming soon · formsam<\/title>/.test(u) && u.includes('<link rel="canonical" href="https://www.formsam.example/uhren">') && u.includes('aria-current="page">Uhren'), '/uhren: Titel, Canonical, aktueller Menüpunkt');
+  const content = JSON.parse(lies('public/content.json'));
+  const f = Seiten.faqSeite({ faq: content.faq, schritte: content.steps, werte, base: 'https://www.formsam.example', zeichen: 'M0 0z', jahr: 2026 });
+  const ld = JSON.parse(f.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] || 'null');
+  check(ld?.['@type'] === 'FAQPage' && ld.mainEntity.length === content.faq.length && ld.mainEntity.every((q) => q.name && !/[<>]/.test(q.acceptedAnswer.text)), '/faq: FAQPage-JSON-LD mit allen Fragen, ohne HTML');
+  check(f.includes('id="so-gehts"') && content.faq.every((_, i) => f.includes(`id="frage-${i + 1}"`)) && f.includes('6–9 Werktage') && !/data-(lieferzeit|anfrage|kontakt)/.test(f),
+    '/faq: „So funktioniert es“ (#so-gehts), Anker je Frage (#frage-N), Lieferzeit eingesetzt, keine Shop-Platzhalter mehr');
+  // Tonalität: eigene Texte (die Antworten der FAQ kommen unverändert aus content.json, z. B. „am besten mit einem feuchten Tuch“)
+  const ohneAntworten = (html) => html.replace(/<div class="fragen">[\s\S]*?<\/section>/, '</section>');
+  for (const [name, html] of [['/uhren', u], ['/faq', f]]) {
+    const t = sichtbarerText(ohneAntworten(html));
+    check(!/\[[^\]]*\]/.test(t) && !TON.test(t) && /href="\/impressum"/.test(html) && /href="\/datenschutz"/.test(html) && /<html lang="de">/.test(html) && /color-scheme:light/.test(html)
+      && /url\(\/fonts\/jost-latin\.woff2\)/.test(html) && !/fonts\.googleapis|gstatic|cdn\./.test(html) && /<h1/.test(html) && (html.match(/<h1\b/g) || []).length === 1,
+    `${name}: eine h1, keine Platzhalter, Tonalität, Rechtliches im Fuß, hell, Jost selbst gehostet`);
+  }
+  const eigen = sichtbarerText(u) + sichtbarerText(ohneAntworten(f));
+  check(!/!/.test(eigen.replace(/&[a-z#0-9]+;/g, '')), 'eigene Texte der Seiten ohne Ausrufezeichen (Antworten der FAQ stammen aus content.json)');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Label, Sets, Anfrage-Anlass (lib/galerie.js, lib/startseite.js, lib/mail-templates.js)');
+{
+  check(G.labelAus('Signature').text === 'Signature' && G.labelAus('').text === '' && G.labelAus('x'.repeat(25)).error && G.labelAus('<b>').error && G.labelAus('www.x.de').error, 'Label: höchstens 24 Zeichen, ohne < > und Links, leer = keins');
+  const e = { id: 'AB34F6BB', code: 'X1', titel: 'T', ownerUserId: null, likes: 1, bestellt: 0, status: 'frei' };
+  check(!('label' in G.galerieOeffentlich(e)) && G.galerieOeffentlich({ ...e, label: 'Signature' }).label === 'Signature', 'öffentlich: label nur, wenn gesetzt');
+  const kur = [{ id: 'C', sort: 3 }, { id: 'A', sort: 1 }, { id: 'E', sort: 5 }, { id: 'B', sort: 2 }, { id: 'D', sort: 4 }];
+  check(S.startbestandSets(kur).map((s) => s.eintraege.join('')).join('|') === 'ABC|DE', 'Startbestand nach Reihenfolge des Admins (stabil, wechselt nicht mit Herzen)');
+  check(S.setsAus([{ id: 'set001', name: 'Duo', beschreibung: '', label: 'Neue Farben', eintraege: ['AB34F6BB', 'ZAZ4D599'] }])[0].label === 'Neue Farben'
+    && /Label/.test((() => { try { S.setsAus([{ id: 'set001', name: 'Duo', label: 'x'.repeat(31), eintraege: ['AB34F6BB', 'ZAZ4D599'] }]); return ''; } catch (err) { return err.message; } })()), 'Set: Label optional, höchstens 30 Zeichen');
+  const m = T.adminAnfrage({ anfrage: { id: 'AF-261129-AB12', at: '2026-11-29T10:00:00Z', anlass: 'uhren', farbe: null, name: 'Erika', email: 'erika@example.invalid', nachricht: 'Bitte Bescheid geben', code: null },
+    settings: { company: { name: 'formsam' }, mail: {} }, baseUrl: 'https://www.formsam.example' });
+  check(/Uhren/.test(m.subject) && /Bescheid geben, sobald es Uhren/.test(m.text), 'Meldung an den Shop nennt den Anlass „Uhren“');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Startseite (index.html, ss-designs.js, ss-suche.js, CSS, Admin, Service Worker)');
+{
+  const html = lies('public/index.html'), js = lies('public/js/ss-designs.js'), su = lies('public/js/ss-suche.js'), css = lies('public/css/startseite-designs.css');
+  const menue = html.slice(html.indexOf('id="ss-entdecken-menue"'), html.indexOf('</div>', html.indexOf('id="ss-entdecken-menue"')));
+  check(['href="/entwuerfe" data-ss-alle-designs>Entwürfe der Community', 'href="#gestalten">Formen &amp; Oberflächen', 'href="/faq#so-gehts">So funktioniert es', 'href="/faq">Häufige Fragen',
+    'href="#ss-story">Über formsam', '<li id="ss-d-menue-geld" hidden><a href="#geld-verdienen">Mit formsam Geld verdienen', 'data-open-lists', 'data-open-code="enter"', 'data-anfrage="angebot"'].every((x) => menue.includes(x)),
+  'Entdecken: Entwürfe, Formen & Oberflächen, So funktioniert es, FAQ, Über formsam, Geld verdienen (erst bei laufendem Programm), Listen, Code, Angebot');
+  const designs = html.slice(html.indexOf('<section class="ss-abschnitt ss-designs'), html.indexOf('</section>', html.indexOf('<section class="ss-abschnitt ss-designs')));
+  check(/id="ss-d-zurueck"[^>]*aria-label="Vorherige Designs"/.test(designs) && /id="ss-d-weiter"[^>]*aria-label="Weitere Designs"/.test(designs) && /href="\/entwuerfe" data-ss-alle-designs>Alle Designs ansehen/.test(designs)
+    && !TON.test(sichtbarerText(designs)), 'Karussell: Pfeile mit Namen, „Alle Designs ansehen“ → /entwuerfe, kein Superlativ („Beliebte Designs“ statt „Meistgeliebte“)');
+  check(/aria-roledescription="Karussell"/.test(js) && /aria-roledescription="Folie"/.test(js) && /ArrowLeft/.test(js) && /scroll-snap-type: x mandatory/.test(css) && /\/api\/galerie\?sort=beliebt/.test(js),
+    'Karussell: Rolle/Folien benannt, Pfeiltasten, Wischen (scroll-snap), Daten aus /api/galerie?sort=beliebt');
+  check(!/sterne|★/i.test(js.replace(/keine Sterne|Keine Sterne/g, '')) && /bestsellerMin: 5/.test(js) && /neuTage: 30/.test(js) && /e\.label/.test(js) && /'Empfohlen'/.test(js),
+    'Karten: keine Sterne; Badges nur aus echten Zahlen (Bestseller ≥ 5 Bestellungen + Rang, Neu ≤ 30 Tage) oder vom Inhaber (Label, hervorgehoben)');
+  check(/galerieHerz\(/.test(js) && /galerieDetail\(/.test(js) && /galerieZeile/.test(js) && /addToCart\(z\.zeile, \{ silent: true \}\)/.test(js) && /MAX_POSITIONEN/.test(js) && /linePrice/.test(js),
+    'Herz/Detail/Warenkorb über galerie.js (galerieId → Provision), Set-Preis über pricing.js linePrice, Platz im Warenkorb geprüft');
+  check(/role="option"/.test(su) && /aria-activedescendant/.test(su) && /aria-live/.test(su) && /'Escape'/.test(su) && /STUDIO_DESIGNS/.test(su) && /MUSTER_LABEL/.test(su) && /content\.json/.test(su) && /galerie\?\.\(\)/.test(su),
+    'Suche: combobox mit Optionen, aktivem Eintrag, Live-Anzahl, Escape; Formen, Oberflächen, Entwürfe, FAQ');
+  check(!/innerHTML = [^;]*\$\{(?!esc\(|t\.|i\b|treffer)/.test(su) && /esc\(t\.titel\)/.test(su), 'Suche: Titel aus Konten nur maskiert');
+  const gal = lies('public/js/galerie.js');
+  check(/export function galerieAnmelden/.test(gal) && /export function galerieZeile/.test(gal) && /'ovju:galerie-herz'/.test(gal) && /angemeldet\.get\(id\)/.test(gal), 'galerie.js: nur ergänzt (Anmelden fremder Einträge, Warenkorb-Zeile, Herz-Ereignis)');
+  check(/id: e\.id|galerieId: e\.id/.test(gal) && /galerieId: e\.id \} \};/.test(gal), 'Warenkorb-Zeile trägt galerieId wie eine Einzelbestellung aus der Galerie');
+  const ad = lies('public/js/admin/startseite-sets.js');
+  check(/startseiteTeil\(\{\s*schluessel: \['sets'\]/.test(ad) && /return \{ sets: null \}/.test(ad) && /return \{ sets: \[\] \}/.test(ad) && /esc\(e\.titel\)/.test(ad), 'Admin Sets: Startbestand (null), keine ([]), eigene; Titel maskiert');
+  const aj = lies('public/js/admin/admin.js');
+  check(/uhren: '⌚ Uhren: Bescheid geben'/.test(aj) && /id="ga-l-\$\{id\}" maxlength="24"/.test(aj), 'Admin: Anlass „Uhren“ in der Anfrageliste, Label im Galerie-Editor');
+  const an = lies('public/js/anfrage.js');
+  check(/anlass === 'uhren' \? 'uhren'/.test(an) && /#uhren-bescheid/.test(an) && /codeHolen = codeFest \|\| a === 'uhren' \? null/.test(an), 'Anfrageformular: Anlass „uhren“ über #uhren-bescheid, ohne Design-Code');
+  const sw = lies('public/sw.js');
+  check(/PAGE_PATHS = \[[^\]]*'\/uhren', '\/faq'\]/.test(sw) && /const VERSION = 'formsam-v5'/.test(sw), 'Service Worker: /uhren und /faq wie Rechtsseiten, VERSION bleibt v5');
+  check(/\.ss-d-herz \{[^}]*min-width: 44px; height: 44px/.test(css) && /\.ss-d-pfeil \{[^}]*width: 48px; height: 48px/.test(css), 'Ziele: Herz 44 px, Pfeile 48 px');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Shop-Instanz: /uhren, /faq, Anfrage „uhren“, Label, Sets');
+const listen = (srv) => new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv.address().port)));
+async function freePort() { const s = net.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; }
+let child = null, port = 0, logText = '';
+async function start() {
+  child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: DATA, ORDERS_DIR: ORDERS } });
+  child.stdout.on('data', (d) => { logText += d; });
+  child.stderr.on('data', (d) => { logText += d; if (/TypeError|ReferenceError|SyntaxError/.test(d)) console.log('   [server]', String(d).trim().slice(0, 400)); });
+  for (let i = 0; i < 120; i++) { try { const r = await fetch(`http://127.0.0.1:${port}/api/pricing`); if (r.ok) return; } catch { /* startet noch */ } await sleep(150); }
+  throw new Error(`Shop startet nicht:\n${logText.slice(-800)}`);
+}
+async function stop() { if (child) { const c = child; child = null; c.kill('SIGTERM'); await new Promise((r) => c.once('exit', r)); } }
+async function req(method, p, body, headers = {}) {
+  const h = { ...headers }; let data;
+  if (body !== undefined) { data = typeof body === 'string' ? body : JSON.stringify(body); h['content-type'] = 'application/json'; }
+  const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: h, body: data, redirect: 'manual' });
+  const text = await r.text();
+  let json = null; try { json = JSON.parse(text); } catch { /* kein JSON */ }
+  return { status: r.status, headers: Object.fromEntries(r.headers), text, json };
+}
+const admin = (method, p, body, h = {}) => req(method, p, body, { 'x-admin-key': ADMIN, ...h });
+const rev = async () => (await admin('GET', '/api/admin/data')).json?.settings?.rev;
+let ipN = 10;
+const neueIp = () => `198.51.100.${ipN++}`;
+
+async function main() {
+  rmSync(DIR, { recursive: true, force: true });
+  mkdirSync(DATA, { recursive: true }); mkdirSync(ORDERS, { recursive: true });
+  writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ adminKey: ADMIN, wartung: { aktiv: false },
+    company: { name: 'formsam', owner: 'Paula Probe', street: 'Probeweg 7', zip: '54321', city: 'Probstadt', country: 'Deutschland', email: 'firma@formsam.example', kleinunternehmer: true },
+    mail: { enabled: false, replyTo: 'hallo@formsam.example', publicUrl: 'https://www.formsam.example' }, shop: { lieferzeit: '6–9 Werktage', liefergebiet: 'Deutschland' } }, null, 2));
+  port = await freePort();
+  await start();
+  try {
+    let r = await req('GET', '/uhren', undefined, { accept: 'text/html' });
+    check(r.status === 200 && /text\/html/.test(r.headers['content-type']) && r.text.includes('Coming soon') && r.text.includes('href="/#uhren-bescheid"') && r.headers['x-content-type-options'] === 'nosniff'
+      && /frame-ancestors/.test(r.headers['content-security-policy'] || '') && r.headers.etag && r.text.includes('<link rel="canonical" href="https://www.formsam.example/uhren">'),
+    'GET /uhren: Seite mit Schutz-Kopfzeilen, ETag und Canonical der öffentlichen Adresse', { status: r.status, h: r.headers });
+    const etag = r.headers.etag;
+    check((await req('GET', '/uhren', undefined, { 'if-none-match': etag })).status === 304, '/uhren: 304 bei gleichem ETag');
+    r = await req('GET', '/uhren/');
+    check(r.status === 301 && r.headers.location === '/uhren', '/uhren/ → 301 /uhren');
+    check((await req('POST', '/uhren', {})).status === 405 && (await req('HEAD', '/faq')).status === 200, 'POST /uhren → 405, HEAD /faq → 200');
+    r = await req('GET', '/faq', undefined, { 'accept-encoding': 'gzip' });
+    check(r.status === 200 && r.text.includes('6–9 Werktage') && r.text.includes('hallo@formsam.example') && /"@type":"FAQPage"/.test(r.text) && !/data-anfrage/.test(r.text), 'GET /faq: Lieferzeit und Kontaktadresse aus den Einstellungen, FAQPage-JSON-LD');
+    const sm = (await req('GET', '/sitemap.xml')).text;
+    check(sm.includes('<loc>https://www.formsam.example/faq</loc>') && !sm.includes('/uhren'), 'Sitemap: /faq ja, /uhren (Coming soon) nicht');
+    check((await req('GET', '/uhrenx', undefined, { accept: 'text/html' })).status === 404 && (await req('GET', '/faq/x', undefined, { accept: 'text/html' })).status === 404, 'ähnliche Adressen bleiben 404');
+
+    // Anfrage „uhren“: ohne Farbe/Code gespeichert, Admin-Liste zeigt den Anlass
+    r = await req('POST', '/api/anfrage', { anlass: 'uhren', farbe: 'perlmutt', code: 'IRGENDWAS', name: 'Erika Beispiel', email: 'erika@example.invalid', nachricht: 'Bitte gib mir Bescheid.', benachrichtigen: true, website: '' }, { 'x-forwarded-for': neueIp() });
+    check(r.status === 200 && r.json?.ok, 'POST /api/anfrage mit Anlass „uhren“ → 200', r.json);
+    const liste = (await admin('GET', '/api/admin/anfragen')).json;
+    const u = (liste?.anfragen || liste?.liste || liste?.eintraege || []).find?.((x) => x.anlass === 'uhren');
+    check(u && u.farbe === null && u.code === null && u.benachrichtigen === false, 'Anfrage „uhren“ ohne Farbe und Design-Code in der Anfrageliste', liste);
+    check((await req('POST', '/api/anfrage', { anlass: 'uhrwerk', name: 'Erika', email: 'e@example.invalid', nachricht: 'x' }, { 'x-forwarded-for': neueIp() })).status === 400, 'unbekannter Anlass → 400');
+
+    // Label an Galerie-Entwürfen: Admin setzt/löscht, öffentlich nur gesetzt
+    const g = (await admin('GET', '/api/admin/galerie')).json;
+    const frei = (g?.eintraege || []).filter((x) => x.status === 'frei');
+    check(frei.length >= 5, 'Startbestand der Galerie vorhanden', frei.length);
+    r = await admin('POST', '/api/admin/galerie', { id: frei[0].id, aktion: 'bearbeiten', label: 'Signature' });
+    let pub = (await req('GET', '/api/galerie?anzahl=24')).json.eintraege;
+    check(r.status === 200 && pub.find((x) => x.id === frei[0].id)?.label === 'Signature' && pub.filter((x) => x.label).length === 1, 'Admin setzt Label → öffentlich nur an diesem Entwurf');
+    check((await admin('POST', '/api/admin/galerie', { id: frei[0].id, aktion: 'bearbeiten', label: '<b>' })).status === 400, 'Label mit < > → 400');
+    await admin('POST', '/api/admin/galerie', { id: frei[0].id, aktion: 'bearbeiten', label: '' });
+    pub = (await req('GET', '/api/galerie?anzahl=24')).json.eintraege;
+    check(!('label' in pub.find((x) => x.id === frei[0].id)), 'leeres Label entfernt es wieder');
+    await admin('POST', '/api/admin/galerie', { id: frei[1].id, aktion: 'bearbeiten', label: 'Signature' });
+    await stop(); await start();
+    pub = (await req('GET', '/api/galerie?anzahl=24')).json.eintraege;
+    check(pub.find((x) => x.id === frei[1].id)?.label === 'Signature', 'Label übersteht einen Neustart (galerie.json)');
+
+    // Sets: eigene speichern (2–4 Entwürfe), öffentlich mit Label und config; inaktiv/[] aus; null = Startbestand
+    const ids = frei.map((x) => x.id);
+    r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), startseite: { sets: [
+      { id: 'set00001', name: 'Paar', beschreibung: 'Zwei Vasen.', label: 'Neue Farben', eintraege: [ids[0], ids[1]], aktiv: true },
+      { id: 'set00002', name: 'Doppelt', beschreibung: '', label: '', eintraege: [ids[2], ids[2]], aktiv: true },
+      { id: 'set00003', name: 'Aus', beschreibung: '', label: '', eintraege: [ids[3], ids[4]], aktiv: false }] } });
+    let st = (await req('GET', '/api/startseite')).json;
+    check(r.status === 200 && st.sets.map((s) => `${s.name}:${s.eintraege.length}:${s.label}`).join('|') === 'Paar:2:Neue Farben|Doppelt:2:' && st.sets[0].eintraege.every((e) => e.config && e.code),
+      'eigene Sets: aktiv öffentlich mit Label und Konfiguration (Preis rechnet der Browser über pricing.js), inaktiv nicht', r.json?.error || st.sets);
+    r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), startseite: { sets: [{ id: 'set00001', name: 'Zu viel', eintraege: ids.slice(0, 5) }] } });
+    check(r.status === 400 && /^Set 1: 2 bis 4/.test(r.json?.error || ''), 'Set mit 5 Entwürfen → 400', r.json);
+    await admin('POST', '/api/admin/galerie', { id: ids[1], aktion: 'verstecken' });
+    st = (await req('GET', '/api/startseite')).json;
+    check(st.sets.length === 1 && st.sets[0].name === 'Doppelt', 'Set mit versteckt gesetztem Entwurf (nur noch 1) entfällt öffentlich', st.sets.map((s) => s.name));
+    r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), startseite: { sets: null } });
+    st = (await req('GET', '/api/startseite')).json;
+    check(r.status === 200 && st.sets.map((s) => s.name).join(',') === 'Trio,Duo' && st.sets.every((s) => s.label === ''), 'zurück zum Startbestand (null): Trio und Duo ohne Label');
+
+    // Wartungsmodus: /uhren und /faq hinter dem Tor wie die Startseite
+    r = await admin('POST', '/api/admin/settings', { wartung: { kennwort: 'pruef-kennwort-1', aktiv: true } });
+    const w1 = await req('GET', '/uhren', undefined, { accept: 'text/html' }), w2 = await req('GET', '/faq', undefined, { accept: 'text/html' });
+    check(r.status === 200 && w1.status === 503 && w2.status === 503, 'Wartungsmodus: /uhren und /faq → 503 (Wartungsseite)', [r.status, w1.status, w2.status]);
+  } finally { await stop(); }
+}
+try { await main(); } catch (err) { fail++; console.log('❌ Abbruch:', err?.stack || err); }
+console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
+process.exit(fail ? 1 : 0);
