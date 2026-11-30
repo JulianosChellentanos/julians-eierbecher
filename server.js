@@ -1219,7 +1219,8 @@ const galerieMein = (e) => ({
 async function galerieBildAuswahl() {
   const out = [];
   try { for (const f of (await readdir(path.join(PUBLIC, 'img', 'studio'))).filter((f) => /-700\.webp$/.test(f)).sort()) out.push(`/img/studio/${f}`); } catch { /* fehlt */ }
-  try { for (const f of (await readdir(path.join(PUBLIC, 'img', 'gallery'))).filter((f) => /^[\w.-]+\.(jpe?g|png|webp)$/i.test(f)).sort()) out.push(`/img/gallery/${f}`); } catch { /* fehlt */ }
+  // ohne Logos von Siegeln/Presse (Kategorie logo, Admin → Startseite) — die sind kein Bild eines Entwurfs
+  try { for (const f of (await readdir(path.join(PUBLIC, 'img', 'gallery'))).filter((f) => /^[\w.-]+\.(jpe?g|png|webp)$/i.test(f) && !/^logo-/.test(f)).sort()) out.push(`/img/gallery/${f}`); } catch { /* fehlt */ }
   return out;
 }
 /**
