@@ -29,6 +29,13 @@
       if (matchMedia('(max-width: 700px)').matches && (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches))) {
         document.documentElement.classList.add('dark');
       }
+      // Neu geladen, weil die Breite die 701-px-Grenze überschritten hat (Lade-Skript am Ende): Ziel für die Rückkehr (Konfigurator …);
+      // app.js stellt den gesicherten Entwurf dann ohne Hinweis wieder her — früh gelesen, bevor irgendein Modul läuft
+      try {
+        const w = JSON.parse(sessionStorage.getItem('ovju-fassungswechsel') || 'null');
+        sessionStorage.removeItem('ovju-fassungswechsel');
+        if (w && Date.now() - w.t < 30000) window.__fassungswechsel = { ziel: typeof w.ziel === 'string' ? w.ziel : null };
+      } catch { /* Speicher gesperrt – dann eben ohne */ }
     })();
   </script>
   <link rel="stylesheet" href="css/style.css">
@@ -1024,20 +1031,62 @@
 <dialog id="scene-lightbox" class="scene-lightbox" aria-label="Bild in groß"><button class="lightbox-close" aria-label="Bild schließen">✕</button><img alt=""><p></p></dialog>
 <script type="module" src="js/app.js"></script>
 <script src="/js/pwa.js" defer></script>
-<!-- 3D-Formenwelt (studio.js, lädt auf dem Handy mobile-home.js) nur bis 700 px — ab 701 px zeigt die neue Startseite sie nicht
-     (spart zwei WebGL-Szenen und Rechenzeit); Desktop-Startseite (startseite.js: Kopf, Fuß, Plätze, Team-Module ss-*.js) nur ab 701 px —
-     das Handy lädt davon nichts. Überschreitet die Breite die Grenze erst später (Handy quer gedreht, Fenster schmaler gezogen), lädt das
-     fehlende Modul dann einmal nach: Die CSS-Dateien wechseln per media-Attribut von selbst, ohne ihr Skript fehlten sonst Formwahl,
-     Warenkorb-Knopf und Menü der anderen Fassung. modulepreload im Kopf -->
+<!-- Zwei Fassungen, beim Laden nach der Breite gewählt: bis 700 px die Handy-Startseite (studio.js mit der 3D-Formenwelt, lädt
+     mobile-home.js), ab 701 px die Desktop-Startseite (startseite.js: Kopf, Fuß, Plätze, Team-Module ss-*.js) — keine lädt die andere.
+     Jede baut beim Laden um (mobile-home.js: Oberflächen-Katalog, Weiter-Knöpfe, Preisleiste, Linien-Icons statt Emoji; die Desktop-Module:
+     Plätze, Form-Kacheln, Texte ohne Emoji), und app.js, mobile.js, galerie.js, surface-story.js richten sich nach der Breite beim Laden.
+     Überschreitet die Breite die Grenze später (Handy gedreht, Fenster schmaler/breiter gezogen, Zoom), lädt die Seite deshalb neu,
+     statt Bausteine der einen Fassung in der anderen stehen zu lassen: 300 ms nach der letzten Änderung, nicht während ein Dialog oder die
+     Vollbild-Vorschau offen ist (dann beim Schließen) und nicht beim Drucken. Der Entwurf im Konfigurator bleibt (app.js sichert ihn,
+     auch beim Verlassen der Seite), Warenkorb und Anmeldung ohnehin; die Seite springt zurück an den Abschnitt, in dem man war
+     (Konfigurator, Entwürfe, Geld verdienen — die übrigen gibt es nur in einer Fassung), sonst nach oben. modulepreload im Kopf -->
 <script type="module">
-  const handy = matchMedia('(max-width: 700px)');
-  let studio = false, desktop = false;
-  const laden = () => {
-    if (handy.matches && !studio) { studio = true; import('/js/studio.js'); }
-    if (!handy.matches && !desktop) { desktop = true; import('/js/startseite.js'); }
+  const handy = matchMedia('(max-width: 700px)'), handyBeimLaden = handy.matches;
+  import(handyBeimLaden ? '/js/studio.js' : '/js/startseite.js');
+
+  // Abschnitt merken, solange die Seite noch in ihrer Fassung steht (nach dem Wechsel stimmen die Positionen nicht mehr)
+  const ZIELE = ['konfigurator', 'entwuerfe', 'geld-verdienen'];
+  let ziel = null, merkt = false;
+  const merken = () => {
+    merkt = false;
+    if (handy.matches !== handyBeimLaden) return;
+    const mitte = innerHeight / 2;
+    ziel = ZIELE.find((id) => { const el = document.getElementById(id), r = el?.getClientRects().length ? el.getBoundingClientRect() : null; return r && r.top <= mitte && r.bottom > mitte; }) || null;
   };
-  laden();
-  handy.addEventListener?.('change', laden);
+  addEventListener('scroll', () => { if (!merkt) { merkt = true; requestAnimationFrame(merken); } }, { passive: true });
+
+  let uhr = 0, druck = false;
+  const pruefen = () => {
+    clearTimeout(uhr);
+    uhr = setTimeout(() => {
+      if (handy.matches === handyBeimLaden || druck || document.querySelector('dialog[open], .stage-full')) return;
+      try { sessionStorage.setItem('ovju-fassungswechsel', JSON.stringify({ t: Date.now(), ziel })); } catch { /* ohne Rücksprung */ }
+      try { history.scrollRestoration = 'manual'; } catch { /* egal */ }
+      location.reload();
+    }, 300);
+  };
+  handy.addEventListener?.('change', pruefen);
+  addEventListener('resize', pruefen);                 // auch: Vollbild-Vorschau geschlossen (mobile.js meldet resize)
+  document.addEventListener('close', pruefen, true);   // ein Dialog geschlossen (close steigt nicht auf → Erfassungsphase)
+  addEventListener('beforeprint', () => { druck = true; });
+  addEventListener('afterprint', () => { druck = false; pruefen(); });
+
+  // nach einem solchen Neuladen: zurück an den gemerkten Abschnitt (Früh-Skript im <head> liest das Ziel), jetzt und noch einmal nach
+  // dem Laden der Bilder — außer man hat inzwischen selbst gescrollt
+  const wechsel = window.__fassungswechsel;
+  if (wechsel) {
+    let selbst = false;
+    for (const t of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(t, () => { selbst = true; }, { once: true, passive: true });
+    const hin = () => {
+      // Konfigurator am Desktop: gleich zu Vorschau und Schritten (die Überschrift darüber füllt ein Handy quer schon allein)
+      const el = wechsel.ziel === 'konfigurator' && !handyBeimLaden ? document.querySelector('#konfigurator .config-grid') : wechsel.ziel && document.getElementById(wechsel.ziel);
+      if (!selbst && el?.getClientRects().length) el.scrollIntoView({ block: 'start', behavior: 'instant' });   // style.css: html smooth
+    };
+    requestAnimationFrame(hin);
+    // die Höhe, an der man vorher stand, stellt der Browser nicht wieder her (scrollRestoration manual); danach wieder wie sonst
+    const fertig = () => { requestAnimationFrame(hin); setTimeout(() => { hin(); try { history.scrollRestoration = 'auto'; } catch { /* egal */ } }, 800); };
+    if (document.readyState === 'complete') fertig(); else addEventListener('load', fertig, { once: true });
+  }
 </script>
 <script type="module" src="/js/surface-story.js"></script>
 </body>

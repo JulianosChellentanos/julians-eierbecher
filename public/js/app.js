@@ -980,7 +980,9 @@ const entwurfDaten = () => ({ ...designConfig(), text: state.text, textColor: st
 const ENTWURF_FELDER = ['product', 'preset', 'height', 'width', 'rim', 'pattern', 'ribs', 'depth', 'twist', 'flow', 'flowWaves', 'text', 'textSize', 'textPos', 'textStyle', 'font', 'textColor', 'color', 'customPoints', 'saucer'];
 const entwurfSig = (c) => JSON.stringify(ENTWURF_FELDER.map((k) => (c?.[k] ?? null)));
 const entwurfLoeschen = () => { try { localStorage.removeItem(ENTWURF_KEY); } catch { /* gesperrt – egal */ } };
-const entwurfMerkenJetzt = debounce(() => {
+let entwurfOffen = false; // eine Änderung wartet noch aufs Sichern (600 ms)
+function entwurfSichern() {
+  entwurfOffen = false;
   if (!entwurfAn) return;
   const d = entwurfDaten(), sig = entwurfSig(d);
   if (hinweisStand && sig !== hinweisStand) versteckeEntwurfHinweis(); // weitergestaltet → Hinweis hat sich erledigt
@@ -1002,8 +1004,11 @@ const entwurfMerkenJetzt = debounce(() => {
     if (alt?.v === 1 && alt.cfg && entwurfSig(alt.cfg) === sig && (alt.von || null) === (entwurfVon || null)) { entwurfHier = true; return; }
   } catch { /* unlesbar → neu schreiben */ }
   try { localStorage.setItem(ENTWURF_KEY, JSON.stringify({ v: 1, t: Date.now(), cfg: d, ...(entwurfVon ? { von: entwurfVon } : {}) })); entwurfHier = true; } catch { /* privater Modus, Speicher voll – egal */ }
-}, 600);
-function entwurfMerken() { if (entwurfAn) entwurfMerkenJetzt(); }
+}
+const entwurfMerkenJetzt = debounce(entwurfSichern, 600);
+function entwurfMerken() { if (entwurfAn) { entwurfOffen = true; entwurfMerkenJetzt(); } }
+// Seite wird verlassen oder neu geladen (auch beim Wechsel über die 701-px-Grenze, index.html), bevor die 600 ms um sind: gleich sichern
+addEventListener('pagehide', () => { if (entwurfOffen) entwurfSichern(); });
 /** Gesicherter Entwurf { cfg, von } oder null — ein unlesbarer oder abgelaufener Stand wird dabei gelöscht */
 function entwurfLesen() {
   let d;
@@ -1026,6 +1031,8 @@ function entwurfWiederherstellen(code) {
   applyDesign(e.cfg, null, { still: true, von: e.von }).then((ok) => {
     if (ok === false) return;
     entwurfHier = true;
+    // nach einem Neuladen wegen der 701-px-Grenze (index.html: Handy gedreht, Fenster gezogen) ist es derselbe Besuch — kein Hinweis
+    if (window.__fassungswechsel) return;
     if (code) zeigeEntwurfHinweis('Dein letzter Entwurf ist wieder da.', 'Original-Design laden', () => originalLaden(code));
     else zeigeEntwurfHinweis('Dein letzter Entwurf ist wieder da.', 'Neu beginnen', () => zuruecksetzen('Neu begonnen.'));
   }).catch(() => {});

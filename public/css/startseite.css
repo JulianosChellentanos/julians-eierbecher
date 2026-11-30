@@ -43,6 +43,7 @@ body.ss {
   --ss-radius: 2px;
   --ss-knopf: 52px;             /* Knopfhöhe */
   --ss-kopf-h: 84px;            /* Kopfhöhe (klebt oben) */
+  --ss-kopf-oben: var(--ss-kopf-h);   /* was der klebende Kopf oben verdeckt (Abstand klebender Teile, Sprungziele); niedrige Fenster: 0 */
 
   /* Grundwerte der bestehenden Bausteine (Konfigurator, Dialoge) auf die neue Palette — nur hier, nur ab 701 px */
   --bg: #f6f3ee; --bg-soft: #efe9df; --card: #ffffff; --ink: #1c1b19; --ink-soft: #6c675f; --line: #e3ddd2;
@@ -64,8 +65,8 @@ body.ss:not(.ss-alle-designs) #entwuerfe { display: none !important; }
 /* ---------- Grundstile ---------- */
 body.ss .ss-raster { width: 100%; max-width: calc(var(--ss-breite) + 2 * var(--ss-rand)); margin-inline: auto; padding-inline: var(--ss-rand); }
 body.ss .ss-unsichtbar { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-body.ss .ss-anker { display: block; height: 0; scroll-margin-top: calc(var(--ss-kopf-h) + 8px); }
-body.ss :is(#konfigurator, #ss-designs, #sets, #ss-story, #ss-kontakt, #ss-bewertungen, #entwuerfe) { scroll-margin-top: var(--ss-kopf-h); }
+body.ss .ss-anker { display: block; height: 0; scroll-margin-top: calc(var(--ss-kopf-oben) + 8px); }
+body.ss :is(#konfigurator, #ss-designs, #sets, #ss-story, #ss-kontakt, #ss-bewertungen, #entwuerfe) { scroll-margin-top: var(--ss-kopf-oben); }
 body.ss .ss-i { width: 22px; height: 22px; flex: none; color: currentColor; }
 body.ss .ss-eyebrow { font: 500 12px/1.4 var(--ss-jost); text-transform: uppercase; letter-spacing: .22em; color: var(--ss-gedaempft); margin: 0 0 18px; }
 body.ss .ss-eyebrow-hell { color: rgba(255, 255, 255, .82); }
@@ -184,6 +185,14 @@ body.ss .ss-suche input:focus-visible { outline-offset: 6px; }
   body.ss .ss-suche { flex: 0 1 200px; width: auto; min-width: 150px; }
   body.ss .ss-suche input { width: 100%; }   /* sonst zählt die Grundbreite des Eingabefelds (≈ 160 px) als Mindestbreite und die Suche gibt nicht nach */
 }
+/* 1280–1399 px: eine Zeile, Navigation mittig zwischen Logo und Suche. Logo 129 + Navigation ≈ 607 + 4 Lücken (2,8vw) + rechter Block
+   (Suche + Konto + Warenkorb ≈ 112 + Suche) brauchten mit 32 px Spaltenabstand und 179-px-Suche ≈ 1235 px — mehr als die 1200 px
+   zwischen den 40-px-Rändern bei 1280 (der Warenkorb stand 5 px vor dem Fensterrand). Mit 24 px Spaltenabstand und einer Suche, die
+   bei 1280 auf 150 px schrumpft (wie unter 1280), bleiben bei 1280 ≈ 10 px Luft; der Rand hält 40 px */
+@media (min-width: 1280px) and (max-width: 1399px) {
+  body.ss .ss-kopf-in { column-gap: 24px; }
+  body.ss .ss-suche { width: clamp(150px, calc(14vw - 30px), 200px); }
+}
 body.ss .ss-suche-liste { position: absolute; top: calc(100% + 12px); right: 0; z-index: 70; width: 340px; max-height: 60vh; overflow: auto; margin: 0;
   padding: 8px 0; list-style: none; background: #fff; border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); }
 body.ss .ss-icon-knopf { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
@@ -239,9 +248,10 @@ body.ss .ss-fuss-zeile a { color: var(--ss-sekundaer); text-underline-offset: 3p
 body.ss .ss-zahlarten { display: flex; flex-wrap: wrap; gap: 8px; }
 body.ss .ss-zahlarten li { padding: 6px 12px; border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); font: 400 12px/1.3 var(--ss-inter); color: var(--ss-sekundaer); }
 
-/* ---------- Dialoge (Warenkorb, Kasse, Konto, Listen, Design-Code, Anfrage, Entwürfe) im Designsystem — nur ab 701 px ----------
-   Dieselben Dialoge wie am Handy (style.css, studio.css); hier nur Schrift, Ecken, Linien und Knöpfe: Überschriften Jost, 2 px Radius,
-   Rahmen statt Schatten, Hauptknöpfe 52 px in Versalien. Farbige Emoji vor den Überschriften entfernt js/startseite.js (ohneEmoji). */
+/* ---------- Dialoge (Warenkorb, Kasse, Bestätigung, Konto, Listen, Design-Code, Anfrage, Entwürfe) im Designsystem — nur ab 701 px ----------
+   Dieselben Dialoge wie am Handy (style.css, studio.css); hier Schrift, Ecken, Linien, Knöpfe, Links, Reiter und Pillen: Überschriften Jost,
+   alle Ecken 2 px (Bilder ohne), Rahmen statt Schatten, Hauptknöpfe 52 px in Versalien, Links in Tinte, Reiter und Auswahl wie Chips.
+   Die Texte (keine farbigen Emoji, keine Ausrufezeichen, Linien-Icon statt 🗑) richtet js/startseite.js dialoge() ein. */
 body.ss dialog { --serif: var(--ss-jost); border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); box-shadow: none; color: var(--ss-tinte); }   /* Preise, Ersparnis, Zähler: Jost statt Fraunces */
 body.ss dialog::backdrop { background: rgba(28, 27, 25, .5); backdrop-filter: none; }
 body.ss dialog :is(h2, h3) { font-family: var(--ss-jost); letter-spacing: 0; color: var(--ss-tinte); }
@@ -269,6 +279,50 @@ body.ss dialog label { color: var(--ss-sekundaer); font-weight: 500; }
 body.ss dialog :is(.pay-row, .dc-codebox, .co-summary, .note-box, .ls-new, .ls-item) { border-radius: var(--ss-radius); }
 body.ss dialog .confirm-icon { display: none; }   /* großes Emoji über Bestätigungen */
 body.ss dialog .price, body.ss dialog .order-total-row b { font-family: var(--ss-jost); font-weight: 400; }
+/* Farben der alten Gestaltung im Dialog auf die Palette: Terrakotta (--accent) wird Tinte, Warnungen im Rot-Braun der Druck-Ampel */
+body.ss dialog { --accent: var(--ss-tinte); --accent-dark: var(--ss-sekundaer); --accent-live: var(--ss-greige); --radius: var(--ss-radius); }
+body.ss dialog .warn-msg { color: #8f2f16 !important; }
+/* Ecken: alles eckig bis 2 px (Entwurf: „Alle Ecken eckig bis 2 px Radius. Bilder und Szenen haben keinen Radius“) — rund bleiben nur
+   Radio und Häkchen sowie Farbpunkte (.dot, der Punkt am Listen-Vorschaubild ist ::after) */
+body.ss dialog *:not(input[type="radio"], input[type="checkbox"], .dot) { border-radius: var(--ss-radius); }
+body.ss dialog :is(img, .ls-thumb, .ew-m-bild, .cart-item img) { border-radius: 0; }
+body.ss dialog #acc-verify { border-radius: var(--ss-radius) !important; }   /* auth.js setzt den Kasten „Bitte bestätige …“ mit Inline-Stil */
+body.ss dialog :is(button, input, select, textarea) { font-family: var(--ss-inter); }   /* sonst Schrift des Browsers (− und + im Warenkorb: Arial) */
+/* Links in Tinte, unterstrichen; Knöpfe, die Links sind (Rechnung ansehen, Als PDF), ohne Unterstrich */
+body.ss dialog :is(a:not(.btn), .linkbtn) { color: var(--ss-tinte); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+body.ss dialog :is(a:not(.btn), .linkbtn):hover { color: var(--ss-sekundaer); }
+body.ss dialog a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+/* Reiter (Anmelden / Konto anlegen) und Auswahl (Anlass einer Liste) wie Chips: 1 px Rahmen, aktiv 2 px in Tinte */
+body.ss dialog .seg { background: none; padding: 0; gap: 8px; }
+body.ss dialog .seg .pattern-btn, body.ss dialog .ls-occ .occ-chip {
+  min-height: 44px; padding: 0 16px; border: 1px solid var(--ss-rahmen); background: #fff; box-shadow: none; color: var(--ss-tinte);
+  font: 500 13px/1.2 var(--ss-jost); letter-spacing: .12em; text-transform: uppercase;
+}
+body.ss dialog .ls-occ .occ-chip { min-height: 40px; font: 400 14px/1.2 var(--ss-inter); letter-spacing: 0; text-transform: none; }
+body.ss dialog .seg .pattern-btn:is(.active, [aria-pressed="true"]), body.ss dialog .ls-occ .occ-chip:is(.active, [aria-pressed="true"]) {
+  border: 2px solid var(--ss-tinte); padding: 0 15px; background: #fff; box-shadow: none;
+}
+/* Umriss-Knöpfe wie im Designsystem (Jost 500, Versalien) — auch die kleinen im Code-Dialog und in Listen: 12 px mit etwas engerer
+   Laufweite, damit „Zu einer Liste hinzufügen“ & Co. in ihre Zeile passen (die Knopfzeile unten behält 13 px, .modal-btns) */
+body.ss dialog .btn-ghost { min-height: 44px; padding-inline: 20px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+body.ss dialog .ls-mine > p { grid-column: 1 / -1; }   /* „Noch keine Liste …“ über die ganze Breite statt in einer Rasterzelle */
+body.ss dialog .ls-grid { grid-template-columns: minmax(0, 1fr); }   /* Designs einer Liste untereinander: die Knöpfe in Versalien passen in eine Zeile */
+/* Pillen und Marken: Design-Code an der Position, Anlass, Rabatt — eckig, Linie statt rosa Fläche */
+body.ss dialog .ci-code { border: 1px solid var(--ss-rahmen); background: #fff; color: var(--ss-tinte); font: 500 12px/1.4 var(--ss-jost); letter-spacing: .1em; padding: 3px 8px; }
+body.ss dialog .ci-code:hover { border-color: var(--ss-tinte); }
+body.ss dialog .ls-occ-badge { background: var(--ss-greige); color: var(--ss-tinte); font: 500 11px/1.4 var(--ss-jost); letter-spacing: .12em; text-transform: uppercase; }
+body.ss dialog :is(.ci-off, .ew-badge) { background: var(--ss-tinte); color: #fff; }
+body.ss dialog :is(.ls-card-code, .co-summary em, #co-progress) { color: var(--ss-sekundaer); }
+body.ss dialog :is(.ls-card, .ls-item, .ls-new, .co-summary, .pay-row, .dc-codebox, .empf-zahlen) { background: #fff; border: 1px solid var(--ss-linie); box-shadow: none; }
+body.ss dialog .ls-card:hover { transform: none; border-color: var(--ss-tinte); }
+body.ss dialog .pay-row:has(input:checked) { border-color: var(--ss-tinte); background: #fff; }
+body.ss dialog :is(.ci-qty button, .ci-del) { border-color: var(--ss-rahmen); color: var(--ss-tinte); }
+body.ss dialog .ci-del { display: inline-flex; padding: 4px; opacity: .7; }
+body.ss dialog .ci-del .ss-i, body.ss dialog .ls-del .ss-i { width: 18px; height: 18px; }
+body.ss dialog :is(.ls-codebig, .ls-name-edit, .ls-title h2) { font-family: var(--ss-jost); font-weight: 400; }
+body.ss dialog summary { font-family: var(--ss-jost); font-weight: 500; }
+/* Toast (Bestätigungen wie „Liste gespeichert“): eckig, ohne Schatten */
+body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: var(--ss-tinte); color: #fff; font: 500 14px/1.4 var(--ss-inter); }
 
 /* ---------- Bewegung reduziert ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -303,6 +357,13 @@ body.ss dialog .price, body.ss dialog .order-total-row b { font-family: var(--ss
   body.ss .ss-usp-liste { flex-wrap: wrap; }
   body.ss .ss-usp-liste li { padding-inline: 14px; }
   body.ss .ss-suche { width: 150px; }
+}
+/* ---------- Niedrige Fenster (bis 500 px hoch: Handy quer, kleines Fenster) ----------
+   Der Kopf ist 84–116 px hoch; klebte er, blieben neben ihm, der klebenden Vorschau und der Preisleiste keine Zeile zum Bedienen (bei 844 × 390
+   10 px). Hier scrollt er mit; Sprungziele und klebende Teile richten sich nach --ss-kopf-oben (0). Konfigurator: startseite-konfigurator.css */
+@media (max-height: 500px) {
+  body.ss { --ss-kopf-oben: 0px; }
+  body.ss .ss-kopf { position: relative; }
 }
 
 /* Der alte Fuß (studio.css: „footer p, footer a, footer h4 { color … !important; font-size: 11px }“) darf den neuen nicht einfärben */

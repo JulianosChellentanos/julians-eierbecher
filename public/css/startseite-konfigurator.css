@@ -22,11 +22,12 @@ body.ss #konfigurator .config-grid {
   border: 0; border-radius: 0; background: none; box-shadow: none;
 }
 body.ss #konfigurator .config-grid > .mtabs, body.ss #konfigurator .panel .mtabs { display: none !important; }   /* alle Schritte zugleich */
+body.ss #konfigurator .config-grid { scroll-margin-top: calc(var(--ss-kopf-oben) + 24px); }   /* Rücksprung nach dem Wechsel über 701 px (index.html) */
 
 /* ---------- Live-Vorschau (links) ---------- */
 body.ss #konfigurator .stage:not(.stage-full) {
-  position: sticky; top: calc(var(--ss-kopf-h) + 24px); justify-self: center;
-  width: min(100%, calc((100vh - var(--ss-kopf-h) - 48px) * 608 / 700)); aspect-ratio: 608 / 700;
+  position: sticky; top: calc(var(--ss-kopf-oben) + 24px); justify-self: center;
+  width: min(100%, calc((100vh - var(--ss-kopf-oben) - 48px) * 608 / 700)); aspect-ratio: 608 / 700;
   height: auto; min-height: 0; max-height: none; border-radius: 0; box-shadow: none; overflow: hidden; background: var(--ss-wand-mitte);
   container: ss-k-buehne / inline-size;
 }
@@ -96,6 +97,15 @@ body.ss #konfigurator .stage.ss-k-klein .scene-chips { right: 68px; max-width: c
   body.ss #konfigurator .stage .scene-chips { left: 24px; right: auto; max-width: calc(100% - 48px); }
   body.ss #konfigurator .stage.ss-k-klein .scene-chips { max-width: calc(100% - 92px); }
   body.ss #konfigurator .stage .scene-chip { padding: 0 8px; }
+}
+
+/* Schmale Vorschau (unter 400 px: niedrige Fenster, Handy quer): Infoleiste zweizeilig — nebeneinander bräche die Zusammenfassung nach
+   dem ersten Wort ab („Flasche · …“) */
+@container ss-k-buehne (max-width: 399px) {
+  body.ss #konfigurator .ss-k-info { flex-direction: column; align-items: stretch; gap: 2px; left: 12px; right: 12px; bottom: 12px; padding: 8px 12px; }
+  body.ss #konfigurator .ss-k-vereinfacht { font-size: 12px; }
+  /* Bedien-Hinweis („Mit einem Finger drehen · zwei Finger zoomen“) bricht um, statt über den Rand der Vorschau zu laufen */
+  body.ss #konfigurator .stage .stage-hint { width: max-content; max-width: calc(100% - 32px); white-space: normal; text-align: center; }
 }
 
 /* ---------- Auswahl (rechts) ---------- */
@@ -325,7 +335,7 @@ body.ss #konfigurator .m-reset-row .linkbtn { min-height: 36px; padding: 0; font
 body.ss #konfigurator .panel > .angebot-zeile { order: 1; margin-top: -20px; text-align: left; }
 
 /* Fokus per Tastatur nicht unter dem Kopf bzw. der Preisleiste (eine Spalte: auch nicht unter der klebenden Vorschau, siehe unten) */
-body.ss #konfigurator .panel :is(a, button, input, select, [tabindex]) { scroll-margin: calc(var(--ss-kopf-h) + 16px) 0 96px; }
+body.ss #konfigurator .panel :is(a, button, input, select, [tabindex]) { scroll-margin: calc(var(--ss-kopf-oben) + 16px) 0 96px; }
 /* Kompakte Preisleiste: klebt unten, solange der Konfigurator zu sehen ist und der Preisbereich nicht (js/ss-konfigurator.js, .ss-k-an) */
 body.ss #konfigurator .cta-mini { display: block; position: sticky; bottom: 0; height: 0; margin: -36px 0 0; z-index: 8; pointer-events: none; }
 body.ss #konfigurator .cta-mini-in {
@@ -365,10 +375,31 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   body.ss #konfigurator .ss-k-kopf { margin-bottom: 40px; }
   body.ss #konfigurator .config-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   body.ss #konfigurator .stage:not(.stage-full) {
-    top: var(--ss-kopf-h); z-index: 7; width: 100%; aspect-ratio: auto; height: clamp(300px, 42vh, 460px);
+    top: var(--ss-kopf-oben); z-index: 7; width: 100%; aspect-ratio: auto; height: clamp(300px, 42vh, 460px);
   }
   body.ss #konfigurator .stage .stage-print { top: 72px; }
   body.ss #konfigurator .stage .stage-foto { top: 72px; }
   body.ss #konfigurator .stage .stage-hint, body.ss #konfigurator .stage .sb-pill { bottom: 96px; }
-  body.ss #konfigurator .panel :is(a, button, input, select, [tabindex]) { scroll-margin-top: calc(var(--ss-kopf-h) + clamp(300px, 42vh, 460px) + 16px); }
+  body.ss #konfigurator .panel :is(a, button, input, select, [tabindex]) { scroll-margin-top: calc(var(--ss-kopf-oben) + clamp(300px, 42vh, 460px) + 16px); }
+}
+
+/* ---------- Niedrige Fenster (bis 500 px hoch: Handy quer, kleines Fenster) ----------
+   Der Kopf klebt hier nicht (startseite.css, --ss-kopf-oben 0). Die Vorschau klebt nur in ihrer eigenen Spalte, so hoch wie das Fenster
+   abzüglich 2 × 24 px — sie verdeckt die Schritte nie. Bis 860 px Breite (sonst eine Spalte mit der Vorschau oben, die bei 390 px Höhe das
+   ganze Fenster füllte) stehen deshalb auch hier Vorschau und Schritte nebeneinander: die Vorschau so breit, wie ihre Höhe es verlangt,
+   die Schritte im Rest (844 × 390: 297 + 467 px, 740 × 360: 271 + 389 px — so breit wie die Schritte eines 861-px-Tablets). Die
+   Preisleiste wird flacher (≈ 64 statt 82 px). */
+@media (max-height: 500px) {
+  body.ss #konfigurator .cta-mini-in { padding: 8px 0 10px; }
+  body.ss #konfigurator .cta-mini .price { font-size: 22px; }
+  body.ss #konfigurator .cta-mini .btn-primary { min-height: 44px; padding-inline: 24px; }
+  body.ss #konfigurator .panel :is(a, button, input, select, [tabindex]) { scroll-margin: 16px 0 80px; }
+}
+@media (max-width: 860px) and (max-height: 500px) {
+  body.ss #konfigurator .config-grid { grid-template-columns: auto minmax(0, 1fr); gap: 32px; }
+  body.ss #konfigurator .stage:not(.stage-full) {
+    top: 24px; z-index: auto; width: calc((100vh - 48px) * 608 / 700); height: auto; aspect-ratio: 608 / 700;
+  }
+  body.ss #konfigurator .stage .stage-print, body.ss #konfigurator .stage .stage-foto { top: 76px; }
+  body.ss #konfigurator .stage .stage-hint, body.ss #konfigurator .stage .sb-pill { bottom: 112px; }
 }

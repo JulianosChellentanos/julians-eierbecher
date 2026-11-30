@@ -3,7 +3,7 @@
    (#ss-aktion), „formsam bei dir zuhause“ bzw. „Zuhause bei formsam“ (#ss-zuhause), Kontakt (#ss-kontakt), Fuß-Feinschliff (#ss-fuss). Inhalte: js/ss-vertrauen.js.
    Nur ab 701 px (media im link-Tag). Eigene Klassen mit Präfix ss-t-. */
 
-body.ss :is(#ss-aktion, #ss-siegel, #ss-zuhause) { scroll-margin-top: var(--ss-kopf-h); }
+body.ss :is(#ss-aktion, #ss-siegel, #ss-zuhause) { scroll-margin-top: var(--ss-kopf-oben); }
 
 /* ---------- Aktionsleiste: eine Leiste für Aktion, Code und neutralen Satz ---------- */
 /* Das Gerüst blendet .ss-leiste bei laufender Aktion aus und zeigt #aktion-bar (aktion.js) — hier zeigt .ss-leiste die Aktion selbst

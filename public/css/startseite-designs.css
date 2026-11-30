@@ -53,7 +53,7 @@ body.ss .ss-d-weitere { color: var(--ss-gedaempft); }
 body.ss .ss-d-sets { grid-template-columns: minmax(0, 608px) minmax(0, 1fr); align-items: center; }
 /* ein Set aufgeklappt: Bild bleibt oben stehen (springt nicht mit), klebt beim Lesen der Teile unter dem Kopf */
 body.ss .ss-d-sets.ss-d-offen { align-items: start; }
-body.ss .ss-d-sets.ss-d-offen .ss-d-sets-bild { position: sticky; top: calc(var(--ss-kopf-h) + 24px); }
+body.ss .ss-d-sets.ss-d-offen .ss-d-sets-bild { position: sticky; top: calc(var(--ss-kopf-oben) + 24px); }
 body.ss .ss-d-sets-bild { width: 100%; max-width: 608px; }
 body.ss .ss-d-sets-szene { width: 100%; aspect-ratio: 608 / 560; --ss-tisch: 18%; }
 body.ss .ss-d-collage { position: relative; display: grid; gap: 2px; width: 100%; aspect-ratio: 608 / 560; background: var(--ss-linie); overflow: hidden; }
@@ -165,6 +165,9 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
 
 /* ---------- Laptop und Tablet ---------- */
 @media (max-width: 1279px) {
+  /* zwei gleich breite Spalten statt Szene 608 px: sonst bliebe dem Text bei 1024 px nur 304 px (Beschreibung fünfzeilig, Abschnitt
+     ≈ 930 statt ≈ 720 px hoch); die Szene behält ihr Seitenverhältnis */
+  body.ss .ss-d-sets { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   body.ss .ss-d-vorteile { grid-template-columns: 1fr; gap: 14px; }
   /* Set-Zeile: „Set ansehen“ in eine eigene Zeile unter Name und Preis (sonst wird die Beschreibung sehr schmal) */
   body.ss .ss-d-set-zeile { grid-template-columns: 80px minmax(0, 1fr) auto; row-gap: 4px; }

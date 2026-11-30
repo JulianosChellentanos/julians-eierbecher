@@ -264,12 +264,13 @@ function kaufLeiste() {
     mini.inert = !an;
     mini.setAttribute('aria-hidden', String(!an));
   };
-  // Oben verdeckt der klebende Kopf — in der einspaltigen Fassung (Tablet hochkant) zusätzlich die klebende Vorschau darüber
+  // Oben verdeckt der klebende Kopf — in der einspaltigen Fassung (Tablet hochkant) zusätzlich die klebende Vorschau darüber. In niedrigen
+  // Fenstern (bis 500 px hoch: Handy quer) klebt der Kopf nicht (--ss-kopf-oben 0) und die Vorschau steht neben den Schritten
   const stage = $('#konfigurator .stage');
   let io = null, oben = -1;
   const beobachten = () => {
-    const kopf = parseInt(getComputedStyle(document.body).getPropertyValue('--ss-kopf-h'), 10) || 84;
-    const neu = kopf + (matchMedia('(max-width: 860px)').matches && stage ? stage.offsetHeight : 0);
+    const kopf = parseInt(getComputedStyle(document.body).getPropertyValue('--ss-kopf-oben'), 10);
+    const neu = (Number.isFinite(kopf) ? kopf : 84) + (matchMedia('(max-width: 860px) and (min-height: 501px)').matches && stage ? stage.offsetHeight : 0);
     if (neu === oben) return;
     oben = neu;
     io?.disconnect();

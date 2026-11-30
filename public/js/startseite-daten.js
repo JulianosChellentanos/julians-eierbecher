@@ -43,3 +43,35 @@ export function ohneEmoji(el) {
   new MutationObserver(weg).observe(el, { childList: true, characterData: true, subtree: true });
   weg();
 }
+
+// Emoji im ganzen Text (Dialoge, js/startseite.js dialoge): Emoji-Darstellung, alles aus dem Emoji-Block ab U+1F000 (auch 🗑 und 👁 ohne
+// Variantenwähler) und jedes Bildzeichen mit FE0F — samt Hautton und ZWJ-Folgen. Typografische Zeichen ohne FE0F bleiben (↗ ↩ ↔ ⬇ ♥ © ✳).
+const EMOJI = '(?:\\p{Emoji_Presentation}|[\\u{1F000}-\\u{1FAFF}]|\\p{Extended_Pictographic}\\uFE0F)(?:\\uFE0F|[\\u{1F3FB}-\\u{1F3FF}]|\\u200D(?:\\p{Emoji_Presentation}|[\\u{1F000}-\\u{1FAFF}]|\\p{Extended_Pictographic})\\uFE0F?)*';
+const EMOJI_MIT_RAUM = new RegExp(`(\\s*)(?:${EMOJI})+(\\s*)`, 'gu');
+/**
+ * Text ohne farbige Emoji (reine Funktion, auch für die Prüfung): am Anfang samt folgendem Leerraum („🔖 UNX-5HB“ → „UNX-5HB“), am Ende
+ * samt vorangehendem („… an. 🎉“ → „… an.“), dazwischen bleibt ein Leerzeichen („· 🍽️ Untersetzer“ → „· Untersetzer“). Leerraum vor bzw.
+ * nach dem Textknoten bleibt (Abstand zum Nachbarelement).
+ */
+export function textOhneEmoji(t) {
+  return String(t).replace(EMOJI_MIT_RAUM, (m, vor, nach, pos, ganz) => {
+    const anfang = pos === 0, ende = pos + m.length === ganz.length;
+    if (anfang && ende) return vor || nach ? ' ' : '';
+    if (anfang) return vor;
+    if (ende) return nach;
+    return vor || nach ? ' ' : '';
+  });
+}
+/**
+ * Keine Ausrufezeichen (Tonalität des Entwurfs: „klar, ruhig, kurz. Keine Ausrufezeichen“): am Satzende ein Punkt („Bestellung
+ * eingegangen!“ → „…eingegangen.“, „Danke! Ich melde mich …“ → „Danke. Ich melde mich …“), in einer Knopfbeschriftung entfällt es.
+ * Was in „…“ steht (Titel, Listen- und Anzeigenamen der Kundschaft), bleibt unverändert.
+ */
+export function textOhneAusruf(t, knopf = false) {
+  const teile = String(t).split(/(„[^“]*“)/);
+  return teile.map((teil, i) => {
+    if (i % 2) return teil;
+    if (knopf && i === teile.length - 1) teil = teil.replace(/([\p{L}\p{N})])!+(\s*)$/u, '$1$2');
+    return teil.replace(/([\p{L}\p{N})])!+(?=\s|$)/gu, '$1.');
+  }).join('');
+}
