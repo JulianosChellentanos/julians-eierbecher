@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// formsam — Prüfung Desktop-Startseite (Neugestaltung ab 701 px): Datenmodell settings.startseite (lib/startseite.js), Prüfung in
-// POST /api/admin/settings, Auslieferung GET /api/startseite, Gerüst in public/index.html und den Startseiten-Dateien.
+// formsam — Prüfung Startseite (Neugestaltung, eine Gestaltung für alle Breiten): Datenmodell settings.startseite (lib/startseite.js),
+// Prüfung in POST /api/admin/settings, Auslieferung GET /api/startseite, Gerüst in public/index.html und den Startseiten-Dateien
+// (Ladeweg, Desktop unverändert, Handy-Gerüst: Token, Leiste, Kopf mit Menü-Blatt und Suche, statische Hero-Szene, USP, Fuß).
 //   node tools/test-startseite.mjs   → Exit 0/1
 // Teil 1 ohne Server (Regeln in lib/startseite.js, Dateien), Teil 2 mit eigener Shop-Instanz (DATA_DIR/ORDERS_DIR unter
 // tmp-tests/test-startseite/, freier Port, Mail aus). Firmendaten sind erfunden.
@@ -82,38 +83,67 @@ console.log('\n— Regeln (lib/startseite.js)');
 console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
 {
   const html = lies('public/index.html'), style = lies('public/css/style.css'), ss = lies('public/css/startseite.css'), sw = lies('public/sw.js');
+  // Block „Dialoge“ liegt seit dem Handy-Gerüst in einer eigenen Datei (direkt nach startseite.css geladen)
+  const sdl = lies('public/css/startseite-dialoge.css');
   // Desktop-Container (eingerückt in <main>, .nur-desktop) in der Reihenfolge des Entwurfs; die alten Abschnitte (Spalte 0) bleiben für das Handy
   const ids = [...html.matchAll(/<(?:section|div|footer|header)\b[^>]*\bid="(ss-[a-z-]+|sets|gestalten|konfigurator)"/g)].map((m) => m[1]);
   const soll = ['ss-leiste', 'ss-kopf', 'ss-hero', 'gestalten', 'konfigurator', 'ss-kacheln', 'ss-designs', 'ss-alle-designs-platz', 'sets', 'ss-bewertungen', 'ss-siegel', 'ss-banner', 'ss-story', 'ss-geld-platz', 'ss-aktion', 'ss-zuhause', 'ss-kontakt', 'ss-fuss'];
   const reihe = ids.filter((x) => soll.includes(x));
   check(reihe.join(',') === soll.join(','), 'Desktop-Abschnitte in der festen Reihenfolge des Entwurfs (Konfigurator an Position 5 nach Leiste, Kopf, Hero, USP)', reihe);
   check(/<section class="ss-usp nur-desktop"/.test(html) && html.indexOf('class="ss-usp') < html.indexOf('id="gestalten"') && html.indexOf('id="ss-hero"') < html.indexOf('class="ss-usp'), 'USP-Leiste zwischen Hero und Konfigurator');
-  check(/@media \(max-width: 700px\) \{ \.nur-desktop \{ display: none !important; \} \}/.test(style), 'Desktop-Bausteine auf dem Handy aus (style.css)');
-  check([...html.matchAll(/<link rel="stylesheet" href="css\/startseite[^"]*\.css"([^>]*)>/g)].every((m) => /media="\(min-width: 701px\)"/.test(m[1])) && /startseite-konfigurator\.css/.test(html), 'Startseiten-Styles nur ab 701 px');
-  // Fassung je Breite beim Laden; überschreitet die Breite die Grenze später (Handy gedreht, Fenster gezogen), lädt die Seite neu —
-  // Prüfungsbefund: vorher lud das fehlende Modul nach, die Umbauten der anderen Fassung (Oberflächen-Katalog, Weiter-Knöpfe …) blieben stehen
-  const lader = html.slice(html.indexOf("const handy = matchMedia('(max-width: 700px)')"), html.indexOf('</script>', html.indexOf("const handy = matchMedia('(max-width: 700px)')")));
-  check(/const handy = matchMedia\('\(max-width: 700px\)'\), handyBeimLaden = handy\.matches;\s*import\(handyBeimLaden \? '\/js\/studio\.js' : '\/js\/startseite\.js'\);/.test(lader)
-    && !/<script type="module" src="\/js\/(studio|startseite)\.js">/.test(html), 'je Fassung genau ein Modul: 3D-Formenwelt (studio.js → mobile-home.js) bis 700 px, startseite.js ab 701 px');
+  // Handy-Gerüst: die neue Gestaltung gilt auf allen Breiten — Umstellung der früheren Prüfungen „Handy unverändert“ (gewollt, handy-plan.md)
+  check(!/\.nur-desktop \{ display: none/.test(style) && /@media \(min-width: 701px\) \{ body\.ss \.ss-nur-handy \{ display: none !important; \} \}/.test(ss)
+    && /@media \(max-width: 700px\) \{[\s\S]*body\.ss \.ss-ab-701 \{ display: none !important; \}/.test(ss),
+  'Bausteine der neuen Gestaltung auch am Handy sichtbar (keine .nur-desktop-Sperre mehr); .ss-nur-handy ab 701 px aus, .ss-ab-701 bis 700 px aus');
+  const links = [...html.matchAll(/<link rel="stylesheet" href="css\/([^"]+)"([^>]*)>/g)].map((m) => [m[1], m[2]]);
+  const ssLinks = links.filter(([f]) => f.startsWith('startseite'));
+  check(ssLinks.map(([f]) => f).join(',') === 'startseite.css,startseite-dialoge.css,startseite-szenen.css,startseite-konfigurator.css,startseite-designs.css,startseite-vertrauen.css'
+    && ssLinks.every(([, a]) => !/media=/.test(a)) && !links.some(([f]) => f === 'mobile.css'),
+  'Startseiten-Styles ohne media für alle Breiten, startseite-dialoge.css direkt nach startseite.css; mobile.css nicht mehr verlinkt', links);
+  const kopfHtml = html.slice(0, html.indexOf('</head>'));
+  check(/<link rel="preload" href="fonts\/jost-latin\.woff2" as="font" type="font\/woff2" crossorigin>/.test(kopfHtml) && /<link rel="modulepreload" href="\/js\/startseite\.js">/.test(kopfHtml)
+    && /<link rel="modulepreload" href="\/js\/ss-bilder\.js">/.test(kopfHtml) && !/modulepreload" href="\/js\/(studio|mobile-home)\.js"/.test(kopfHtml)
+    && /<link rel="preload" href="fonts\/fraunces-latin\.woff2" as="font" type="font\/woff2" crossorigin media="\(min-width: 701px\)">/.test(kopfHtml),
+  'Vorladen für alle Breiten: Jost, startseite.js, ss-bilder.js; keine Preloads der alten Handy-Seite; Fraunces nur noch ab 701 px (am Handy nicht im kritischen Pfad)');
+  check(/<meta name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover, interactive-widget=resizes-visual">/.test(kopfHtml)
+    && ![ss, sdl, lies('public/css/startseite-konfigurator.css'), lies('public/css/startseite-szenen.css'), lies('public/css/startseite-designs.css'), lies('public/css/startseite-vertrauen.css')]
+      .some((c) => /@media[^{]*max-height: 500px/.test(c.replace(/@media \(min-width: 701px\)[^{]*max-height: 500px/g, ''))),
+  'Handy-Weiche nur über die Breite: Regeln für niedrige Fenster erst ab 701 px (die Bildschirmtastatur kippt ein Handy nicht), interactive-widget=resizes-visual');
+  // Eine Gestaltung: der Lader importiert immer startseite.js; überschreitet die Breite die 701-px-Grenze, lädt die Seite trotzdem neu —
+  // die Bedienung des Konfigurators (Reiter am Handy, alle Schritte ab 701 px) und die Vorschau-Einstellungen werden beim Laden gewählt
+  const lader = html.slice(html.indexOf("import('/js/startseite.js');"), html.indexOf('</script>', html.indexOf("import('/js/startseite.js');")));
+  check(/^import\('\/js\/startseite\.js'\);\s*const handy = matchMedia\('\(max-width: 700px\)'\), handyBeimLaden = handy\.matches;/.test(lader)
+    && !/<script[^>]+src="\/?js\/(studio|startseite|mobile-home|surface-story)\.js"/.test(html) && !/import\([^)]*studio\.js/.test(html),
+  'ein Modul für alle Breiten: startseite.js (kein studio.js, mobile-home.js, surface-story.js mehr in index.html)');
   check(/if \(handy\.matches === handyBeimLaden \|\| druck \|\| document\.querySelector\('dialog\[open\], \.stage-full'\)\) return;/.test(lader) && /location\.reload\(\);/.test(lader)
     && /\}, 300\);/.test(lader) && /addEventListener\('resize', pruefen\)/.test(lader) && /document\.addEventListener\('close', pruefen, true\)/.test(lader) && /addEventListener\('afterprint'/.test(lader)
     && !/import\('\/js\/studio\.js'\); \}/.test(lader),
   'Wechsel über 701 px: Seite lädt neu (300 ms nach der letzten Änderung, nicht bei offenem Dialog/Vollbild — dann beim Schließen —, nicht beim Drucken)');
-  check(/sessionStorage\.setItem\('ovju-fassungswechsel', JSON\.stringify\(\{ t: Date\.now\(\), ziel \}\)\)/.test(lader) && /const ZIELE = \['konfigurator', 'entwuerfe', 'geld-verdienen'\];/.test(lader)
+  check(/sessionStorage\.setItem\('ovju-fassungswechsel', JSON\.stringify\(\{ t: Date\.now\(\), ziel \}\)\)/.test(lader)
+    && /const ZIELE = \['ss-hero', 'konfigurator', 'ss-kacheln', 'ss-designs', 'entwuerfe', 'sets', 'ss-bewertungen', 'ss-siegel', 'ss-banner', 'ss-story',\s*'geld-verdienen', 'ss-aktion', 'ss-zuhause', 'ss-kontakt', 'ss-fuss'\];/.test(lader)
     && /if \(handy\.matches !== handyBeimLaden\) return;/.test(lader) && /sessionStorage\.getItem\('ovju-fassungswechsel'\)/.test(html.slice(0, html.indexOf('</head>')))
     && /scrollIntoView\(\{ block: 'start', behavior: 'instant' \}\)/.test(lader),
-  'nach dem Neuladen zurück an den Abschnitt (Konfigurator, Entwürfe, Geld verdienen), gemerkt solange die Seite noch in ihrer Fassung stand');
+  'nach dem Neuladen zurück an den Abschnitt (jetzt jeder Abschnitt — es gibt alle in beiden Fassungen), gemerkt solange die Seite noch in ihrer Fassung stand');
   const app = lies('public/js/app.js');
   check(/addEventListener\('pagehide', \(\) => \{ if \(entwurfOffen\) entwurfSichern\(\); \}\);/.test(app) && /const entwurfMerkenJetzt = debounce\(entwurfSichern, 600\);/.test(app)
     && /if \(window\.__fassungswechsel\) return;\s*if \(code\) zeigeEntwurfHinweis/.test(app),
   'Entwurf übersteht das Neuladen (beim Verlassen sofort gesichert), danach ohne „Dein letzter Entwurf ist wieder da.“');
   const sj = lies('public/js/startseite.js');
-  check(/document\.createComment\(`Platz am Handy: #\$\{el\.id\}`\)/.test(sj) && /desktop\.addEventListener\?\.\('change', ordnen\)/.test(sj),
-    '#entwuerfe/#geld-verdienen kommen unter 701 px an ihre Handy-Stelle zurück, solange ein Dialog das Neuladen aufschiebt');
-  check(/matchMedia\('\(max-width: 700px\)'\)\.matches && \(t === 'dark'/.test(html) && /color-scheme: light/.test(ss), 'kein Dunkelmodus ab 701 px (Früh-Skript nur bis 700 px)');
+  const plaetzeFn = sj.slice(sj.indexOf('function plaetze()'), sj.indexOf('\n}\n', sj.indexOf('function plaetze()')));
+  check(/platz\.append\(el\)/.test(plaetzeFn) && !/matchMedia|createComment/.test(plaetzeFn),
+    '#entwuerfe/#geld-verdienen stehen auf allen Breiten an ihrem Platz der Startseite (plaetze() ohne Breitenabfrage)');
+  const frueh = kopfHtml.slice(kopfHtml.indexOf('<script>'), kopfHtml.indexOf('</script>'));
+  check(!/classList\.add\('dark'\)|prefers-color-scheme/.test(frueh) && /localStorage\.removeItem\('ovju-theme'\)/.test(frueh) && /color-scheme: light/.test(ss)
+    && [...kopfHtml.matchAll(/<meta name="theme-color" content="([^"]+)"/g)].every((m) => m[1] === '#ffffff') && (kopfHtml.match(/name="theme-color"/g) || []).length === 2
+    && !/ohneEmoji[\s\S]{0,200}DESKTOP\.matches/.test(lies('public/js/startseite-daten.js')) && !/const DESKTOP/.test(lies('public/js/startseite-daten.js')),
+  'kein Dunkelmodus auf der Startseite (kein html.dark, beide theme-color hell); gespeicherte Hell/Dunkel-Wahl wird einmal entfernt (Rechtsseiten folgen dann dem System); Texte ohne Emoji auf allen Breiten');
   const h1 = [...html.matchAll(/<h1\b[^>]*>/g)].map((m) => m[0]);
-  check(h1.length === 2 && h1.some((t) => /id="hero-headline"/.test(t)) && h1.some((t) => /class="ss-h1"/.test(t)) && /<section class="ss-hero nur-desktop"/.test(html) && /body\.ss \.form-hero/.test(ss),
-    'je Bildschirmbreite genau eine sichtbare h1 (Handy: #hero-headline, Desktop: .ss-h1 — die andere ist ausgeblendet)');
+  const alteAbschnitte = ss.slice(ss.indexOf('body.ss .announcement, body.ss header.topbar'), ss.indexOf('{ display: none !important; }', ss.indexOf('body.ss .announcement, body.ss header.topbar')));
+  check(h1.length === 2 && h1.some((t) => /id="hero-headline"/.test(t)) && h1.some((t) => /class="ss-h1"/.test(t)) && /<section class="ss-hero nur-desktop"/.test(html)
+    && /body\.ss \.form-hero/.test(alteAbschnitte) && !/@media/.test(ss.slice(ss.lastIndexOf('}', ss.indexOf('body.ss .announcement, body.ss header.topbar')), ss.indexOf('body.ss .announcement, body.ss header.topbar'))),
+    'genau eine sichtbare h1 (.ss-h1) auf allen Breiten: die alten Abschnitte (samt #hero-headline) sind ohne Breitenbedingung aus');
+  check(!/body\.ss \.mobile-bar/.test(alteAbschnitte) && /@media \(min-width: 701px\) \{ body\.ss \.mobile-bar \{ display: none !important; \} \}/.test(ss),
+    'Preisleiste des Handys (#mobile-bar) nur ab 701 px aus');
   const neu = html.slice(html.indexOf('<svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>\n  <symbol id="ss-i-suche"'), html.indexOf('<header class="topbar">'))
     + html.slice(html.indexOf('<section class="ss-hero'), html.indexOf('<section class="hero form-hero">')) + html.slice(html.indexOf('<!-- ===== Desktop-Startseite: Abschnitte nach'), html.indexOf('<section class="scene-journal'))
     + html.slice(html.indexOf('<footer class="ss-fuss'), html.indexOf('</footer>', html.indexOf('<footer class="ss-fuss')));
@@ -131,12 +161,13 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   check(/@media \(min-width: 1400px\) \{\s*body\.ss \.ss-kopf-in \{ grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/.test(ss) && /body\.ss \.ss-suche input \{ width: 100%; \}/.test(ss),
     'Kopf: Navigation ab 1400 px in der Seitenmitte, die Suche gibt nach');
   check(/body\.ss \.ss-kacheln:has\(\+ \.ss-designs:not\(\[hidden\]\)\) \{ padding-bottom: 8px; \}/.test(ss), 'gleicher Grund hintereinander: ein Abstand statt zweier (Kacheln → Beliebte Designs)');
-  check(/body\.ss dialog \{ --serif: var\(--ss-jost\);[^}]*border-radius: var\(--ss-radius\)/.test(ss) && /body\.ss dialog :is\(\.btn-primary, \.btn-lg\) \{ min-height: var\(--ss-knopf\)/.test(ss)
+  check(/body\.ss dialog \{ --serif: var\(--ss-jost\);[^}]*border-radius: var\(--ss-radius\)/.test(sdl) && /body\.ss dialog :is\(\.btn-primary, \.btn-lg\) \{ min-height: var\(--ss-knopf\)/.test(sdl)
+    && !/body\.ss dialog/.test(ss.replace(/body\.ss dialog::backdrop|\/\*[\s\S]*?\*\//g, ''))
     && /^dialoge\(\);$/m.test(sj) && /for \(const root of \[\.\.\.\$\$\('dialog'\), \$\('#toast'\)\]\.filter\(Boolean\)\)/.test(sj), 'Dialoge am Desktop im Designsystem (Jost, 2 px, Knöpfe 52 px; Texte über dialoge())');
   // Prüfungsbefund: innen blieben Emoji, Pillen, Terrakotta-Links, „Bestellung eingegangen!“/„SUPER!“
-  check(/body\.ss dialog \*:not\(input\[type="radio"\], input\[type="checkbox"\], \.dot\) \{ border-radius: var\(--ss-radius\); \}/.test(ss)
-    && /body\.ss dialog \{ --accent: var\(--ss-tinte\);/.test(ss) && /body\.ss dialog :is\(a:not\(\.btn\), \.linkbtn\) \{ color: var\(--ss-tinte\);/.test(ss)
-    && /body\.ss dialog \.ci-code \{ border: 1px solid var\(--ss-rahmen\)/.test(ss) && /body\.ss #toast \{ border-radius: var\(--ss-radius\); box-shadow: none;/.test(ss)
+  check(/body\.ss dialog \*:not\(input\[type="radio"\], input\[type="checkbox"\], \.dot\) \{ border-radius: var\(--ss-radius\); \}/.test(sdl)
+    && /body\.ss dialog \{ --accent: var\(--ss-tinte\);/.test(sdl) && /body\.ss dialog :is\(a:not\(\.btn\), \.linkbtn\) \{ color: var\(--ss-tinte\);/.test(sdl)
+    && /body\.ss dialog \.ci-code \{ border: 1px solid var\(--ss-rahmen\)/.test(sdl) && /body\.ss #toast \{ border-radius: var\(--ss-radius\); box-shadow: none;/.test(sdl)
     && /if \(zu\) zu\.textContent = 'Schließen';/.test(sj) && /'🗑': '<svg class="ss-i"/.test(sj),
   'Dialoge innen: alle Ecken 2 px (Bilder 0), Links und Akzent in Tinte, Code-Pille als Linie, Toast eckig, „Schließen“ statt „Super!“, Linien-Icon statt 🗑');
   const D = await import(path.join(ROOT, 'public/js/startseite-daten.js'));
@@ -149,24 +180,24 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   check(!falsch.length && dt('Super!', true) === 'Super' && dt('🗑') === '', 'Dialog-Texte: Emoji weg (auch 👁/🗑 ohne FE0F, Leerraum richtig), „!“ → „.“ (Knopf: entfällt), Text in „…“ und ↗ ♥ ⬇ © bleiben', falsch);
   // Prüfungsbefund: Handy quer / niedrige Fenster — Kopf, klebende Vorschau und Preisleiste verdeckten den ganzen Konfigurator
   const sk2 = lies('public/css/startseite-konfigurator.css'), sd = lies('public/css/startseite-designs.css'), sv = lies('public/css/startseite-vertrauen.css');
-  check(/--ss-kopf-oben: var\(--ss-kopf-ist, var\(--ss-kopf-hoehe\)\);/.test(ss) && /@media \(max-height: 500px\) \{\s*body\.ss \{ --ss-kopf-oben: 0px; \}\s*body\.ss \.ss-kopf \{ position: relative; \}/.test(ss)
+  check(/--ss-kopf-oben: var\(--ss-kopf-ist, var\(--ss-kopf-hoehe\)\);/.test(ss) && /@media \(min-width: 701px\) and \(max-height: 500px\) \{\s*body\.ss \{ --ss-kopf-oben: 0px; \}\s*body\.ss \.ss-kopf \{ position: relative; \}/.test(ss)
     && ![ss, sk2, sd, sv].some((c) => /(top|scroll-margin(-top)?): [^;]*var\(--ss-kopf-h\)|100vh - var\(--ss-kopf-h\)/.test(c)),
-  'niedrige Fenster (≤ 500 px hoch): Kopf klebt nicht; klebende Teile und Sprungziele rechnen mit --ss-kopf-oben');
-  check(/@media \(max-width: 860px\) and \(max-height: 500px\) \{\s*body\.ss #konfigurator \.config-grid \{ grid-template-columns: auto minmax\(0, 1fr\);/.test(sk2)
+  'niedrige Fenster ab 701 px (≤ 500 px hoch): Kopf klebt nicht; klebende Teile und Sprungziele rechnen mit --ss-kopf-oben');
+  check(/@media \(min-width: 701px\) and \(max-width: 860px\) and \(max-height: 500px\) \{\s*body\.ss #konfigurator \.config-grid \{ grid-template-columns: auto minmax\(0, 1fr\);/.test(sk2)
     && /top: 24px; z-index: auto; width: calc\(\(100vh - 48px\) \* 608 \/ 700\); height: auto; aspect-ratio: 608 \/ 700;/.test(sk2)
     && /matchMedia\('\(max-width: 860px\) and \(min-height: 501px\)'\)/.test(lies('public/js/ss-konfigurator.js')) && /getPropertyValue\('--ss-kopf-oben'\)/.test(lies('public/js/ss-konfigurator.js')),
-  'Handy quer: Vorschau (Fensterhöhe − 48 px) neben den Schritten statt klebend darüber; Preisleiste rechnet mit der neuen Lage');
+  'Handy quer ab 701 px: Vorschau (Fensterhöhe − 48 px) neben den Schritten statt klebend darüber; Preisleiste rechnet mit der neuen Lage');
   // Zweite Nachprüfung: 5-px-Streifen zwischen klebendem Kopf (111/115 px) und klebender Vorschau (116/124 px) — Kopfhöhe stimmt und wird gemessen
   check(/--ss-kopf-hoehe: 85px;/.test(ss) && /body\.ss \{[^}]*--ss-kopf-hoehe: 115px; \}/.test(ss) && /body\.ss \{[^}]*--ss-kopf-hoehe: 111px; \}/.test(ss) && !/--ss-kopf-h: 1[12][46]px/.test(ss)
     && /^function kopfHoehe\(\) \{/m.test(sj) && /document\.body\.style\.setProperty\('--ss-kopf-ist', wert\);/.test(sj) && /new ResizeObserver\(/.test(sj)
     && /addEventListener\('ss:kopf', beobachten\);/.test(lies('public/js/ss-konfigurator.js')),
   'Kopfhöhe samt Unterkante (85/115/111 px), gemessen per ResizeObserver (--ss-kopf-ist): klebende Vorschau und Sprungziele schließen ohne Streifen an');
   // Zweite Nachprüfung: Dialoge 701–980 px als Bottom-Sheet am linken Rand (style.css) — am Desktop mittig wie ab 981 px
-  check(/@media \(max-width: 980px\) \{\s*body\.ss dialog \{ margin: auto; max-height: calc\(100dvh - 32px\); padding-bottom: 0; animation: none; \}\s*body\.ss dialog:not\(\.scene-lightbox\) \{ width: calc\(100vw - 48px[^}]*max-width: 440px; \}\s*body\.ss dialog::before \{ content: none; \}\s*body\.ss #foto-modal \{ max-width: 780px; \}/.test(ss),
+  check(/@media \(min-width: 701px\) and \(max-width: 980px\) \{\s*body\.ss dialog \{ margin: auto; max-height: calc\(100dvh - 32px\); padding-bottom: 0; animation: none; \}\s*body\.ss dialog:not\(\.scene-lightbox\) \{ width: calc\(100vw - 48px[^}]*max-width: 440px; \}\s*body\.ss dialog::before \{ content: none; \}\s*body\.ss #foto-modal \{ max-width: 780px; \}/.test(sdl),
     'Dialoge 701–980 px mittig in ihrer Breite (kein Bottom-Sheet am linken Rand, kein Griff), 24 px vom Rand');
   // Zweite Nachprüfung: Umriss-Knöpfe in Dialogen 52 px („sonst wie Primärbutton“), auch das Schließen-Kreuz (52 × 52)
-  check(/body\.ss dialog \.btn-ghost \{ min-height: var\(--ss-knopf\);/.test(ss) && /body\.ss dialog \.btn-ghost\[id\$="-close"\] \{ min-width: var\(--ss-knopf\); padding: 0; \}/.test(ss)
-    && !/body\.ss dialog \.btn-ghost[^{]*\{[^}]*min-height: 44px/.test(ss), 'Umriss-Knöpfe in Dialogen 52 px hoch, Schließen-Kreuz 52 × 52');
+  check(/body\.ss dialog \.btn-ghost \{ min-height: var\(--ss-knopf\);/.test(sdl) && /body\.ss dialog \.btn-ghost\[id\$="-close"\] \{ min-width: var\(--ss-knopf\); padding: 0; \}/.test(sdl)
+    && !/body\.ss dialog \.btn-ghost[^{]*\{[^}]*min-height: 44px/.test(sdl), 'Umriss-Knöpfe in Dialogen 52 px hoch, Schließen-Kreuz 52 × 52');
   check(/@media \(min-width: 1280px\) and \(max-width: 1399px\) \{\s*body\.ss \.ss-kopf-in \{ column-gap: 24px; \}\s*body\.ss \.ss-suche \{ width: clamp\(150px, calc\(14vw - 30px\), 200px\); \}/.test(ss),
     'Kopf 1280–1399 px: 24 px Spaltenabstand, Suche ab 150 px — der Warenkorb hält den 40-px-Rand');
   check(/@media \(max-width: 1279px\) \{[^}]*\}?\s*[^@]*body\.ss \.ss-d-sets \{ grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\); \}/.test(sd.slice(sd.indexOf('@media (max-width: 1279px)'))),
@@ -218,6 +249,80 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   check(/if \(!spur \|\| document\.activeElement !== spur \|\| \(ev\.key !== 'Home' && ev\.key !== 'End'\)\) return;/.test(lies('public/js/ss-designs.js')), 'Karussell: Pos1/Ende auch mit Fokus auf der Spur');
   check(/!\/\^logo-\/\.test\(f\)/.test(srv.slice(srv.indexOf('async function galerieBildAuswahl'), srv.indexOf('async function galerieBildAuswahl') + 900)),
     'Bildauswahl der Galerie-Entwürfe ohne Logos von Siegeln/Presse (Kategorie logo)');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Handy-Gerüst (bis 700 px): Token, Leiste, Kopf, Menü-Blatt, Suche, Hero, USP, Fuß');
+{
+  const html = lies('public/index.html'), ss = lies('public/css/startseite.css'), sz = lies('public/css/startseite-szenen.css'), sj = lies('public/js/startseite.js');
+  const handy = ss.slice(ss.indexOf('Handy (bis 700 px, hoch und quer)'));
+  const block = handy.slice(handy.indexOf('@media (max-width: 700px) {'));
+  check(/--ss-rand: 20px; --ss-abstand: 56px;/.test(block) && /--ss-kopf-h: 56px;/.test(block) && /--ss-kopf-hoehe: 57px;/.test(block) && /--ss-leiste-h: 36px;/.test(block)
+    && /--ss-ziel: 44px;/.test(block) && /@media \(max-width: 359px\) \{\s*body\.ss \{ --ss-rand: 16px; --ss-abstand: 48px; \}/.test(handy),
+  'Handy-Token: Rand 20/16 px, Abstand 56/48 px, Kopf 56 (+1) px, Leiste 36 px, Ziel 44 px');
+  check(/body\.ss \.ss-h1 \{ font-size: clamp\(38px, 11\.5vw, 52px\);/.test(block) && /body\.ss \.ss-h2 \{ font-size: clamp\(28px, 8\.2vw, 34px\);/.test(block)
+    && /body\.ss \.ss-eyebrow \{ font-size: 11px;/.test(block) && /body\.ss \.ss-knopfreihe \{ flex-direction: column;/.test(block) && /body\.ss \.ss-chip \{ min-height: var\(--ss-ziel\); \}/.test(block)
+    && /textarea\) \{ font-size: 16px; \}/.test(block) && /body\.ss \.ss-kopfzeile \{ flex-direction: column;/.test(block),
+  'Grundstile Handy: H1/H2/Eyebrow, Knöpfe untereinander, Chips 44 px, Felder 16 px (kein iOS-Zoom), Kopfzeile einspaltig');
+  check(/body\.ss \.ss-wischreihe \{[^}]*overflow-x: auto;[^}]*scroll-snap-type: x mandatory;[^}]*scroll-padding-inline: var\(--ss-rand\);[^}]*scrollbar-width: none;/.test(block)
+    && /margin: 0 calc\(-1 \* var\(--ss-rand\)\)/.test(block) && /body\.ss \.ss-wischreihe > \* \{ flex: 0 0 var\(--ss-wisch-breite, 78%\);[^}]*scroll-snap-align: start; \}/.test(block),
+  'Hilfsklasse .ss-wischreihe: waagerecht im eigenen Behälter, rastet ein, randlos, nächste Karte lugt hervor');
+  check(/<span class="ss-leiste-vorn">3D-gedruckt in Deutschland <\/span><span class="ss-leiste-vorn" aria-hidden="true">·<\/span> Lieferung in <span data-lieferzeit="dativ">/.test(html)
+    && /body\.ss \.ss-leiste \{ min-height: var\(--ss-leiste-h\);[^}]*white-space: nowrap; \}/.test(block) && /@media \(max-width: 499px\) \{ body\.ss \.ss-leiste-vorn \{ display: none; \} \}/.test(ss),
+  'Leiste am Handy: eine Zeile (36 px); der erste Teil entfällt, wo beide nicht in eine Zeile passen (gemessen ≈ 485 px)');
+  const kopf = html.slice(html.indexOf('<header class="ss-kopf'), html.indexOf('</header>', html.indexOf('<header class="ss-kopf')));
+  check(/<button type="button" class="ss-icon-knopf ss-nur-handy ss-h-menue-knopf" id="ss-menue-knopf" aria-label="Menü" aria-haspopup="dialog" aria-expanded="false" aria-controls="ss-menue-blatt">/.test(kopf)
+    && /<button type="button" class="ss-icon-knopf ss-nur-handy" id="ss-suche-knopf" aria-label="Suchen" aria-expanded="false" aria-controls="ss-suche-feld">/.test(kopf)
+    && /<button type="button" class="ss-nur-handy ss-h-suche-zu" id="ss-suche-zu">Abbrechen<\/button>/.test(kopf) && kopf.indexOf('id="ss-menue-knopf"') < kopf.indexOf('class="ss-logo"'),
+  'Kopf am Handy: Menü-Knopf (aria-haspopup/-expanded/-controls) vor dem Logo, Such-Knopf und „Abbrechen“ — alle .ss-nur-handy');
+  const blatt = html.slice(html.indexOf('<dialog class="ss-h-blatt" id="ss-menue-blatt"'), html.indexOf('</dialog>', html.indexOf('id="ss-menue-blatt"')));
+  check(blatt.length > 200 && html.indexOf('id="ss-menue-blatt"') > html.indexOf('</header>', html.indexOf('<header class="ss-kopf')) && /aria-labelledby="ss-menue-titel"/.test(blatt)
+    && /id="ss-menue-zu" aria-label="Menü schließen"/.test(blatt) && /<div class="ss-h-blatt-nav" id="ss-menue-platz"><\/div>/.test(blatt) && /id="ss-menue-konto"/.test(blatt)
+    && (html.match(/class="ss-nav"/g) || []).length === 1 && (html.match(/id="ss-entdecken-menue"/g) || []).length === 1,
+  'Menü-Blatt: eigener <dialog> nach dem Kopf (Top Layer über allen Leisten), Navigation nur einmal im HTML (wird beim Öffnen hineingehängt), Konto-Zeile');
+  const nav = html.slice(html.indexOf('<nav class="ss-nav"'), html.indexOf('</nav>', html.indexOf('<nav class="ss-nav"')));
+  check(/<button type="button" data-open-lists>Design-Listen<\/button>/.test(nav) && /<button type="button" data-open-code="enter">Design-Code eingeben<\/button>/.test(nav)
+    && /href="\/uhren">Uhren <span class="ss-bald" lang="en">Coming soon<\/span>/.test(nav) && /<ul aria-label="Entdecken">/.test(nav),
+  'Menü: Uhren „Coming soon“, Entdecken-Liste (benannt), data-open-lists/-code statisch im HTML (werden beim Start gebunden)');
+  const fn = (name) => sj.slice(sj.indexOf(`function ${name}()`), sj.indexOf('\n}\n', sj.indexOf(`function ${name}()`)));
+  const mb = fn('menueBlatt');
+  check(/blatt\.showModal\(\)/.test(mb) && /platz\.append\(nav\)/.test(mb) && /heim\.insertBefore\(nav, nachbar\)/.test(mb) && /history\.pushState\(\{ \.\.\.\(history\.state \|\| \{\}\), ssMenue: 1 \}, ''\)/.test(mb)
+    && /addEventListener\('popstate'/.test(mb) && /history\.back\(\)/.test(mb) && /ev\.stopImmediatePropagation\(\);/.test(mb) && /danach = \(\) => z\.click\(\)/.test(mb)
+    && /classList\.add\('ss-menue-offen'\)/.test(mb) && /ev\.target === blatt/.test(mb) && /matchMedia\('\(min-width: 701px\)'\)/.test(mb),
+  'Menü-Blatt: modal, Navigation hinein und zurück, Zurück-Taste über eigenen Verlaufseintrag, Abdunklung schließt, Aktion erst nach dem Schließen, ab 701 px zu');
+  check(/#ss-menue-blatt #ss-entdecken-menue\[hidden\] \{ display: block !important; \}/.test(block) && /body\.ss #ss-menue-blatt \.ss-entdecken-knopf \{ display: none; \}/.test(block)
+    && /body\.ss #ss-menue-blatt \{[^}]*position: fixed;[^}]*width: min\(88vw, 360px\);/.test(block) && /body\.ss\.ss-menue-offen \{ overflow: hidden; \}/.test(block),
+  'Menü-Blatt: von links, höchstens 360 px breit, Entdecken-Liste immer offen (ihr hidden bleibt für den Desktop), Seite scrollt nicht mit');
+  const su = fn('sucheHandy');
+  check(/classList\.toggle\('ss-suche-offen', an\)/.test(su) && /feld\.focus\(\)/.test(su) && /ev\.key === 'Escape'/.test(su) && /addEventListener\('blur'/.test(su)
+    && /body\.ss:not\(\.ss-suche-offen\) \.ss-kopf \.ss-suche \{ display: none; \}/.test(block) && /body\.ss \.ss-suche \{\s*position: absolute; top: 100%; left: 0; right: 0;/.test(block)
+    && !/ss-suche-offen|ss-menue/.test(lies('public/js/ss-suche.js')),
+  'Suche am Handy: Lupe öffnet ein Feld über die volle Breite unter dem Kopf, Abbrechen/Escape/Verlassen schließen; js/ss-suche.js unverändert');
+  const kw = fn('kopfWeg');
+  check(/matchMedia\('\(max-width: 700px\)'\)/.test(kw) && /classList\.contains\('konf-stuck'\)/.test(kw) && /classList\.toggle\('ss-kopf-weg', neu\)/.test(kw) && /new Event\('ss:kopf'\)/.test(kw)
+    && /body\.ss\.ss-kopf-weg \{ --ss-kopf-oben: 0px; \}/.test(block) && /body\.ss\.ss-kopf-weg \.ss-kopf \{ transform: translateY\(-100%\); visibility: hidden;/.test(block),
+  'Kopf gleitet im angedockten Konfigurator weg (nur bis 700 px, nicht bei offenem Menü/Suche), dann unsichtbar und --ss-kopf-oben 0; meldet ss:kopf');
+  // Hero: Szene statisch = js/ss-bilder.js buehne(SZENEN.hero) mit den Deko-Werten aus dekoLage
+  const B = await import(path.join(ROOT, 'public/js/ss-bilder.js'));
+  const pz = (v) => `${(v * 100).toFixed(2)}%`;
+  const soll = `<div class="ss-b-buehne"><span class="ss-b-strahl"></span>${B.SZENEN.hero.vasen.map(({ bild, deko, ueber, prio, sofort }, i) => {
+    const [b, h] = B.BILDER[bild], l = deko ? B.dekoLage(bild, deko, ueber) : null;
+    const d = l ? `<img class="ss-b-deko ss-b-${deko}" alt="" width="${B.DEKO[deko].w / 2}" height="${B.DEKO[deko].h / 2}" decoding="async"${prio || sofort ? '' : ' loading="lazy"'} style="--d-x: ${pz(l.x)}; --d-h: ${pz(l.hoehe)}; --d-u: ${pz(l.unten)}; --d-clip: ${pz(l.clip)};" src="${B.BILD_ORDNER}${deko}.svg">` : '';
+    return `<div class="ss-b-v ss-b-v${i + 1}" style="aspect-ratio: ${b} / ${h};"><span class="ss-b-schatten"></span>${d}<img class="ss-b-bild" alt="" width="${Math.round(b / 2)}" height="${Math.round(h / 2)}" decoding="async"${prio ? ' fetchpriority="high"' : sofort ? '' : ' loading="lazy"'} src="${B.BILD_ORDNER}${bild}-1x.webp" srcset="${B.BILD_ORDNER}${bild}-1x.webp 1x, ${B.BILD_ORDNER}${bild}.webp 2x"></div>`;
+  }).join('')}</div>`;
+  const szene = html.match(/<div class="ss-szene ss-hero-szene ss-b-hero ss-b-gefuellt" id="ss-hero-szene" data-ss-szene="hero" aria-hidden="true" data-ss-gefuellt="1">(.*?)<\/div>\n/)?.[1];
+  check(szene === soll && /fetchpriority="high" src="\/img\/startseite\/hero-voronoi-1x\.webp"/.test(szene) && /if \(szene\.dataset\.ssGefuellt\) return;/.test(lies('public/js/ss-bilder.js')),
+    'Hero-Szene statisch im HTML = buehne(SZENEN.hero) (Klassen, Maße, 1×/2×, Deko-Werte aus dekoLage, Voronoi mit fetchpriority="high"); fuelle() lässt sie stehen', szene && soll && szene.slice(0, 300));
+  check(/body\.ss \.ss-szene\.ss-hero-szene \{ position: relative; inset: auto; height: clamp\(220px, 40vh, 340px\); height: clamp\(220px, 40svh, 340px\);/.test(block)
+    && /Hero am Handy \(bis 700 px\) — gehört zum Gerüst[\s\S]*@media \(max-width: 700px\) \{\s*body\.ss \.ss-hero \.ss-b-hero \.ss-b-v1 \{[^}]*\}[\s\S]*Ende Hero am Handy/.test(sz),
+  'Hero am Handy: erst die Szene (clamp(220px, 40svh, 340px), drei Vasen über die Breite — Abschnitt „Hero“ in startseite-szenen.css), dann der Text');
+  check(/body\.ss \.ss-usp-liste \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(block) && /body\.ss \.ss-usp-liste li \{\s*flex-direction: column;/.test(block),
+    'USP am Handy: drei gleich breite Spalten, Icon über dem Text');
+  check(/body\.ss \.ss-fuss-spalten \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/.test(block) && /li > :is\(a, button, \[data-kontakt-mail\]\) \{[^}]*min-height: var\(--ss-ziel\);/.test(block)
+    && /body\.ss \.ss-fuss \{ padding-block: 40px calc\(24px \+ var\(--ss-unten-h, 0px\) \+ env\(safe-area-inset-bottom, 0px\)\); \}/.test(block),
+  'Fuß am Handy: zwei Spalten, Zeilen ≥ 44 px, unten Platz für die feste Leiste (--ss-unten-h) und die Safe-Area');
+  check(/<picture><source srcset="data:image\/gif;base64,[A-Za-z0-9+/=]+"><img class="hero-fallback" src="\/img\/studio\/fdm-collection\.webp"/.test(html),
+    'altes Hero-Bild (190 KB, ausgeblendeter Abschnitt) lädt auf keiner Breite (Platzhalter-Quelle ohne media)');
 }
 
 // ---------------------------------------------------------------------------

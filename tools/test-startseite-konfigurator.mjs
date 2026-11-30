@@ -65,7 +65,8 @@ console.log('\n— Markup (#konfigurator)');
   check(!/\[[^\]]*\]/.test(sichtbar) && !/!/.test(sichtbar) && !/\b(beste[nrs]?|einzigartig\w*|nachhaltig\w*|perfekt\w*|OVJU)\b/i.test(sichtbar) && !/\bMuster\b/.test(sichtbar),
     'neue Texte: keine Platzhalter, Ausrufezeichen, Superlative; „Oberfläche“ statt „Muster“');
   check(/maxlength="30"/.test(konf) && !/id="i-text"[^>]*value="/.test(konf), 'Gravur: echte Grenze 30 Zeichen, nicht vorbefüllt');
-  check(/<link rel="stylesheet" href="css\/startseite-konfigurator\.css" media="\(min-width: 701px\)">/.test(html), 'Stil nur ab 701 px (Handy unberührt)');
+  // Handy-Gerüst: eine Gestaltung für alle Breiten — die Datei lädt ohne media, ihr Handy-Block (bis 700 px) steht am Dateiende (Team a)
+  check(/<link rel="stylesheet" href="css\/startseite-konfigurator\.css">/.test(html), 'Stil für alle Breiten eingebunden (ohne media; Handy im Block bis 700 px)');
 }
 
 // ---------------------------------------------------------------------------

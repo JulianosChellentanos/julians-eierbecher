@@ -1,7 +1,8 @@
 /* formsam — Desktop-Startseite: Szenen und Bilder (Team bilder) — Hero-Szene, Kategorie-Kacheln, Banner-Szene, Story. Gestaltete
    Studio-Szenen statt Fotos: Wand-Verlauf, diagonaler Lichtstrahl, Sideboard/Tischband, weicher Schatten als CSS; Vasen als freigestellte
    WebP aus den echten 3D-Modellen des Konfigurators (public/img/startseite/, Herkunft: docs/startseite-bilder.md), Pampasgras und Zweige als
-   SVG. Nur ab 701 px (media im <link>). Präfix eigener Klassen: ss-b-.
+   SVG. Gilt auf allen Breiten (Handy: Block „Hero am Handy“ im Abschnitt Hero — Gerüst — und Team-b-Block am Dateiende). Präfix eigener
+   Klassen: ss-b-.
    Bausteine für alle Teams:
      .ss-szene                Wand (hell → mittel → dunkel), Lichtstrahl (::before bzw. .ss-b-strahl), Tischband (::after); --ss-tisch = Tischhöhe
      .ss-szene-dunkel         Wand des redaktionellen Banners (#2d2620 → #4a3d31 → #6a5844)
@@ -68,6 +69,18 @@ body.ss .ss-b-hero .ss-b-v2 { --x: 77%; --y: 7.5%; --h: 32%; z-index: 3; }
 body.ss .ss-b-hero .ss-b-v3 { --x: 89%; --y: 13%; --h: 44%; z-index: 1; }
 /* Textblock wie im Entwurf mittig in der Bildhöhe (ab 1360 px; schmaler bleibt er über der Tischkante, startseite.css) */
 @media (min-width: 1360px) { body.ss .ss-hero-in { padding-block: 48px 64px; } }
+/* ----- Hero am Handy (bis 700 px) — gehört zum Gerüst (handy-plan.md), Grenze: bis „Ende Hero am Handy“ -----
+   Die Szene steht über dem Text in voller Breite (clamp(220px, 40svh, 340px) hoch, startseite.css): dieselben drei Vasen über die Breite
+   verteilt — Voronoi mit Pampasgras links (hoch), Orbit vorn in der Mitte (niedrig), Twist mit Zweigen rechts; Lichtstrahl über der
+   Gruppe. Die Deko kommt weiter aus der gemessenen Öffnung (Werte im HTML aus dekoLage, relativ zur Vasen-Box). Höhere Spezifität
+   (.ss-hero davor), damit die Laptop/Tablet-Regeln am Dateiende (bis 1279/1023/860 px) hier nicht greifen */
+@media (max-width: 700px) {
+  body.ss .ss-hero .ss-b-hero .ss-b-v1 { --x: 29%; --y: 10%; --h: 62%; z-index: 2; }
+  body.ss .ss-hero .ss-b-hero .ss-b-v2 { --x: 55%; --y: 6.5%; --h: 40%; z-index: 3; }
+  body.ss .ss-hero .ss-b-hero .ss-b-v3 { --x: 79%; --y: 11.5%; --h: 55%; z-index: 1; }
+  body.ss .ss-hero .ss-b-hero .ss-b-strahl { clip-path: polygon(30% 0, 70% 0, 62% 100%, 14% 100%); }
+}
+/* ----- Ende Hero am Handy ----- */
 /* Preiszeile statt Sternen (ohne Kundenstimmen): „Vasen ab … zzgl. Versand“; mit Bewertungszeile (Team vertrauen) entfällt sie */
 body.ss .ss-hero-bewertung:not([hidden]) ~ .ss-b-hero-preis { display: none; }
 body.ss .ss-b-hero-preis .ss-preis { font-family: var(--ss-inter); font-weight: 500; color: var(--ss-tinte); }

@@ -1,4 +1,4 @@
-// formsam — Desktop-Startseite: gemeinsame Daten und Helfer für js/startseite.js und die Team-Module (ss-*.js).
+// formsam — Startseite (alle Breiten): gemeinsame Daten und Helfer für js/startseite.js und die Team-Module (ss-*.js).
 // ladeStartseite() holt GET /api/startseite genau einmal (lib/startseite.js, server.js startseiteOeffentlich); ohne Antwort (Netz, ältere
 // Server-Fassung, Wartung) kommt LEER — jeder Abschnitt bleibt dann ausgeblendet, nie ein Platzhalter.
 export const LEER = Object.freeze({
@@ -22,17 +22,15 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 /**
  * Führendes farbiges Emoji („✅ Druckbar …“, „⛔ Gravur …“, „🔥 Aktionspreis …“, „🛒 Warenkorb“, „⌚ Uhren: …“) im ersten Textknoten
  * entfernen — Designsystem der Desktop-Startseite: nur dünne Linien-Icons. app.js und die Dialog-Skripte schreiben diese Texte bei jeder
- * Änderung neu → beobachten. Nur der Anfang wird geändert, nur wenn dort ein Emoji steht (keine Schleife), und nur ab 701 px (wird das
- * Fenster schmaler, bleiben neue Texte wie am Handy). Das Handy ersetzt dieselben Zeichen durch Linien-Icons (mobile-home.js initIcons).
+ * Änderung neu → beobachten. Nur der Anfang wird geändert, nur wenn dort ein Emoji steht (keine Schleife) — auf allen Breiten (eine
+ * Gestaltung; die Linien-Icons der alten Handy-Seite aus mobile-home.js laden nicht mehr).
  * Nutzer: js/ss-konfigurator.js (Texte im Konfigurator), js/startseite.js (Dialog-Überschriften).
  */
 // nur farbige Emoji (Emoji-Darstellung bzw. mit Variantenwähler FE0F) — Pfeile wie „↗ Design-Code“ oder „↺ Zurücksetzen“ bleiben
 const EMOJI_VORN = /^\s*(?:(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)\uFE0F?\s*)+/u;
-const DESKTOP = typeof matchMedia === 'function' ? matchMedia('(min-width: 701px)') : { matches: true };
 export function ohneEmoji(el) {
   if (!el) return;
   const weg = () => {
-    if (!DESKTOP.matches) return;
     const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) {
       if (!n.nodeValue.trim()) continue;

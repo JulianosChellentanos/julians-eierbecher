@@ -190,8 +190,9 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
     && /id="ss-hero-bewertung" hidden><\/span><span class="ss-b-hero-preis" id="ss-hero-preis" hidden><\/span><span>Made in Germany<\/span>/.test(hero),
   'Hero: Szene, h1 „Deine Idee. Deine Form.“, Preiszeile (erst mit Preisen) neben der Bewertungszeile (nur mit Daten)');
   check(/\.ss-hero-bewertung:not\(\[hidden\]\) ~ \.ss-b-hero-preis \{ display: none; \}/.test(css), 'mit echter Bewertungszeile entfällt die Preiszeile');
-  check(/<picture><source media="\(min-width: 701px\)" srcset="data:image\/gif;base64,[A-Za-z0-9+/=]+"><img class="hero-fallback" src="\/img\/studio\/fdm-collection\.webp"/.test(html),
-    'altes Hero-Bild (KI, 190 KB) lädt ab 701 px nicht (Platzhalter ohne Leerzeichen im srcset), am Handy unverändert');
+  // Handy-Gerüst (Planprüfung E1): der alte Hero ist auf allen Breiten ausgeblendet — die Platzhalter-Quelle gilt jetzt überall
+  check(/<picture><source srcset="data:image\/gif;base64,[A-Za-z0-9+/=]+"><img class="hero-fallback" src="\/img\/studio\/fdm-collection\.webp"/.test(html),
+    'altes Hero-Bild (KI, 190 KB) lädt auf keiner Breite (Platzhalter ohne Leerzeichen im srcset, ohne media)');
   const links = [...kacheln.matchAll(/<a class="ss-b-kachel" href="([^"]+)"([^>]*)>/g)].map((m) => m[1] + (m[2].includes('data-ss-alle-designs') ? '+alle' : ''));
   const titel = [...kacheln.matchAll(/<h3 class="ss-b-kachel-titel">([^<]+)<\/h3>/g)].map((m) => m[1]);
   check(links.join(',') === '#gestalten,/entwuerfe+alle,#sets' && titel.join(',') === 'Vasen gestalten,Beliebte Designs,Sets' && /<h2 class="ss-unsichtbar" id="ss-kacheln-titel">/.test(kacheln)

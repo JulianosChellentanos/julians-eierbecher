@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-visual">
   <title>formsam – Vasen selbst gestalten</title>
   <meta name="description" id="meta-desc" content="formsam: Gestalte deine eigene Vase im 3D-Konfigurator – Silhouette, Rippen, Lamellen, gehämmert, Farben von matt bis metallic, persönliche Gravur. Ich drucke sie einzeln für dich, aus PLA.">
   <!-- Vorschau beim Teilen (Messenger, soziale Netzwerke): Bild 1200 × 630 aus public/img/brand -->
@@ -23,12 +23,11 @@
   <meta name="twitter:description" content="Sorgsam geformt. Auf dich zugeschnitten. Gestalte deine Vase im 3D-Konfigurator, ich drucke sie einzeln für dich.">
   <meta name="twitter:image" content="https://www.formsam.com/img/brand/og.jpg">
   <script>
-    // Darkmode früh setzen (kein Aufblitzen) — nur auf dem Handy: die Desktop-Startseite ab 701 px bleibt hell (css/startseite.css)
     (function () {
-      const t = localStorage.getItem('ovju-theme');
-      if (matchMedia('(max-width: 700px)').matches && (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches))) {
-        document.documentElement.classList.add('dark');
-      }
+      // Die Startseite ist auf allen Breiten hell (eine Gestaltung, css/startseite.css: color-scheme light) — kein html.dark mehr. Eine früher
+      // gespeicherte Wahl „Hell/Dunkel“ (Schalter der alten Handy-Seite) ließe sich nirgends mehr ändern und hielte die Rechtsseiten
+      // (lib/legal.js themeInit) dauerhaft fest: einmal entfernen, danach folgen sie dem System wie für alle ohne Wahl
+      try { localStorage.removeItem('ovju-theme'); } catch { /* Speicher gesperrt – dann gibt es auch keine gespeicherte Wahl */ }
       // Neu geladen, weil die Breite die 701-px-Grenze überschritten hat (Lade-Skript am Ende): Ziel für die Rückkehr (Konfigurator …);
       // app.js stellt den gesicherten Entwurf dann ohne Hinweis wieder her — früh gelesen, bevor irgendein Modul läuft
       try {
@@ -41,23 +40,24 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/studio.css">
   <link rel="stylesheet" href="css/configurator-studio.css">
-  <link rel="stylesheet" href="css/mobile.css" media="(max-width: 700px)">
-  <!-- Desktop-Startseite (Neugestaltung ab 701 px): Grundlage + je Team eine Datei (Konfliktvermeidung, siehe tmp-tests/redesign/arbeitspakete.md);
-       unter 701 px gelten sie nicht (media), die Handy-Startseite bleibt unverändert -->
-  <link rel="stylesheet" href="css/startseite.css" media="(min-width: 701px)">
-  <link rel="stylesheet" href="css/startseite-szenen.css" media="(min-width: 701px)">
-  <link rel="stylesheet" href="css/startseite-konfigurator.css" media="(min-width: 701px)">
-  <link rel="stylesheet" href="css/startseite-designs.css" media="(min-width: 701px)">
-  <link rel="stylesheet" href="css/startseite-vertrauen.css" media="(min-width: 701px)">
-  <link rel="preload" href="fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin media="(min-width: 701px)">
-  <link rel="modulepreload" href="/js/mobile-home.js" media="(max-width: 700px)">
-  <link rel="modulepreload" href="/js/studio.js" media="(max-width: 700px)">
-  <link rel="modulepreload" href="/js/startseite.js" media="(min-width: 701px)">
-  <link rel="preload" href="fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- Startseite (Neugestaltung nach Chris' Entwurf) auf allen Breiten: Grundlage + je Bereich eine Datei (tmp-tests/redesign/handy-plan.md);
+       das Handy (bis 700 px) steht jeweils in einem eigenen Block am Ende jeder Datei. Die alte Handy-Optik (css/mobile.css) lädt nicht mehr -->
+  <link rel="stylesheet" href="css/startseite.css">
+  <link rel="stylesheet" href="css/startseite-dialoge.css">
+  <link rel="stylesheet" href="css/startseite-szenen.css">
+  <link rel="stylesheet" href="css/startseite-konfigurator.css">
+  <link rel="stylesheet" href="css/startseite-designs.css">
+  <link rel="stylesheet" href="css/startseite-vertrauen.css">
+  <link rel="preload" href="fonts/jost-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="/js/startseite.js">
+  <link rel="modulepreload" href="/js/ss-bilder.js">
+  <!-- Fraunces braucht nur noch der Desktop (Reste der alten Gestaltung); am Handy nicht im kritischen Pfad -->
+  <link rel="preload" href="fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin media="(min-width: 701px)">
   <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#f8f6f0" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#20241e" media="(prefers-color-scheme: dark)">
+  <!-- immer hell (kein Dunkelmodus auf der Startseite): Weiß wie der klebende Kopf -->
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: dark)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -78,8 +78,10 @@
 <div class="aktion-bar" id="aktion-bar" hidden></div>
 <div class="announcement">Du entwirfst, ich drucke. <span>Einzeln gedruckt in Deutschland, erst nach deiner Bestellung</span></div>
 
-<!-- ===== Desktop-Startseite ab 701 px (body.ss, css/startseite*.css, js/startseite.js) — darunter unsichtbar (.nur-desktop, style.css);
-     die alten Abschnitte (.topbar, .form-hero … footer) bleiben für die Handy-Startseite und sind ab 701 px ausgeblendet ===== -->
+<!-- ===== Startseite (body.ss, css/startseite*.css, js/startseite.js) auf allen Breiten — .nur-desktop heißt historisch so und markiert die
+     Bausteine der neuen Gestaltung (sichtbar überall); nur am Handy: .ss-nur-handy, nur ab 701 px: .ss-ab-701. Die alten Abschnitte
+     (.topbar, .form-hero … footer) sind überall ausgeblendet und bleiben bis zum Aufräumen nur als Stellvertreter im HTML (#account-btn,
+     #cart-btn, #cart-count, Skripte); ihre Bilder laden nicht (Platzhalter bzw. loading=lazy in ausgeblendeten Abschnitten) ===== -->
 <!-- Linien-Icons (1,5 px, currentColor) für Kopf, USP-Leiste und Fuß -->
 <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
   <symbol id="ss-i-suche" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.2"/><path d="m15.2 15.2 4.8 4.8"/></g></symbol>
@@ -89,17 +91,24 @@
   <symbol id="ss-i-pfeil" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="ss-i-stift" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 4.8 19.2 8.8 8.6 19.4l-4.8.8.8-4.8z"/><path d="m13.4 6.6 4 4"/></g></symbol>
   <symbol id="ss-i-schild" viewBox="0 0 24 24"><path d="M12 3.6 19 6.2v5.3c0 4.3-2.9 7.5-7 9-4.1-1.5-7-4.7-7-9V6.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="ss-i-menue" viewBox="0 0 24 24"><path d="M3.5 7h17M3.5 12h17M3.5 17h17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="ss-i-zu" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="ss-i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3.5 6h17v12h-17z"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></g></symbol>
   <symbol id="ss-i-lieferung" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 6.5h11v9.3h-11z"/><path d="M13.8 9.6h3.7l3 3.2v3h-6.7"/><circle cx="6.8" cy="17.6" r="1.6"/><circle cx="17" cy="17.6" r="1.6"/></g></symbol>
 </defs></svg>
 
-<!-- Aktionsleiste (Desktop): ohne laufende Aktion ein neutraler, wahrer Hinweis; läuft eine Aktion, steht stattdessen #aktion-bar
-     (js/aktion.js, Gestaltung ab 701 px in css/startseite.css). Inhalt mit Aktion/beworbenem Code: Team vertrauen (js/ss-vertrauen.js) -->
-<div class="ss-leiste nur-desktop" id="ss-leiste"><p class="ss-leiste-text" id="ss-leiste-text">3D-gedruckt in Deutschland <span aria-hidden="true">·</span> Lieferung in <span data-lieferzeit="dativ">5–8 Werktagen</span></p></div>
+<!-- Aktionsleiste: ohne laufende Aktion ein neutraler, wahrer Hinweis; läuft eine Aktion, steht stattdessen #aktion-bar (js/aktion.js,
+     Gestaltung in css/startseite.css). Inhalt mit Aktion/beworbenem Code: Team vertrauen (js/ss-vertrauen.js). Am Handy eine Zeile (36 px):
+     Der erste Teil (.ss-leiste-vorn) entfällt, wo beide Teile nicht in eine Zeile passen -->
+<div class="ss-leiste nur-desktop" id="ss-leiste"><p class="ss-leiste-text" id="ss-leiste-text"><span class="ss-leiste-vorn">3D-gedruckt in Deutschland </span><span class="ss-leiste-vorn" aria-hidden="true">·</span> Lieferung in <span data-lieferzeit="dativ">5–8 Werktagen</span></p></div>
 
-<!-- Kopf (Desktop): Logo, Navigation, Suche, Konto, Warenkorb. Konto/Warenkorb lösen die vorhandenen Knöpfe aus (#account-btn, #cart-btn,
-     js/startseite.js); Entdecken-Menü, Uhren-Seite und Suche füllt Team designs (js/ss-designs.js, #ss-entdecken-menue, #ss-suche-liste) -->
+<!-- Kopf: Logo, Navigation, Suche, Konto, Warenkorb. Konto/Warenkorb lösen die vorhandenen Knöpfe aus (#account-btn, #cart-btn,
+     js/startseite.js); Entdecken-Menü, Uhren-Seite und Suche füllt Team designs (js/ss-designs.js, #ss-entdecken-menue, #ss-suche-liste).
+     Am Handy (bis 700 px, 56 px hoch): Menü-Knopf, Logo, Such-Knopf, Konto (ab 360 px), Warenkorb — die Navigation kommt beim Öffnen ins
+     Menü-Blatt (#ss-menue-blatt), die Suche öffnet als Feld über die volle Breite unter dem Kopf (.ss-nur-handy: ab 701 px aus) -->
 <header class="ss-kopf nur-desktop" id="ss-kopf">
   <div class="ss-raster ss-kopf-in">
+    <button type="button" class="ss-icon-knopf ss-nur-handy ss-h-menue-knopf" id="ss-menue-knopf" aria-label="Menü" aria-haspopup="dialog" aria-expanded="false" aria-controls="ss-menue-blatt"><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-menue"/></svg></button>
     <a class="ss-logo" href="/" aria-label="formsam – Startseite"><svg class="ss-logo-zeichen" viewBox="0 0 78.99 100" aria-hidden="true" focusable="false"><use href="#fs-l5"/><use href="#fs-l4"/><use href="#fs-l3"/><use href="#fs-l2"/><use href="#fs-l1"/></svg><span class="ss-logo-wort">formsam</span></a>
     <nav class="ss-nav" aria-label="Hauptnavigation">
       <a href="#gestalten">Vasen gestalten</a>
@@ -109,7 +118,7 @@
       <div class="ss-entdecken">
         <button type="button" class="ss-entdecken-knopf" id="ss-entdecken-knopf" aria-expanded="false" aria-controls="ss-entdecken-menue">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil-unten"/></svg></button>
         <div class="ss-menue" id="ss-entdecken-menue" hidden>
-          <ul>
+          <ul aria-label="Entdecken">
             <li><a href="/entwuerfe" data-ss-alle-designs>Entwürfe der Community</a></li>
             <li><a href="#gestalten">Formen &amp; Oberflächen</a></li>
             <li><a href="/faq#so-gehts">So funktioniert es</a></li>
@@ -124,9 +133,11 @@
       </div>
     </nav>
     <div class="ss-kopf-rechts">
+      <button type="button" class="ss-icon-knopf ss-nur-handy" id="ss-suche-knopf" aria-label="Suchen" aria-expanded="false" aria-controls="ss-suche-feld"><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-suche"/></svg></button>
       <div class="ss-suche" role="search">
         <svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-suche"/></svg>
         <input type="search" id="ss-suche-feld" placeholder="Was suchst du?" aria-label="Was suchst du?" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="ss-suche-liste" aria-autocomplete="list">
+        <button type="button" class="ss-nur-handy ss-h-suche-zu" id="ss-suche-zu">Abbrechen</button>
         <ul class="ss-suche-liste" id="ss-suche-liste" role="listbox" aria-label="Suchergebnisse" hidden></ul>
       </div>
       <button type="button" class="ss-icon-knopf" id="ss-konto" aria-label="Anmelden"><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-konto"/></svg></button>
@@ -134,6 +145,24 @@
     </div>
   </div>
 </header>
+<!-- Menü-Blatt (nur Handy, öffnet über #ss-menue-knopf; js/startseite.js menueBlatt): ein modaler <dialog> außerhalb des Kopfs — Top Layer
+     über allen festen Leisten, Hintergrund inert, Fokus bleibt im Blatt und geht danach zurück, Escape und Zurück-Taste schließen (eigener
+     Verlaufseintrag). Die Navigation des Kopfs (nav.ss-nav samt Entdecken-Liste, dasselbe Markup wie am Desktop) wird beim Öffnen hierher
+     gehängt und beim Schließen zurück; ein Link oder Knopf darin schließt erst das Blatt und wirkt dann wie im Kopf -->
+<dialog class="ss-h-blatt" id="ss-menue-blatt" aria-labelledby="ss-menue-titel">
+  <div class="ss-h-blatt-in">
+    <div class="ss-h-blatt-kopf">
+      <h2 class="ss-unsichtbar" id="ss-menue-titel">Menü</h2>
+      <a class="ss-logo" href="/" aria-label="formsam – Startseite"><svg class="ss-logo-zeichen" viewBox="0 0 78.99 100" aria-hidden="true" focusable="false"><use href="#fs-l5"/><use href="#fs-l4"/><use href="#fs-l3"/><use href="#fs-l2"/><use href="#fs-l1"/></svg><span class="ss-logo-wort">formsam</span></a>
+      <button type="button" class="ss-icon-knopf" id="ss-menue-zu" aria-label="Menü schließen"><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-zu"/></svg></button>
+    </div>
+    <div class="ss-h-blatt-nav" id="ss-menue-platz"></div>
+    <div class="ss-h-blatt-fuss">
+      <button type="button" class="ss-h-blatt-zeile" id="ss-menue-konto"><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-konto"/></svg><span id="ss-menue-konto-text">Anmelden</span></button>
+      <p class="ss-h-blatt-zeile ss-h-blatt-mail" data-kontakt-zeile hidden><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-mail"/></svg><span data-kontakt-mail></span></p>
+    </div>
+  </div>
+</dialog>
 
 <header class="topbar">
   <div class="wrap">
@@ -155,11 +184,14 @@
 </header>
 
 <main>
-  <!-- Hero (Desktop, 1440 × 760, volle Breite): Text links (Gerüst), Szene rechts — Team bilder füllt .ss-hero-szene (Wand, Lichtstrahl,
-       Sideboard, drei Vasen aus den echten 3D-Modellen, Pampasgras/Zweige als SVG); Bewertungszeile #ss-hero-bewertung nur mit echten
-       Kundenstimmen (Team vertrauen) -->
+  <!-- Hero: Desktop 1440 × 760 volle Breite, Text links, Szene rechts; Handy (bis 700 px): erst die Szene über die volle Breite, dann der
+       Text mit den Knöpfen untereinander. Die Szene (Wand, Lichtstrahl, Sideboard, drei Vasen aus den echten 3D-Modellen, Pampasgras/
+       Zweige als SVG aus der Öffnung) steht STATISCH im HTML — genau das DOM von js/ss-bilder.js buehne(SZENEN.hero) mit den Deko-Werten aus
+       dekoLage (data-ss-gefuellt="1": fuelle() lässt sie stehen). So findet der Browser das LCP-Bild (Voronoi, fetchpriority="high") schon
+       beim Lesen des HTML statt erst nach der Modulkette. Ändern sich SZENEN.hero, BILDER, OEFFNUNG oder DEKO, muss dieses Markup mit;
+       tools/test-startseite.mjs vergleicht es. Bewertungszeile #ss-hero-bewertung nur mit echten Kundenstimmen (Team vertrauen) -->
   <section class="ss-hero nur-desktop" id="ss-hero" aria-labelledby="ss-hero-titel">
-    <div class="ss-szene ss-hero-szene" id="ss-hero-szene" data-ss-szene="hero" aria-hidden="true"></div>
+    <div class="ss-szene ss-hero-szene ss-b-hero ss-b-gefuellt" id="ss-hero-szene" data-ss-szene="hero" aria-hidden="true" data-ss-gefuellt="1"><div class="ss-b-buehne"><span class="ss-b-strahl"></span><div class="ss-b-v ss-b-v1" style="aspect-ratio: 389 / 760;"><span class="ss-b-schatten"></span><img class="ss-b-deko ss-b-pampas" alt="" width="150" height="500" decoding="async" style="--d-x: 50.00%; --d-h: 165.00%; --d-u: -0.05%; --d-clip: 3.06%;" src="/img/startseite/pampas.svg"><img class="ss-b-bild" alt="" width="195" height="380" decoding="async" fetchpriority="high" src="/img/startseite/hero-voronoi-1x.webp" srcset="/img/startseite/hero-voronoi-1x.webp 1x, /img/startseite/hero-voronoi.webp 2x"></div><div class="ss-b-v ss-b-v2" style="aspect-ratio: 391 / 500;"><span class="ss-b-schatten"></span><img class="ss-b-bild" alt="" width="196" height="250" decoding="async" src="/img/startseite/hero-orbit-1x.webp" srcset="/img/startseite/hero-orbit-1x.webp 1x, /img/startseite/hero-orbit.webp 2x"></div><div class="ss-b-v ss-b-v3" style="aspect-ratio: 333 / 680;"><span class="ss-b-schatten"></span><img class="ss-b-deko ss-b-zweige" alt="" width="150" height="500" decoding="async" style="--d-x: 50.15%; --d-h: 180.00%; --d-u: -9.03%; --d-clip: 7.79%;" src="/img/startseite/zweige.svg"><img class="ss-b-bild" alt="" width="167" height="340" decoding="async" src="/img/startseite/hero-twist-1x.webp" srcset="/img/startseite/hero-twist-1x.webp 1x, /img/startseite/hero-twist.webp 2x"></div></div></div>
     <div class="ss-raster ss-hero-in">
       <div class="ss-hero-text">
         <p class="ss-eyebrow">3D-gedruckt in Deutschland</p>
@@ -188,7 +220,7 @@
   </div>
   <div class="form-world" id="hero-art">
     <span class="world-type" aria-hidden="true">FORM FOLGT DIR.</span>
-    <picture><source media="(min-width: 701px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><img class="hero-fallback" src="/img/studio/fdm-collection.webp" alt="Drei 3D-gedruckte Vasen aus den Formen Kugel, Flasche und Kurve (KI-Inszenierung)" fetchpriority="high"></picture><mark class="ki-tag ki-world">KI-Inszenierung</mark>
+    <picture><source srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><img class="hero-fallback" src="/img/studio/fdm-collection.webp" alt="Drei 3D-gedruckte Vasen aus den Formen Kugel, Flasche und Kurve (KI-Inszenierung)" fetchpriority="high"></picture><mark class="ki-tag ki-world">KI-Inszenierung</mark>
     <canvas id="hero-viewer" role="img" aria-label="Interaktive 3D-Kollektion mit drei selbst gestaltbaren Vasen"></canvas>
     <div class="world-meta"><span><i class="live-dot"></i> LIVE 3D<em class="wm-long"> · ECHTE KONFIGURATOR-FORMEN</em></span><button id="motion-toggle" aria-pressed="false" aria-label="Automatische Bewegung pausieren">Ⅱ Bewegung pausieren</button></div>
     <div class="world-caption"><span id="hero-index">01 / 09</span><h2 id="hero-design-name" role="none">Twist</h2><p id="hero-design-detail">Flasche · gedrehte Rippen</p></div>
@@ -1032,21 +1064,22 @@
 <dialog id="scene-lightbox" class="scene-lightbox" aria-label="Bild in groß"><button class="lightbox-close" aria-label="Bild schließen">✕</button><img alt=""><p></p></dialog>
 <script type="module" src="js/app.js"></script>
 <script src="/js/pwa.js" defer></script>
-<!-- Zwei Fassungen, beim Laden nach der Breite gewählt: bis 700 px die Handy-Startseite (studio.js mit der 3D-Formenwelt, lädt
-     mobile-home.js), ab 701 px die Desktop-Startseite (startseite.js: Kopf, Fuß, Plätze, Team-Module ss-*.js) — keine lädt die andere.
-     Jede baut beim Laden um (mobile-home.js: Oberflächen-Katalog, Weiter-Knöpfe, Preisleiste, Linien-Icons statt Emoji; die Desktop-Module:
-     Plätze, Form-Kacheln, Texte ohne Emoji), und app.js, mobile.js, galerie.js, surface-story.js richten sich nach der Breite beim Laden.
-     Überschreitet die Breite die Grenze später (Handy gedreht, Fenster schmaler/breiter gezogen, Zoom), lädt die Seite deshalb neu,
-     statt Bausteine der einen Fassung in der anderen stehen zu lassen: 300 ms nach der letzten Änderung, nicht während ein Dialog oder die
-     Vollbild-Vorschau offen ist (dann beim Schließen) und nicht beim Drucken. Der Entwurf im Konfigurator bleibt (app.js sichert ihn,
-     auch beim Verlassen der Seite), Warenkorb und Anmeldung ohnehin; die Seite springt zurück an den Abschnitt, in dem man war
-     (Konfigurator, Entwürfe, Geld verdienen — die übrigen gibt es nur in einer Fassung), sonst nach oben. modulepreload im Kopf -->
+<!-- Eine Gestaltung für alle Breiten: startseite.js (Kopf, Menü, Suche, Fuß, Plätze, Bereichs-Module ss-*.js) lädt immer; was am Handy
+     anders aussieht, steht in den Blöcken bis 700 px der Startseiten-Styles. Die Bedienung des Konfigurators wird aber beim Laden nach der
+     Breite gewählt: bis 700 px Reiter, Weiter-Knöpfe, Preisleiste und Vorschau-Einstellungen des Handys (app.js IS_PHONE, mobile.js,
+     galerie.js), ab 701 px alle Schritte untereinander bzw. nebeneinander. Überschreitet die Breite die 701-px-Grenze später (Handy gedreht,
+     Fenster schmaler/breiter gezogen, Zoom), lädt die Seite deshalb neu, statt Bausteine der einen Bedienung in der anderen stehen zu
+     lassen: 300 ms nach der letzten Änderung, nicht während ein Dialog (auch das Menü-Blatt) oder die Vollbild-Vorschau offen ist (dann
+     beim Schließen) und nicht beim Drucken. Allein die Höhe (Bildschirmtastatur, Drehen unter 701 px) wechselt nichts. Der Entwurf im
+     Konfigurator bleibt (app.js sichert ihn, auch beim Verlassen der Seite), Warenkorb und Anmeldung ohnehin; die Seite springt zurück an
+     den Abschnitt, in dem man war (alle Abschnitte gibt es in beiden Fassungen), sonst nach oben. modulepreload im Kopf -->
 <script type="module">
+  import('/js/startseite.js');
   const handy = matchMedia('(max-width: 700px)'), handyBeimLaden = handy.matches;
-  import(handyBeimLaden ? '/js/studio.js' : '/js/startseite.js');
 
   // Abschnitt merken, solange die Seite noch in ihrer Fassung steht (nach dem Wechsel stimmen die Positionen nicht mehr)
-  const ZIELE = ['konfigurator', 'entwuerfe', 'geld-verdienen'];
+  const ZIELE = ['ss-hero', 'konfigurator', 'ss-kacheln', 'ss-designs', 'entwuerfe', 'sets', 'ss-bewertungen', 'ss-siegel', 'ss-banner', 'ss-story',
+    'geld-verdienen', 'ss-aktion', 'ss-zuhause', 'ss-kontakt', 'ss-fuss'];
   let ziel = null, merkt = false;
   const merken = () => {
     merkt = false;
@@ -1089,6 +1122,5 @@
     if (document.readyState === 'complete') fertig(); else addEventListener('load', fertig, { once: true });
   }
 </script>
-<script type="module" src="/js/surface-story.js"></script>
 </body>
 </html>

@@ -17,37 +17,68 @@ Marke, Farben, Schriften und Logo-Dateien: [docs/marke.md](docs/marke.md).
 
 Interaktive 3D-Formenwelt mit sechs direkt übernehmbaren Entwürfen, Live-Silhouetteneditor, KI-Produktfotos auf Basis der tatsächlichen Modelle, Scroll-Animationen, Darkmode und responsivem Layout. Die Szenen pausieren außerhalb des Sichtbereichs und respektieren reduzierte Bewegung. Gestaltung und Bildherkunft: [docs/studio-redesign.md](docs/studio-redesign.md).
 
-## Startseite (Desktop)
+## Startseite
 
-Neugestaltung ab 701 px. Ab 701 px Breite zeigt die Startseite die neue Gestaltung nach Chris' Entwurf (Laptop 1440 px, Raster 1360 px): Aktionsleiste, Kopf
-(Logo, Navigation „Vasen gestalten · Beliebte Designs · Sets · Uhren (Coming soon) · Entdecken“, Suche, Konto, Warenkorb), Hero, USP-Leiste,
-Konfigurator (`#konfigurator`, Sprungziel `#gestalten`), Kategorie-Kacheln, „Meistgeliebte Designs“, Sets (`#sets`), Bewertungen, Siegel/
-Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause“, Kontakt, Fuß — in dieser festen Reihenfolge. **Unter
-701 px bleibt die bisherige Handy-Startseite unverändert** (`mobile-home.js`, `mobile.css`); beide stehen in derselben `index.html`.
+**Eine Gestaltung für alle Breiten** (seit dem Handy-Gerüst, 30.11.2026, Plan `tmp-tests/redesign/handy-plan.md`): Die Startseite zeigt auf
+dem Desktop wie auf dem Handy die Neugestaltung nach Chris' Entwurf (Laptop 1440 px, Raster 1360 px): Aktionsleiste, Kopf (Logo, Navigation
+„Vasen gestalten · Beliebte Designs · Sets · Uhren (Coming soon) · Entdecken“, Suche, Konto, Warenkorb), Hero, USP-Leiste, Konfigurator
+(`#konfigurator`, Sprungziel `#gestalten`), Kategorie-Kacheln, „Meistgeliebte Designs“, Sets (`#sets`), Bewertungen, Siegel/Presse,
+redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause“, Kontakt, Fuß — in dieser festen Reihenfolge. Ab 701 px gilt alles
+unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite einspaltig und handygerecht angeordnet in je einem Block
+`@media (max-width: 700px)` am Ende der zuständigen Startseiten-Datei. Die alte Handy-Startseite (`mobile.css`, `mobile-home.js`,
+3D-Formenwelt `studio.js`, `surface-story.js`) lädt nicht mehr; ihre Abschnitte stehen bis zum Aufräumen ausgeblendet im HTML.
 
-- **Aufbau:** neue Bausteine tragen `.nur-desktop` (auf dem Handy aus, `style.css`), Klassen mit Präfix `ss-`; `<body class="ss">`. Die
-  alten Abschnitte der Handy-Seite blendet `css/startseite.css` ab 701 px aus. Es gibt **einen** Konfigurator und **einen** Satz Dialoge
-  für beide Breiten. `#entwuerfe` und `#geld-verdienen` zieht `js/startseite.js` am Desktop an ihre Plätze (am Handy bleiben sie, wo sie sind);
-  „Alle Entwürfe“ erscheint am Desktop nach „Alle Designs ansehen“ bzw. über `/entwuerfe`, `/?entwurf=`, `/?von=` (`body.ss-alle-designs`).
-- **Laden:** `css/startseite*.css` mit `media="(min-width: 701px)"`; `js/startseite.js` (und die Bereichsmodule `ss-*.js`) nur ab 701 px,
-  die 3D-Formenwelt `studio.js` (lädt `mobile-home.js`) nur bis 700 px (zwei WebGL-Szenen weniger am Desktop) — die Fassung wird beim Laden
-  gewählt. **Wechsel über die Grenze** (Handy gedreht, Fenster schmaler/breiter gezogen, Zoom): Die Seite lädt neu (Lade-Skript am Ende
-  von `index.html`). Beide Fassungen bauen beim Laden um (`mobile-home.js`: Oberflächen-Katalog, Weiter-/Fertig-Knöpfe, Preisleiste,
-  Linien-Icons; die Desktop-Module: Plätze, Form-Kacheln, Texte ohne Emoji), und `app.js`, `mobile.js`, `galerie.js`, `surface-story.js`
-  richten sich nach der Breite beim Laden — ein Nachladen des fehlenden Moduls ließ die Bausteine der einen Fassung in der anderen stehen.
-  Neu geladen wird 300 ms nach der letzten Änderung, nicht während ein Dialog oder die Vollbild-Vorschau offen ist (dann beim Schließen;
-  bis dahin wandern `#entwuerfe`/`#geld-verdienen` zwischen Desktop-Platz und Handy-Stelle, `startseite.js plaetze`) und nicht beim Drucken.
-  Der Entwurf im Konfigurator bleibt (`app.js` sichert ihn auch beim Verlassen der Seite, `pagehide`, und stellt ihn danach ohne Hinweis wieder
-  her), Warenkorb und Anmeldung ohnehin; die Seite springt an den Abschnitt zurück, in dem man war (Konfigurator, Entwürfe, Geld verdienen —
-  `sessionStorage` `ovju-fassungswechsel`, gelesen im Früh-Skript), sonst nach oben. Kein Dunkelmodus ab 701 px (das Früh-Skript im
-  `<head>` setzt `html.dark` nur bis 700 px, der Umschalter fehlt dort); am Handy wie bisher.
-- **Niedrige Fenster** (bis 500 px hoch: Handy quer wie 844 × 390, 932 × 430, 740 × 360, kleines Laptop-Fenster): Desktop-Fassung, aber der
-  Kopf klebt nicht (`--ss-kopf-oben: 0`, danach richten sich klebende Teile und Sprungziele), die Live-Vorschau klebt nur in ihrer eigenen
-  Spalte und ist so hoch wie das Fenster − 48 px; bis 860 px Breite stehen Vorschau und Schritte nebeneinander (sonst eine Spalte mit der
-  Vorschau oben, die das ganze Fenster füllte), die Preisleiste ist flacher (≈ 64 px). Frei zum Bedienen bleiben beim Durchscrollen
-  ≥ 290 px statt 10 px. Entschieden statt der Handy-Startseite im Querformat: Die Handy-Seite ist für 360–430 px Breite gebaut (Hero als
-  Vollbild-Bühne, Sheets), die Desktop-Fassung braucht nur diese Regeln, und ein Handy wechselt beim Drehen ohnehin die Fassung (Neuladen).
-  Kleine Handys quer (unter 701 px breit, z. B. 667 × 375, 640 × 360) bekommen wie bisher die Handy-Startseite (dieselbe wie in `main`).
+- **Aufbau:** Bausteine der neuen Gestaltung tragen historisch `.nur-desktop` (heißt nur so, sichtbar auf allen Breiten), Klassen mit
+  Präfix `ss-`; `<body class="ss">`. Sichtbarkeit je Breite nur über `.ss-nur-handy` (ab 701 px aus) und `.ss-ab-701` (bis 700 px aus). Die
+  alten Abschnitte blendet `css/startseite.css` auf allen Breiten aus. Es gibt **einen** Konfigurator und **einen** Satz Dialoge.
+  `#entwuerfe` und `#geld-verdienen` zieht `js/startseite.js` an ihre Plätze (alle Breiten); „Alle Entwürfe“ erscheint nach „Alle Designs
+  ansehen“ bzw. über `/entwuerfe`, `/?entwurf=`, `/?von=` (`body.ss-alle-designs`).
+- **Laden:** `css/startseite.css`, `startseite-dialoge.css` (direkt danach: Dialoge und Toast), `-szenen`, `-konfigurator`, `-designs`,
+  `-vertrauen` ohne `media`; Jost vorgeladen, `startseite.js` und `ss-bilder.js` per `modulepreload` (Fraunces nur noch ab 701 px). Das
+  Lade-Skript am Ende von `index.html` importiert immer `js/startseite.js` (Kopf, Menü-Blatt, Suche, Fuß, Plätze, Bereichsmodule `ss-*.js`).
+  Die Hero-Szene steht **statisch** im HTML (genau das DOM von `ss-bilder.js buehne(SZENEN.hero)` mit den Deko-Werten aus `dekoLage`,
+  `data-ss-gefuellt="1"`, Voronoi mit `fetchpriority="high"`) — der Browser findet das größte Bild beim Lesen des HTML statt erst nach der
+  Modulkette; `tools/test-startseite.mjs` vergleicht das Markup mit `SZENEN.hero`.
+- **Grenze 701 px:** Die Bedienung des Konfigurators wird beim Laden nach der Breite gewählt (bis 700 px Reiter, Weiter-Knöpfe, Preisleiste
+  `#mobile-bar` und Vorschau-Einstellungen des Handys — `app.js IS_PHONE`, `mobile.js`, `galerie.js`; ab 701 px alle Schritte). Überschreitet
+  die Breite die Grenze (Handy gedreht, Fenster gezogen, Zoom), lädt die Seite deshalb neu: 300 ms nach der letzten Änderung, nicht während
+  ein Dialog (auch das Menü-Blatt) oder die Vollbild-Vorschau offen ist (dann beim Schließen) und nicht beim Drucken. Der Entwurf bleibt
+  (`app.js` sichert ihn, `pagehide`), Warenkorb und Anmeldung ohnehin; die Seite springt an den Abschnitt zurück, in dem man war — jetzt an
+  jeden (`sessionStorage` `ovju-fassungswechsel`, gelesen im Früh-Skript), sonst nach oben. **Allein die Höhe wechselt nichts:** Unter
+  701 px hängt keine Regel an der Fensterhöhe (die Bildschirmtastatur verkleinert in manchen Browsern das Fenster, z. B. 390 × 420; dazu
+  `interactive-widget=resizes-visual` im viewport-Meta), Drehen unter 701 px (568 × 320, 640 × 360, 667 × 375) behält die Handy-Fassung
+  ohne Neuladen.
+- **Kein Dunkelmodus** auf der Startseite (alle Breiten hell, `color-scheme: light`, beide `theme-color` Weiß). Das Früh-Skript setzt kein
+  `html.dark` mehr und entfernt eine früher gespeicherte Hell/Dunkel-Wahl (`ovju-theme`, Schalter der alten Handy-Seite) einmal — sonst
+  hielte sie die Rechtsseiten (`lib/legal.js`) dauerhaft fest, ohne dass man sie noch ändern könnte; danach folgen sie dem System.
+- **Niedrige Fenster ab 701 px** (bis 500 px hoch: Handy quer wie 844 × 390, 932 × 430, 740 × 360, kleines Laptop-Fenster): Desktop-Fassung,
+  aber der Kopf klebt nicht (`--ss-kopf-oben: 0`, danach richten sich klebende Teile und Sprungziele), die Live-Vorschau klebt nur in ihrer
+  eigenen Spalte und ist so hoch wie das Fenster − 48 px; bis 860 px Breite stehen Vorschau und Schritte nebeneinander, die Preisleiste ist
+  flacher (≈ 64 px). Diese Regeln gelten nur ab 701 px (`@media (min-width: 701px) and (max-height: 500px)`).
+- **Handy (bis 700 px) — Gerüst:**
+  - *Token* (`css/startseite.css`, Block „Handy“): Rand 20 px (bis 359 px 16), Abschnittsabstand 56 (48) px, Kopf 56 + 1 px, Leiste 36 px,
+    kleinste Trefferfläche 44 px (`--ss-ziel`), Knöpfe 52 px; H1 `clamp(38px, 11.5vw, 52px)`, H2 `clamp(28px, 8.2vw, 34px)`, Eyebrow 11 px.
+    Knöpfe untereinander über die volle Breite, Chips 44 px, Eingabefelder 16 px (kein iOS-Zoom), Kopfzeilen einspaltig. Hilfsklasse
+    `.ss-wischreihe` (waagerecht im eigenen Behälter, `scroll-snap`, randlos, die nächste Karte lugt hervor; Breite `--ss-wisch-breite`).
+  - *Leiste:* eine Zeile, 36 px; „3D-gedruckt in Deutschland ·“ steht erst ab 500 px mit drin (beide Teile ≈ 445 px breit), darunter nur
+    „Lieferung in 5–8 Werktagen“.
+  - *Kopf:* klebt; Menü-Knopf, Logo, Such-Knopf, Konto (ab 360 px, sonst im Menü), Warenkorb — je 44 × 44. Im angedockten Konfigurator
+    (`body.konf-stuck`) gleitet er in 200 ms nach oben weg und ist dann unsichtbar (nicht fokussierbar); beim Verlassen kommt er zurück.
+  - *Menü-Blatt:* `<dialog id="ss-menue-blatt">` mit `showModal()` außerhalb des Kopfs (Top Layer über allen festen Leisten, Hintergrund
+    inert, Fokus bleibt im Blatt und geht danach an den Menü-Knopf zurück), von links, höchstens 360 px breit. Die Navigation des Kopfs
+    (`nav.ss-nav` samt Entdecken-Liste — ein Markup für alle Breiten) wird beim Öffnen hineingehängt und beim Schließen zurück; die
+    Entdecken-Liste steht im Blatt immer offen. Unten Konto-Zeile („Anmelden“ bzw. „Mein Konto (Name)“) und E-Mail. Escape, Zurück-Taste
+    (eigener Verlaufseintrag), Tipp auf die Abdunklung schließen; ein Link oder Knopf darin schließt erst das Blatt und wirkt danach wie im
+    Kopf (Sprungziele, Design-Listen, Design-Code, Angebot, `/uhren`, `/faq`).
+  - *Suche:* die Lupe öffnet unter dem Kopf ein Feld über die volle Breite (48 px, 16 px Schrift, „Abbrechen“), Treffer darunter (höchstens
+    60 svh, scrollbar); Suchen und Ausführen bleiben bei `ss-suche.js`.
+  - *Hero:* erst die Szene über die volle Breite (`clamp(220px, 40svh, 340px)`, dieselben drei Vasen über die Breite verteilt, Deko aus der
+    Öffnung; Lage im Abschnitt „Hero am Handy“ von `startseite-szenen.css`), dann Eyebrow, H1, Satz, „Jetzt gestalten“ und „Beliebte Designs“
+    untereinander, „Vasen ab … zzgl. Versand │ Made in Germany“. *USP:* drei gleich breite Spalten, Icon über dem Text. *Fuß:* zwei Spalten
+    (Navigation │ Service, Rechtliches │ Social), Zeilen ≥ 44 px, unten Platz für die feste Leiste und die Safe-Area.
+  - *Vertrag für die Bereiche:* `body.ss-menue-offen`, `body.ss-suche-offen`, `body.ss-kopf-weg` (dann `--ss-kopf-oben: 0`), Ereignis
+    `ss:kopf` bei jeder Änderung der Kopflage; `--ss-unten-h` = Höhe der gerade sichtbaren festen Leiste unten (setzt der Konfigurator-Teil,
+    Vorgabe 0).
 - **Schrift:** Jost (SIL OFL) selbst gehostet, `public/fonts/jost-latin.woff2` (Latein, Gewichte 300–500, 24 KB), Lizenz
   `public/fonts/jost-OFL.txt`, Herkunft in `docs/LICENSES.md` — kein Abruf bei Google. Fließtext weiter Inter.
 - **Nichts erfunden:** Kundenstimmen (samt Pflichthinweis nach § 5b Abs. 3 UWG), Sterne, Siegel, Presse, Social-Links, Kundenfotos und
@@ -87,6 +118,8 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause�
   „Für Trockenblumen“ vor „Sonderwunsch?“/„Zurücksetzen“ ein — unabhängig davon, ob `studio.js` (seit dem Umbau per `import()`) vor oder nach
   `initMobileShell` läuft. Logos von Siegeln/Presse stehen nicht in der Bildauswahl der Galerie-Entwürfe. Service Worker `formsam-v5`
   (gegenüber dem Stand vor dem Umbau einmal erhöht; seit dem Feinschliff `formsam-v6`).
+- *Verlauf der Desktop-Startseite* — die folgenden Punkte beschreiben den Stand vor der Handy-Fassung; „am Handy unverändert“ heißt dort:
+  die damalige alte Handy-Seite.
 - **Nacharbeit nach der Prüfung (30.11.2026):**
   - *Sprecherrolle:* Julian spricht als „ich“ wie im übrigen Shop („Du entwirfst, ich drucke.“, Rechtstexte, FAQ) — auch in den neuen Texten
     (Hero, Kontakt, Story, Sets, `/uhren`, `/faq`, Vorschläge für den Bewertungs-Hinweis). „Unsere Sets“ heißt „Sets“, „Unsere Vasen bei dir
@@ -147,8 +180,20 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause�
     darunter in der Vase (bei Voronoi durch die Zellen sichtbar), unter dem Boden abgeschnitten — Hero (Voronoi, Twist) und Kacheln („Vasen
     gestalten“, „Beliebte Designs“), bei jeder Breite (`ss-bilder.js OEFFNUNG`, `dekoLage`; docs „Deko in der Vase“). Neue Zeichnungen
     unter gleichem Namen, daher Service Worker `formsam-v6`.
-- Test: `node tools/test-startseite.mjs` (Regeln, Gerüst, Kontraste, Instanz mit Admin-Speichern, Nacharbeit der Prüfung); dazu je Bereich
-  `tools/test-startseite-{bilder,konfigurator,designs,vertrauen}.mjs` (siehe die Unterabschnitte).
+- Test: `node tools/test-startseite.mjs` (Regeln, Gerüst samt Ladeweg und Handy-Gerüst, statische Hero-Szene, Kontraste, Instanz mit
+  Admin-Speichern, Nacharbeit der Prüfung); dazu je Bereich `tools/test-startseite-{bilder,konfigurator,designs,vertrauen}.mjs` (siehe die
+  Unterabschnitte).
+
+### Startseite am Handy: Konfigurator und Dialoge (folgt)
+
+Platzhalter für Team a (Plan `tmp-tests/redesign/handy-plan.md`, Abschnitte 4.1, 4.2, 6.2 und „Änderungen nach Planprüfung“): Konfigurator
+im neuen Aussehen mit der bewährten Handy-Bedienung (Reiter, Weiter-Knöpfe, Preisleiste, Vollbild, Gesten), Gestalten-Leiste, Dialoge als
+Bottom-Sheets.
+
+### Startseite am Handy: Abschnitte (folgt)
+
+Platzhalter für Team b (Plan wie oben, Abschnitte 4 und 6.3): Kacheln, Beliebte Designs, Alle Entwürfe, Sets, Bewertungen, Siegel/Presse,
+Banner, Story, Geld verdienen, Aktion, Zuhause, Kontakt, Aktionsleiste mit Aktion/Code, Bewertungszeile im Fuß.
 
 ### Desktop-Startseite: Szenen und Bilder
 
@@ -1299,8 +1344,8 @@ Eine Gravur-Vorschau kostet auf Handys 0,5–2 s Rechenzeit. Deshalb rechnet der
 neueste Stand, und ab 160 ms Rechenzeit zeigt die Bühne einen Fortschrittsbalken mit „Gravur/Form/Oberfläche wird
 berechnet …“. Warenkorb, Download, Design-Code und Listen warten automatisch auf den fertigen Stand. Druckdateien für
 Download und Kasse entstehen ebenfalls im Worker. Ohne Worker-Unterstützung rechnet die Seite wie früher selbst.
-Solange der Konfigurator sichtbar ist (`body.konf-aktiv`), pausiert die Handy-Startseite ihre Hintergrundarbeit
-(Formenwelt-Vorbau, Muster-Vorschaubilder), die sonst im Main-Thread dazwischenfunken würde. Die Gravurschriften lädt der Worker erst
+Die Startseite hat neben dem Konfigurator keine zweite WebGL-Szene und keine Hintergrundarbeit mehr (die 3D-Formenwelt und die
+Muster-Vorschaubilder der alten Handy-Seite laden nicht mehr), es gibt also nichts mehr zu pausieren. Die Gravurschriften lädt der Worker erst
 auf Zuruf (`model-builder.js` `preloadFonts`: Gravur-Reiter, „Weiter: Gravur“, Häkchen, Feld, Schriftwahl) oder mit dem ersten Text.
 Wichtig: Module, die der Worker lädt, importieren three.js relativ (`../vendor/three.module.js`), nicht über die Import-Map.
 

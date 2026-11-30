@@ -389,14 +389,15 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
    abzüglich 2 × 24 px — sie verdeckt die Schritte nie. Bis 860 px Breite (sonst eine Spalte mit der Vorschau oben, die bei 390 px Höhe das
    ganze Fenster füllte) stehen deshalb auch hier Vorschau und Schritte nebeneinander: die Vorschau so breit, wie ihre Höhe es verlangt,
    die Schritte im Rest (844 × 390: 297 + 467 px, 740 × 360: 271 + 389 px — so breit wie die Schritte eines 861-px-Tablets). Die
-   Preisleiste wird flacher (≈ 64 statt 82 px). */
-@media (max-height: 500px) {
+   Preisleiste wird flacher (≈ 64 statt 82 px). Nur ab 701 px (Gerüst Handy, handy-plan.md E2/E3): Am Handy wählt allein die Breite die
+   Bedienung — sonst kippte die Bildschirmtastatur (390 × 420) ein hochkant gehaltenes Handy in diese Fassung. */
+@media (min-width: 701px) and (max-height: 500px) {
   body.ss #konfigurator .cta-mini-in { padding: 8px 0 10px; }
   body.ss #konfigurator .cta-mini .price { font-size: 22px; }
   body.ss #konfigurator .cta-mini .btn-primary { min-height: 44px; padding-inline: 24px; }
   body.ss #konfigurator .panel :is(a, button, input, select, [tabindex]) { scroll-margin: 16px 0 80px; }
 }
-@media (max-width: 860px) and (max-height: 500px) {
+@media (min-width: 701px) and (max-width: 860px) and (max-height: 500px) {
   body.ss #konfigurator .config-grid { grid-template-columns: auto minmax(0, 1fr); gap: 32px; }
   body.ss #konfigurator .stage:not(.stage-full) {
     top: 24px; z-index: auto; width: calc((100vh - 48px) * 608 / 700); height: auto; aspect-ratio: 608 / 700;

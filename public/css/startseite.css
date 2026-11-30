@@ -1,8 +1,10 @@
-/* formsam — Desktop-Startseite (Neugestaltung nach dem Entwurf von Chris, ab 701 px; geladen mit media="(min-width: 701px)").
+/* formsam — Startseite (Neugestaltung nach dem Entwurf von Chris), EINE Gestaltung für alle Breiten (geladen ohne media).
    Grundlage für alle Teams: Designsystem (Variablen), Schrift Jost (selbst gehostet, OFL), Grundstile (Raster 1360 px, Eyebrows,
    Überschriften, Knöpfe, Chips, Fokus), Aktionsleiste, Kopf, Hero-Text, USP-Leiste, Abschnitts-Hülle und Fuß.
-   Bereichsdateien der Teams: startseite-szenen.css (bilder), startseite-konfigurator.css (konfigurator), startseite-designs.css (designs),
-   startseite-vertrauen.css (vertrauen). Präfix aller neuen Klassen: ss-. Unter 701 px gilt nichts hiervon (Handy-Startseite unverändert). */
+   Bereichsdateien: startseite-dialoge.css, startseite-szenen.css, startseite-konfigurator.css, startseite-designs.css,
+   startseite-vertrauen.css. Präfix aller neuen Klassen: ss-. Alles außerhalb des Handy-Blocks am Ende gilt ab 701 px unverändert (Desktop
+   pixelgleich); das Handy (bis 700 px) steht im Block „Handy“ am Ende dieser Datei: Token, Grundstile, Leiste, Kopf mit Menü-Blatt und
+   Suche, Hero, USP, Fuß (tmp-tests/redesign/handy-plan.md). */
 
 @font-face {
   font-family: 'Jost';
@@ -48,20 +50,21 @@ body.ss {
      bis dahin --ss-kopf-hoehe; niedrige Fenster: 0 */
   --ss-kopf-oben: var(--ss-kopf-ist, var(--ss-kopf-hoehe));
 
-  /* Grundwerte der bestehenden Bausteine (Konfigurator, Dialoge) auf die neue Palette — nur hier, nur ab 701 px */
+  /* Grundwerte der bestehenden Bausteine (Konfigurator, Dialoge) auf die neue Palette — nur auf der Startseite */
   --bg: #f6f3ee; --bg-soft: #efe9df; --card: #ffffff; --ink: #1c1b19; --ink-soft: #6c675f; --line: #e3ddd2;
 
   background: var(--ss-grund);
   color: var(--ss-tinte);
   font-family: var(--ss-inter);
-  color-scheme: light;   /* kein Dunkelmodus auf der Desktop-Startseite (index.html setzt html.dark nur bis 700 px) */
+  color-scheme: light;   /* kein Dunkelmodus auf der Startseite (index.html setzt kein html.dark mehr) */
 }
 
-/* Alte Abschnitte der Handy-Startseite ab 701 px aus (sie bleiben im HTML für das Handy; #entwuerfe und #geld-verdienen zieht
-   js/startseite.js an ihre Plätze) */
+/* Alte Abschnitte der früheren Handy-Startseite auf allen Breiten aus (sie bleiben bis zum Aufräumen als Stellvertreter im HTML;
+   #entwuerfe und #geld-verdienen zieht js/startseite.js an ihre Plätze). Die Preisleiste des Handys (#mobile-bar) nur ab 701 px aus */
 body.ss .announcement, body.ss header.topbar, body.ss .form-hero, body.ss .studio-strip, body.ss #sogehts, body.ss #formen,
 body.ss #formlabor, body.ss #produkte, body.ss #oberflaechen, body.ss #neue-muster, body.ss .scene-journal, body.ss .usps-band,
-body.ss #galerie, body.ss #story, body.ss #faq, body.ss footer:not(.ss-fuss), body.ss .mobile-bar, body.ss #theme-btn { display: none !important; }
+body.ss #galerie, body.ss #story, body.ss #faq, body.ss footer:not(.ss-fuss), body.ss #theme-btn { display: none !important; }
+@media (min-width: 701px) { body.ss .mobile-bar { display: none !important; } }
 /* „Entwürfe zum Nachbestellen“: am Desktop erst nach „Alle Designs ansehen“ bzw. /entwuerfe, /?entwurf=, /?von= */
 body.ss:not(.ss-alle-designs) #entwuerfe { display: none !important; }
 
@@ -82,6 +85,10 @@ body.ss .ss-klein { font: 400 13px/1.5 var(--ss-inter); color: var(--ss-gedaempf
 body.ss .ss-preis { font-family: var(--ss-jost); font-weight: 400; white-space: nowrap; }
 body.ss .ss-mitte { text-align: center; margin-top: 40px; }
 body.ss .nw { white-space: nowrap; }
+/* Sichtbarkeit je Breite (Gerüst Handy, handy-plan.md): .ss-nur-handy nur bis 700 px (Menü- und Such-Knopf im Kopf, Abbrechen …), .ss-ab-701 nur
+   ab 701 px (Regel im Handy-Block am Ende). Einzige Ausnahme von „Handy-Regeln nur bis 700 px“: neue Handy-Elemente im gemeinsamen Markup
+   brauchen ab 701 px diese Ausblendung */
+@media (min-width: 701px) { body.ss .ss-nur-handy { display: none !important; } }
 
 /* Knöpfe: 52 px hoch, 36 px Innenabstand, Jost 13 px Versalien, Radius 2 px, kein Schatten */
 body.ss .ss-btn {
@@ -251,97 +258,7 @@ body.ss .ss-fuss-zeile a { color: var(--ss-sekundaer); text-underline-offset: 3p
 body.ss .ss-zahlarten { display: flex; flex-wrap: wrap; gap: 8px; }
 body.ss .ss-zahlarten li { padding: 6px 12px; border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); font: 400 12px/1.3 var(--ss-inter); color: var(--ss-sekundaer); }
 
-/* ---------- Dialoge (Warenkorb, Kasse, Bestätigung, Konto, Listen, Design-Code, Anfrage, Entwürfe) im Designsystem — nur ab 701 px ----------
-   Dieselben Dialoge wie am Handy (style.css, studio.css); hier Schrift, Ecken, Linien, Knöpfe, Links, Reiter und Pillen: Überschriften Jost,
-   alle Ecken 2 px (Bilder ohne), Rahmen statt Schatten, Hauptknöpfe 52 px in Versalien, Links in Tinte, Reiter und Auswahl wie Chips.
-   Die Texte (keine farbigen Emoji, keine Ausrufezeichen, Linien-Icon statt 🗑) richtet js/startseite.js dialoge() ein. */
-body.ss dialog { --serif: var(--ss-jost); border: 1px solid var(--ss-linie); border-radius: var(--ss-radius); box-shadow: none; color: var(--ss-tinte); }   /* Preise, Ersparnis, Zähler: Jost statt Fraunces */
-body.ss dialog::backdrop { background: rgba(28, 27, 25, .5); backdrop-filter: none; }
-body.ss dialog :is(h2, h3) { font-family: var(--ss-jost); letter-spacing: 0; color: var(--ss-tinte); }
-body.ss dialog h2 { font-weight: 300; font-size: 30px; line-height: 1.15; letter-spacing: -.01em; }
-body.ss dialog h3 { font-weight: 400; font-size: 18px; line-height: 1.3; }
-body.ss dialog .btn { border-radius: var(--ss-radius); box-shadow: none; font-family: var(--ss-jost); font-weight: 500; }
-body.ss dialog .btn:active { transform: none; }
-body.ss dialog :is(.btn-primary, .btn-lg) { min-height: var(--ss-knopf); padding-inline: 32px; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; }
-body.ss dialog .btn-primary { background: var(--ss-tinte); color: #fff; border: 1px solid var(--ss-tinte); }
-body.ss dialog .btn-primary:hover { background: var(--ss-sekundaer); border-color: var(--ss-sekundaer); box-shadow: none; }
-body.ss dialog .btn-ghost { border: 1px solid var(--ss-rahmen); background: transparent; color: var(--ss-tinte); }
-body.ss dialog .btn-ghost:hover { border-color: var(--ss-tinte); background: transparent; }
-body.ss dialog .modal-btns .btn-ghost { min-height: var(--ss-knopf); padding-inline: 28px; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; }
-/* Knopfzeile unten (z. B. „← Warenkorb“ + „Zahlungspflichtig bestellen“ in 506 px): je Knopf eine Zeile, etwas engere Laufweite; reicht der
-   Platz nicht, rutscht die Zeile um, statt die Beschriftung zu brechen */
-body.ss dialog .modal-btns { flex-wrap: wrap; }
-body.ss dialog .modal-btns .btn { white-space: nowrap; padding-inline: 20px; letter-spacing: .1em; }
-body.ss dialog .modal-btns .btn-primary { flex: 1 1 auto; }
-body.ss dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
-  border: 1px solid var(--ss-rahmen); border-radius: var(--ss-radius); background: #fff; color: var(--ss-tinte); font-family: var(--ss-inter);
-}
-body.ss dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select) { min-height: 48px; }
-body.ss dialog :is(input, select, textarea):focus { border-color: var(--ss-tinte); }
-body.ss dialog label { color: var(--ss-sekundaer); font-weight: 500; }
-body.ss dialog :is(.pay-row, .dc-codebox, .co-summary, .note-box, .ls-new, .ls-item) { border-radius: var(--ss-radius); }
-body.ss dialog .confirm-icon { display: none; }   /* großes Emoji über Bestätigungen */
-body.ss dialog .price, body.ss dialog .order-total-row b { font-family: var(--ss-jost); font-weight: 400; }
-/* Farben der alten Gestaltung im Dialog auf die Palette: Terrakotta (--accent) wird Tinte, Warnungen im Rot-Braun der Druck-Ampel */
-body.ss dialog { --accent: var(--ss-tinte); --accent-dark: var(--ss-sekundaer); --accent-live: var(--ss-greige); --radius: var(--ss-radius); }
-body.ss dialog .warn-msg { color: #8f2f16 !important; }
-/* Ecken: alles eckig bis 2 px (Entwurf: „Alle Ecken eckig bis 2 px Radius. Bilder und Szenen haben keinen Radius“) — rund bleiben nur
-   Radio und Häkchen sowie Farbpunkte (.dot, der Punkt am Listen-Vorschaubild ist ::after) */
-body.ss dialog *:not(input[type="radio"], input[type="checkbox"], .dot) { border-radius: var(--ss-radius); }
-body.ss dialog :is(img, .ls-thumb, .ew-m-bild, .cart-item img) { border-radius: 0; }
-body.ss dialog #acc-verify { border-radius: var(--ss-radius) !important; }   /* auth.js setzt den Kasten „Bitte bestätige …“ mit Inline-Stil */
-body.ss dialog :is(button, input, select, textarea) { font-family: var(--ss-inter); }   /* sonst Schrift des Browsers (− und + im Warenkorb: Arial) */
-/* Links in Tinte, unterstrichen; Knöpfe, die Links sind (Rechnung ansehen, Als PDF), ohne Unterstrich */
-body.ss dialog :is(a:not(.btn), .linkbtn) { color: var(--ss-tinte); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-body.ss dialog :is(a:not(.btn), .linkbtn):hover { color: var(--ss-sekundaer); }
-body.ss dialog a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
-/* Reiter (Anmelden / Konto anlegen) und Auswahl (Anlass einer Liste) wie Chips: 1 px Rahmen, aktiv 2 px in Tinte */
-body.ss dialog .seg { background: none; padding: 0; gap: 8px; }
-body.ss dialog .seg .pattern-btn, body.ss dialog .ls-occ .occ-chip {
-  min-height: 44px; padding: 0 16px; border: 1px solid var(--ss-rahmen); background: #fff; box-shadow: none; color: var(--ss-tinte);
-  font: 500 13px/1.2 var(--ss-jost); letter-spacing: .12em; text-transform: uppercase;
-}
-body.ss dialog .ls-occ .occ-chip { min-height: 40px; font: 400 14px/1.2 var(--ss-inter); letter-spacing: 0; text-transform: none; }
-body.ss dialog .seg .pattern-btn:is(.active, [aria-pressed="true"]), body.ss dialog .ls-occ .occ-chip:is(.active, [aria-pressed="true"]) {
-  border: 2px solid var(--ss-tinte); padding: 0 15px; background: #fff; box-shadow: none;
-}
-/* Umriss-Knöpfe wie im Designsystem (Jost 500, Versalien, 52 px hoch wie die Hauptknöpfe: „sonst wie Primärbutton“, „Buttons mindestens
-   52 px“) — auch die kleinen im Code-Dialog, in Listen, Galerie und Kasse; ihre Schrift 12 px mit etwas engerer Laufweite, damit
-   „Zu einer Liste hinzufügen“ & Co. in ihre Zeile passen (die Knopfzeile unten behält 13 px, .modal-btns). Das Schließen-Kreuz oben
-   rechts ist ein quadratischer Umriss-Knopf (52 × 52, so hoch wie „‹ Warenkorb“ daneben in der Kasse); Eingabefelder neben einem Knopf
-   (Gutschein, Listen-Code) wachsen mit. Kleiner bleiben nur Bedienteile, die keine Knöpfe im Sinne des Entwurfs sind: Reiter und Anlass
-   (Chips), Code-Pille, Mengen-Stepper − / +, Papierkorb im Warenkorb und Textlinks */
-body.ss dialog .btn-ghost { min-height: var(--ss-knopf); padding-inline: 20px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
-body.ss dialog .btn-ghost[id$="-close"] { min-width: var(--ss-knopf); padding: 0; }
-body.ss dialog .ls-mine > p { grid-column: 1 / -1; }   /* „Noch keine Liste …“ über die ganze Breite statt in einer Rasterzelle */
-body.ss dialog .ls-grid { grid-template-columns: minmax(0, 1fr); }   /* Designs einer Liste untereinander: die Knöpfe in Versalien passen in eine Zeile */
-/* Pillen und Marken: Design-Code an der Position, Anlass, Rabatt — eckig, Linie statt rosa Fläche */
-body.ss dialog .ci-code { border: 1px solid var(--ss-rahmen); background: #fff; color: var(--ss-tinte); font: 500 12px/1.4 var(--ss-jost); letter-spacing: .1em; padding: 3px 8px; }
-body.ss dialog .ci-code:hover { border-color: var(--ss-tinte); }
-body.ss dialog .ls-occ-badge { background: var(--ss-greige); color: var(--ss-tinte); font: 500 11px/1.4 var(--ss-jost); letter-spacing: .12em; text-transform: uppercase; }
-body.ss dialog :is(.ci-off, .ew-badge) { background: var(--ss-tinte); color: #fff; }
-body.ss dialog :is(.ls-card-code, .co-summary em, #co-progress) { color: var(--ss-sekundaer); }
-body.ss dialog :is(.ls-card, .ls-item, .ls-new, .co-summary, .pay-row, .dc-codebox, .empf-zahlen) { background: #fff; border: 1px solid var(--ss-linie); box-shadow: none; }
-body.ss dialog .ls-card:hover { transform: none; border-color: var(--ss-tinte); }
-body.ss dialog .pay-row:has(input:checked) { border-color: var(--ss-tinte); background: #fff; }
-body.ss dialog :is(.ci-qty button, .ci-del) { border-color: var(--ss-rahmen); color: var(--ss-tinte); }
-body.ss dialog .ci-del { display: inline-flex; padding: 4px; opacity: .7; }
-body.ss dialog .ci-del .ss-i, body.ss dialog .ls-del .ss-i { width: 18px; height: 18px; }
-body.ss dialog :is(.ls-codebig, .ls-name-edit, .ls-title h2) { font-family: var(--ss-jost); font-weight: 400; }
-body.ss dialog summary { font-family: var(--ss-jost); font-weight: 500; }
-/* Tablet und Handy quer (701–980 px): style.css zeigt Dialoge dort als Bottom-Sheet des Handys — am linken Rand (Warenkorb und Kasse
-   560 px breit bei x 0), sonst über die volle Breite, mit Griff und runden Ecken oben. Am Desktop stehen sie wie ab 981 px mittig in ihrer
-   Breite (440 px; Warenkorb/Kasse 560, Listen/Entwurf 760, Anfrage 520, Szenenbilder 780 — style.css je Dialog), mindestens 24 px vom Rand
-   (auch neben der Kamera-Aussparung quer gehaltener Handys), höchstens Fensterhöhe − 32 px, ohne Griff und Einblend-Animation. Was die
-   Sheets für Finger mitbringen, bleibt: 16-px-Felder (kein iOS-Zoom), Knöpfe untereinander über die ganze Breite */
-@media (max-width: 980px) {
-  body.ss dialog { margin: auto; max-height: calc(100dvh - 32px); padding-bottom: 0; animation: none; }
-  body.ss dialog:not(.scene-lightbox) { width: calc(100vw - 48px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); max-width: 440px; }
-  body.ss dialog::before { content: none; }
-  body.ss #foto-modal { max-width: 780px; }
-}
-/* Toast (Bestätigungen wie „Liste gespeichert“): eckig, ohne Schatten */
-body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: var(--ss-tinte); color: #fff; font: 500 14px/1.4 var(--ss-inter); }
+/* ---------- Dialoge: css/startseite-dialoge.css (direkt nach dieser Datei geladen) ---------- */
 
 /* ---------- Bewegung reduziert ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -377,10 +294,12 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
   body.ss .ss-usp-liste li { padding-inline: 14px; }
   body.ss .ss-suche { width: 150px; }
 }
-/* ---------- Niedrige Fenster (bis 500 px hoch: Handy quer, kleines Fenster) ----------
+/* ---------- Niedrige Fenster (bis 500 px hoch: Handy quer ab 701 px, kleines Fenster) ----------
    Der Kopf ist 84–116 px hoch; klebte er, blieben neben ihm, der klebenden Vorschau und der Preisleiste keine Zeile zum Bedienen (bei 844 × 390
-   10 px). Hier scrollt er mit; Sprungziele und klebende Teile richten sich nach --ss-kopf-oben (0). Konfigurator: startseite-konfigurator.css */
-@media (max-height: 500px) {
+   10 px). Hier scrollt er mit; Sprungziele und klebende Teile richten sich nach --ss-kopf-oben (0). Konfigurator: startseite-konfigurator.css.
+   Nur ab 701 px: Am Handy (bis 700 px) hängt nichts an der Höhe — die Bildschirmtastatur verkleinert dort in manchen Browsern das
+   Fenster (390 × 420), und Drehen unter 701 px behält die Handy-Bedienung */
+@media (min-width: 701px) and (max-height: 500px) {
   body.ss { --ss-kopf-oben: 0px; }
   body.ss .ss-kopf { position: relative; }
 }
@@ -390,3 +309,168 @@ body.ss .ss-fuss :is(p, a) { font-size: inherit; }
 body.ss .ss-fuss a { color: var(--ss-tinte) !important; }
 body.ss .ss-fuss p { color: inherit !important; }
 body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
+
+/* =====================================================================================================================================
+   Handy (bis 700 px, hoch und quer): dieselbe Gestaltung in einer Spalte (tmp-tests/redesign/handy-plan.md). Hier steht das Gerüst —
+   Token, Grundstile, Hilfsklassen, Leiste, Kopf mit Menü-Blatt und Suche, Hero-Text, USP, Fuß. Konfigurator und Dialoge (Team a) und die
+   Abschnitte nach dem Konfigurator (Team b) haben je einen eigenen Block @media (max-width: 700px) am Ende ihrer Datei. Am Handy hängt
+   nichts an der Höhe (Bildschirmtastatur, Drehen unter 701 px). Vertrag des Kopfs für alle: body.ss-menue-offen (Menü-Blatt offen),
+   body.ss-suche-offen (Suchfeld offen), body.ss-kopf-weg (Kopf im angedockten Konfigurator weggeglitten; dann --ss-kopf-oben: 0),
+   Ereignis „ss:kopf“ bei jeder Änderung (js/startseite.js). --ss-unten-h: Höhe der gerade sichtbaren festen Leiste unten (setzt Team a,
+   Vorgabe 0) — der Fuß lässt dafür Platz.
+   ===================================================================================================================================== */
+@media (max-width: 700px) {
+  /* ---------- Token ---------- */
+  body.ss {
+    --ss-rand: 20px; --ss-abstand: 56px; --ss-spalten: 24px; --ss-kacheln: 12px;
+    --ss-kopf-h: 56px;            /* Kopfzeile ohne Unterkante */
+    --ss-kopf-hoehe: 57px;        /* ganzer klebender Kopf samt Unterkante (bis zur Messung --ss-kopf-ist) */
+    --ss-leiste-h: 36px;          /* Aktionsleiste, eine Zeile */
+    --ss-ziel: 44px;              /* kleinste Trefferfläche */
+  }
+
+  /* ---------- Grundstile ---------- */
+  body.ss .ss-raster { padding-inline: max(var(--ss-rand), env(safe-area-inset-left, 0px)) max(var(--ss-rand), env(safe-area-inset-right, 0px)); }
+  body.ss .ss-ab-701 { display: none !important; }
+  body.ss .ss-eyebrow { font-size: 11px; letter-spacing: .2em; margin-bottom: 12px; }
+  body.ss .ss-h1 { font-size: clamp(38px, 11.5vw, 52px); line-height: 1.02; margin-bottom: 16px; }
+  body.ss .ss-h2 { font-size: clamp(28px, 8.2vw, 34px); line-height: 1.12; }
+  body.ss .ss-h3 { font-size: 22px; }
+  body.ss .ss-btn { padding-inline: 20px; }   /* 52 px hoch wie am Desktop */
+  /* Knöpfe untereinander über die volle Breite (Daumen), ebenso ein einzelner Abschluss-Knopf (.ss-mitte) */
+  body.ss .ss-knopfreihe { flex-direction: column; align-items: stretch; gap: 12px; }
+  body.ss .ss-knopfreihe > .ss-btn, body.ss .ss-mitte > .ss-btn { width: 100%; }
+  body.ss .ss-mitte { margin-top: 28px; }
+  body.ss .ss-chip { min-height: var(--ss-ziel); }
+  /* Eingabefelder 16 px: iOS zoomt sonst beim Antippen in die Seite */
+  body.ss .ss-feld, body.ss :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) { font-size: 16px; }
+  body.ss .ss-kopfzeile { flex-direction: column; align-items: flex-start; gap: 16px; margin-bottom: 24px; }
+  body.ss .ss-zwei, body.ss .ss-kontakt-in { grid-template-columns: minmax(0, 1fr); }
+  /* Wischreihe: waagerecht scrollend in eigenem Behälter (die Seite selbst scrollt nie waagerecht), randlos bis an den Bildschirmrand, rastet
+     je Karte ein, die nächste lugt hervor (Breite je Karte über --ss-wisch-breite, Vorgabe 78 %), ohne Scrollleiste, mit Tastatur-Fokus */
+  body.ss .ss-wischreihe {
+    display: flex; gap: var(--ss-kacheln); margin: 0 calc(-1 * var(--ss-rand)); padding: 0 var(--ss-rand); list-style: none;
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: var(--ss-rand);
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  body.ss .ss-wischreihe::-webkit-scrollbar { display: none; }
+  body.ss .ss-wischreihe > * { flex: 0 0 var(--ss-wisch-breite, 78%); min-width: 0; scroll-snap-align: start; }
+  body.ss .ss-wischreihe:focus-visible { outline-offset: -2px; }
+
+  /* ---------- Aktionsleiste: 36 px, eine Zeile ---------- */
+  body.ss .ss-leiste { min-height: var(--ss-leiste-h); padding: 0 var(--ss-rand); font-size: 11px; letter-spacing: .14em; white-space: nowrap; }
+
+  /* ---------- Kopf: 56 px + Unterkante, klebt; Menü · Logo … Suche · Konto · Warenkorb (je 44 × 44) ---------- */
+  body.ss .ss-kopf { padding-top: env(safe-area-inset-top, 0px); transition: transform .2s ease, visibility 0s linear 0s; }
+  body.ss .ss-kopf-in {
+    display: flex; align-items: center; gap: 0; height: var(--ss-kopf-h); padding-top: 0;
+    padding-inline: max(4px, calc(var(--ss-rand) - 11px), env(safe-area-inset-left, 0px)) max(4px, calc(var(--ss-rand) - 11px), env(safe-area-inset-right, 0px));
+  }
+  body.ss .ss-kopf .ss-nav { display: none; }   /* die Navigation steht im Menü-Blatt */
+  body.ss .ss-logo { gap: 9px; min-height: var(--ss-ziel); margin-right: auto; padding-inline: 2px; }
+  body.ss .ss-logo-zeichen { width: 15px; height: 20px; }
+  body.ss .ss-logo-wort { font-size: 22px; }
+  body.ss .ss-kopf-rechts { gap: 0; }
+  body.ss .ss-kopf .ss-icon-knopf:hover { background: none; }   /* kein hängender Hover-Grund nach dem Antippen */
+  body.ss .ss-zaehler { top: 3px; right: 0; }
+  /* im angedockten Konfigurator (body.konf-stuck, js/startseite.js → body.ss-kopf-weg) gleitet der Kopf nach oben weg, damit Bühne und Reiter
+     oben kleben; danach unsichtbar und nicht fokussierbar (visibility), Sprungziele und klebende Teile rechnen dann mit 0 */
+  body.ss.ss-kopf-weg { --ss-kopf-oben: 0px; }
+  body.ss.ss-kopf-weg .ss-kopf { transform: translateY(-100%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; }
+
+  /* ---------- Suche: Lupe öffnet ein Feld über die volle Breite unter dem Kopf (Logik js/ss-suche.js unverändert) ---------- */
+  body.ss:not(.ss-suche-offen) .ss-kopf .ss-suche { display: none; }
+  body.ss .ss-suche {
+    position: absolute; top: 100%; left: 0; right: 0; width: auto; margin: 0; gap: 10px; min-height: 64px;
+    padding: 8px max(var(--ss-rand), env(safe-area-inset-right, 0px)) 8px max(var(--ss-rand), env(safe-area-inset-left, 0px));
+    background: #fff; border-bottom: 1px solid var(--ss-linie);
+  }
+  body.ss .ss-suche .ss-i { width: 20px; height: 20px; }
+  body.ss .ss-suche input { height: 48px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--ss-rahmen); border-radius: 0; appearance: none; -webkit-appearance: none; }
+  body.ss .ss-suche input:focus { border-bottom-color: var(--ss-tinte); box-shadow: 0 1px 0 var(--ss-tinte); outline: none; }   /* Fokus: Unterstrich 2 px in Tinte */
+  body.ss .ss-suche:has(input:focus-visible) { outline: none; }
+  body.ss .ss-h-suche-zu {
+    flex: none; min-height: var(--ss-ziel); padding: 0 2px; background: none; border: 0; color: var(--ss-tinte); cursor: pointer;
+    font: 500 12px/1 var(--ss-jost); letter-spacing: .14em; text-transform: uppercase;
+  }
+  body.ss .ss-suche-liste { top: 100%; left: 0; right: 0; width: auto; max-height: 60vh; max-height: 60svh; border-width: 0 0 1px; border-radius: 0; overscroll-behavior: contain; }
+  body.ss .ss-suche-liste > li { min-height: 48px; }
+
+  /* ---------- Menü-Blatt (dialog #ss-menue-blatt): von links, volle Höhe, Navigation + Entdecken + Konto ---------- */
+  body.ss #ss-menue-blatt {
+    position: fixed; inset: 0 auto 0 0; width: min(88vw, 360px); max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0;
+    border: 0; border-right: 1px solid var(--ss-linie); border-radius: 0; box-shadow: none; background: #fff; color: var(--ss-tinte); overflow: hidden;
+    animation: ss-h-blatt-rein .22s cubic-bezier(.22, 1, .36, 1);
+  }
+  body.ss #ss-menue-blatt::before { content: none; }
+  body.ss #ss-menue-blatt::backdrop { background: rgba(28, 27, 25, .5); backdrop-filter: none; }
+  body.ss.ss-menue-offen { overflow: hidden; }   /* die Seite dahinter scrollt nicht mit */
+  body.ss .ss-h-blatt-in { display: flex; flex-direction: column; height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  body.ss .ss-h-blatt-kopf {
+    flex: none; display: flex; align-items: center; justify-content: space-between; min-height: var(--ss-kopf-h);
+    padding: env(safe-area-inset-top, 0px) 9px 0 var(--ss-rand); border-bottom: 1px solid var(--ss-linie);
+  }
+  body.ss .ss-h-blatt-nav { flex: 1 0 auto; padding: 4px 0 20px; }
+  body.ss #ss-menue-blatt * { border-radius: 0; }   /* Linien laufen gerade bis an den Rand (die Dialog-Regel gäbe allem 2 px) */
+  body.ss #ss-menue-blatt :is(a, button) { text-decoration: none; }
+  body.ss #ss-menue-blatt .ss-nav { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-height: 0; flex-wrap: nowrap; }
+  body.ss #ss-menue-blatt .ss-nav > a {
+    justify-content: flex-start; min-height: 52px; padding: 0 var(--ss-rand); border-bottom: 1px solid var(--ss-linie);
+    font: 500 14px/1.2 var(--ss-jost); letter-spacing: .14em; white-space: normal;
+  }
+  body.ss #ss-menue-blatt .ss-bald { margin-left: auto; }
+  body.ss #ss-menue-blatt .ss-entdecken { position: static; margin-top: 28px; }
+  body.ss #ss-menue-blatt .ss-entdecken-knopf { display: none; }
+  /* die Entdecken-Liste steht im Blatt immer offen da; ihr hidden (Kopf am Desktop, js/startseite.js kopf) bleibt unberührt */
+  body.ss #ss-menue-blatt #ss-entdecken-menue[hidden] { display: block !important; }
+  body.ss #ss-menue-blatt .ss-menue { position: static; transform: none; min-width: 0; padding: 0; border: 0; background: none; }
+  body.ss #ss-menue-blatt .ss-menue::before {
+    content: 'Entdecken'; content: 'Entdecken' / ''; display: block; padding: 0 var(--ss-rand) 8px;
+    font: 500 11px/1.4 var(--ss-jost); letter-spacing: .2em; text-transform: uppercase; color: var(--ss-gedaempft);
+  }
+  body.ss #ss-menue-blatt .ss-menue :is(a, button) { min-height: 48px; padding: 0 var(--ss-rand); font-size: 15px; color: var(--ss-tinte); }
+  body.ss .ss-h-blatt-fuss { flex: none; padding: 8px 0; border-top: 1px solid var(--ss-linie); }
+  body.ss .ss-h-blatt-zeile {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 0 var(--ss-rand); background: none; border: 0;
+    color: var(--ss-tinte); font: 400 15px/1.3 var(--ss-inter); text-align: left; cursor: pointer;
+  }
+  body.ss .ss-h-blatt-zeile .ss-i { width: 20px; height: 20px; }
+  body.ss .ss-h-blatt-mail { cursor: auto; color: var(--ss-sekundaer); overflow-wrap: anywhere; }
+
+  /* ---------- Hero: erst die Szene über die volle Breite, dann der Text (Vasenlage: startseite-szenen.css, Abschnitt „Hero“) ---------- */
+  body.ss .ss-hero { display: block; min-height: 0; }
+  body.ss .ss-szene.ss-hero-szene { position: relative; inset: auto; height: clamp(220px, 40vh, 340px); height: clamp(220px, 40svh, 340px); --ss-tisch: 18%; }
+  body.ss .ss-hero-in { padding-block: 24px 40px; }
+  body.ss .ss-hero-text { max-width: none; margin-left: 0; }
+  body.ss .ss-hero-sub { max-width: 34em; margin: 0 0 24px; font-size: 16px; line-height: 1.5; }
+  body.ss .ss-hero-meta { flex-wrap: wrap; gap: 4px 12px; margin-top: 20px; }
+  body.ss .ss-hero-meta > span:not([hidden]) + span::before { margin-right: 12px; }
+  body.ss .ss-hero-meta a { display: inline-block; padding-block: 14px; margin-block: -14px; }   /* „Versand“: Treffer 44 px, Zeile bleibt */
+
+  /* ---------- USP: drei gleich breite Spalten, Icon über dem Text ---------- */
+  body.ss .ss-usp-liste { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; min-height: 0; padding-block: 14px; }   /* Trenner gleich hoch, Icons auf einer Linie */
+  body.ss .ss-usp-liste li {
+    flex-direction: column; justify-content: flex-start; gap: 8px; padding: 2px 6px; font-size: 11px; line-height: 1.35; letter-spacing: .1em;
+    text-align: center; overflow-wrap: anywhere;
+  }
+  body.ss .ss-usp-liste .ss-i { width: 20px; height: 20px; }
+
+  /* ---------- Fuß: zwei Spalten (Navigation │ Service, darunter Rechtliches │ Social), Zeilen ≥ 44 px, unten Platz für Leiste + Safe-Area ---------- */
+  body.ss .ss-fuss { padding-block: 40px calc(24px + var(--ss-unten-h, 0px) + env(safe-area-inset-bottom, 0px)); }
+  body.ss .ss-fuss-spalten { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; }
+  body.ss .ss-fuss-titel { font-size: 18px; margin-bottom: 4px; }
+  body.ss .ss-fuss-spalten li { margin: 0; font-size: 14px; line-height: 1.35; }
+  body.ss .ss-fuss-spalten li > :is(a, button, [data-kontakt-mail]) { display: flex; align-items: center; width: 100%; min-height: var(--ss-ziel); overflow-wrap: anywhere; }
+  body.ss .ss-fuss-hinweise { margin-top: 32px; padding-top: 24px; }
+  body.ss .ss-fuss-zeile { flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 28px; padding-top: 20px; }
+  body.ss .ss-fuss-zeile a { display: inline-block; padding-block: 12px; margin-block: -12px; }   /* Treffer 44 px, Zeile bleibt */
+}
+@keyframes ss-h-blatt-rein { from { transform: translateX(-100%); } }
+/* schmale Handys (bis 359 px): engerer Rand und Abstand; Konto steht dann nur im Menü-Blatt */
+@media (max-width: 359px) {
+  body.ss { --ss-rand: 16px; --ss-abstand: 48px; }
+  body.ss #ss-konto { display: none; }
+}
+/* Leiste: beide Teile zusammen sind in Jost 11 px ≈ 445 px breit (gemessen) und passen erst ab ≈ 485 px Fensterbreite in die eine Zeile;
+   darunter steht nur „Lieferung in 5–8 Werktagen“ (Luft für eine längere Lieferzeit aus den Einstellungen) */
+@media (max-width: 499px) { body.ss .ss-leiste-vorn { display: none; } }
