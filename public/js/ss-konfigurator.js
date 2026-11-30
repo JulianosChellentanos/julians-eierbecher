@@ -16,7 +16,7 @@
 import { STUDIO_DESIGNS } from './studio-designs.js';
 import { sampleProfile, PRODUCTS, PATTERNS } from './geometry.js';
 import { getPricing, fmtPlus, colorByRef, colorSurcharge, itemLieferzeit, itemAnfrageFarbe, preiseGeladen } from './pricing.js';
-import { esc, $, $$ } from './startseite-daten.js';
+import { esc, $, $$, ohneEmoji } from './startseite-daten.js';
 
 const FINISH = { glanz: 'glänzend', metall: 'metallic' };
 const VEREINFACHT_MUSTER = new Set(['gehaemmert', 'skelett']);   // Vorschau-Raster gröber als die Druckdatei (exportRes)
@@ -68,6 +68,7 @@ export function init() {
   gravurFeld();
   offenHalten($('#vase-note'), (el) => !!el.textContent.trim());
   kaufLeiste();
+  radNurMitStrg($('.stage', sek));
   ohnePfeil($('#btn-order'));
   ohnePfeil($('#cta-mini-order'));
   // Farbige Emoji vor app.js-Texten (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) am Desktop weg — Designsystem: nur dünne Linien-Icons
@@ -108,8 +109,18 @@ function aktualisieren() {
   // Die Kacheln sind Vasenformen; ist (nach Freischalten im Admin) ein anderes Produkt gewählt, gelten wieder dessen Form-Knöpfe
   const produkt = item?.product || 'vase';
   $('#konfigurator')?.classList.toggle('ss-k-andere-form', produkt !== 'vase');
-  // 01 Form: aktive Kachel, Wert „Flasche · 15 cm“
-  for (const b of $$('#ss-k-formen .ss-k-form')) { const an = String(b.dataset.preset === s.preset); if (b.getAttribute('aria-pressed') !== an) b.setAttribute('aria-pressed', an); }
+  // 01 Form: aktive Kachel mit der Höhe, die die Vase gerade hat (Kopf, Infoleiste und Preis rechnen mit ihr); die übrigen zeigen die Höhe,
+  // die ein Klick übernimmt
+  for (const b of $$('#ss-k-formen .ss-k-form')) {
+    const an = b.dataset.preset === s.preset;
+    if (b.getAttribute('aria-pressed') !== String(an)) b.setAttribute('aria-pressed', String(an));
+    const k = kachelDaten.find((x) => x.id === b.dataset.id);
+    if (!k || k.preset === 'eigene') continue;
+    const h = an && s.hoehe ? s.hoehe : k.config.height;
+    setzeText($('.ss-k-form-mass', b), cm(h));
+    const label = `${k.name}, ${cm(h)} hoch`;
+    if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
+  }
   const form = s.preset ? `${formName(s.preset, produkt)}${s.hoehe ? ` · ${cm(s.hoehe)}` : ''}` : '';
   setzeText($('[data-ss-k-wert="form"]'), form);
   // 02 Oberfläche
@@ -162,9 +173,11 @@ function silhouette(k, idx) {
     + `<path d="${p}Z" fill="url(#${id})"/></svg>`;
 }
 
+let kachelDaten = [];
 function formKacheln() {
   const box = $('#ss-k-formen');
   const kacheln = formKachelDaten();
+  kachelDaten = kacheln;
   // Gerenderte Mini-Vasen (/img/startseite/form-<id>.webp, 2× und -1x), wenn #ss-k-formen data-bilder="an" trägt (index.html, seit der
   // Zusammenführung an); die SVG-Silhouette aus dem echten Profil bleibt der Rückfall, falls ein Bild fehlt
   const bilder = box.dataset.bilder === 'an';
@@ -174,8 +187,11 @@ function formKacheln() {
       + `<span class="ss-k-form-bild">${silhouette(k, i)}${bild}</span><span class="ss-k-form-name">${esc(k.name)}</span><span class="ss-k-form-mass">${esc(k.mass)}</span></button>`;
   }).join('');
   box.addEventListener('click', (e) => {
-    const k = kacheln.find((x) => x.id === e.target.closest('.ss-k-form')?.dataset.id);
+    const knopf = e.target.closest('.ss-k-form');
+    const k = kacheln.find((x) => x.id === knopf?.dataset.id);
     if (!k) return;
+    // Die gewählte Form noch einmal anklicken ändert nichts (sonst sprängen Höhe und Preis auf das Maß der Kachel zurück)
+    if (knopf.getAttribute('aria-pressed') === 'true') return;
     window.dispatchEvent(new CustomEvent('ovju:form', { detail: k.detail }));
     planen();
   });
@@ -237,9 +253,13 @@ function offenHalten(el, bedingung) {
 function kaufLeiste() {
   const mini = $('#cta-mini'), kauf = $('#btn-order'), grid = $('#konfigurator .config-grid');
   if (!mini || !kauf || !grid || !('IntersectionObserver' in window)) return;
-  let kaufSichtbar = true, gridSichtbar = false;
+  // Marke am Panel-Ende (dort, wo die Leiste ohne Kleben stünde): ist sie im Bild, läge die Leiste über dem Produkthinweis und wiederholte
+  // Preis und Knopf direkt unter dem Preisbereich → dann aus. Höhe 0, im Panel-Fluss neutral (Abstand wie die Leiste: −36 px gegen den gap)
+  let ende = $('#ss-k-panel-ende');
+  if (!ende) { ende = document.createElement('div'); ende.id = 'ss-k-panel-ende'; ende.className = 'ss-k-panel-ende'; ende.setAttribute('aria-hidden', 'true'); mini.before(ende); }
+  let kaufSichtbar = true, gridSichtbar = false, endeUnten = true;
   const setze = () => {
-    const an = gridSichtbar && !kaufSichtbar;
+    const an = gridSichtbar && !kaufSichtbar && endeUnten;
     mini.classList.toggle('ss-k-an', an);
     mini.inert = !an;
     mini.setAttribute('aria-hidden', String(!an));
@@ -256,11 +276,12 @@ function kaufLeiste() {
     io = new IntersectionObserver((eintraege) => {
       for (const e of eintraege) {
         if (e.target === kauf) kaufSichtbar = e.isIntersecting && e.intersectionRatio >= 0.6;
+        else if (e.target === ende) endeUnten = !e.isIntersecting && e.boundingClientRect.top >= (e.rootBounds?.bottom ?? innerHeight);
         else gridSichtbar = e.isIntersecting;
       }
       setze();
     }, { rootMargin: `-${oben}px 0px 0px 0px`, threshold: [0, 0.6, 1] });
-    io.observe(kauf); io.observe(grid);
+    io.observe(kauf); io.observe(grid); io.observe(ende);
   };
   beobachten();
   let warte = 0;
@@ -271,24 +292,21 @@ function kaufLeiste() {
 }
 
 /**
- * Führendes farbiges Emoji („✅ Druckbar …“, „⛔ Gravur …“, „🔥 Aktionspreis …“, „🌾 Für Trockenblumen …“) im ersten Textknoten entfernen;
- * app.js schreibt diese Texte bei jeder Änderung neu → beobachten. Nur der Anfang wird geändert, und nur, wenn dort ein Emoji steht
- * (keine Schleife). Das Handy ersetzt dieselben Zeichen durch Linien-Icons (mobile-home.js initIcons) und lädt dieses Modul nicht.
+ * Mausrad über der Live-Vorschau: Die Bühne klebt neben den Schritten und nimmt die halbe Breite ein — zoomte sie mit jedem Radschritt
+ * (OrbitControls), bliebe die Seite dort stehen. Am Desktop scrollt das Rad deshalb die Seite; Zoomen mit Strg (bzw. ⌘) + Rad und mit
+ * der Zwei-Finger-Geste des Trackpads (kommt als Rad mit ctrlKey). Im Vollbild (Tablet) zoomt das Rad wie bisher. Der Hörer sitzt in der
+ * Erfassungsphase an der Bühne: stopPropagation hält das Ereignis von der 3D-Fläche fern, ohne preventDefault scrollt der Browser normal.
  */
-// nur farbige Emoji (Emoji-Darstellung bzw. mit Variantenwähler FE0F) — Pfeile wie „↗ Design-Code“ oder „↺ Zurücksetzen“ bleiben
-const EMOJI_VORN = /^\s*(?:(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F)\uFE0F?\s*)+/u;
-function ohneEmoji(el) {
-  if (!el) return;
-  const weg = () => {
-    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) {
-      if (!n.nodeValue.trim()) continue;
-      if (EMOJI_VORN.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(EMOJI_VORN, '');
-      break;
-    }
-  };
-  new MutationObserver(weg).observe(el, { childList: true, characterData: true, subtree: true });
-  weg();
+function radNurMitStrg(stage) {
+  if (!stage) return;
+  stage.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey || stage.classList.contains('stage-full')) return;
+    e.stopPropagation();
+  }, { capture: true, passive: true });
+  const hinweis = $('.sh-desk', stage);
+  if (hinweis) hinweis.textContent = 'Ziehen zum Drehen · Strg + Mausrad zum Zoomen';
+  const flaeche = $('#viewer', stage);
+  if (flaeche) flaeche.setAttribute('aria-label', '3D-Vorschau deiner Vase – ziehen zum Drehen, Strg und Mausrad zum Zoomen');
 }
 
 /** „In den Warenkorb ↗“ → ohne Pfeil (Entwurf: reine Versalien); app.js schreibt den Text bei jeder Preisänderung neu */
