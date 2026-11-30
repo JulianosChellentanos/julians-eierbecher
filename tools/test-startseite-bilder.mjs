@@ -2,7 +2,8 @@
 // formsam — Prüfung Desktop-Startseite, Team bilder: Bildbestand public/img/startseite/ (WebP mit Alpha, Maße = js/ss-bilder.js BILDER,
 // 1×/2×, Größen), Herkunft (jede gerenderte Vase ist eine gültige, baubare Konfigurator-Konfiguration; design-<id> = kuratierte Entwürfe),
 // Zuordnung bildFuerKonfig, Szenen und Markup (Hero, Kacheln, Banner, Story) in index.html, CSS (Hero-Komposition laut Entwurf), Kontraste,
-// SVG-Deko ohne Skript/Fremdadressen; Teil 2 mit eigener Shop-Instanz: Auslieferung der Bilder und der Startseite.
+// SVG-Deko ohne Skript/Fremdadressen und aus der Vasenöffnung (OEFFNUNG, dekoLage), Banner-Gravur (baubar mit Schrift); Teil 2 mit eigener
+// Shop-Instanz: Auslieferung der Bilder und der Startseite.
 //   node tools/test-startseite-bilder.mjs   → Exit 0/1
 import net from 'node:net';
 import path from 'node:path';
@@ -22,7 +23,8 @@ function check(ok, label, detail) {
 }
 const lies = (f) => readFileSync(path.join(ROOT, f), 'utf8');
 
-const { BILDER, bildFuerKonfig, SZENEN_NAMEN } = await import(path.join(ROOT, 'public/js/ss-bilder.js'));
+const { BILDER, bildFuerKonfig, SZENEN_NAMEN, SZENEN, OEFFNUNG, DEKO, dekoLage } = await import(path.join(ROOT, 'public/js/ss-bilder.js'));
+const { Font } = await import(path.join(ROOT, 'public/js/font.js'));
 const { STUDIO_DESIGNS, designConfig } = await import(path.join(ROOT, 'public/js/studio-designs.js'));
 const { buildModel } = await import(path.join(ROOT, 'public/js/geometry.js'));
 const { pruefeKonfig } = await import(path.join(ROOT, 'lib/eingaben.js'));
@@ -41,7 +43,8 @@ const HERKUNFT = {
   'hero-voronoi': { product: 'vase', preset: 'flasche', height: 180, width: 1, pattern: 'skelett', ribs: 48, depth: 1.4, twist: 0, color: 'elfenbein' },
   'hero-orbit': { product: 'vase', preset: 'kugel', height: 115, width: 1, pattern: 'rippen', ribs: 72, depth: 0.9, twist: 0, color: 'sand' },
   'hero-twist': { product: 'vase', preset: 'flasche', height: 160, width: 0.85, pattern: 'wellen', ribs: 28, depth: 1.1, twist: 0.3, color: 'mokka' },
-  'banner-drop': { product: 'vase', preset: 'tropfen', height: 200, width: 1, pattern: 'gehaemmert', ribs: 72, depth: 1.1, twist: 0, color: 'terrakotta' },
+  'banner-gravur': { product: 'vase', preset: 'tropfen', height: 200, width: 1, pattern: 'gehaemmert', ribs: 72, depth: 1.1, twist: 0, text: 'Für Mia', font: 'helvetiker',
+    textStyle: 'gepraegt', textSize: 12, textPos: 0.58, color: 'terrakotta' },
   'story-flow': { product: 'vase', preset: 'kurve', height: 200, width: 1, pattern: 'glatt', ribs: 64, depth: 0.9, twist: 0, color: 'salbei' },
 };
 for (const d of STUDIO_DESIGNS) {
@@ -81,6 +84,8 @@ console.log('\n— Bildbestand (public/img/startseite/)');
   const ueberzaehlig = readdirSync(BILDDIR).filter((f) => !/\.svg$/.test(f) && !BILDER[f.replace(/(-1x)?\.webp$/, '')]);
   check(!ueberzaehlig.length, 'keine Dateien ohne Eintrag in BILDER', ueberzaehlig);
   const svgs = ['pampas.svg', 'zweige.svg'].map((f) => readFileSync(path.join(BILDDIR, f), 'utf8'));
+  const b1 = statSync(path.join(BILDDIR, 'banner-gravur-1x.webp')).size, b2 = statSync(path.join(BILDDIR, 'banner-gravur.webp')).size;
+  check(b1 < 16 * 1024 && b2 < 48 * 1024, `Banner mit Gravur in der Größe der übrigen Szenenbilder (1× ${Math.round(b1 / 1024)} KB, 2× ${Math.round(b2 / 1024)} KB)`);
   check(svgs.every((s) => /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+"/.test(s) && !/<script|on\w+=|href=|url\((?!#)|https?:\/\/(?!www\.w3\.org)/i.test(s)),
     'Deko-SVG (Pampasgras, Zweige): eigene Zeichnung ohne Skript, Ereignisse oder fremde Adressen');
 }
@@ -101,8 +106,17 @@ console.log('\n— Herkunft: echte, bestellbare Konfigurationen');
   }
   check(!masse.length, 'jede Konfiguration baut mit geometry.js (wie Konfigurator und Druckdatei); mm-Höhe = BILDER', masse);
   check(JSON.stringify(HERKUNFT['hero-voronoi']) === JSON.stringify(HERKUNFT['design-voronoi']), 'hohe Hero-Vase = kuratierter Entwurf „Voronoi“ in Elfenbein');
+  // Banner: echte Gravur — mit der Schrift des Konfigurators gebaut (ohne textFont übergeht buildModel den Text), nicht gesperrt, in voller Größe
+  {
+    const schrift = (f) => new Font(JSON.parse(readFileSync(path.join(ROOT, 'public/fonts', f), 'utf8')));
+    const c = HERKUNFT['banner-gravur'];
+    const { info } = buildModel({ ...c, quality: 0.5, textFont: schrift('helvetiker_bold.typeface.json'), fallbackFont: schrift('droid_sans_bold.typeface.json') });
+    const t = info.text;
+    check(c.text === 'Für Mia' && !t.disabled && t.style === 'gepraegt' && Math.abs(t.size - 12) < 1e-6 && !t.warn && t.arcDeg > 40 && t.arcDeg < 130,
+      'Banner-Vase: Gravur „Für Mia“ baubar wie im Konfigurator (geprägt, 12 mm, ohne Hinweis, von vorn lesbar)', t);
+  }
   const doku = lies('docs/startseite-bilder.md');
-  check(['hero-voronoi', 'hero-orbit', 'hero-twist', 'banner-drop', 'story-flow', 'design-<id>', 'form-<id>', 'pampas.svg', 'zweige.svg', 'Neu rendern'].every((x) => doku.includes(x))
+  check(['hero-voronoi', 'hero-orbit', 'hero-twist', 'banner-gravur', 'story-flow', 'design-<id>', 'form-<id>', 'pampas.svg', 'zweige.svg', 'Neu rendern'].every((x) => doku.includes(x))
     && /keine KI-Bilder/.test(lies('docs/LICENSES.md')) && /startseite-bilder\.md/.test(lies('README.md')), 'Doku: docs/startseite-bilder.md (alle Bilder, Neu rendern), LICENSES.md, README');
 }
 
@@ -117,6 +131,53 @@ console.log('\n— Zuordnung Entwurf → Bild (bildFuerKonfig)');
   const own = designConfig(STUDIO_DESIGNS.find((d) => d.id === 'own'));
   check(bildFuerKonfig(own) === 'design-own' && bildFuerKonfig({ ...own, customPoints: [[0, 0.6], [0.5, 0.9], [1, 0.7], [0.8, 0.8]] }) === null, 'Freiform nur mit genau ihren Silhouettenpunkten');
   check(['hero', 'banner', 'story', 'kachel-gestalten', 'kachel-designs', 'kachel-sets', 'sets', 'karte', 'uhren'].every((n) => SZENEN_NAMEN.includes(n)), 'Szenen-Namen der Vereinbarung');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Deko (Pampasgras, Zweige) kommt aus der Öffnung');
+{
+  const mitDeko = Object.entries(SZENEN).flatMap(([n, sz]) => sz.vasen.filter((v) => v.deko).map((v) => ({ szene: n, ...v })));
+  check(mitDeko.length >= 4 && mitDeko.every((v) => OEFFNUNG[v.bild] && DEKO[v.deko]), 'jede Vase mit Deko hat eine gemessene Öffnung (Hero: Voronoi, Twist; Kacheln: Voronoi, Flow)',
+    mitDeko.map((v) => `${v.szene}/${v.bild}`));
+  // gemessene lichte Weite passt zur Geometrie: innen/außen = Öffnung innen / Rand außen (geometry.js)
+  const schief = Object.entries(OEFFNUNG).filter(([n, o]) => {
+    const { info } = buildModel({ ...HERKUNFT[n], quality: 0.4 });
+    return !(o[2] < o[3] && Math.abs(o[2] / o[3] - info.openingDiameter / (2 * info.outerRadiusAt(1))) < 0.005 && o[0] > 0.45 && o[0] < 0.55 && o[1] > 0 && o[1] < 0.03);
+  }).map(([n]) => n);
+  check(!schief.length, 'OEFFNUNG: Mitte, Oberkante und Weiten plausibel; innen/außen = Öffnung/Rand aus geometry.js', schief);
+  const falsch = [];
+  for (const v of mitDeko) {
+    const l = dekoLage(v.bild, v.deko, v.ueber), o = OEFFNUNG[v.bild], d = DEKO[v.deko];
+    if (!l) { falsch.push(`${v.szene}/${v.bild}: keine Lage`); continue; }
+    const rand = l.unten + l.hoehe * (1 - d.rand / d.h);                 // Bund-Linie (Anteil der Bildhöhe von unten)
+    if (Math.abs(rand - (1 - o[1])) > 1e-9) falsch.push(`${v.szene}/${v.bild}: Bund nicht auf dem Rand`);
+    if (l.bund > 0.8 * o[2] + 1e-9) falsch.push(`${v.szene}/${v.bild}: Bund ${l.bund.toFixed(3)} breiter als 80 % der Öffnung ${o[2]}`);
+    if (Math.abs(l.x - o[0]) > 1e-9) falsch.push(`${v.szene}/${v.bild}: nicht mittig in der Öffnung`);
+    if (l.unten + l.hoehe * l.clip < 0.05 - 1e-9 || l.clip < 0 || l.clip >= 1) falsch.push(`${v.szene}/${v.bild}: reicht unter den Boden (Tisch)`);
+  }
+  check(!falsch.length, 'dekoLage: Bund genau auf der Oberkante des Rands, mittig, höchstens 80 % der lichten Weite, unter dem Boden abgeschnitten', falsch);
+  check(dekoLage('hero-orbit', 'pampas') === null, 'ohne gemessene Öffnung keine Deko (nie geraten)');
+  // Zeichnungen: alles, was den Rand kreuzt, liegt im Bund; was nicht am Rand beginnt, liegt ganz darüber
+  const zeichnungFalsch = [];
+  for (const [name, d] of Object.entries(DEKO)) {
+    const svg = readFileSync(path.join(BILDDIR, `${name}.svg`), 'utf8');
+    if (!svg.includes(`viewBox="0 0 ${d.w} ${d.h}"`)) zeichnungFalsch.push(`${name}: viewBox`);
+    for (const [, pfad] of svg.matchAll(/ d="([^"]+)"/g)) {
+      const z = pfad.match(/-?\d*\.?\d+/g).map(Number), pts = [];
+      for (let i = 0; i + 1 < z.length; i += 2) pts.push([z[i], z[i + 1]]);
+      const amRand = Math.abs(pts[0][1] - d.rand) < 1e-9;
+      for (const [x, y] of pts) {
+        if (amRand && y >= d.rand && Math.abs(x - d.w / 2) > d.bund) zeichnungFalsch.push(`${name}: ${pfad.slice(0, 30)} unter dem Rand außerhalb des Bunds`);
+        if (!amRand && y >= d.rand) zeichnungFalsch.push(`${name}: ${pfad.slice(0, 30)} reicht unter den Rand, ohne durch den Bund zu laufen`);
+      }
+    }
+    const amRand = [...svg.matchAll(/ d="M(-?[\d.]+) (-?[\d.]+)/g)].filter((m) => +m[2] === d.rand).map((m) => +m[1]);
+    if (!amRand.length || amRand.some((x) => Math.abs(x - d.w / 2) > d.bund - 1)) zeichnungFalsch.push(`${name}: Halme am Rand ${amRand.join(',')}`);
+  }
+  check(!zeichnungFalsch.length, 'Deko-SVG: am Rand alle Halme/Äste im Bund (x = Mitte ± bund samt Strich), darunter nur im Bund, nichts sonst unter dem Rand', zeichnungFalsch.slice(0, 6));
+  const css = lies('public/css/startseite-szenen.css');
+  check(/body\.ss \.ss-b-bild \{ position: relative; z-index: 2;/.test(css) && /body\.ss \.ss-b-deko \{ position: absolute; z-index: 1; left: var\(--d-x, 50%\); bottom: var\(--d-u, 0%\); height: var\(--d-h, 100%\);[^}]*clip-path: inset\(0 0 var\(--d-clip, 0%\) 0\);/.test(css)
+    && !/\.ss-b-(pampas|zweige) \{/.test(css), 'Deko-Ebene hinter dem Vasenbild (z-index 1 < 2), Lage nur aus dekoLage (keine festen Werte je Deko)');
 }
 
 // ---------------------------------------------------------------------------
@@ -138,6 +199,8 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
   'Kacheln: Vasen gestalten → #gestalten, Beliebte Designs → /entwuerfe, Sets → #sets; Überschriften h2 → h3; Szenen');
   check(/id="ss-banner-titel">Mit persönlicher Gravur\.<\/h2>/.test(banner) && /href="#gestalten" data-ss-gravur>Jetzt gestalten<\/a>/.test(banner)
     && /data-ss-szene="banner"/.test(banner) && /class="ss-szene ss-szene-dunkel/.test(banner), 'Banner: dunkle Szene, Überschrift, Knopf zum Konfigurator (Fokus ins Gravurfeld)');
+  check(/data-ss-szene="banner" role="img" aria-label="[^"]*Gravur „Für Mia“[^"]*"/.test(banner) && !/data-ss-szene="banner"[^>]*aria-hidden/.test(banner)
+    && SZENEN.banner.vasen[0].bild === 'banner-gravur', 'Banner-Szene zeigt die Vase mit Gravur und nennt sie im Namen (role="img", „Für Mia“)');
   check(/Eierbechern aus dem/.test(story) && /<span class="ss-b-name">Julian<\/span><span class="ss-b-rolle">Gründer<\/span>/.test(story) && (story.match(/<li class="ss-tag">/g) || []).length === 3
     && (story.match(/<li><b>/g) || []).length === 3 && /<details class="ss-b-mehr">\s*<summary class="ss-link">Mehr über <span class="nm">formsam<\/span><\/summary>/.test(story)
     && /data-ss-szene="story" role="img" aria-label="[^"]+"/.test(story) && /<span data-liefergebiet>/.test(story), 'Story: Eierbecher-Geschichte, drei Fakten, Julian · Gründer, drei Tags, „Mehr über formsam“, Szene mit Namen');

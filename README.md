@@ -77,7 +77,7 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause�
   Entwürfe auf `/entwuerfe` (Kachel „Beliebte Designs“, „Alle Designs ansehen“, Entdecken), „Mit formsam Geld verdienen“ (nur bei laufendem
   Programm, nach der Story und im Entdecken-Menü), Uhren auf `/uhren` (Kopf und Fuß, „Coming soon“). Die Formenwelt und die Oberflächen-Story
   gibt es weiter auf dem Handy; am Desktop übernimmt der Konfigurator (Formen und Oberflächen). Die Druck-Animation des Bildzeichens steht
-  am Desktop über der Story („Schicht für Schicht, nur für dich.“): dieselben Keyframes `sm-*` (studio.css) mit eigenen Klassen
+  am Desktop groß über der Story („Schicht für Schicht, nur für dich.“, siehe „Feinschliff“): dieselben Keyframes `sm-*` (studio.css) mit eigenen Klassen
   (`.ss-b-druck`, `.ss-b-bereit`/`.ss-b-drucken`, `css/startseite-szenen.css`, Start `ss-bilder.js druckZeichen`) — bewusst ohne `.story-mark`
   und `.reveal`, weil `studio.js` am Handy die erste `.story-mark` der Seite nimmt und `.reveal` das ganze Element ausblendet.
 - **Zusammenführung der vier Bereiche** (Zweig `redesign`): Die Kachel „Beliebte Designs“ führt zu allen Entwürfen (`/entwuerfe`), Navigation
@@ -86,7 +86,7 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause�
   (Designsystem: nur dünne Linien-Icons; die Druck-Ampel trägt dafür einen Statuspunkt). Am Handy hängt `mobile-home.js` den Hinweis
   „Für Trockenblumen“ vor „Sonderwunsch?“/„Zurücksetzen“ ein — unabhängig davon, ob `studio.js` (seit dem Umbau per `import()`) vor oder nach
   `initMobileShell` läuft. Logos von Siegeln/Presse stehen nicht in der Bildauswahl der Galerie-Entwürfe. Service Worker `formsam-v5`
-  (gegenüber dem Stand vor dem Umbau einmal erhöht).
+  (gegenüber dem Stand vor dem Umbau einmal erhöht; seit dem Feinschliff `formsam-v6`).
 - **Nacharbeit nach der Prüfung (30.11.2026):**
   - *Sprecherrolle:* Julian spricht als „ich“ wie im übrigen Shop („Du entwirfst, ich drucke.“, Rechtstexte, FAQ) — auch in den neuen Texten
     (Hero, Kontakt, Story, Sets, `/uhren`, `/faq`, Vorschläge für den Bewertungs-Hinweis). „Unsere Sets“ heißt „Sets“, „Unsere Vasen bei dir
@@ -132,6 +132,21 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause�
     (Gutschein, Listen-Code) wachsen mit. Kleiner bleiben Bedienteile, die im Entwurf keine Knöpfe sind: Reiter und Anlass (Chips, 44/40 px),
     Code-Pille, Mengen-Stepper − / +, Papierkorb im Warenkorb, Textlinks — und der Kaufknopf der flachen Preisleiste in niedrigen
     Fenstern (44 px, siehe „Niedrige Fenster“).
+- **Feinschliff (30.11.2026, Wünsche des Inhabers):**
+  - *Bildzeichen in der Story:* groß (112–128 px hoch, `clamp(112px, 9vw, 128px)`) in Terrakotta wie das Logo (`#c86f4a`) direkt über
+    „Die Vase neu gedacht“ und „Schicht für Schicht, nur für dich.“ — ersetzt die kleine Fassung (40 px, Tinte), es gibt nur dieses eine.
+    Druckt einmal von unten nach oben, sobald es zu ≥ 90 % im Bild steht (Druckkopf kleiner und gedämpft: Düse `scale(1.5)`, Glühen 75 %),
+    steht danach ruhig; bei reduzierter Bewegung sofort fertig. Die Story wird dadurch nur um die Höhe des Zeichens länger (920 statt 839 px
+    bei 1440 px); Szene rechts und Handy-Story unverändert.
+  - *Banner „Mit persönlicher Gravur.“:* Die Vase trägt eine echte, lesbare Gravur „Für Mia“ aus dem Konfigurator-Modell (Tropfen ·
+    Hammerschlag · Terrakotta · 20 cm, Schrift Modern, geprägt, 12 mm, Höhe 58 %; `banner-gravur.webp` ersetzt `banner-drop.webp`), zur Kamera
+    gedreht, Licht steiler von links oben. Die Szene heißt jetzt `role="img"` mit Namen samt Gravur ([docs/startseite-bilder.md](docs/startseite-bilder.md)
+    „Banner mit Gravur“).
+  - *Trockenblumen und Zweige* kamen seitlich aus Hals und Schulter (der Ansatz lag mitten im Körper, die Halme fächerten schon unterhalb des
+    Rands auf). Jetzt kommen sie aus der Öffnung: Ebene hinter der Vase, alle Halme/Äste am Rand gebündelt in der gemessenen lichten Weite,
+    darunter in der Vase (bei Voronoi durch die Zellen sichtbar), unter dem Boden abgeschnitten — Hero (Voronoi, Twist) und Kacheln („Vasen
+    gestalten“, „Beliebte Designs“), bei jeder Breite (`ss-bilder.js OEFFNUNG`, `dekoLage`; docs „Deko in der Vase“). Neue Zeichnungen
+    unter gleichem Namen, daher Service Worker `formsam-v6`.
 - Test: `node tools/test-startseite.mjs` (Regeln, Gerüst, Kontraste, Instanz mit Admin-Speichern, Nacharbeit der Prüfung); dazu je Bereich
   `tools/test-startseite-{bilder,konfigurator,designs,vertrauen}.mjs` (siehe die Unterabschnitte).
 
@@ -142,20 +157,23 @@ Bilder `public/img/startseite/`; Herkunft, Konfigurationen und Neu-Rendern: [doc
 
 - **Szenen statt Fotos:** Wand-Verlauf, diagonaler Lichtstrahl, Sideboard und weiche Schatten sind CSS; die Vasen sind freigestellte WebP-Renders
   der **echten Konfigurator-Geometrie** (`geometry.js`) in je einer gültigen Konfiguration mit echter Filamentfarbe (Elfenbein, Sand, Mokka,
-  Terrakotta, Salbei …), Pampasgras und Zweige eigene SVG. Keine KI-Bilder, keine Menschen. Jedes Element `data-ss-szene="<name>"` wird gefüllt
+  Terrakotta, Salbei …), Pampasgras und Zweige eigene SVG, die aus der Öffnung der Vase kommen (Ebene hinter dem Bild, Lage aus der gemessenen
+  Öffnung). Keine KI-Bilder, keine Menschen. Jedes Element `data-ss-szene="<name>"` wird gefüllt
   (`hero`, `banner`, `story`, `kachel-*`, `sets`, `karte`, `uhren`); Sets zeigen nur die Vasen, die wirklich im Set stecken.
 - **Hero:** drei Vasen rechts (Voronoi mit Pampasgras, Orbit-Kugel mit Rippen, Twist mit Wellen und Zweigen), Text links. Ohne Kundenstimmen
   steht statt Sternen die wahre Preiszeile „Vasen ab … zzgl. Versand“ (`pricing.js abPreis`, günstigste bestellbare Variante); gibt es eine
   Bewertungszeile (`#ss-hero-bewertung`), entfällt sie.
 - **Kacheln:** „Vasen gestalten“ (→ `#gestalten`), „Beliebte Designs“ (→ `/entwuerfe`), „Sets“ (→ `#sets`, nur wenn es Sets gibt; ist der
-  Abschnitt aus, führt sie zu allen Entwürfen). **Banner** „Mit persönlicher Gravur.“: „Jetzt gestalten“ springt zum Konfigurator und setzt
-  den Fokus ins Gravurfeld.
-  **Story:** gedrucktes Bildzeichen (Druck-Animation, siehe oben), Julians Geschichte (Eierbecher), drei Fakten, „Julian · Gründer“, Tags,
+  Abschnitt aus, führt sie zu allen Entwürfen). **Banner** „Mit persönlicher Gravur.“: Vase mit echter Gravur „Für Mia“; „Jetzt gestalten“
+  springt zum Konfigurator und setzt den Fokus ins Gravurfeld.
+  **Story:** großes gedrucktes Bildzeichen in Terrakotta (Druck-Animation, siehe oben), Julians Geschichte (Eierbecher), drei Fakten, „Julian · Gründer“, Tags,
   „Mehr über formsam“ (aufklappbar: Herkunft des Namens, „Du entwirfst, ich drucke.“).
 - **Leistung:** Hero ≈ 50 KB Bilder (1×), alles andere `loading="lazy"` mit festen Maßen; das verborgene KI-Bild des alten Heros lädt ab 701 px
   nicht mehr (`<source media>` mit Platzhalter). Startseite bei 1440 px: 2,60 statt 2,76 MB beim Laden, 2,71 statt 4,60 MB ganz gescrollt.
   Tablet (701–1023 px) mit eigener Anordnung.
-- Test: `node tools/test-startseite-bilder.mjs` (Bilder, Maße, Konfigurationen gültig und baubar, Szenen, Texte).
+- Test: `node tools/test-startseite-bilder.mjs` (Bilder, Maße, Konfigurationen gültig und baubar, Banner-Gravur mit Schrift baubar, Deko aus
+  der Öffnung: gemessene Öffnung passt zur Geometrie, Bund auf dem Rand und in der lichten Weite, Zeichnungen ohne etwas unter dem Rand
+  außerhalb des Bunds, Szenen, Texte).
 
 ### Desktop-Startseite: Konfigurator
 
@@ -354,7 +372,7 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
   „Weiter: Oberfläche →“ wechselt den Tab ohne eigenen Sprung und scrollt einmal absolut: Abschnittsanfang unter der Tab-Leiste, wie sie bei angedockter Bühne steht (`--stage-h-stuck`; läuft das Andocken gerade, zählt der Zielwert des Übergangs, nicht der Zwischenstand). Handy quer (≤ 500 px hoch): kleinere Bühne (52 vh, angedockt 36 vh) und kompakte Tab-Leiste, die Bedienung darunter scrollt. Vollbild-3D legt einen eigenen History-Eintrag an: Android-Zurück und Escape schließen es, ✕ nimmt den Eintrag wieder weg. Das Hero-Poster wird nur eingeblendet, wenn es beim Aufbau noch lädt; bis zum 3D-Start steht darunter neutral „Vasen ab …“
 - **Preise auf der Startseite**: Beispielpreise stehen als „ab …“ — Hero-Preiszeile am Handy („Hammerschlag ab 24,90 €“), „Vasen ab …“ im Hero-Hinweis, Pille, Produktkarten und Detailblätter. Gerechnet wird mit `pricing.js` `abPreis(produkt, muster?)`: günstigste tatsächlich bestellbare Variante (Normalgröße oder kleiner, also ohne Größenaufschlag; bestellbare Farbe mit dem niedrigsten Aufpreis, nicht „auf Anfrage“; ohne Gravur; mit Muster-Aufpreis und der Aktion, die der Warenkorb für diese Zeile rechnet; ohne Muster das Minimum über alle Muster). Streichpreis dazu nur nach § 11 PAngV: niedrigster Preis irgendeiner Variante dieses „ab“ in den 30 Tagen vor der Aktion (`node tools/test-referenzpreis.mjs`, Abschnitt 11). Den genauen Preis einer konkreten Gestaltung zeigen der Konfigurator und im Detailblatt die Zeile „So wie gezeigt: …“ (genau die Vase, die dessen Knopf öffnet). Kundenbegriff für Rippen, Wellen, Hammerschlag … ist durchgehend „Oberfläche“ (Startseite, Hero-Kapsel, Konfigurator-Reiter „02 Oberfläche“); Belege, Mails und Rechtstexte nennen das Positionsmerkmal weiter „Muster“
 - **PWA**: Manifest („formsam – Vasen selbst gestalten“), Service Worker (`public/sw.js`), Home-Screen-Icons mit dem formsam-Zeichen, Theme-Color folgt dem Darkmode (Farbe des Seitengrunds). Kein Install-Banner — wer mag, legt die Seite selbst über das Browser-Menü auf den Home-Bildschirm.
-  Service Worker: `/vendor`, `/fonts`, `/env`, `/img/gallery` cache-first (geänderte Dateien bekommen einen neuen Namen); `/img/studio`, `/img/brand`, `/img/icons` stale-while-revalidate (sofort aus dem Cache, im Hintergrund nachgefragt — ein unter gleichem Namen getauschtes Bild ist beim nächsten Aufruf da); CSS/JS network-first mit Kopie. Seitenaufrufe gehen immer ans Netz (ohne Zeitlimit); ohne Netz kommt die Offline-Seite „Du bist offline“ — auch für die Startseite (vorher eine gespeicherte Hülle mit endlosem „Lade 3D-Studio …“). **Bei Änderungen an `sw.js` `VERSION` erhöhen** (verwirft alte Caches; zuletzt `formsam-v5`: Desktop-Startseite — neue Styles/Module, Jost, `/img/startseite/` stale-while-revalidate; davor `formsam-v4`: `/mitmachen` wie die übrigen Rechtsseiten network-first unter eigener Adresse, `/entwuerfe`, `/e/<id>` und `/von/<Kennung>` nur übers Netz)
+  Service Worker: `/vendor`, `/fonts`, `/env`, `/img/gallery` cache-first (geänderte Dateien bekommen einen neuen Namen); `/img/studio`, `/img/brand`, `/img/icons` stale-while-revalidate (sofort aus dem Cache, im Hintergrund nachgefragt — ein unter gleichem Namen getauschtes Bild ist beim nächsten Aufruf da); CSS/JS network-first mit Kopie. Seitenaufrufe gehen immer ans Netz (ohne Zeitlimit); ohne Netz kommt die Offline-Seite „Du bist offline“ — auch für die Startseite (vorher eine gespeicherte Hülle mit endlosem „Lade 3D-Studio …“). **Bei Änderungen an `sw.js` `VERSION` erhöhen** (verwirft alte Caches; zuletzt `formsam-v6`: Deko-Zeichnungen `pampas.svg`/`zweige.svg` unter gleichem Namen neu — sonst käme beim ersten Besuch die alte Zeichnung zur neuen Lage; davor `formsam-v5`: Desktop-Startseite — neue Styles/Module, Jost, `/img/startseite/` stale-while-revalidate; davor `formsam-v4`: `/mitmachen` wie die übrigen Rechtsseiten network-first unter eigener Adresse, `/entwuerfe`, `/e/<id>` und `/von/<Kennung>` nur übers Netz)
 - **Ohne WebGL** (abgeschaltete Hardwarebeschleunigung, alte Treiber, Suchmaschinen-Renderer): Inhalte, Preise, Warenkorb und Konto laden normal; die Bühne erklärt statt „Lade 3D-Studio …“, was fehlt (Hardwarebeschleunigung/aktueller Browser, Kontakt über das Impressum). Der Renderer wird abgesichert erzeugt, alles Zeichnende prüft ihn
 - **Barrierefreiheit**: Auswahlknöpfe (Bereiche, Formen, Muster, Verlauf, Rand, Farben, Schriften, Stile, Szenen) melden ihren Zustand per `aria-pressed`; Symbolknöpfe (auch 🗑/−/+ im Warenkorb, dort mit der Position im Namen: „Eins mehr: Vase „Flasche““, bei gleich benannten Vasen samt Nummer), 3D-Fläche, Gravurfeld und Dialoge haben Namen (Kasse/Konto ergänzt `app.js` `initBedienhilfen`, nur wo das Markup nichts angibt); Fehler (Gravur, Design-Code, Anmeldung, Gutschein) und Fortschritt als Live-Region (eine alte Fehlermeldung im Anmelde-Dialog verschwindet beim Weitertippen); Nebentexte (`--ink-soft`) ≥ 4,5:1, Fehler- und Erfolgstext (Gutschein, Design-Code) im Dunkelmodus hell. Desktop: Ist „In den Warenkorb“ des Preisbereichs nicht ganz im Panel zu sehen, liegt unten im Panel eine kompakte Leiste (Preis, „/ Stück · zzgl. Versand“, In den Warenkorb, ≈ 70 px; `#cta-mini`, `app.js` `initPanelCta`) — außer der Preis steht ganz und der Kaufknopf mindestens zur Hälfte (samt Aufschrift) im Panel: Dann bleibt der Preisbereich wie abgenommen stehen, unten leicht angeschnitten. Solange die Leiste anliegt, ist der Preisbereich ausgeblendet (nie ein halber oder doppelter Preis über der Leiste; per Tastatur fokussiert erscheint er). Der Preisbereich selbst bleibt unverändert im Fluss; „↺ Zurücksetzen“ steht im Panel-Kopf neben „↗ Design-Code“, damit der Kopf zweizeilig bleibt. Bei 1440×900 stehen Preis und Kaufknopf damit in den Reitern Gravur und Farbe ganz da, im Reiter Form (Produkthinweis in 11 px, dreizeilig) ist der Kaufknopf unten angeschnitten, im Reiter Oberfläche liegt die Leiste an. Hinweise sowie Preis-, Versand- und Aufpreiszeilen im Panel mindestens 11 px; die kleinen Aufpreis-Marken an Muster-, Stil- und Farbknöpfen bleiben (abgenommene Optik), derselbe Betrag steht nach der Wahl in der Aufpreiszeile unter dem Preis
 - **Darkmode** (nur Handy bis 700 px): Umschalter im Header (🌙/☀️), merkt sich die Wahl, folgt sonst der Systemeinstellung; die Desktop-Startseite bleibt hell

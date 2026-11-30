@@ -175,13 +175,23 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
     && /\.ss-b-druck\.ss-b-drucken > svg > use \{ animation: sm-l5 2\.68s linear \.3s backwards; \}/.test(lies('public/css/startseite-szenen.css'))
     && /\.story-mark\.printing>svg>use\{animation:sm-l5 2\.68s linear \.3s backwards\}/.test(lies('public/css/studio.css')) && /function druckZeichen\(\)/.test(lies('public/js/ss-bilder.js')),
     'Story am Desktop: Bildzeichen wird gedruckt (gleiche Keyframes und Dauer wie die Handy-Story, ohne .story-mark)');
+  {
+    // Feinschliff: das Bildzeichen GROSS über Eyebrow und Überschrift, in Terrakotta, nur einmal in der Desktop-Story; Handy-Story unverändert
+    const sz = lies('public/css/startseite-szenen.css'), story = html.slice(html.indexOf('id="ss-story"'), html.indexOf('</section>', html.indexOf('id="ss-story"')));
+    check((story.match(/class="ss-b-druck"/g) || []).length === 1 && (html.match(/class="ss-b-druck"/g) || []).length === 1
+      && /<div class="ss-b-story-text">\s*<!--[\s\S]*?-->\s*<div class="ss-b-druck"[^]*?<\/svg><\/div>\s*<p class="ss-eyebrow">Die Vase neu gedacht<\/p>\s*<h2 class="ss-h2" id="ss-story-titel">Schicht für Schicht, nur für dich\.<\/h2>/.test(story)
+      && /body\.ss \.ss-b-druck \{ --ss-b-druck-h: clamp\(112px, 9vw, 128px\); width: calc\(var\(--ss-b-druck-h\) \* \.7899\);/.test(sz)
+      && /body\.ss \.ss-b-druck svg \{ display: block; width: 100%; height: var\(--ss-b-druck-h\); fill: #c86f4a; \}/.test(sz) && /\.fs-build\{fill:#c86f4a/.test(lies('public/css/studio.css'))
+      && /body\.ss \.ss-b-druck \.sm-nozzle \{ transform: scale\(1\.5\); \}/.test(sz) && (html.match(/<div class="story-mark" aria-hidden="true">/g) || []).length === 1,
+    'Story am Desktop: Bildzeichen groß (112–128 px hoch) direkt über „Die Vase neu gedacht“, Terrakotta wie das Logo, Druckkopf zurückhaltend; nur einmal; Handy-Story (.story-mark) bleibt');
+  }
   check(/aria-expanded="false" aria-controls="ss-entdecken-menue"/.test(html) && /role="combobox"[^>]*aria-controls="ss-suche-liste"/.test(html) && /id="ss-korb" aria-label=/.test(html), 'Kopf: Entdecken-Menü, Suche (combobox) und Warenkorb mit Namen');
   const jost = path.join(ROOT, 'public/fonts/jost-latin.woff2');
   check(existsSync(jost) && statSync(jost).size < 40000 && readFileSync(jost).subarray(0, 4).toString('latin1') === 'wOF2' && /SIL OPEN FONT LICENSE/i.test(lies('public/fonts/jost-OFL.txt')),
     'Jost selbst gehostet (woff2, < 40 KB) mit Lizenztext');
   check(!/fonts\.googleapis|fonts\.gstatic|cdn\./i.test(html + ss + lies('public/css/startseite-szenen.css')), 'keine fremden Schrift- oder CDN-Adressen');
   check(/font-family: 'Jost'[\s\S]*font-weight: 300 500/.test(ss) && /--ss-breite: 1360px/.test(ss) && /--ss-knopf: 52px/.test(ss) && /:focus-visible/.test(ss) && /prefers-reduced-motion/.test(ss), 'Designsystem: Jost 300–500, Raster 1360 px, Knöpfe 52 px, Fokus, reduzierte Bewegung');
-  check(/const VERSION = 'formsam-v5'/.test(sw) && /SWR_IMAGE_PREFIXES = \[[^\]]*'\/img\/startseite\/'/.test(sw), 'Service Worker: VERSION v5, /img/startseite/ stale-while-revalidate');
+  check(/const VERSION = 'formsam-v6'/.test(sw) && /SWR_IMAGE_PREFIXES = \[[^\]]*'\/img\/startseite\/'/.test(sw), 'Service Worker: VERSION v6 (Deko unter gleichem Namen neu gezeichnet), /img/startseite/ stale-while-revalidate');
   // Kontraste der Text-Tokens (≥ 4,5:1)
   const lum = (h) => { const c = [0, 2, 4].map((i) => parseInt(h.slice(1).slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const k = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };

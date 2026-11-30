@@ -229,7 +229,7 @@ async function main() {
   const locs = [...(await req('GET', '/sitemap.xml')).text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(BASE, ''));
   check(locs.includes('/entwuerfe') && locs.includes('/mitmachen') && !locs.some((l) => l.startsWith('/e/') || l.startsWith('/von/')), 'Sitemap mit /entwuerfe und /mitmachen, ohne Einzelseiten', locs);
   const sw = readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-  check(/const PAGE_PATHS = \[[^\]]*'\/mitmachen'/.test(sw) && /const VERSION = 'formsam-v5'/.test(sw) && !/PAGE_PATHS = \[[^\]]*'\/(entwuerfe|e\/|von)/.test(sw), 'Service Worker: /mitmachen wie Rechtsseiten, VERSION v5 (seit der Desktop-Startseite), Galerie-Seiten nur übers Netz');
+  check(/const PAGE_PATHS = \[[^\]]*'\/mitmachen'/.test(sw) && /const VERSION = 'formsam-v6'/.test(sw) && !/PAGE_PATHS = \[[^\]]*'\/(entwuerfe|e\/|von)/.test(sw), 'Service Worker: /mitmachen wie Rechtsseiten, VERSION v6 (seit der Desktop-Startseite v5, Deko-Zeichnungen v6), Galerie-Seiten nur übers Netz');
 
   console.log('\n— Konten, Teilnahme, Admin-Benutzer mit Rolle „admin“');
   const A = await konto('Anna Ersteller', 'anna@formsam.example');
