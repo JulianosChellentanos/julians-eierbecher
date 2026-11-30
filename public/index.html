@@ -97,8 +97,8 @@
     <nav class="ss-nav" aria-label="Hauptnavigation">
       <a href="#gestalten">Vasen gestalten</a>
       <a href="#ss-designs">Beliebte Designs</a>
-      <a href="#sets">Sets</a>
-      <a href="/uhren">Uhren <span class="ss-bald">Coming soon</span></a>
+      <a href="#sets" data-ss-sets-link>Sets</a>
+      <a href="/uhren">Uhren <span class="ss-bald" lang="en">Coming soon</span></a>
       <div class="ss-entdecken">
         <button type="button" class="ss-entdecken-knopf" id="ss-entdecken-knopf" aria-expanded="false" aria-controls="ss-entdecken-menue">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil-unten"/></svg></button>
         <div class="ss-menue" id="ss-entdecken-menue" hidden>
@@ -157,7 +157,7 @@
       <div class="ss-hero-text">
         <p class="ss-eyebrow">3D-gedruckt in Deutschland</p>
         <h1 class="ss-h1" id="ss-hero-titel">Deine Idee.<br>Deine Form.</h1>
-        <p class="ss-hero-sub">Wähle Form, Oberfläche und Farbe. Wir drucken deine Vase einzeln für dich – erst, wenn du bestellst.</p>
+        <p class="ss-hero-sub">Wähle Form, Oberfläche und Farbe. Ich drucke deine Vase einzeln für dich – erst, wenn du bestellst.</p>
         <div class="ss-knopfreihe">
           <a class="ss-btn ss-btn-primaer" href="#gestalten">Jetzt gestalten</a>
           <a class="ss-btn ss-btn-umriss" href="#ss-designs">Beliebte Designs</a>
@@ -486,7 +486,7 @@
   <!-- Platz für „Entwürfe zum Nachbestellen“ (#entwuerfe, js/galerie.js) am Desktop: js/startseite.js verschiebt den Abschnitt hierher;
        sichtbar nur nach „Alle Designs ansehen“, /entwuerfe, /?entwurf= oder /?von= (body.ss-alle-designs) — Team designs -->
   <div class="nur-desktop" id="ss-alle-designs-platz"></div>
-  <!-- Sets (weiß): Szene links (data-ss-szene="sets", Team bilder; sonst die Bilder der Entwürfe), „Unsere Sets / Zusammen gedacht.“, drei wahre
+  <!-- Sets (weiß): Szene links (data-ss-szene="sets", Team bilder; sonst die Bilder der Entwürfe), „Sets / Zusammen gedacht.“, drei wahre
        Vorteile, Set-Zeilen mit Mini-Bild, Name, Preis (echte Summe über pricing.js) und „Set ansehen“ → Teile + „Set in den Warenkorb“.
        Daten /api/startseite → sets (Admin → Startseite → Sets; ohne Pflege Startbestand), ohne Sets ausgeblendet — js/ss-designs.js, Team designs -->
   <section class="ss-abschnitt ss-weiss ss-sets nur-desktop" id="sets" aria-labelledby="ss-sets-titel" hidden>
@@ -506,7 +506,7 @@
     <div class="ss-szene ss-szene-dunkel ss-banner-szene" id="ss-banner-szene" data-ss-szene="banner" aria-hidden="true"></div>
     <div class="ss-raster ss-banner-in" id="ss-banner-inhalt">
       <p class="ss-eyebrow ss-eyebrow-hell">Im Konfigurator</p>
-      <h2 class="ss-h2 ss-h2-hell" id="ss-banner-titel">Jetzt auch mit persönlicher Gravur.</h2>
+      <h2 class="ss-h2 ss-h2-hell" id="ss-banner-titel">Mit persönlicher Gravur.</h2>
       <p class="ss-b-banner-text">Name, Datum oder ein kurzer Satz, direkt in die Wand deiner Vase gedruckt.</p>
       <a class="ss-btn ss-btn-hell" href="#gestalten" data-ss-gravur>Jetzt gestalten</a>
     </div>
@@ -531,8 +531,8 @@
           <details class="ss-b-mehr">
             <summary class="ss-link">Mehr über <span class="nm">formsam</span></summary>
             <div>
-              <p class="ss-text">Sorgsam heißt: Schon im Konfigurator siehst du, ob sich deine Form sauber drucken lässt. Und kommt eine Vase beschädigt bei dir an, wird sie neu gedruckt.</p>
-              <p class="ss-text">Du entwirfst, wir drucken. Form, sorgsam und gemeinsam – daher der Name.</p>
+              <p class="ss-text">Sorgsam heißt: Schon im Konfigurator siehst du, ob sich deine Form sauber drucken lässt. Und kommt eine Vase beschädigt bei dir an, drucke ich sie neu.</p>
+              <p class="ss-text">Du entwirfst, ich drucke. Form, sorgsam und gemeinsam – daher der Name.</p>
             </div>
           </details>
         </div>
@@ -566,7 +566,7 @@
       </div>
       <div class="ss-t-kontakt-angebot">
         <h3 class="ss-t-kontakt-titel">Etwas Eigenes im Sinn?</h3>
-        <p class="ss-text">Andere Größe, mehrere Stück, eine eigene Form oder eine Farbe, die es noch nicht gibt: Schreib uns, du bekommst eine Antwort per E-Mail.</p>
+        <p class="ss-text">Andere Größe, mehrere Stück, eine eigene Form oder eine Farbe, die es noch nicht gibt: Schreib mir, du bekommst eine Antwort per E-Mail.</p>
         <button type="button" class="ss-btn ss-btn-primaer" data-anfrage="angebot">Individuelles Angebot anfragen</button>
         <p class="ss-klein ss-t-kontakt-fein">Unverbindlich. Was mit deinen Angaben geschieht, steht in der <a href="/datenschutz#anfrage">Datenschutzerklärung</a>.</p>
       </div>
@@ -690,9 +690,9 @@
       <nav aria-labelledby="ss-fuss-navigation"><h2 class="ss-fuss-titel" id="ss-fuss-navigation">Navigation</h2><ul>
         <li><a href="#gestalten">Vasen gestalten</a></li>
         <li><a href="#ss-designs">Beliebte Designs</a></li>
-        <li><a href="#sets">Sets</a></li>
+        <li data-ss-sets-link><a href="#sets">Sets</a></li>
         <li><a href="/entwuerfe" data-ss-alle-designs>Alle Entwürfe</a></li>
-        <li><a href="/uhren">Uhren <span class="ss-bald">Coming soon</span></a></li>
+        <li><a href="/uhren">Uhren <span class="ss-bald" lang="en">Coming soon</span></a></li>
         <li><a href="#ss-story">Über formsam</a></li>
       </ul></nav>
       <nav aria-labelledby="ss-fuss-service"><h2 class="ss-fuss-titel" id="ss-fuss-service">Service</h2><ul>

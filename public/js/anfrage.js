@@ -39,7 +39,8 @@ const TEXTE = {
   },
   uhren: {
     titel: '⌚ Uhren: Gib mir Bescheid',
-    lead: () => 'formsam arbeitet an Uhren aus dem 3D-Drucker. Bestellen kannst du sie noch nicht – schreib mir, dann sage ich dir Bescheid, sobald es sie gibt.',
+    // 12 Monate = server.js ANFRAGE_MONATE (danach löscht der Shop die Anfrage; Datenschutzerklärung „Anfrageformular“)
+    lead: () => 'formsam arbeitet an Uhren aus dem 3D-Drucker. Bestellen kannst du sie noch nicht – schreib mir, dann sage ich dir einmal Bescheid, sobald es sie gibt. Deinen Wunsch hebe ich dafür bis zu 12 Monate auf.',
     nachricht: () => 'Hallo, bitte gib mir Bescheid, sobald es Uhren von formsam gibt.',
   },
   angebot: {

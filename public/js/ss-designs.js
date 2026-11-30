@@ -284,14 +284,16 @@ function setsRender() {
   const sek = $('#sets'), box = $('#ss-sets-inhalt');
   if (!sek || !box) return;
   sek.hidden = !sets.length;
+  // „Sets“ in Kopf und Fuß nur, wenn es den Abschnitt gibt (sonst führte #sets ins Leere) — wie Kachel und Suche
+  for (const el of $$('[data-ss-sets-link]')) el.hidden = !sets.length;
   if (!sets.length) { box.innerHTML = ''; return; }
   const zeige = sets.find((s) => s.id === setOffen) || sets[0];
   box.innerHTML = `<div class="ss-zwei ss-d-sets${sets.some((s) => s.id === setOffen) ? ' ss-d-offen' : ''}">
     <div class="ss-d-sets-bild" id="ss-d-sets-bild">${setBild(zeige)}</div>
     <div class="ss-d-sets-text">
-      <p class="ss-eyebrow">Unsere Sets</p>
+      <p class="ss-eyebrow">Sets</p>
       <h2 class="ss-h2" id="ss-sets-titel">Zusammen gedacht.</h2>
-      <p class="ss-text ss-d-sets-sub">Zwei bis vier Vasen aus unseren Entwürfen, die du zusammen bestellst – mit einem Klick.</p>
+      <p class="ss-text ss-d-sets-sub">Zwei bis vier Vasen aus der Galerie, die du zusammen bestellst – mit einem Klick.</p>
       <ul class="ss-d-vorteile">${VORTEILE.map(([t, s], i) => `<li><svg class="ss-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${VORTEIL_SVG[i]}</g></svg><span><b>${t}</b>${s}</span></li>`).join('')}</ul>
       <ul class="ss-d-setliste">${sets.map((s) => setZeileHTML(s, s.id === setOffen)).join('')}</ul>
     </div>

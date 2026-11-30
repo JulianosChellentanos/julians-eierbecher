@@ -4968,7 +4968,7 @@ function newWiderrufRef(list) {
 // ---------------------------------------------------------------------------
 const ANFRAGE_FILE = path.join(DATA, 'anfragen.json');
 const ANFRAGE_MAX = 1000;
-const ANFRAGE_MONATE = 12;
+const ANFRAGE_MONATE = seitenLib.ANFRAGE_MONATE;   // 12 — dieselbe Zahl nennt /uhren („bis zu 12 Monate“)
 const ANFRAGE_IP_MAX = 5;      // Anfragen je Anschluss (IP, IPv6-/64) und Stunde
 const ANFRAGE_48_MAX = 10;     // Anfragen je IPv6-/48 und Stunde — ein einzelner Anschluss mit vielen /64-Netzen schöpft die Gesamtgrenze nicht allein aus
 const ANFRAGE_ALLE_MAX = 50;   // Anfragen insgesamt je Stunde — eine verteilte Flut füllt weder Postfach noch Mailserver
@@ -5444,8 +5444,8 @@ function startseite() {
 }
 /**
  * Strukturierte Daten der Startseite (schema.org, ein @graph): Organization (Name, Adresse des Shops, Logo; E-Mail, Telefon und
- * Anschrift nur, wenn eingetragen und kein Platzhalter) und WebSite; FAQPage aus content.json nur, solange die Startseite den
- * FAQ-Bereich zeigt (#faq-list, den app.js aus content.json füllt, vorhanden und nicht versteckt). Bewusst kein Product/Offer:
+ * Anschrift nur, wenn eingetragen und kein Platzhalter) und WebSite. Die häufigen Fragen zeichnet nur /faq als FAQPage aus (lib/seiten.js) —
+ * dieselben Fragen an zwei Adressen wären doppelt; am Desktop zeigt die Startseite sie ohnehin nicht mehr. Bewusst kein Product/Offer:
  * Die Preise hängen von der Gestaltung ab (Größe, Muster, Gravur, Aktionen) — ein fester Ab-Preis wiche vom Shop ab.
  */
 function startseiteJsonLd(html, base) {
@@ -5460,34 +5460,8 @@ function startseiteJsonLd(html, base) {
       addressCountry: !land || /^(deutschland|germany|de)$/i.test(land) ? 'DE' : land };
   }
   const graph = [org, { '@type': 'WebSite', '@id': `${base}/#website`, name: BRAND, url: `${base}/`, inLanguage: 'de-DE', publisher: { '@id': org['@id'] } }];
-  const faq = startseiteFaq(html);
-  if (faq.length) {
-    graph.push({ '@type': 'FAQPage', '@id': `${base}/#faq`, mainEntity: faq.map(({ q, a }) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
-  }
   // „<“ maskiert: kein „</script>“ aus Firmendaten oder Texten
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
-}
-let faqCache = null;   // { key, liste } — content.json je Dateistand
-/** FAQ aus content.json als Text (Lieferzeit/-gebiet und Kontaktadresse wie im Shop eingesetzt) — leer, wenn die Startseite keinen sichtbaren FAQ-Bereich hat */
-function startseiteFaq(html) {
-  const tags = html.match(/<[a-z]+\b[^>]*\bid="faq(?:-list)?"[^>]*>/gi) || [];
-  if (!tags.some((x) => /id="faq-list"/.test(x)) || tags.some((x) => /\shidden(?=[\s=>/])/i.test(x))) return [];
-  const file = path.join(PUBLIC, 'content.json');
-  let st;
-  try { st = statSync(file); } catch { return []; }
-  const key = `${st.mtimeMs}|${st.size}`;
-  if (faqCache?.key !== key) {
-    let liste = [];
-    try { liste = (JSON.parse(readFileSync(file, 'utf8')).faq || []).filter((f) => f && typeof f.q === 'string' && typeof f.a === 'string'); } catch { liste = []; }
-    faqCache = { key, liste };
-  }
-  // Lieferzeit wie im Shop (cart.js fillShopInfo): bei Farben mit längerer eigener Lieferzeit „…, einzelne Farben länger“
-  const lz = preisRegel.lieferzeitAllgemein(settings.colors, lieferzeitText(settings)), lg = String(settings.shop?.liefergebiet || '').trim() || 'Deutschland', km = anfrageAntwortAdresse();
-  const text = (s) => s.replace(/<span data-lieferzeit>[^<]*<\/span>/g, lz).replace(/<span data-liefergebiet>[^<]*<\/span>/g, lg)
-    .replace(/<span data-kontakt-mail>([^<]*)<\/span>/g, (_, t) => km || t)
-    .replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&shy;/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    .replace(/\s+/g, ' ').trim();
-  return faqCache.liste.map((f) => ({ q: text(f.q), a: text(f.a) })).filter((f) => f.q && f.a);
 }
 
 // ---------------------------------------------------------------------------
@@ -5618,13 +5592,16 @@ async function eigeneSeite(req, res, p, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET, HEAD'); send(res, 405, 'Methode nicht erlaubt', 'text/plain; charset=utf-8'); return true; }
   if (m[2]) { res.writeHead(301, { Location: `/${m[1]}${url.search}`, 'Cache-Control': 'no-cache' }); res.end(); return true; }
   const base = oeffentlicheAdresse(), zeichen = seitenZeichenPfad();
+  // „Sets“ im Kopf nur, wenn die Startseite Sets zeigt (sonst führte /#sets ins Leere)
+  let mitSets = true;
+  try { mitSets = startseiteOeffentlich().sets.length > 0; } catch { /* im Zweifel wie bisher */ }
   let html;
-  if (m[1] === 'uhren') html = seitenLib.uhrenSeite({ base, zeichen });
+  if (m[1] === 'uhren') html = seitenLib.uhrenSeite({ base, zeichen, mitSets });
   else {
     const c = contentJson();
     const werte = { lieferzeit: preisRegel.lieferzeitAllgemein(settings.colors, lieferzeitText(settings)), liefergebiet: String(settings.shop?.liefergebiet || '').trim() || 'Deutschland',
       kontaktMail: anfrageAntwortAdresse() };
-    html = seitenLib.faqSeite({ faq: c.faq, schritte: c.steps, werte, base, zeichen });
+    html = seitenLib.faqSeite({ faq: c.faq, schritte: c.steps, werte, base, zeichen, mitSets });
   }
   const etagBasis = `p-${crypto.createHash('sha1').update(html).digest('base64url').slice(0, 20)}`;
   await sendeGepackt(req, res, 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }, `seite:${m[1]}`, html, { etagBasis });

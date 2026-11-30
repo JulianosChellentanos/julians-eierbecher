@@ -224,7 +224,8 @@ export function formatRemaining(ms, kurz = false) {
     return `${pre} ${h} Std${m ? ` ${m} Min` : ''}`;
   }
   const d = Math.floor(t / D), h = Math.floor(t / H) % 24;
-  return `${pre} ${d} ${d === 1 ? 'Tag' : 'Tage'}${h ? ` ${h} Std` : ''}`;
+  // „endet in 5 Tagen“ (Dativ), „noch 5 Tage“ (Kurzform)
+  return `${pre} ${d} ${d === 1 ? 'Tag' : kurz ? 'Tage' : 'Tagen'}${h ? ` ${h} Std` : ''}`;
 }
 export function aktionText(a) { return formatRemaining(aktionRemaining(a)); }
 /** Kurzform „noch 1 Tag 3 Std“ (Mobile-Leiste; Stellen mit data-kurz werden von aktion.js damit aufgefrischt) */

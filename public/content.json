@@ -70,7 +70,7 @@
     },
     {
       "q": "Geht auch etwas Individuelles – andere Größe, Stückzahl oder Farbe?",
-      "a": "Ja, gern! Ob eine andere Größe, eine größere Stückzahl, eine Farbe, die es im Konfigurator gerade nicht gibt, oder eine ganz eigene Form: Frag mich über das <button type=\"button\" class=\"linkbtn\" data-anfrage=\"angebot\">Anfrageformular</button> nach einem individuellen Angebot oder schreib mir an <span data-kontakt-mail>die Adresse im Impressum</span>. Ich melde mich mit einem Angebot bei dir. Einzelne Farben gibt es nur auf Anfrage – sie sind im Konfigurator gekennzeichnet, und du kannst sie dort direkt anfragen."
+      "a": "Ja, gern. Ob eine andere Größe, eine größere Stückzahl, eine Farbe, die es im Konfigurator gerade nicht gibt, oder eine ganz eigene Form: Frag mich über das <button type=\"button\" class=\"linkbtn\" data-anfrage=\"angebot\">Anfrageformular</button> nach einem individuellen Angebot oder schreib mir an <span data-kontakt-mail>die Adresse im Impressum</span>. Ich melde mich mit einem Angebot bei dir. Einzelne Farben gibt es nur auf Anfrage – sie sind im Konfigurator gekennzeichnet, und du kannst sie dort direkt anfragen."
     }
   ],
   "colors": [
