@@ -47,7 +47,23 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuha
 
 ### Desktop-Startseite: Szenen und Bilder
 
-(folgt)
+Hero, USP-Leiste, Kategorie-Kacheln, redaktionelles Banner und Story samt der Bildwelt (`js/ss-bilder.js`, `css/startseite-szenen.css`,
+Bilder `public/img/startseite/`; Herkunft, Konfigurationen und Neu-Rendern: [docs/startseite-bilder.md](docs/startseite-bilder.md)).
+
+- **Szenen statt Fotos:** Wand-Verlauf, diagonaler Lichtstrahl, Sideboard und weiche Schatten sind CSS; die Vasen sind freigestellte WebP-Renders
+  der **echten Konfigurator-Geometrie** (`geometry.js`) in je einer gültigen Konfiguration mit echter Filamentfarbe (Elfenbein, Sand, Mokka,
+  Terrakotta, Salbei …), Pampasgras und Zweige eigene SVG. Keine KI-Bilder, keine Menschen. Jedes Element `data-ss-szene="<name>"` wird gefüllt
+  (`hero`, `banner`, `story`, `kachel-*`, `sets`, `karte`, `uhren`); Sets zeigen nur die Vasen, die wirklich im Set stecken.
+- **Hero:** drei Vasen rechts (Voronoi mit Pampasgras, Orbit-Kugel mit Rippen, Twist mit Wellen und Zweigen), Text links. Ohne Kundenstimmen
+  steht statt Sternen die wahre Preiszeile „Vasen ab … zzgl. Versand“ (`pricing.js abPreis`, günstigste bestellbare Variante); gibt es eine
+  Bewertungszeile (`#ss-hero-bewertung`), entfällt sie.
+- **Kacheln:** „Vasen gestalten“ (→ `#gestalten`), „Beliebte Designs“ (→ `/entwuerfe`), „Sets“ (→ `#sets`, nur wenn es Sets gibt; ist der
+  Abschnitt aus, führt sie zu allen Entwürfen). **Banner:** „Jetzt gestalten“ springt zum Konfigurator und setzt den Fokus ins Gravurfeld.
+  **Story:** Julians Geschichte (Eierbecher), drei Fakten, „Julian · Gründer“, Tags, „Mehr über formsam“ (aufklappbar: Herkunft des Namens).
+- **Leistung:** Hero ≈ 50 KB Bilder (1×), alles andere `loading="lazy"` mit festen Maßen; das verborgene KI-Bild des alten Heros lädt ab 701 px
+  nicht mehr (`<source media>` mit Platzhalter). Startseite bei 1440 px: 2,60 statt 2,76 MB beim Laden, 2,71 statt 4,60 MB ganz gescrollt.
+  Tablet (701–1023 px) mit eigener Anordnung.
+- Test: `node tools/test-startseite-bilder.mjs` (Bilder, Maße, Konfigurationen gültig und baubar, Szenen, Texte).
 
 ### Desktop-Startseite: Konfigurator
 

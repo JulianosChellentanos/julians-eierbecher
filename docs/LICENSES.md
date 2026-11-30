@@ -5,6 +5,11 @@ Alle eingebundenen Fremd-Assets sind frei für private & kommerzielle Nutzung.
 ## Marke (`public/img/brand/`, `public/img/icons/`, `public/favicon.ico`)
 Eigene Entwürfe von Julian (formsam) — nicht frei, alle Rechte vorbehalten. Leitfaden: [marke.md](marke.md).
 
+## Startseiten-Bilder (`public/img/startseite/`)
+Eigene Renders von formsam — nicht frei, alle Rechte vorbehalten. Vasen aus der eigenen Konfigurator-Geometrie (`public/js/geometry.js`) mit
+three.js (MIT) gerendert, Pampasgras und Zweige als eigene SVG-Zeichnungen; keine Fremdbilder, keine KI-Bilder. Herkunft und Konfigurationen:
+[startseite-bilder.md](startseite-bilder.md).
+
 ## HDRI-Szenen (`public/env/`)
 Quelle: [Poly Haven](https://polyhaven.com) — Lizenz: **CC0** (Public Domain, keine Namensnennung nötig)
 - lebombo, comfy_cafe, lythwood_room, warm_restaurant_night, spruit_sunrise (je 1k .hdr)

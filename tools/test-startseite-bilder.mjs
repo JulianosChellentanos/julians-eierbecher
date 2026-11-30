@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+// formsam — Prüfung Desktop-Startseite, Team bilder: Bildbestand public/img/startseite/ (WebP mit Alpha, Maße = js/ss-bilder.js BILDER,
+// 1×/2×, Größen), Herkunft (jede gerenderte Vase ist eine gültige, baubare Konfigurator-Konfiguration; design-<id> = kuratierte Entwürfe),
+// Zuordnung bildFuerKonfig, Szenen und Markup (Hero, Kacheln, Banner, Story) in index.html, CSS (Hero-Komposition laut Entwurf), Kontraste,
+// SVG-Deko ohne Skript/Fremdadressen; Teil 2 mit eigener Shop-Instanz: Auslieferung der Bilder und der Startseite.
+//   node tools/test-startseite-bilder.mjs   → Exit 0/1
+import net from 'node:net';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIR = path.join(ROOT, 'tmp-tests', 'test-startseite-bilder');
+const BILDDIR = path.join(ROOT, 'public', 'img', 'startseite');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let pass = 0, fail = 0;
+function check(ok, label, detail) {
+  if (ok) { pass++; console.log(`  ✓ ${label}`); return true; }
+  fail++; console.log(`❌ ${label}${detail !== undefined ? ` — ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.slice(0, 700) : ''}`);
+  return false;
+}
+const lies = (f) => readFileSync(path.join(ROOT, f), 'utf8');
+
+const { BILDER, bildFuerKonfig, SZENEN_NAMEN } = await import(path.join(ROOT, 'public/js/ss-bilder.js'));
+const { STUDIO_DESIGNS, designConfig } = await import(path.join(ROOT, 'public/js/studio-designs.js'));
+const { buildModel } = await import(path.join(ROOT, 'public/js/geometry.js'));
+const { pruefeKonfig } = await import(path.join(ROOT, 'lib/eingaben.js'));
+
+/** WebP-Kopf lesen: { breite, hoehe, alpha } (VP8X: Leinwand + Alpha-Flag; VP8L: Alpha-Hinweis-Bit) */
+function webpKopf(buf) {
+  if (buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WEBP') return null;
+  const art = buf.toString('latin1', 12, 16);
+  if (art === 'VP8X') return { alpha: !!(buf[20] & 0x10), breite: 1 + buf.readUIntLE(24, 3), hoehe: 1 + buf.readUIntLE(27, 3) };
+  if (art === 'VP8L') { const b = buf.readUInt32LE(21); return { alpha: !!((b >> 28) & 1), breite: 1 + (b & 0x3fff), hoehe: 1 + ((b >> 14) & 0x3fff) }; }
+  return { alpha: false, breite: buf.readUInt16LE(26) & 0x3fff, hoehe: buf.readUInt16LE(28) & 0x3fff };
+}
+
+// Herkunft der Szenen-Vasen (docs/startseite-bilder.md) — Konfigurationen, aus denen die Renders entstanden sind
+const HERKUNFT = {
+  'hero-voronoi': { product: 'vase', preset: 'flasche', height: 180, width: 1, pattern: 'skelett', ribs: 48, depth: 1.4, twist: 0, color: 'elfenbein' },
+  'hero-orbit': { product: 'vase', preset: 'kugel', height: 115, width: 1, pattern: 'rippen', ribs: 72, depth: 0.9, twist: 0, color: 'sand' },
+  'hero-twist': { product: 'vase', preset: 'flasche', height: 160, width: 0.85, pattern: 'wellen', ribs: 28, depth: 1.1, twist: 0.3, color: 'mokka' },
+  'banner-drop': { product: 'vase', preset: 'tropfen', height: 200, width: 1, pattern: 'gehaemmert', ribs: 72, depth: 1.1, twist: 0, color: 'terrakotta' },
+  'story-flow': { product: 'vase', preset: 'kurve', height: 200, width: 1, pattern: 'glatt', ribs: 64, depth: 0.9, twist: 0, color: 'salbei' },
+};
+for (const d of STUDIO_DESIGNS) {
+  HERKUNFT[`design-${d.id}`] = { ...d.config, color: d.color };
+  if (BILDER[`form-${d.id}`]) {
+    const c = d.config;
+    HERKUNFT[`form-${d.id}`] = { product: 'vase', preset: c.preset, height: c.height, width: c.width, pattern: 'glatt', ribs: 64, depth: 0.9, twist: 0, color: 'sand', ...(c.customPoints ? { customPoints: c.customPoints } : {}) };
+  }
+}
+// Filamente des Shops (Admin-Vorgabe): nur echte Farben in den Bildern
+const FARBEN = ['elfenbein', 'graphit', 'salbei', 'terrakotta', 'mokka', 'sand', 'staubblau', 'senf', 'lavendel', 'kirschrot', 'gold', 'silber', 'kupfer', 'feuerrot', 'tiefschwarz', 'perlmutt'];
+
+// ---------------------------------------------------------------------------
+console.log('\n— Bildbestand (public/img/startseite/)');
+{
+  const namen = Object.keys(BILDER);
+  const fehlt = [], falsch = [], ohneAlpha = [], gross = [];
+  for (const n of namen) {
+    const [b, h] = BILDER[n];
+    for (const [datei, eb, eh] of [[`${n}.webp`, b, h], [`${n}-1x.webp`, Math.round(b / 2), Math.round(h / 2)]]) {
+      const f = path.join(BILDDIR, datei);
+      if (!existsSync(f)) { fehlt.push(datei); continue; }
+      const buf = readFileSync(f), k = webpKopf(buf);
+      if (!k || Math.abs(k.breite - eb) > 1 || Math.abs(k.hoehe - eh) > 1) falsch.push(`${datei} ${k?.breite}x${k?.hoehe} statt ${eb}x${eh}`);
+      if (!k?.alpha) ohneAlpha.push(datei);
+      if (buf.length > 80 * 1024) gross.push(`${datei} ${Math.round(buf.length / 1024)} KB`);
+    }
+  }
+  check(!fehlt.length, `alle ${namen.length} Bilder als 2× und 1× vorhanden`, fehlt);
+  check(!falsch.length, 'Maße der Dateien = BILDER in js/ss-bilder.js (1× = halbe Größe)', falsch);
+  check(!ohneAlpha.length, 'WebP mit Alpha (freigestellt)', ohneAlpha);
+  check(!gross.length, 'jede Datei ≤ 80 KB', gross);
+  const hero1x = ['hero-voronoi', 'hero-orbit', 'hero-twist'].reduce((s, n) => s + statSync(path.join(BILDDIR, `${n}-1x.webp`)).size, 0);
+  check(hero1x < 64 * 1024, `Hero lädt am Laptop (1×) zusammen < 64 KB Vasenbilder (${Math.round(hero1x / 1024)} KB)`);
+  const vereinbart = ['twist', 'orbit', 'flow', 'drop', 'column', 'own'].map((x) => `form-${x}`).concat(['twist', 'orbit', 'flow', 'drop', 'column', 'own', 'hammer', 'voronoi', 'fjord'].map((x) => `design-${x}`));
+  check(vereinbart.every((n) => BILDER[n]) && STUDIO_DESIGNS.every((d) => BILDER[`design-${d.id}`]), 'vereinbarte Namen: form-* (6) und design-<studioId> für alle kuratierten Entwürfe');
+  const ueberzaehlig = readdirSync(BILDDIR).filter((f) => !/\.svg$/.test(f) && !BILDER[f.replace(/(-1x)?\.webp$/, '')]);
+  check(!ueberzaehlig.length, 'keine Dateien ohne Eintrag in BILDER', ueberzaehlig);
+  const svgs = ['pampas.svg', 'zweige.svg'].map((f) => readFileSync(path.join(BILDDIR, f), 'utf8'));
+  check(svgs.every((s) => /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+"/.test(s) && !/<script|on\w+=|href=|url\((?!#)|https?:\/\/(?!www\.w3\.org)/i.test(s)),
+    'Deko-SVG (Pampasgras, Zweige): eigene Zeichnung ohne Skript, Ereignisse oder fremde Adressen');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Herkunft: echte, bestellbare Konfigurationen');
+{
+  const ohne = Object.keys(BILDER).filter((n) => !HERKUNFT[n]);
+  check(!ohne.length, 'jede Vase hat eine dokumentierte Konfiguration', ohne);
+  const ungueltig = Object.entries(HERKUNFT).map(([n, c]) => [n, pruefeKonfig(c, { farbeBekannt: (id) => FARBEN.includes(id) })]).filter(([, k]) => k);
+  check(!ungueltig.length, 'alle Konfigurationen sind im Konfigurator erlaubt (lib/eingaben.js pruefeKonfig, echte Filamentfarben)', ungueltig);
+  const masse = [];
+  for (const [n, c] of Object.entries(HERKUNFT)) {
+    try {
+      const { info } = buildModel({ ...c, quality: 0.4 });
+      if (Math.abs(info.height - c.height) > 0.01 || BILDER[n][2] !== c.height) masse.push(`${n}: ${info.height} mm / BILDER ${BILDER[n][2]} mm`);
+    } catch (err) { masse.push(`${n}: ${err.message}`); }
+  }
+  check(!masse.length, 'jede Konfiguration baut mit geometry.js (wie Konfigurator und Druckdatei); mm-Höhe = BILDER', masse);
+  check(JSON.stringify(HERKUNFT['hero-voronoi']) === JSON.stringify(HERKUNFT['design-voronoi']), 'hohe Hero-Vase = kuratierter Entwurf „Voronoi“ in Elfenbein');
+  const doku = lies('docs/startseite-bilder.md');
+  check(['hero-voronoi', 'hero-orbit', 'hero-twist', 'banner-drop', 'story-flow', 'design-<id>', 'form-<id>', 'pampas.svg', 'zweige.svg', 'Neu rendern'].every((x) => doku.includes(x))
+    && /keine KI-Bilder/.test(lies('docs/LICENSES.md')) && /startseite-bilder\.md/.test(lies('README.md')), 'Doku: docs/startseite-bilder.md (alle Bilder, Neu rendern), LICENSES.md, README');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Zuordnung Entwurf → Bild (bildFuerKonfig)');
+{
+  check(STUDIO_DESIGNS.every((d) => bildFuerKonfig(designConfig(d)) === `design-${d.id}`), 'jeder kuratierte Entwurf (designConfig) bekommt sein Bild');
+  const twist = designConfig(STUDIO_DESIGNS[0]);
+  check(bildFuerKonfig({ ...twist, text: 'Mia' }) === null && bildFuerKonfig({ ...twist, color: 'salbei' }) === null && bildFuerKonfig({ ...twist, height: 181 }) === null
+    && bildFuerKonfig({ ...twist, rim: 'wulst' }) === null && bildFuerKonfig({ ...twist, flow: 'gegen' }) === null && bildFuerKonfig({ ...twist, product: 'eierbecher' }) === null
+    && bildFuerKonfig(null) === null && bildFuerKonfig('x') === null, 'mit Gravur, anderer Farbe, Höhe, Rand, Verlauf oder Produkt: kein Bild (nie etwas anderes zeigen)');
+  const own = designConfig(STUDIO_DESIGNS.find((d) => d.id === 'own'));
+  check(bildFuerKonfig(own) === 'design-own' && bildFuerKonfig({ ...own, customPoints: [[0, 0.6], [0.5, 0.9], [1, 0.7], [0.8, 0.8]] }) === null, 'Freiform nur mit genau ihren Silhouettenpunkten');
+  check(['hero', 'banner', 'story', 'kachel-gestalten', 'kachel-designs', 'kachel-sets', 'sets', 'karte', 'uhren'].every((n) => SZENEN_NAMEN.includes(n)), 'Szenen-Namen der Vereinbarung');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
+{
+  const html = lies('public/index.html'), css = lies('public/css/startseite-szenen.css'), ss = lies('public/css/startseite.css');
+  const abschnitt = (id) => { const i = html.indexOf(`id="${id}"`); return html.slice(html.lastIndexOf('<section', i), html.indexOf('</section>', i)); };
+  const hero = abschnitt('ss-hero'), kacheln = abschnitt('ss-kacheln'), banner = abschnitt('ss-banner'), story = abschnitt('ss-story');
+  check(/data-ss-szene="hero" aria-hidden="true"/.test(hero) && /<h1 class="ss-h1" id="ss-hero-titel">Deine Idee\.<br>Deine Form\.<\/h1>/.test(hero)
+    && /id="ss-hero-bewertung" hidden><\/span><span class="ss-b-hero-preis" id="ss-hero-preis" hidden><\/span><span>Made in Germany<\/span>/.test(hero),
+  'Hero: Szene, h1 „Deine Idee. Deine Form.“, Preiszeile (erst mit Preisen) neben der Bewertungszeile (nur mit Daten)');
+  check(/\.ss-hero-bewertung:not\(\[hidden\]\) ~ \.ss-b-hero-preis \{ display: none; \}/.test(css), 'mit echter Bewertungszeile entfällt die Preiszeile');
+  check(/<picture><source media="\(min-width: 701px\)" srcset="data:image\/gif;base64,[A-Za-z0-9+/=]+"><img class="hero-fallback" src="\/img\/studio\/fdm-collection\.webp"/.test(html),
+    'altes Hero-Bild (KI, 190 KB) lädt ab 701 px nicht (Platzhalter ohne Leerzeichen im srcset), am Handy unverändert');
+  const links = [...kacheln.matchAll(/<a class="ss-b-kachel" href="([^"]+)"([^>]*)>/g)].map((m) => m[1] + (m[2].includes('data-ss-alle-designs') ? '+alle' : ''));
+  const titel = [...kacheln.matchAll(/<h3 class="ss-b-kachel-titel">([^<]+)<\/h3>/g)].map((m) => m[1]);
+  check(links.join(',') === '#gestalten,/entwuerfe+alle,#sets' && titel.join(',') === 'Vasen gestalten,Beliebte Designs,Sets' && /<h2 class="ss-unsichtbar" id="ss-kacheln-titel">/.test(kacheln)
+    && ['kachel-gestalten', 'kachel-designs', 'kachel-sets'].every((n) => kacheln.includes(`data-ss-szene="${n}" aria-hidden="true"`)) && /<li id="ss-b-kachel-sets">/.test(kacheln),
+  'Kacheln: Vasen gestalten → #gestalten, Beliebte Designs → /entwuerfe, Sets → #sets; Überschriften h2 → h3; Szenen');
+  check(/id="ss-banner-titel">Jetzt auch mit persönlicher Gravur\.<\/h2>/.test(banner) && /href="#gestalten" data-ss-gravur>Jetzt gestalten<\/a>/.test(banner)
+    && /data-ss-szene="banner"/.test(banner) && /class="ss-szene ss-szene-dunkel/.test(banner), 'Banner: dunkle Szene, Überschrift, Knopf zum Konfigurator (Fokus ins Gravurfeld)');
+  check(/Eierbechern aus dem/.test(story) && /<span class="ss-b-name">Julian<\/span><span class="ss-b-rolle">Gründer<\/span>/.test(story) && (story.match(/<li class="ss-tag">/g) || []).length === 3
+    && (story.match(/<li><b>/g) || []).length === 3 && /<details class="ss-b-mehr">\s*<summary class="ss-link">Mehr über <span class="nm">formsam<\/span><\/summary>/.test(story)
+    && /data-ss-szene="story" role="img" aria-label="[^"]+"/.test(story) && /<span data-liefergebiet>/.test(story), 'Story: Eierbecher-Geschichte, drei Fakten, Julian · Gründer, drei Tags, „Mehr über formsam“, Szene mit Namen');
+  const sichtbar = (hero + kacheln + banner + story).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ');
+  check(!/\[[^\]]*\]/.test(sichtbar) && !/!/.test(sichtbar.replace(/&[a-z]+;/g, '')) && !/\b(beste[nrs]?|einzigartig\w*|perfekt\w*|nachhaltig\w*|umweltfreundlich\w*|klimaneutral\w*|OVJU|Manufaktur|Muster)\b/i.test(sichtbar)
+    && !/\b(Bestseller|Kundenfavorit|Neu|NEU)\b|★|☆|Bewertungen\b/.test(sichtbar), 'Texte: keine Platzhalter, Ausrufezeichen, Superlative, Umwelt-Schlagworte, erfundene Labels oder Sterne; „Oberfläche“ statt „Muster“');
+  check(/\.ss-b-hero \.ss-b-v1 \{ --x: 63%; --y: 11\.5%; --h: 50%;/.test(css) && /\.ss-b-hero \.ss-b-v2 \{ --x: 77%; [^}]*--h: 32%;/.test(css) && /\.ss-b-hero \.ss-b-v3 \{ --x: 89%; [^}]*--h: 44%;/.test(css)
+    && /\.ss-szene\.ss-hero-szene \{[^}]*--ss-tisch: 19%/.test(ss) && /clip-path: polygon\(52% 0, 80% 0, 70% 100%, 36% 100%\)/.test(css) && /rgba\(255, 255, 255, \.55\) 0%/.test(css),
+  'Hero-Komposition laut Entwurf: Vasen bei 63/77/89 % mit 50/32/44 % Höhe, Tisch 19 %, Strahl 52–80 % → 36–70 %, 55 % Deckkraft');
+  check(/\.ss-b-banner \.ss-b-v1 \{ --x: 74%;/.test(css) && /max-width: 1440px/.test(css) && /aspect-ratio: 410 \/ 480/.test(css) && /aspect-ratio: 600 \/ 560/.test(css),
+    'Banner-Vase bei 74 %, Bühne auf 1440 px begrenzt, Kacheln 410 × 480, Story-Szene 600 × 560');
+  check(!/https?:\/\/|@import|url\((?!#)/i.test(css), 'Szenen-CSS ohne fremde Adressen und ohne Bilder per url() (alles lazy über <img>)');
+  const js = lies('public/js/ss-bilder.js');
+  check(/img\.loading = 'lazy'/.test(js) && /fetchPriority = 'high'/.test(js) && /img\.width = Math\.round\(b \/ 2\); img\.height = Math\.round\(h \/ 2\);/.test(js) && /alt = ''/.test(js)
+    && !/innerHTML = [^;]*\$\{(?!fmt\(|versandHTML\()/.test(js), 'Bilder lazy (Hero sofort, große Vase priorisiert), feste Maße, dekorativ; kein ungeprüftes innerHTML');
+  // Kontraste der eigenen Texte (≥ 4,5:1)
+  const lum = (h) => { const c = [0, 2, 4].map((i) => parseInt(h.slice(1).slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const k = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const misch = (vorn, hinten, a) => `#${[0, 2, 4].map((i) => Math.round(parseInt(vorn.slice(1 + i, 3 + i), 16) * a + parseInt(hinten.slice(1 + i, 3 + i), 16) * (1 - a)).toString(16).padStart(2, '0')).join('')}`;
+  const paare = [
+    ['Kachel-Eyebrow auf Verlauf (86 %) über Terrakotta', '#5e5951', misch('#f6f3ee', '#c86f4a', 0.86)],
+    ['Kachel-Titel auf Verlauf über Staubblau', '#1c1b19', misch('#f6f3ee', '#7d9bb0', 0.86)],
+    ['Banner-Text (weiß 88 %) auf hellster Bannerwand', misch('#ffffff', '#6a5844', 0.88), '#6a5844'],
+    ['Hero-Preiszeile auf Wand dunkel', '#3a3834', '#d3c5b1'],
+    ['Story „Gründer“ auf Grund', '#6c675f', '#f6f3ee'],
+  ];
+  const schwach = paare.filter(([, a, b]) => k(a, b) < 4.5).map(([n, a, b]) => `${n}: ${k(a, b).toFixed(2)}`);
+  check(!schwach.length, 'eigene Texte ≥ 4,5:1 (Kacheln, Banner, Hero-Preis, Story)', schwach);
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Shop-Instanz: Auslieferung');
+const listen = (srv) => new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv.address().port)));
+async function freePort() { const s = net.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; }
+async function main() {
+  rmSync(DIR, { recursive: true, force: true });
+  const DATA = path.join(DIR, 'data'), ORDERS = path.join(DIR, 'orders');
+  mkdirSync(DATA, { recursive: true }); mkdirSync(ORDERS, { recursive: true });
+  writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ adminKey: 'test-bilder-admin', wartung: { aktiv: false }, mail: { enabled: false } }, null, 2));
+  const port = await freePort();
+  let log = '';
+  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: DATA, ORDERS_DIR: ORDERS } });
+  child.stdout.on('data', (d) => { log += d; }); child.stderr.on('data', (d) => { log += d; });
+  try {
+    let bereit = false;
+    for (let i = 0; i < 120 && !bereit; i++) { try { bereit = (await fetch(`http://127.0.0.1:${port}/api/pricing`)).ok; } catch { /* startet */ } if (!bereit) await sleep(150); }
+    if (!bereit) throw new Error(`Shop startet nicht:\n${log.slice(-600)}`);
+    const r1 = await fetch(`http://127.0.0.1:${port}/img/startseite/hero-voronoi-1x.webp`);
+    const r2 = await fetch(`http://127.0.0.1:${port}/img/startseite/pampas.svg`);
+    check(r1.status === 200 && r1.headers.get('content-type') === 'image/webp' && r2.status === 200 && r2.headers.get('content-type') === 'image/svg+xml', 'Bilder werden als image/webp bzw. image/svg+xml ausgeliefert');
+    const r3 = await fetch(`http://127.0.0.1:${port}/img/startseite/gibtsnicht.webp`);
+    check(r3.status === 404, 'unbekanntes Bild → 404');
+    const home = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+    check(/data-ss-szene="kachel-gestalten"/.test(home) && /id="ss-hero-preis"/.test(home) && /class="ss-b-story-text"/.test(home), 'Startseite enthält Kacheln, Hero-Preiszeile und Story');
+    const sets = (await (await fetch(`http://127.0.0.1:${port}/api/startseite`)).json()).sets || [];
+    check(sets.length >= 1 && sets.every((s) => s.eintraege.every((e) => bildFuerKonfig(e.config))), 'Startbestand der Sets: alle Einträge haben ein Bild (Szene „sets“ zeigt genau diese Vasen)', sets.map((s) => s.eintraege.map((e) => e.titel)));
+  } finally { child.kill('SIGTERM'); await new Promise((r) => child.once('exit', r)); rmSync(DIR, { recursive: true, force: true }); }
+}
+try { await main(); } catch (err) { fail++; console.log('❌ Abbruch:', err?.stack || err); }
+console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
+process.exit(fail ? 1 : 0);
