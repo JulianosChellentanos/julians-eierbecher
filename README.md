@@ -59,7 +59,38 @@ Presse, redaktionelles Banner, Story, Aktionsblock, „Unsere Vasen bei dir zuha
 
 ### Desktop-Startseite: Bewertungen, Siegel, Story, Aktion, Kontakt, Fuß
 
-(folgt)
+Modul `js/ss-vertrauen.js`, Gestaltung `css/startseite-vertrauen.css` (Klassen `ss-t-…`), Admin → 🏠 Startseite (`js/admin/startseite-vertrauen.js`).
+Jeder Teil erscheint nur mit echten Daten, sonst bleibt er `hidden` — es gibt keine Platzhalter. (Banner-Text und Story baut Team bilder, siehe
+„Szenen und Bilder“.)
+
+- **Aktionsleiste** (`#ss-leiste`, eine Leiste für alles): läuft eine Aktion, steht dort „Name · −15 % auf … · endet in … · Angebotsdetails“
+  (Prozentzahl nur mit gültigem 30-Tage-Bezugspreis, `aktionProzentGueltig`, sonst „Aktionspreise auf …“; den Countdown hält `aktion.js` über
+  `.aktion-countdown` aktuell, bei Ablauf zeichnet `onAktionEnde` neu). Ohne Aktion ein **beworbener Gutschein-Code** (Admin → Startseite →
+  Gutschein; nur aktiv, nicht abgelaufen, ohne Einlösegrenze, kein Guthaben): „10 % mit dem Code … · ab 40,00 € Bestellwert · bis 31.12.2026“.
+  Ohne beides der neutrale Satz „3D-gedruckt in Deutschland · Lieferung in …“. Die Handy-Leiste `#aktion-bar` ist ab 701 px aus.
+- **Aktionsblock** (`#ss-aktion`, Greige-Band): dieselben Angebote mit den echten Bedingungen — bei der Aktion Geltungsbereich, Ende (deutsche
+  Zeit), „im Preis schon abgezogen“, Bezugspreis-Satz nur mit gültiger Prozentzahl, Mengenrabatt zusätzlich oder nicht, Hinweis aus der Aktion;
+  beim Code Wert, „Code in der Kasse eingeben“, Warenwert ohne Versand, Mindestbestellwert, „nicht mit Aktionspreisen kombinierbar“ (ohne
+  `mitAktion`), ein Code je Bestellung. Gilt eine Aktion für genau eine Oberfläche, wählt „Mit Rabatt entdecken“ sie im Konfigurator.
+- **Bewertungen** (`#ss-bewertungen`, Hero-Zeile `#ss-hero-bewertung`, Fuß): nur mit **Pflichthinweis nach § 5b Abs. 3 UWG** und mindestens einer
+  Kundenstimme. Anzahl und Schnitt zählen **alle** eingetragenen Stimmen (auch ohne Einwilligung oder „zeigen“), als Zitat (Vorname, Text,
+  Datum, „Kauf geprüft“ bei Bestellnummer) erscheint eine Stimme nur mit Häkchen **„Einwilligung zur Veröffentlichung liegt vor“** und „zeigen“.
+  Sterne als Grafik mit Textalternative, genau bis zum Schnitt gefüllt (4,8 → 96 %). Vier Karten, „Alle Bewertungen ansehen“ klappt die übrigen
+  auf; lange Zitate mit „Weiterlesen“. Der Hinweis steht sichtbar unter dem Schnitt; die Hero-Sterne verlinken dorthin. Keine Szenen auf den
+  Karten (kein erfundenes Kundenfoto).
+- **Siegel und Presse** (`#ss-siegel`): Einträge mit Name, Link (bei Siegeln Pflicht: Nachweis), optional Logo und Zusatz; öffentlich nur mit
+  Häkchen **„bestätigt“**. Logos lädt der Admin in der eigenen Bild-Kategorie **`logo`** hoch (Dateiname `logo-…`, `PUT /api/admin/gallery?cat=logo`)
+  — sie erscheinen nicht in der Foto-Galerie; fehlt die Datei, zeigt die Seite den Namen.
+- **„Unsere Vasen bei dir zuhause“** (`#ss-zuhause`): bis zu fünf Fotos der Kategorie Galerie (Admin → Produktfotos & Galerie), Raster 2fr 1fr 1fr.
+  Überschrift nur mit Häkchen „Die Galerie-Fotos zeigen Vasen bei Kund:innen“ (`settings.startseite.zuhause.kundenfotos`) „Unsere Vasen bei
+  dir zuhause“, sonst „Zuhause bei formsam“. KI-Bilder (Dateiname mit `ki`/`ai`) tragen „KI-Inszenierung“. „formsam auf Instagram“ nur mit Link.
+- **Kontakt** (`#ss-kontakt`): E-Mail (Antwortadresse wie überall), Telefon nur mit Häkchen, Erreichbarkeits-Satz nur, wenn gepflegt — keine
+  Öffnungszeiten; statt Newsletter „Etwas Eigenes im Sinn?“ mit **Individuelles Angebot anfragen** (Anfrageformular) und drei Vorteilen
+  (Lieferzeit aus den Einstellungen).
+- **Fuß**: Social aus den Daten (Gerüst), darunter die Bewertungszeile; „Kundenstimmen“ und „Siegel & Presse“ in „Service“ nur mit Daten.
+- **Datenschutz**: Abschnitt „Kundenstimmen und Fotos auf der Startseite“ (Einwilligung, Zählung ohne Einwilligung, Bestellnummer nie
+  öffentlich) samt Speicherdauer; Stand der Rechtstexte 30.11.2026.
+- Test: `node tools/test-startseite-vertrauen.mjs` (Regeln, Anzeige-Helfer, Dateien, Instanz mit Logo-Upload und Datenschutz).
 
 ## Oberflächen & Szenen
 
