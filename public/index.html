@@ -1021,10 +1021,20 @@
 <script type="module" src="js/app.js"></script>
 <script src="/js/pwa.js" defer></script>
 <!-- 3D-Formenwelt (studio.js, lädt auf dem Handy mobile-home.js) nur bis 700 px — ab 701 px zeigt die neue Startseite sie nicht
-     (spart zwei WebGL-Szenen und Rechenzeit); modulepreload im Kopf -->
-<script type="module">if (matchMedia('(max-width: 700px)').matches) import('/js/studio.js');</script>
-<!-- Desktop-Startseite nur ab 701 px (Kopf, Fuß, Plätze; lädt die Team-Module ss-*.js) — das Handy lädt davon nichts -->
-<script type="module">if (matchMedia('(min-width: 701px)').matches) import('/js/startseite.js');</script>
+     (spart zwei WebGL-Szenen und Rechenzeit); Desktop-Startseite (startseite.js: Kopf, Fuß, Plätze, Team-Module ss-*.js) nur ab 701 px —
+     das Handy lädt davon nichts. Überschreitet die Breite die Grenze erst später (Handy quer gedreht, Fenster schmaler gezogen), lädt das
+     fehlende Modul dann einmal nach: Die CSS-Dateien wechseln per media-Attribut von selbst, ohne ihr Skript fehlten sonst Formwahl,
+     Warenkorb-Knopf und Menü der anderen Fassung. modulepreload im Kopf -->
+<script type="module">
+  const handy = matchMedia('(max-width: 700px)');
+  let studio = false, desktop = false;
+  const laden = () => {
+    if (handy.matches && !studio) { studio = true; import('/js/studio.js'); }
+    if (!handy.matches && !desktop) { desktop = true; import('/js/startseite.js'); }
+  };
+  laden();
+  handy.addEventListener?.('change', laden);
+</script>
 <script type="module" src="/js/surface-story.js"></script>
 </body>
 </html>

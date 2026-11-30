@@ -24,11 +24,20 @@ for (const [name, modul] of Object.entries({ bilder, konfigurator, designs, vert
   try { modul.init?.(kontext); } catch (err) { console.error(`Startseite (${name}):`, err); }
 }
 
-/** #entwuerfe und #geld-verdienen an ihre Plätze der Desktop-Reihenfolge (Knoten werden verschoben, Verweise der Skripte bleiben gültig) */
+/**
+ * #entwuerfe und #geld-verdienen an ihre Plätze der Desktop-Reihenfolge (Knoten werden verschoben, Verweise der Skripte bleiben gültig).
+ * Die Plätze sind .nur-desktop: Wird das Fenster später schmaler als 701 px (Handy wieder hochkant, Fenster verkleinert), kommen beide an
+ * ihre alte Stelle der Handy-Seite zurück (Merker-Kommentar) — sonst verschwänden sie dort.
+ */
 function plaetze() {
-  const ew = $('#entwuerfe'), geld = $('#geld-verdienen');
-  if (ew) $('#ss-alle-designs-platz')?.append(ew);
-  if (geld) $('#ss-geld-platz')?.append(geld);
+  const paare = [[$('#entwuerfe'), $('#ss-alle-designs-platz')], [$('#geld-verdienen'), $('#ss-geld-platz')]].filter(([el, platz]) => el && platz);
+  const merker = paare.map(([el]) => { const m = document.createComment(`Platz am Handy: #${el.id}`); el.before(m); return m; });
+  const desktop = matchMedia('(min-width: 701px)');
+  const ordnen = () => paare.forEach(([el, platz], i) => {
+    if (desktop.matches) { if (el.parentNode !== platz) platz.append(el); } else if (merker[i].nextSibling !== el) merker[i].after(el);
+  });
+  ordnen();
+  desktop.addEventListener?.('change', ordnen);
 }
 
 /** Desktop zeigt die vollständige Entwürfe-Galerie erst auf Wunsch (am Handy steht sie immer im Seitenfluss) */
