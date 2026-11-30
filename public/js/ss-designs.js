@@ -191,7 +191,14 @@ function karussell() {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(ev.key)) return;
     const folien = $$('.ss-d-folie', ev.currentTarget);
     const i = folien.findIndex((f) => f.contains(document.activeElement));
-    if (i < 0) return;   // Fokus auf der Spur selbst: der Browser scrollt mit ←/→
+    if (i < 0) {
+      // Fokus auf der Spur selbst: ←/→ scrollt der Browser; Pos1/Ende scrollten sonst die ganze Seite → an Anfang/Ende des Karussells
+      const spur = $('#ss-d-spur');
+      if (!spur || document.activeElement !== spur || (ev.key !== 'Home' && ev.key !== 'End')) return;
+      ev.preventDefault();
+      spur.scrollTo({ left: ev.key === 'Home' ? 0 : spur.scrollWidth, behavior: reduziert() ? 'auto' : 'smooth' });
+      return;
+    }
     const j = ev.key === 'Home' ? 0 : ev.key === 'End' ? folien.length - 1 : Math.max(0, Math.min(folien.length - 1, i + (ev.key === 'ArrowRight' ? 1 : -1)));
     ev.preventDefault();
     const ziel = folien[j].querySelector('.ss-d-name button');

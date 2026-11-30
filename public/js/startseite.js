@@ -5,10 +5,11 @@
 //   • „Alle Designs“: /entwuerfe, /?entwurf=, /?von= und Links mit data-ss-alle-designs zeigen #entwuerfe (body.ss-alle-designs)
 //   • Kopf: Entdecken-Menü (auf/zu, Escape, Klick daneben), Konto und Warenkorb lösen die vorhandenen Knöpfe aus (#account-btn, #cart-btn),
 //     Zähler und Namen spiegeln deren Stand
+//   • Dialoge: Überschriften ohne farbiges Emoji (Gestaltung: css/startseite.css „Dialoge“)
 //   • Fuß: Jahr, Steuerhinweis (pricing.js ustText), tatsächliche Zahlarten (PayPal nur, wenn aktiv), Hersteller (GPSR), Social-Links
 //   • Team-Module (ss-bilder/-konfigurator/-designs/-vertrauen.js) je einmal mit init(kontext) starten — ein Fehler dort hält nichts anderes auf
 import { preiseGeladen, ustText } from './pricing.js';
-import { ladeStartseite, esc, sichereUrl, $, $$ } from './startseite-daten.js';
+import { ladeStartseite, esc, sichereUrl, ohneEmoji, $, $$ } from './startseite-daten.js';
 import * as bilder from './ss-bilder.js';
 import * as konfigurator from './ss-konfigurator.js';
 import * as designs from './ss-designs.js';
@@ -20,6 +21,8 @@ plaetze();
 alleDesigns();
 kopf();
 fuss();
+// Dialoge (Warenkorb, Kasse, Konto, Anfrage, Design-Code …): Überschriften ohne farbiges Emoji — Gestaltung css/startseite.css „Dialoge“
+for (const h of $$('dialog h2')) ohneEmoji(h);
 for (const [name, modul] of Object.entries({ bilder, konfigurator, designs, vertrauen })) {
   try { modul.init?.(kontext); } catch (err) { console.error(`Startseite (${name}):`, err); }
 }

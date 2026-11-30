@@ -193,9 +193,26 @@ function bannerGravur() {
   });
 }
 
+/**
+ * Story: das Bildzeichen über der Eyebrow wird einmal „gedruckt“, wenn es zu ≥ 90 % im Bild steht (dieselbe Animation wie die Story der
+ * Handy-Seite: Keyframes sm-* aus studio.css, Regeln css/startseite-szenen.css .ss-b-druck; tools/check-story-druck.mjs). Bei reduzierter
+ * Bewegung oder ohne IntersectionObserver kein .ss-b-bereit — das Zeichen steht dann einfach da.
+ */
+function druckZeichen() {
+  const mark = $('.ss-b-druck'), svg = mark?.querySelector('svg');
+  if (!svg || matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver !== 'function') return;
+  mark.classList.add('ss-b-bereit');
+  const io = new IntersectionObserver((es) => {
+    const e = es[es.length - 1];
+    if (e.isIntersecting && e.intersectionRatio >= 0.9) { mark.classList.add('ss-b-drucken'); io.disconnect(); }
+  }, { rootMargin: '0px 0px -10% 0px', threshold: [0.5, 0.9, 1] });
+  io.observe(svg);
+}
+
 export function init(kontext) {
   daten = kontext?.daten || daten;
   fuelleSzenen(document);
+  druckZeichen();
   new MutationObserver((liste) => {
     for (const m of liste) for (const n of m.addedNodes) if (n.nodeType === 1) fuelleSzenen(n);
   }).observe(document.querySelector('main') || document.body, { childList: true, subtree: true });

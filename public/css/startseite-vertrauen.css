@@ -1,6 +1,6 @@
 /* formsam — Desktop-Startseite: Vertrauen (Team vertrauen). Aktionsleiste mit Aktion/Code (#ss-leiste; die Handy-Leiste #aktion-bar ist
    ab 701 px aus), Bewertungszeile im Hero (#ss-hero-bewertung), Bewertungen (#ss-bewertungen), Siegel/Presse (#ss-siegel), Aktionsblock
-   (#ss-aktion), „Unsere Vasen bei dir zuhause“ (#ss-zuhause), Kontakt (#ss-kontakt), Fuß-Feinschliff (#ss-fuss). Inhalte: js/ss-vertrauen.js.
+   (#ss-aktion), „formsam bei dir zuhause“ bzw. „Zuhause bei formsam“ (#ss-zuhause), Kontakt (#ss-kontakt), Fuß-Feinschliff (#ss-fuss). Inhalte: js/ss-vertrauen.js.
    Nur ab 701 px (media im link-Tag). Eigene Klassen mit Präfix ss-t-. */
 
 body.ss :is(#ss-aktion, #ss-siegel, #ss-zuhause) { scroll-margin-top: var(--ss-kopf-h); }
@@ -122,11 +122,14 @@ body.ss .ss-fuss p.ss-t-fuss-bewertung, body.ss .ss-fuss .ss-t-fuss-bewertung a 
   body.ss .ss-t-stimmen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body.ss .ss-t-stimmen.ss-t-wenige { grid-template-columns: repeat(auto-fit, minmax(0, 360px)); }
 }
-@media (max-width: 1023px) {
-  /* Kontakt: formsam | Angebot nebeneinander, die drei Vorteile als Zeile darunter (Lese- und Tab-Reihenfolge bleibt wie im HTML) */
+@media (max-width: 1199px) {
+  /* Kontakt: formsam | Angebot nebeneinander, die drei Vorteile als Zeile darunter (Lese- und Tab-Reihenfolge bleibt wie im HTML) — ab
+     hier wäre die mittlere Spalte schmaler als „Individuelles Angebot anfragen“ (der Knopf bräche zweizeilig um) */
   body.ss .ss-t-kontakt { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 40px var(--ss-spalten); }
   body.ss .ss-t-vorteile { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; }
   body.ss .ss-t-vorteile li { margin: 0; }
+}
+@media (max-width: 1023px) {
   body.ss .ss-t-kontakt-titel { font-size: 32px; }
   body.ss .ss-t-fotos { grid-template-rows: repeat(2, 200px); gap: 12px; }
   body.ss .ss-t-nachweise { gap: 32px 56px; }

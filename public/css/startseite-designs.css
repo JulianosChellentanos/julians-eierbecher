@@ -49,7 +49,8 @@ body.ss .ss-d-punkt { width: 12px; height: 12px; border-radius: 50%; background:
 body.ss .ss-d-weitere { color: var(--ss-gedaempft); }
 
 /* ---------- Sets (weiß, zwei Spalten: Szene 608 × 560 links) ---------- */
-body.ss .ss-d-sets { align-items: center; }
+/* Szene 608 px, dann 64 px Abstand und der Text (eine gleich breite 1fr-Spalte ließe neben der Szene 40 px mehr Luft) */
+body.ss .ss-d-sets { grid-template-columns: minmax(0, 608px) minmax(0, 1fr); align-items: center; }
 /* ein Set aufgeklappt: Bild bleibt oben stehen (springt nicht mit), klebt beim Lesen der Teile unter dem Kopf */
 body.ss .ss-d-sets.ss-d-offen { align-items: start; }
 body.ss .ss-d-sets.ss-d-offen .ss-d-sets-bild { position: sticky; top: calc(var(--ss-kopf-h) + 24px); }
@@ -173,6 +174,7 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
 }
 @media (max-width: 1023px) {
   body.ss .ss-d-folie { flex-basis: 250px; }
+  body.ss .ss-d-sets { grid-template-columns: minmax(0, 1fr); }
   body.ss .ss-d-sets-bild { max-width: none; }
   body.ss .ss-d-vorteile { grid-template-columns: repeat(3, 1fr); }
   body.ss #entwuerfe .ew-grid, body.ss #geld-verdienen .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
