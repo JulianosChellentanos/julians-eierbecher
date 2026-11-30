@@ -477,10 +477,29 @@
     <div class="ss-raster" id="ss-zuhause-inhalt"></div>
   </section>
   <!-- Kontakt (Greige-Band): echte Kontaktangaben (/api/startseite → kontakt), „Individuelles Angebot anfragen“, drei wahre Vorteile — kein Newsletter. Team vertrauen -->
+  <!-- Statisch, damit Adresse (data-kontakt-mail, cart.js fillShopInfo), Lieferzeit und Anfrage auch ohne /api/startseite stimmen; Telefon nur mit
+       Häkchen im Admin, Erreichbarkeit nur, wenn gepflegt (js/ss-vertrauen.js). Keine Öffnungszeiten (Online-Shop) -->
   <section class="ss-abschnitt ss-greige-band ss-kontakt nur-desktop" id="ss-kontakt" aria-labelledby="ss-kontakt-titel">
-    <div class="ss-raster ss-kontakt-in" id="ss-kontakt-inhalt">
-      <div><h2 class="ss-h3" id="ss-kontakt-titel">formsam</h2><p class="ss-text" data-kontakt-zeile hidden>E-Mail: <span data-kontakt-mail></span></p></div>
-      <div><p class="ss-text">Sonderwunsch? Andere Größe, Stückzahl, Farbe oder eigene Form.</p><button type="button" class="ss-btn ss-btn-primaer" data-anfrage="angebot">Individuelles Angebot anfragen</button></div>
+    <div class="ss-raster ss-kontakt-in ss-t-kontakt" id="ss-kontakt-inhalt">
+      <div class="ss-t-kontakt-daten">
+        <h2 class="ss-t-marke" id="ss-kontakt-titel">formsam<span class="ss-unsichtbar"> – Kontakt</span></h2>
+        <ul class="ss-t-kontakt-liste">
+          <li data-kontakt-zeile hidden>E-Mail: <a class="ss-t-mail" id="ss-t-mail" data-kontakt-mail></a></li>
+          <li id="ss-t-telefon" hidden>Telefon: <a id="ss-t-telefon-link"></a></li>
+          <li id="ss-t-erreichbar" hidden></li>
+        </ul>
+      </div>
+      <div class="ss-t-kontakt-angebot">
+        <h3 class="ss-t-kontakt-titel">Etwas Eigenes im Sinn?</h3>
+        <p class="ss-text">Andere Größe, mehrere Stück, eine eigene Form oder eine Farbe, die es noch nicht gibt: Schreib uns, du bekommst eine Antwort per E-Mail.</p>
+        <button type="button" class="ss-btn ss-btn-primaer" data-anfrage="angebot">Individuelles Angebot anfragen</button>
+        <p class="ss-klein ss-t-kontakt-fein">Unverbindlich. Was mit deinen Angaben geschieht, steht in der <a href="/datenschutz#anfrage">Datenschutzerklärung</a>.</p>
+      </div>
+      <ul class="ss-t-vorteile" aria-label="Kurz gesagt">
+        <li>Vasen nach deinem Entwurf</li>
+        <li>Eigene Fertigung in Deutschland</li>
+        <li>Lieferung in <span data-lieferzeit="dativ">5–8 Werktagen</span></li>
+      </ul>
     </div>
   </section>
 <section class="scene-journal wrap"><div class="collection-heading"><div><p class="eyebrow">Gedruckt. Und genau so gedacht.</p><h2>Viele Formen.<br><em>Ein eigener Charakter.</em></h2></div><p>Matt, glänzend, mit Seidenschimmer.<br>Die feinen Schichten gehören zum Design.</p></div><span class="rail-hint">04 Szenen · wischen →</span><div class="scene-journal-grid"><figure><button class="image-expand" data-view-image="/img/studio/fdm-morning.webp" data-ki aria-label="Ein Platz im Licht. Bild vergrößern"><img src="/img/studio/fdm-morning.webp" width="1448" height="1086" alt="Zwei matte 3D-gedruckte Vasen in Salbei und Elfenbein mit feinen horizontalen Druckschichten auf Eiche" loading="lazy"><span>01 / MORGENLICHT <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><figcaption><h3>Ein Platz im Licht.</h3><p>Salbei und Elfenbein. Mattes Filament, sanfte Formen und Morgenlicht.</p></figcaption></figure><figure><button class="image-expand" data-view-image="/img/studio/fdm-evening.webp" data-ki aria-label="Schicht für Schicht. Schimmer. Bild vergrößern"><img src="/img/studio/fdm-evening.webp" width="1448" height="1086" alt="Gehämmerte Kupfer-Silk-PLA-Vase und gerippte Graphitvase mit sichtbaren Drucklinien im Abendlicht" loading="lazy"><span>02 / FEIERABEND <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><figcaption><h3>Schicht für Schicht. Schimmer.</h3><p>Kupfer-Silk und mattes Graphit. Der Druck bleibt sichtbar, auch im Abendlicht.</p></figcaption></figure><figure><button class="image-expand" data-view-image="/img/studio/fdm-collection.webp" data-ki aria-label="Drei Formen. Deine Auswahl. Bild vergrößern"><img src="/img/studio/fdm-collection.webp" width="1448" height="1086" alt="Drei tatsächlich konfigurierbare 3D-gedruckte Vasen in Salbei, Terrakotta und Elfenbein" loading="lazy"><span>03 / IN GUTER GESELLSCHAFT <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><figcaption><h3>Drei Formen. Deine Auswahl.</h3><p>Kugel, Flasche, Kurve. Unterschiedliche Silhouetten aus demselben Materialgedanken.</p></figcaption></figure><figure><button class="image-expand" data-view-image="/img/studio/fdm-gloss.webp" data-ki aria-label="Mehr Farbe. Mehr Glanz. Bild vergrößern"><img src="/img/studio/fdm-gloss.webp" width="1448" height="1086" alt="Glänzende feuerrote 3D-gedruckte Tropfenvase mit deutlich sichtbaren horizontalen Filamentlinien" loading="lazy"><span>04 / ETWAS MUTIGER <b>↗</b></span><mark class="ki-tag">KI-Inszenierung</mark></button><figcaption><h3>Mehr Farbe. Mehr Glanz.</h3><p>Feuerrotes, glänzendes PLA. Feine Druckschichten treffen auf gedrehte Rippen.</p></figcaption></figure></div><p class="scene-disclosure">KI-generierte Inszenierungen auf Basis der Konfigurator-Modelle. Die Live-3D-Vorschau zeigt deine konkrete Form; Farben und Bilddetails können abweichen.</p></section>
@@ -607,6 +626,8 @@
         <li><a href="#angebot" data-anfrage="angebot">Individuelles Angebot</a></li>
         <li><button type="button" data-open-lists>Design-Listen</button></li>
         <li><a href="/mitmachen">Mitmachen</a></li>
+        <li id="ss-t-fuss-bewertungen" hidden><a href="#ss-bewertungen">Kundenstimmen</a></li>
+        <li id="ss-t-fuss-siegel" hidden><a href="#ss-siegel">Siegel &amp; Presse</a></li>
         <li data-kontakt-zeile hidden><span data-kontakt-mail></span></li>
       </ul></nav>
       <nav aria-labelledby="ss-fuss-recht"><h2 class="ss-fuss-titel" id="ss-fuss-recht">Rechtliches</h2><ul>
@@ -617,7 +638,7 @@
         <li><a href="/widerruf#widerrufen">Vertrag widerrufen</a></li>
         <li><a href="/versand">Versand &amp; Zahlung</a></li>
       </ul></nav>
-      <div class="ss-fuss-social" id="ss-fuss-social" hidden><h2 class="ss-fuss-titel">Social</h2><ul id="ss-fuss-social-liste"></ul></div>
+      <div class="ss-fuss-social" id="ss-fuss-social" hidden><h2 class="ss-fuss-titel" id="ss-fuss-social-titel">Social</h2><ul id="ss-fuss-social-liste"></ul><p class="ss-t-fuss-bewertung" id="ss-t-fuss-bewertung" hidden></p></div>
     </div>
     <div class="ss-fuss-hinweise">
       <h2 class="ss-fuss-titel">Gut zu wissen</h2>
