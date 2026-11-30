@@ -23,7 +23,9 @@ body.ss .ss-d-bild-knopf { display: block; width: 100%; height: 100%; padding: 0
 body.ss .ss-d-bild-knopf img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
 body.ss .ss-d-karte:hover .ss-d-bild-knopf img { transform: scale(1.03); }
 body.ss .ss-d-szene { position: absolute; inset: 0; }
-body.ss .ss-d-szene .ss-b-v { --x: 50%; --y: 10%; --h: 74%; }   /* Render (Team bilder): Vase groß und mittig auf dem Studio-Grund */
+/* Render (Team bilder): Studio-Grund mit Bodenfläche (untere 17 %), Vase mittig darauf, Höhe maßstäblich (--ss-d-h aus js/ss-designs.js) */
+body.ss .ss-d-szene.ss-szene-studio { background: linear-gradient(180deg, var(--ss-studio-oben) 0%, var(--ss-studio-unten) 83%, #ddd2c2 83.2%, #d5c9b8 100%); }
+body.ss .ss-d-szene .ss-b-v { --x: 50%; --y: 9%; --h: var(--ss-d-h, 60%); }
 body.ss .ss-d-platzhalter { display: grid; place-items: center; width: 100%; height: 100%; }
 body.ss .ss-d-platzhalter svg { width: 30%; height: auto; fill: var(--ss-d-farbe, #d9cfbf); }
 body.ss .ss-d-ki { position: absolute; inset: auto 10px 10px auto; z-index: 2; }   /* KI-Inszenierung: unten rechts (oben stehen Badge und Herz) */

@@ -100,7 +100,9 @@ function herzKnopf(e) {
 /** Bild einer Karte: Render (Szene „karte“, Team bilder) oder Bild des Eintrags (KI gekennzeichnet) oder ruhiger Platzhalter */
 function kartenBild(e) {
   const r = renderName(e);
-  if (r) return `<div class="ss-szene ss-szene-studio ss-d-szene" data-ss-szene="karte" data-ss-design="${esc(r.replace(/^design-/, ''))}" aria-hidden="true"></div>`;
+  // Höhe der Vase maßstäblich zur echten Höhe (20 cm ≙ 64 % der Szene) — eine 13-cm-Kugel steht kleiner da als eine 18-cm-Flasche
+  const h = Math.round(64 * Math.min(220, Math.max(80, Number(e.config?.height) || 180)) / 200);
+  if (r) return `<div class="ss-szene ss-szene-studio ss-d-szene" data-ss-szene="karte" data-ss-design="${esc(r.replace(/^design-/, ''))}" style="--ss-d-h:${h}%" aria-hidden="true"></div>`;
   if (e.bild) return `<img src="${esc(e.bild)}" alt="" width="290" height="330" loading="lazy" decoding="async" data-ss-d-img>${e.ki ? '<mark class="ki-tag ss-d-ki">KI-Inszenierung</mark>' : ''}`;
   return platzhalter(e);
 }
