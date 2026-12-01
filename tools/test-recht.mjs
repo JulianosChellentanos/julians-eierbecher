@@ -182,7 +182,7 @@ check(/Neu-Hoster AG verarbeitet diese Daten nur in meinem Auftrag/.test(ds.text
 
 console.log('Versandfreigrenze, Mengenrabatt, Gutscheine (AGB § 6/§ 14, Versandseite — wie computeTotals)');
 const agbT = norm(text((await req('GET', '/agb')).text)), versT = norm(text((await req('GET', '/versand')).text));
-const FREI = 'Maßgeblich ist der Preis deiner Vasen nach Aktions- und Mengenrabatten, vor Abzug von Gutscheinen und Guthaben.';
+const FREI = 'Maßgeblich ist der Preis deiner Vasen nach Aktions- und Mengenrabatten, vor Abzug von Set-Rabatten, Gutscheinen und Guthaben.';
 const MENGE = 'Mengenrabatte gelten je Design, also für mehrere Stück derselben Gestaltung in einer Bestellung.';
 check(agbT.includes(FREI) && versT.includes(FREI) && !/nach allen Rabatten und Gutscheinen/.test(agbT + versT), 'AGB § 6 und Versandseite: Freigrenze am Warenwert vor Gutschein und Guthaben');
 check(agbT.includes(MENGE) && versT.includes(MENGE) && agbT.includes('zahlst du nie mehr als ohne Aktion'), 'AGB § 6 und Versandseite: Mengenrabatt je Design, Aktion nie teurer');
