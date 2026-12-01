@@ -731,7 +731,8 @@ check('Rechtstexte: legalPdf für alle Seiten und Einstellungen (Kleinunternehme
   // zwei weitere, mit der zusammengeführten Galerie (Ersteller-Seiten, Teilen-Link mit Code, Herzen, Löschen) noch eine; /mitmachen
   // (Teilnahmebedingungen) seitdem fünf Seiten (Galerie § 7 ausführlicher, Beispiel zur Provision in § 4). Datenschutz mit den Partner-Links
   // (Freischaltung nach Absprache, Anzeigename erst nach der Zustimmung, Rechtsgrundlage davor, Nachprüfung in Warenkorb/Kasse) eine mehr.
-  const want = { agb: [4, 4], widerruf: [3, 3], datenschutz: [11, 12], impressum: [1, 1], versand: [2, 2], mitmachen: [4, 5] };
+  // /mitmachen seit § 7 „Gravur in der Galerie“ / „Ich entscheide, was erscheint“ und dem Set-Rabatt in § 4 je nach Einstellung bis sechs.
+  const want = { agb: [4, 4], widerruf: [3, 3], datenschutz: [11, 12], impressum: [1, 1], versand: [2, 2], mitmachen: [4, 6] };
   for (const [slug, [lo, hi]] of Object.entries(want)) ok([...pages[slug]].every((p) => p >= lo && p <= hi), `${slug}: ${[...pages[slug]]} Seiten statt ${lo}–${hi}`);
   ok(sizes.agb < 150 * 1024, `AGB ${Math.round(sizes.agb / 1024)} KB`);
   ok(maxMs < 1000, `${maxMs.toFixed(0)} ms für eine Seite`);
