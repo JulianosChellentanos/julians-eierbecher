@@ -235,7 +235,7 @@ function nachpruefen(abstandMs) {
     const w = ausPruefung(j, r.code);
     // höherer Rabatt als beim Merken: ein früheres „entfernt“ gilt für den alten Betrag — trotzdem nicht wieder von selbst einsetzen
     merken({ ...rest, ...w, code: r.code, quelle: jetzt.quelle === 'code' ? 'code' : 'link', geprueft: new Date().toISOString() });
-  })().finally(() => { pruefLauf = null; });
+  })().finally(() => { pruefLauf = null; hinweiseZeigen(); });
   return pruefLauf;
 }
 
@@ -273,6 +273,7 @@ function hinweiseZeigen() {
     if (!r) { el.innerHTML = ''; continue; }
     let text;
     if (imFeld) text = mitCode ? `${wer}.` : `${wer} (Code ${codeB}).`;   // der Code steht als Gutschein in der Kasse — der Preis ändert sich (Abzug oben)
+    else if (rabatt > 0 && !r.rabattWeg && !kasse && pruefLauf) text = `${wer}.`;   // Nachprüfung läuft: Rabatt erst nach der Antwort versprechen
     else if (rabatt > 0 && !r.rabattWeg && !kasse) {
       const code = mitCode ? 'damit' : `mit dem Code ${codeB}`;
       text = aktionImKorb && !r.mitAktion
@@ -298,8 +299,8 @@ for (const id of ['cart-modal', 'checkout-modal', 'account-modal']) {
   new MutationObserver(() => {
     if (!d.open) return;
     if (id === 'account-modal') return kontoLaden();
+    nachpruefen(NACHPRUEFEN_KORB_MS).catch(() => {});   // zuerst: eine fällige Nachprüfung läuft dann schon (kein kurzes Rabattversprechen)
     hinweiseZeigen();
-    nachpruefen(NACHPRUEFEN_KORB_MS).catch(() => {});
   }).observe(d, { attributes: true, attributeFilter: ['open'] });
 }
 
