@@ -28,7 +28,7 @@ import * as empf from './lib/empfehlung.js';
 import * as startseiteLib from './lib/startseite.js';
 // Desktop-Startseite, Team designs: eigene Seiten /uhren („Coming soon“) und /faq im Startseiten-Look (Abschnitt „Seiten Uhren und FAQ“)
 import * as seitenLib from './lib/seiten.js';
-import { adminEmpfehlungAuszahlung, empfehlungGuthaben } from './lib/mail-templates.js';
+import { adminEmpfehlungAuszahlung, empfehlungGuthaben, empfehlungFreigeschaltet } from './lib/mail-templates.js';
 import { AsyncLocalStorage } from 'node:async_hooks';   // je Anfrage: angemeldeter Admin-Benutzer (Historie „wer“)
 import { registrierungPruefen, anmeldungPruefen, registrierungsOptionen, anmeldeOptionen, WebAuthnFehler } from './lib/webauthn.js';
 
@@ -1182,9 +1182,10 @@ const galerieSichtbar = (e) => e?.status === 'frei' && !!designs[e.code] && prod
 // Ersteller-Seiten („Mehr von <Anzeigename>“, /von/<Kennung>): je Konto eine zufällige öffentliche Kennung (user.erstellerKennung, 8 Zeichen
 // wie die Eintrag-IDs), angelegt mit der ersten Einreichung (Bestand: beim Start für Konten mit Einträgen). Sie verrät weder Konto-ID noch
 // E-Mail-Adresse; mit dem Konto gelöscht, ist auch die Seite weg. Name auf der Seite = Anzeigename des neuesten freigegebenen Entwurfs.
-// Nimmt der Ersteller am Empfehlungsprogramm teil (empfehlerVon: aktiv, nicht gesperrt, bestätigt, Programm an), geben Teilen-Seite
-// (/e/<id>), Ersteller-Seite und Einzelabruf seinen Empfehlungscode weiter — wie ein ?ref-Link (Galerie-Provision für den unveränderten
-// Entwurf, Link-Provision für die übrigen Positionen derselben Bestellung, lib/empfehlung.js provisionenBerechnen).
+// Hat der Ersteller einen gültigen persönlichen Empfehlungslink (empfehlerVon mit link: aktiv, nicht gesperrt, bestätigt, Programm an,
+// freigeschaltet oder „Link für alle“), geben Teilen-Seite (/e/<id>), Ersteller-Seite und Einzelabruf seinen Code weiter — wie ein
+// ?ref-Link (Galerie-Provision für den unveränderten Entwurf, Link-Provision für die übrigen Positionen derselben Bestellung,
+// lib/empfehlung.js provisionenBerechnen). Ohne persönlichen Link gibt es nur die Galerie-Provision — die braucht keinen Code im Link.
 function erstellerKennung(userId, { anlegen = false } = {}) {
   const u = userId ? users.find((x) => x.id === userId) : null;
   if (!u) return null;
@@ -1200,8 +1201,8 @@ const erstellerMitKennung = (roh) => { const k = String(roh ?? '').trim().toUppe
 /** Öffentlich sichtbare Entwürfe eines Kontos (neueste Freigabe zuerst) */
 const erstellerEintraege = (userId) => galerie.filter((e) => e.ownerUserId === userId && galerieSichtbar(e))
   .sort((a, b) => String(b.freigegebenAt || '').localeCompare(String(a.freigegebenAt || '')));
-/** Empfehlungscode des Erstellers für Teilen-Links — nur, wenn er am Programm teilnimmt (sonst null) */
-const erstellerRef = (userId) => (userId ? empfehlerVon(userId)?.code || null : null);
+/** Empfehlungscode des Erstellers für Teilen-Links — nur, wenn sein persönlicher Link gilt (sonst null) */
+const erstellerRef = (userId) => (userId ? empfehlerVon(userId, { link: true })?.code || null : null);
 /** Ersteller-Seite eines Kontos → { kennung, name, anzahl, eintraege } oder null (ohne Kennung oder ohne freigegebenen Entwurf) */
 function erstellerInfo(u) {
   if (!u || !galerieLib.ERSTELLER_RE.test(u.erstellerKennung || '')) return null;
@@ -1607,11 +1608,22 @@ async function galerieSeite(req, res, p, url) {
     return sendeGepackt(req, res, 200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' }, 'startseite', sp.html, { etagBasis: sp.basis });
   }
   // Empfehlungscode für die Weiterleitung: ein gültiger ?ref an der aufgerufenen Adresse (jemand teilt mit seinem eigenen Link) geht vor,
-  // sonst der des Erstellers, falls er am Empfehlungsprogramm teilnimmt — geprüft wird er im Shop wie jeder ?ref-Link (und in der Kasse)
+  // sonst der des Erstellers, falls sein persönlicher Link gilt — geprüft wird er im Shop wie jeder ?ref-Link (und in der Kasse).
+  // Ein ungültiger ?ref zählt in der Bremse gegen Code-Raten (EMPF_FEHL_*); ist sie erreicht, wird ?ref gar nicht mehr geprüft — gültig
+  // und ungültig sehen dann gleich aus (es gilt der Code der Erstellerin)
   const refAus = (userId) => {
     if (!empfehlungAktiv()) return null;
-    const t = teilnehmerMitCode(url.searchParams.get('ref'));
-    return (t ? empfehlerVon(t.id)?.code : null) || erstellerRef(userId);
+    const roh = url.searchParams.get('ref');
+    let ref = null;
+    if (roh) {
+      const ip = clientIp(req);
+      if (!empfFehlGebremst(ip)) {
+        const t = teilnehmerMitCode(roh);
+        ref = t ? empfehlerVon(t.id, { link: true })?.code || null : null;
+        if (!ref) empfFehlZaehlen(ip);
+      }
+    }
+    return ref || erstellerRef(userId);
   };
   const vorschau = (html) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex, follow', 'Content-Length': Buffer.byteLength(html) });
@@ -1717,6 +1729,9 @@ const userByResetToken = (token) => userByToken(token, 'reset');
  */
 async function kontoLoeschen(u, wer) {
   await empfSperreMerken(u).catch(speicherFehler('empfehlung-sperren.json'));   // Empfehlungsprogramm: Sperre ohne Kontodaten behalten
+  // Empfehlungsprogramm: Codes der Teilnahme (aktuell + alte) nie neu vergeben — nur als Prüfsumme, ohne Namen und E-Mail-Adresse
+  const ue = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
+  if (ue) await empfCodesSperren([ue.code, ...(Array.isArray(ue.alteCodes) ? ue.alteCodes : [])]).catch(speicherFehler('empfehlung-codes-alt.json'));
   const i = users.indexOf(u);
   if (i >= 0) users.splice(i, 1);
   sitzungenBeenden(u.id);
@@ -1760,6 +1775,13 @@ async function kontoExport(u, { inhaber = true } = {}) {
     mails = (await mailer.list({ limit: 100000 })).filter((m) => String(m.to || '').toLowerCase().split(/,\s*/).includes(u.email) && (bestaetigt || eigene.has(m.ref)))
       .map(({ createdAt, sentAt, subject, kind, status }) => ({ createdAt, sentAt, subject, kind, status }));
   } catch { /* Protokoll nicht lesbar → ohne Mails */ }
+  // Empfehlungsprogramm: wer im Admin freigeschaltet bzw. beendet hat (Name der Mitarbeitenden) ist kein Datum der Kundin
+  if (konto.empfehlung && typeof konto.empfehlung === 'object') {
+    const { partner, partnerBeendet, ...ke } = konto.empfehlung;
+    if (partner && typeof partner === 'object') { const { von, geaendertVon, ...pr } = partner; ke.partner = pr; } else if (partner !== undefined) ke.partner = partner;
+    if (partnerBeendet && typeof partnerBeendet === 'object') { const { von, ...pb } = partnerBeendet; ke.partnerBeendet = { ...pb, ...(von === 'selbst' ? { selbst: true } : {}) }; }
+    konto.empfehlung = ke;
+  }
   return {
     exportiertAm: new Date().toISOString(), anbieter: settings.company?.name || BRAND,
     konto: { ...konto, emailBestaetigt: !!u.emailVerifiedAt },
@@ -2688,8 +2710,17 @@ function priceItem(item, aktionen = aktiveAktionen()) {
  * (off ≤ subtotal); ein Guthaben ist ein Zahlungsmittel und deckt auch den Versand (off ≤ subtotal + shipping).
  * total = subtotal + shipping − coupon.off (≥ 0; 0 = nichts zu zahlen). Spiegel im Client: cart.js totals()/checkoutTotals().
  * email = Kundin der Kasse (Höchstzahl eines Gutscheins: ihre eigenen Reservierungen zählen nicht, siehe couponEinloesungen).
+ * Empfehlungsprogramm: Ist der Code kein Gutschein (auch kein inaktiver), wird er bei laufendem Programm als Partner-Code gesucht
+ * (partnerFuerKasse — Code einer Person mit gültigem persönlichem Link):
+ *   Rabatt > 0 → wie ein %-Gutschein über denselben Zweig (gleiche Rundung, kein Mindestwert, Versandfreigrenze vor dem Gutschein),
+ *     coupon.empfehlung = true, dazu empfehlung = { code, userId, alias, rabatt, mitAktion } (Zuordnung); spart eine Aktion in DIESER
+ *     Bestellung etwas und der Rabatt ist nicht mit Aktionen kombinierbar → couponError, die Zuordnung bleibt (empfehlung)
+ *   Rabatt 0 → kein Gutschein, kein Fehler, nur empfehlung (das Gutscheinfeld bleibt frei für einen normalen Gutschein)
+ *   eigener Code (accountId = Konto der Kasse, selbstMail = E-Mail-Adresse der Kasse) → couponError, keine Zuordnung; selbstEigen =
+ *     'konto' | 'mail' (die Bremse zählt Treffer über die E-Mail-Adresse)
+ *   unbekannt → codeUnbekannt (der Aufrufer zählt die Bremse); partnerSuche false (gebremst) → couponError, normale Gutscheine wirken weiter.
  */
-function computeTotals(items, couponCode, { email = null } = {}) {
+function computeTotals(items, couponCode, { email = null, accountId = null, selbstMail = null, partnerSuche = true } = {}) {
   const aks = aktiveAktionen();
   const lines = items.map((it) => ({ ...it, ...priceItem(it, aks) }));
   const subtotal = Math.round(lines.reduce((s, l) => s + l.line, 0) * 100) / 100;
@@ -2713,8 +2744,28 @@ function computeTotals(items, couponCode, { email = null } = {}) {
   // Gutschein
   let coupon = null;
   let couponError = null;
+  let empfehlung = null, codeUnbekannt = false, selbstEigen = null;
   if (couponCode) {
-    const c = settings.coupons.find((x) => x.active && String(x.code || '').trim().toLowerCase() === String(couponCode).trim().toLowerCase());
+    let c = settings.coupons.find((x) => x.active && String(x.code || '').trim().toLowerCase() === String(couponCode).trim().toLowerCase());
+    // Partner-Code (Empfehlungsprogramm) — nur, wenn es keinen Gutschein mit diesem Code gibt (auch keinen inaktiven)
+    if (!c && empfehlungAktiv() && typeof couponCode === 'string' && !couponByCode(couponCode)) {
+      if (!partnerSuche) couponError = 'Zu viele ungültige Codes von deinem Anschluss – bitte versuch es in einer Stunde noch einmal.';
+      else {
+        const pk = partnerFuerKasse(couponCode, { accountId, email: selbstMail });
+        if (!pk) codeUnbekannt = true;
+        else if (pk.eigener) {
+          selbstEigen = pk.perMail ? 'mail' : 'konto';
+          couponError = pk.perMail ? 'Dieser Code gilt nicht für Bestellungen der Person, der er gehört.' : `„${pk.code}“ ist dein eigener Empfehlungscode – für deine eigenen Bestellungen gilt er nicht.`;
+        } else {
+          empfehlung = { code: pk.code, userId: pk.userId, alias: pk.alias, rabatt: pk.rabatt, mitAktion: pk.mitAktion };
+          if (pk.rabatt > 0) {
+            if (aktion && !pk.mitAktion) couponError = `Der Rabatt von „${pk.code}“ gilt nicht zusammen mit der Aktion „${aktion.name}“.`;
+            // wie ein %-Gutschein (derselbe Zweig unten — gleiche Rundung wie ein normaler 10-%-Gutschein)
+            else c = { code: pk.code, type: 'percent', value: pk.rabatt, minOrder: 0, active: true, mitAktion: true, empfehlung: true };
+          }
+        }
+      }
+    }
     // Mindestbestellwert nicht (mehr) erreicht — z. B. Menge im Warenkorb verringert: mit Meldung statt still ohne Gutschein
     // abrechnen (die Kasse zeigt sie, der Checkout lehnt mit 400 ab). Guthaben gilt ohne Mindestbestellwert (AGB § 14).
     // Optionale Grenzen normaler Codes: gueltigBis (Datum, deutsche Zeit, einschließlich) und maxEinloesungen (Bestellungen, die
@@ -2735,12 +2786,12 @@ function computeTotals(items, couponCode, { email = null } = {}) {
         const off = rest !== null ? Math.min(rest, wert, Math.round((subtotal + shipping) * 100) / 100)
           : c.type === 'fixed' ? Math.min(wert, subtotal) : subtotal * Math.min(100, wert) / 100;
         // guthaben: Anrechnung eines Guthabens (Gutschrift) — die Rechnung weist das Entgelt dann ohne diesen Abzug aus (USt!)
-        coupon = { code: c.code, type: c.type, value: c.value, off: Math.round(off * 100) / 100, ...(isGuthaben(c) ? { guthaben: true } : {}) };
+        coupon = { code: c.code, type: c.type, value: c.value, off: Math.round(off * 100) / 100, ...(isGuthaben(c) ? { guthaben: true } : {}), ...(c.empfehlung ? { empfehlung: true } : {}) };
       }
     }
   }
   const total = Math.max(0, Math.round((subtotal + shipping - (coupon?.off || 0)) * 100) / 100);
-  return { lines, subtotal, coupon, couponError, shipping, total, aktion, aktionen };
+  return { lines, subtotal, coupon, couponError, shipping, total, aktion, aktionen, empfehlung, codeUnbekannt, selbstEigen };
 }
 /**
  * § 11 PAngV auf Rechnung und in Mails wie in der Kasse: Die Kasse nennt je Aktionszeile den niedrigsten Preis der letzten 30 Tage
@@ -3377,11 +3428,11 @@ const adminVon = (req) => adminAnfragen.get(req)?.admin || null;
 const isInhaber = (req) => adminVon(req)?.rolle === 'inhaber';
 // Routen nur für den Inhaber — zentral oben im Request-Handler geprüft (403 für die Rolle „admin“). Neue Admin-Routen mit
 // Zugangsdaten, Benutzern oder Komplett-Exporten von Kundendaten hier eintragen (Felder der Einstellungen: adminZugangsdatenGeaendert)
-// Empfehlungsprogramm: Einstellungen (Sätze), Auszahlungen (erledigen, Guthaben-Code, selbst anlegen) und ihr CSV-Export sind Geld und
-// Bankdaten → nur der Inhaber; eigene Sätze und Sperren einzelner Teilnehmer prüft die Route /api/admin/empfehlung/teilnehmer selbst
-// (den Anzeigenamen ändern darf auch ein Admin, wie die Galerie-Moderation)
+// Empfehlungsprogramm: Einstellungen (Sätze), Auszahlungen (erledigen, Guthaben-Code, selbst anlegen), ihr CSV-Export und das Freischalten
+// persönlicher Links/Codes (mit Rabatt) sind Geld und Bankdaten → nur der Inhaber; eigene Sätze, Sperren und Änderungen an einer
+// Freischaltung prüft die Route /api/admin/empfehlung/teilnehmer selbst (den Anzeigenamen ändern darf auch ein Admin, wie die Galerie-Moderation)
 const NUR_INHABER = [/^\/api\/admin\/benutzer(\/|$)/, /^\/api\/admin\/export$/, /^\/api\/admin\/orders\.csv$/,
-  /^\/api\/admin\/empfehlung\/(einstellungen|anlegen|auszahlung|auszahlungen\.csv)$/];
+  /^\/api\/admin\/empfehlung\/(einstellungen|anlegen|auszahlung|auszahlungen\.csv|freischalten|freischaltung-ende|partner-mail)$/];
 const NUR_INHABER_FEHLER = { ok: false, code: 'rolle', error: 'Das darf nur der Inhaber.' };
 /**
  * Einstellungen speichern mit Rolle „admin“: ändert der (geprüfte) Patch Zugangsdaten? → Bereich als Text, sonst ''.
@@ -3733,6 +3784,14 @@ function couponEinloesungen(c, { ohne = null, email = null, paypalEigene = false
  */
 function einloesungGesperrt(order) {
   if (!order.coupon || (order.paymentStatus === 'bezahlt' && Number(order.total) > 0) || order.status === 'storniert') return null;
+  // Empfehlungsprogramm: Partner-Rabatt nur, solange die Freischaltung der Person noch gilt (beendet, gesperrt, Programm aus → abbrechen)
+  // — nicht die aktuelle Rabatthöhe; ein inzwischen geänderter Code derselben Person ist in Ordnung. Auch mit „Link für alle“ zählt
+  // nur die Freischaltung (der Rabatt gehört zu ihr). Per PayPal bezahlt → oben schon null (Preisgarantie).
+  if (order.coupon.empfehlung === true) {
+    if (partnerRabattGilt(order)) return null;
+    return { code: 'gutschein', note: `Kasse abgebrochen: Empfehlungscode „${order.coupon.code}“ gilt inzwischen nicht mehr`,
+      error: `Der Code „${order.coupon.code}“ gilt inzwischen nicht mehr – bitte starte die Kasse neu.` };
+  }
   const gc = couponByCode(order.coupon.code);
   if (!gc) return null;
   if (isGuthaben(gc)) {
@@ -3746,6 +3805,12 @@ function einloesungGesperrt(order) {
       error: `Der Gutschein „${gc.code}“ ist inzwischen vergeben – bitte starte die Kasse neu.` };
   }
   return null;
+}
+/** Partner-Rabatt einer Bestellung noch gültig? Freischaltung der zugeordneten Person besteht und ihr Link gilt */
+function partnerRabattGilt(order) {
+  const uid = order?.empfehlung && typeof order.empfehlung === 'object' ? order.empfehlung.userId : null;
+  const e = uid ? empfehlerVon(uid, { link: true }) : null;
+  return !!e && e.partner === true;
 }
 /** Heutiges Datum in deutscher Zeit als „JJJJ-MM-TT“ (Vergleich mit gueltigBis eines Gutscheins) */
 const heuteBerlin = (d = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(d);
@@ -4248,6 +4313,11 @@ function stornoAufhebenSperre(order) {
   if (order.storno?.nr) return `Zu dieser Bestellung gibt es die Stornorechnung ${order.storno.nr} – die Rechnung ${order.invoiceNo} ist damit aufgehoben, das Storno lässt sich nicht zurücknehmen. Für einen neuen Auftrag bitte eine neue Bestellung anlegen.`;
   const sb = stornoBetraege(order);
   if (order.invoiceNo && sb.gutschrift > 0 && sb.betrag <= 0) return `Die Rechnung ${order.invoiceNo} ist vollständig gutgeschrieben – das Storno lässt sich nicht zurücknehmen. Für einen neuen Auftrag bitte eine neue Bestellung anlegen.`;
+  // Empfehlungsprogramm: eine nie abgeschlossene Kasse mit Partner-Rabatt lebt nicht mit Rabatt wieder auf, wenn die Freischaltung
+  // inzwischen nicht mehr gilt (etwa der Abbruch beim Abschluss) — mit Rechnung war der Rabatt gewährt und bleibt
+  if (order.coupon?.empfehlung === true && !order.invoiceNo && !partnerRabattGilt(order)) {
+    return `Der Empfehlungscode „${order.coupon.code}“ dieser Kasse gilt inzwischen nicht mehr – das Storno lässt sich nicht zurücknehmen (sonst gälte der Rabatt wieder). Bitte eine neue Bestellung anlegen.`;
+  }
   const gc = order.coupon ? couponByCode(order.coupon.code) : null;
   if (gc && isGuthaben(gc)) {
     const rest = couponRest(gc, { ohne: order.orderId });
@@ -4721,9 +4791,11 @@ function kundeAus(raw) {
  * zeigt) — weicht er vom Server-Betrag ab, gibt es 409 statt einer Bestellung zu einem anderen Preis. Ebenso die angezeigte Lieferzeit
  * (expectedLieferzeit): ist die der Bestellung länger, 409 code 'lieferzeit'.
  * garantie = gemerkter Stand aus /api/paypal/create (Summen und Lieferzeit stehen fest, Vereinbarung wurde vor der Zahlung geprüft).
+ * Empfehlungsprogramm: accountId = angemeldetes Konto (eigener Partner-Code gilt nicht), bremseIp = Anschluss für die Bremse gegen
+ * Code-Raten (null = ungebremst, nichts gezählt — eine schon bezahlte PayPal-Kasse); totals.empfehlung = Zuordnung über den Code.
  * → { customer, items, totals, lieferzeit } oder { status, error, code?, total?, lieferzeit?, customer }
  */
-function pruefeKasse(data, { garantie = null } = {}) {
+function pruefeKasse(data, { garantie = null, accountId = null, bremseIp = null } = {}) {
   const customer = kundeAus(data?.customer);
   // Je Feld eine eigene Meldung; feld = Kassenfeld, das die Kasse markiert (ältere Kassen-Tabs zeigen nur die Meldung)
   const fehlt = (feld, error) => ({ status: 400, error, feld, customer });
@@ -4756,7 +4828,11 @@ function pruefeKasse(data, { garantie = null } = {}) {
   if (data.beschaffenheit !== true) {
     return { status: 400, error: 'Bitte bestätige die Vereinbarung zu Wasser und Standfestigkeit (Häkchen in der Kasse) – fehlt das Häkchen, lade die Seite bitte neu.', customer };
   }
-  const totals = computeTotals(items, data.couponCode, { email: customer.email });
+  const gebremst = !!bremseIp && empfFehlGebremst(bremseIp);
+  const totals = computeTotals(items, data.couponCode, { email: customer.email, accountId, selbstMail: customer.email, partnerSuche: !gebremst });
+  // Bremse gegen Code-Raten: unbekannter Code und eigener Code, der nur über die E-Mail-Adresse erkannt wurde (sonst ließe sich
+  // ausprobieren, welche Adresse zu einem öffentlichen Partner-Code gehört)
+  if (bremseIp && (totals.codeUnbekannt || totals.selbstEigen === 'mail')) empfFehlZaehlen(bremseIp);
   // Gutschein, der (inzwischen) nicht mehr gilt — laufende Aktion, Mindestbestellwert unterschritten, aufgebraucht: lieber abbrechen
   // als still ohne Gutschein abrechnen — der Kunde sieht die Meldung in der Kasse und kann den Code entfernen
   if (data.couponCode && totals.couponError) return { status: 400, error: totals.couponError, code: 'gutschein', customer };
@@ -5082,9 +5158,15 @@ function anfrageAus(body) {
 }
 
 // ---------------------------------------------------------------------------
-// Empfehlungsprogramm „Empfehlen & verdienen“ (Regeln: lib/empfehlung.js, Bedingungen: /mitmachen). Angemeldete Konten mit bestätigter
-// E-Mail-Adresse nehmen teil (user.empfehlung) und bekommen einen persönlichen Code; ein Link <Shop>/?ref=CODE merkt sich im Browser
-// mit dem Warenkorb (public/js/empfehlung.js) und geht mit der Kasse mit — empfehlungAusKasse prüft ihn hier erneut (order.empfehlung).
+// Empfehlungsprogramm „Empfehlen & verdienen“ (Regeln: lib/empfehlung.js, Bedingungen: /mitmachen). Zwei Stufen: Angemeldete Konten mit
+// bestätigter E-Mail-Adresse nehmen teil (user.empfehlung) und bekommen Provision auf eigene Galerie-Entwürfe; jede Teilnahme hat einen
+// Code als Kennung. Als persönlicher Link <Shop>/?ref=CODE und als Code im Gutscheinfeld der Kasse gilt er nur, wenn der Inhaber die
+// Person freigeschaltet hat (user.empfehlung.partner, Admin → Empfehlungen/Kunden) oder „Empfehlungslink für alle“ an ist
+// (empf.linkErlaubt). Freigeschaltete können einen eigenen Code („MIA10“) und einen Rabatt für Bestellende haben: Der Code im
+// Gutscheinfeld wirkt dann wie ein %-Gutschein (computeTotals, order.coupon.empfehlung) und ordnet die Bestellung zu; mit Rabatt 0 ordnet
+// er nur zu. Ein ?ref-Link merkt sich im Browser mit dem Warenkorb (public/js/empfehlung.js) und geht mit der Kasse mit —
+// empfehlungAusKasse prüft ihn hier erneut (order.empfehlung). Codes sind eindeutig über alle aktuellen und alten Empfehlungscodes, die
+// Prüfsummen der Codes gelöschter Konten (data/empfehlung-codes-alt.json) und alle Gutschein-/Guthaben-Codes (codeVergeben).
 // Beim Abschluss der Kasse hält provisionenFesthalten Satz und Grundlage je Position fest (order.provisionen); ein Galerie-Entwurf
 // (line.galerie.ownerUserId, gesetzt vom Galerie-Teil) geht dabei vor dem Link. Der Status jeder Provision folgt der Bestellung
 // (lib/empfehlung.js provisionStatus). Auszahlungen: data/auszahlungen.json (atomar, nacheinander, in mitAuszahlungen); IBAN bzw.
@@ -5097,7 +5179,16 @@ const AUSZAHLUNG_FILE = path.join(DATA, 'auszahlungen.json');
 const AUSZAHLUNG_ID_RE = /^AZ-\d{6}-[A-F0-9]{4}$/;
 const EMPF_PRUEF_IP_MAX = 300;       // Code-Prüfungen (?ref, GET /api/empfehlung/<CODE>) je IP und Stunde — großzügig, weil viele Handys
                                      // hinter einer Mobilfunk-IP stecken; der Browser prüft einen gemerkten Code höchstens einmal am Tag nach
-const EMPF_KONTO_IP_MAX = 10;        // Teilnahme starten/beenden je IP und Stunde
+// Bremse gegen Code-Raten (merkfähige Partner-Codes wie „MIA10“): UNGÜLTIGE Codes je IP (IPv6: /64) und Stunde — gemeinsam für die
+// Prüfroute, ?ref an Teilen-/Ersteller-Seiten, /api/quote, /api/checkout und /api/paypal/create (nur bei laufendem Programm). Darüber:
+// Prüfroute 429, Teilen-Seiten prüfen ?ref nicht mehr (es gilt die Erstellerin), die Kasse sucht keine Partner-Codes mehr (Meldung) —
+// normale Gutscheine wirken weiter. Zusätzlich je IPv6-/48 und insgesamt (verteiltes Raten): Ist die Gesamtgrenze erreicht, steht
+// eine Warnung im Protokoll, und jede IP hat nur noch EMPF_FEHL_IP_KNAPP. Gültige Codes zählen nie.
+const EMPF_FEHL_IP_MAX = 60;
+const EMPF_FEHL_48_MAX = 120;
+const EMPF_FEHL_ALLE_MAX = 3000;
+const EMPF_FEHL_IP_KNAPP = 10;
+const EMPF_KONTO_IP_MAX = 10;        // Teilnahme starten/beenden/zustimmen je IP und Stunde
 const EMPF_AUSZAHLUNG_MAX = 3;       // Auszahlungs-Anforderungen je Konto und Tag
 const EMPF_AUSZAHLUNG_IP_MAX = 10;   // … und je IP und Stunde
 let auszahlungen = [];
@@ -5105,6 +5196,7 @@ let auszahlungen = [];
 function loadAuszahlungen() {
   auszahlungen = ladeDatei(AUSZAHLUNG_FILE, { pruefe: (v) => { if (!Array.isArray(v)) throw new Error('keine Liste'); return v.filter((a) => a && typeof a === 'object'); } }) || [];
   empfSperrenGeloescht = ladeDatei(EMPF_SPERREN_FILE, { pruefe: (v) => { if (!Array.isArray(v)) throw new Error('keine Liste'); return v.filter((x) => x && typeof x.userId === 'string'); }, beiseite: true }) || [];
+  loadEmpfCodesAlt();
 }
 // Gesperrte Teilnehmer, deren Konto danach gelöscht wurde: [{ userId, code, gesperrtAt, geloeschtAt }] — ohne Namen und E-Mail-Adresse.
 // So zeigt der Admin an der Zeile „Konto gelöscht“ weiter, dass Provision aus einem Verstoß dabei sein kann (vor einer Auszahlung auf
@@ -5118,6 +5210,42 @@ async function empfSperreMerken(u) {
   if (!e || typeof e !== 'object' || e.gesperrt !== true || empfSperrenGeloescht.some((x) => x.userId === u.id)) return;
   empfSperrenGeloescht.push({ userId: u.id, code: String(e.code || ''), gesperrtAt: e.gesperrtAt || null, geloeschtAt: new Date().toISOString() });
   await saveEmpfSperren();
+}
+// Codes, die nie neu vergeben werden dürfen, ohne lesbare Daten: Codes gelöschter Konten (aktuell + alte) und frühere Codes über
+// ALTE_CODES_MAX hinaus — als HMAC-SHA-256 der Normalform mit einem zufälligen Schlüssel aus derselben Datei (kurze Codes wie „MIA10“
+// ließen sich aus einer einfachen Prüfsumme sofort zurückrechnen). data/empfehlung-codes-alt.json = { schluessel, hashes: [...] };
+// fehlt → leer (der Schlüssel entsteht beim ersten Eintrag); beschädigt → beiseite, Warnung, neu begonnen (Eindeutigkeit dann nur über
+// vorhandene Konten und Gutscheine). Atomar über speicherKette, in der täglichen Sicherung mit data/.
+const EMPF_CODES_ALT_FILE = path.join(DATA, 'empfehlung-codes-alt.json');
+let empfCodesAlt = { schluessel: '', hashes: new Set() };
+const saveEmpfCodesAlt = speicherKette(EMPF_CODES_ALT_FILE, () => JSON.stringify({ schluessel: empfCodesAlt.schluessel, hashes: [...empfCodesAlt.hashes] }, null, 2));
+function loadEmpfCodesAlt() {
+  const da = existsSync(EMPF_CODES_ALT_FILE);
+  const v = ladeDatei(EMPF_CODES_ALT_FILE, { beiseite: true, pruefe: (x) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x) || !Array.isArray(x.hashes) || typeof x.schluessel !== 'string' || (x.hashes.length && x.schluessel.length < 16)) throw new Error('kein gültiger Inhalt');
+    return x;
+  } });
+  empfCodesAlt = v ? { schluessel: v.schluessel, hashes: new Set(v.hashes.filter((h) => typeof h === 'string' && /^[0-9a-f]{64}$/.test(h))) } : { schluessel: '', hashes: new Set() };
+  if (!v && da) console.warn('⚠️  Empfehlungsprogramm: Prüfsummen der Codes gelöschter Konten unbekannt – Eindeutigkeit neuer Codes nur über vorhandene Konten und Gutscheine');
+}
+const empfCodeHash = (k) => crypto.createHmac('sha256', empfCodesAlt.schluessel).update(`empfehlungscode|${k}`).digest('hex');
+/** Codes für immer sperren (gelöschtes Konto, Überlauf der alten Codes) — nur als Prüfsumme; speichert im Hintergrund */
+function empfCodesSperren(codes) {
+  const neu = [...new Set((codes || []).map((c) => empf.codeSchluessel(c)).filter((k) => k.length >= empf.CODE_MIN))];
+  if (!neu.length) return Promise.resolve();
+  if (!empfCodesAlt.schluessel) empfCodesAlt.schluessel = crypto.randomBytes(32).toString('base64url');
+  for (const k of neu) empfCodesAlt.hashes.add(empfCodeHash(k));
+  return saveEmpfCodesAlt();
+}
+const empfCodeGesperrt = (k) => !!empfCodesAlt.schluessel && empfCodesAlt.hashes.has(empfCodeHash(k));
+/** Früheren Code an der Teilnahme vermerken (nie neu vergeben) — über ALTE_CODES_MAX hinaus als Prüfsumme */
+function alteCodeDazu(e, code) {
+  const c = empf.codeNorm(code);
+  if (!c) return;
+  const liste = (Array.isArray(e.alteCodes) ? e.alteCodes : []).filter((x) => x !== c);
+  liste.push(c);
+  if (liste.length > empf.ALTE_CODES_MAX) empfCodesSperren(liste.splice(0, liste.length - empf.ALTE_CODES_MAX)).catch(speicherFehler('empfehlung-codes-alt.json'));
+  e.alteCodes = liste;
 }
 const saveAuszahlungen = speicherKette(AUSZAHLUNG_FILE, () => JSON.stringify(auszahlungen, null, 2));
 // Änderungen an den Auszahlungen nacheinander (Anforderung prüft den verfügbaren Betrag und legt im selben Schritt an — zwei
@@ -5138,46 +5266,101 @@ function newAuszahlungId() {
 const empfehlungAktiv = () => settings.empfehlung?.aktiv === true;
 /**
  * Teilnehmer, an den Provision gehen kann (auch für den Galerie-Teil): Programm an, Teilnahme aktiv, nicht gesperrt, E-Mail-Adresse
- * bestätigt → { userId, code, alias, prozent (eigener Satz | null), satzLink, satzGalerie } — sonst null. Liefert nie Kontodaten.
+ * bestätigt → { userId, code, alias, prozent (eigener Satz | null), satzLink, satzGalerie, link (persönlicher Link/Code gilt),
+ * partner (freigeschaltet), rabatt (für Bestellende, nur freigeschaltet), mitAktion } — sonst null. link: true → nur, wenn der
+ * persönliche Link gilt (empf.linkErlaubt: freigeschaltet oder „Link für alle“). Liefert nie Kontodaten.
  */
-function empfehlerVon(userId) {
+function empfehlerVon(userId, { link = false } = {}) {
   if (!empfehlungAktiv() || !userId) return null;
   const u = users.find((x) => x.id === userId);
   const e = u?.empfehlung;
   if (!u || !e || typeof e !== 'object' || e.aktiv !== true || e.gesperrt === true || !u.emailVerifiedAt || !empf.codeNorm(e.code)) return null;
+  const linkOk = empf.linkErlaubt(e, settings.empfehlung);
+  if (link && !linkOk) return null;
   const prozent = empf.eigenerSatz(e.prozent);
-  return { userId: u.id, code: e.code, alias: String(e.alias || ''), prozent, satzLink: prozent ?? settings.empfehlung.prozent, satzGalerie: prozent ?? settings.empfehlung.prozentGalerie };
+  const partner = linkOk && !!e.partner;
+  return { userId: u.id, code: e.code, alias: String(e.alias || ''), prozent, satzLink: prozent ?? settings.empfehlung.prozent, satzGalerie: prozent ?? settings.empfehlung.prozentGalerie,
+    link: linkOk, partner, rabatt: partner ? empf.kaeuferRabatt(e) : 0, mitAktion: partner ? e.partner.mitAktion === true : false };
 }
-/** Konto zu einem (aktuellen) Empfehlungscode oder null */
+/** Konto zu einem (aktuellen) Empfehlungscode oder null — Groß-/Kleinschreibung, Leerzeichen und Bindestriche zählen nicht */
 function teilnehmerMitCode(roh) {
   const c = empf.codeNorm(roh);
-  return c ? users.find((u) => u.empfehlung && u.empfehlung.code === c) || null : null;
+  return c ? users.find((u) => u.empfehlung && typeof u.empfehlung === 'object' && u.empfehlung.code === c) || null : null;
 }
-/** Code schon vergeben (auch frühere Codes beendeter Teilnahmen — ein alter Link führt nie zu jemand anderem) */
-const empfCodeBelegt = (c) => users.some((u) => u.empfehlung && (u.empfehlung.code === c || (Array.isArray(u.empfehlung.alteCodes) && u.empfehlung.alteCodes.includes(c))));
 /**
- * ?ref-Code aus der Kasse (body.empfehlung) → { code, userId } für order.empfehlung oder null: Programm an, gültiger Code eines
- * Teilnehmers (empfehlerVon), nicht der Besteller selbst (angemeldetes Konto oder dieselbe E-Mail-Adresse). Ohne Meldung — eine
- * Bestellung scheitert nie an einem Empfehlungscode.
+ * Ist ein Code schon vergeben? → 'gutschein' | 'person' | 'geloescht' | null. Verglichen in der Schlüsselform (groß, ohne Leerzeichen,
+ * - und _): alle Gutscheine und Guthaben (auch inaktive), aktuelle und alte Codes anderer Konten (ein alter Link führt nie zu jemand
+ * anderem), Prüfsummen gelöschter Konten. Eigene Codes von ausser (Konto-ID) sind frei; gutscheine: false → ohne Gutscheine (Prüfung
+ * eines neuen Gutschein-Codes gegen die Empfehlungscodes).
  */
-function empfehlungAusKasse(roh, { account = null, customer = null } = {}) {
+function codeVergeben(roh, { ausser = null, gutscheine = true } = {}) {
+  const k = empf.codeSchluessel(roh);
+  if (!k) return null;
+  if (gutscheine && (settings.coupons || []).some((c) => empf.codeSchluessel(c?.code) === k)) return 'gutschein';
+  for (const u of users) {
+    const e = u.empfehlung;
+    if (!e || typeof e !== 'object' || u.id === ausser) continue;
+    if (empf.codeSchluessel(e.code) === k || (Array.isArray(e.alteCodes) && e.alteCodes.some((x) => empf.codeSchluessel(x) === k))) return 'person';
+  }
+  return empfCodeGesperrt(k) ? 'geloescht' : null;
+}
+/** Neuer Zufallscode, der nirgends vergeben ist (codeVergeben) */
+const neuerEmpfCode = () => empf.neuerCode((c) => !!codeVergeben(c), crypto.randomInt);
+// Bremse gegen Code-Raten (EMPF_FEHL_*): gebremst? / einen ungültigen Code zählen
+let empfFehlGewarnt = 0;
+function empfFehlGebremst(ip) {
+  const knapp = rateLimitReached('empf-fehl-alle', EMPF_FEHL_ALLE_MAX, STUNDE_MS);
+  const n48 = netz48(ip);
+  return rateLimitReached(`empf-fehl:${ip}`, knapp ? EMPF_FEHL_IP_KNAPP : EMPF_FEHL_IP_MAX, STUNDE_MS) || (!!n48 && rateLimitReached(`empf-fehl-48:${n48}`, EMPF_FEHL_48_MAX, STUNDE_MS));
+}
+function empfFehlZaehlen(ip) {
+  forgotLimited(`empf-fehl:${ip}`, EMPF_FEHL_IP_MAX, STUNDE_MS);
+  const n48 = netz48(ip);
+  if (n48) forgotLimited(`empf-fehl-48:${n48}`, EMPF_FEHL_48_MAX, STUNDE_MS);
+  if (forgotLimited('empf-fehl-alle', EMPF_FEHL_ALLE_MAX, STUNDE_MS) && Date.now() - empfFehlGewarnt > STUNDE_MS) {
+    empfFehlGewarnt = Date.now();
+    console.warn(`⚠️  Empfehlungsprogramm: über ${EMPF_FEHL_ALLE_MAX} ungültige Empfehlungs-/Kassen-Codes in einer Stunde – jemand rät womöglich Codes; je Anschluss jetzt nur noch ${EMPF_FEHL_IP_KNAPP} Fehlversuche`);
+  }
+}
+/**
+ * Code aus dem Gutscheinfeld der Kasse → null (kein gültiger Partner-Code) | { eigener: true, code, perMail } | { code, userId, alias,
+ * rabatt, mitAktion }. Nur der aktuelle Code einer Person mit gültigem Link (empfehlerVon(id, { link: true })). Eigener Code: gleiches
+ * Konto (accountId) oder dieselbe Mailbox (email, empf.mailKern) — perMail: nur über die E-Mail-Adresse erkannt (zählt in der Bremse).
+ */
+function partnerFuerKasse(roh, { accountId = null, email = null } = {}) {
   if (!empfehlungAktiv() || typeof roh !== 'string') return null;
   const u = teilnehmerMitCode(roh);
-  const e = u ? empfehlerVon(u.id) : null;
+  const e = u ? empfehlerVon(u.id, { link: true }) : null;
+  if (!e) return null;
+  if (accountId && accountId === u.id) return { eigener: true, code: e.code, perMail: false };
+  if (String(email || '').trim() && empf.mailKern(email) === empf.mailKern(u.email)) return { eigener: true, code: e.code, perMail: true };
+  return { code: e.code, userId: u.id, alias: e.alias, rabatt: e.rabatt, mitAktion: e.mitAktion };
+}
+/**
+ * ?ref-Code aus der Kasse (body.empfehlung) → { code, userId, quelle } für order.empfehlung oder null: Programm an, gültiger Link einer
+ * Person (empfehlerVon mit link), nicht der Besteller selbst (angemeldetes Konto oder dieselbe E-Mail-Adresse). Ohne Meldung — eine
+ * Bestellung scheitert nie an einem gemerkten Empfehlungscode. quelle: 'link' (Link, Teilen-Link) bzw. 'code' (der Browser hatte den
+ * Code im Gutscheinfeld getippt und als Zuordnung gemerkt — Rabatt 0 oder nicht mit der Aktion kombinierbar).
+ */
+function empfehlungAusKasse(roh, { account = null, customer = null, quelle = 'link' } = {}) {
+  if (!empfehlungAktiv() || typeof roh !== 'string') return null;
+  const u = teilnehmerMitCode(roh);
+  const e = u ? empfehlerVon(u.id, { link: true }) : null;
   if (!e) return null;
   // Selbstempfehlung: gleiches Konto oder dieselbe Mailbox (empf.mailKern: ohne +Zusatz, Gmail ohne Punkte)
   if ((account && account.id === u.id) || (String(customer?.email || '').trim() && empf.mailKern(customer.email) === empf.mailKern(u.email))) return null;
-  return { code: e.code, userId: u.id };
+  return { code: e.code, userId: u.id, quelle: quelle === 'code' ? 'code' : 'link' };
 }
 /**
  * Beim Abschluss der Kasse (handleComplete, vor completedAt): Provisionen fest an der Bestellung (order.provisionen) — Satz und
  * Grundlage von jetzt, spätere Änderungen wirken nur auf neue Bestellungen. Ohne Programm oder ohne Empfehlung/Galerie-Position: nichts.
+ * Link-Provision nur, wenn der persönliche Link der Person beim Abschluss noch gilt (Freischaltung beendet → keine).
  */
 function provisionenFesthalten(order) {
   const galerie = (order.lines || []).some((l) => l && l.galerie && typeof l.galerie === 'object' && l.galerie.ownerUserId);
   if (!empfehlungAktiv() || (!order.empfehlung && !galerie)) return;
-  const empfaenger = (id) => {
-    const e = empfehlerVon(id);
+  const empfaenger = (id, art) => {
+    const e = empfehlerVon(id, { link: art === 'link' });
     return e ? { userId: e.userId, email: users.find((u) => u.id === id)?.email || '', code: e.code, prozent: e.prozent } : null;
   };
   order.provisionen = empf.provisionenBerechnen(order, { empfaenger, prozentLink: settings.empfehlung.prozent, prozentGalerie: settings.empfehlung.prozentGalerie,
@@ -5210,46 +5393,64 @@ const summenOffen = (s) => !!s && (s.vorgemerkt + s.wartet + s.verfuegbar + s.an
 /** Auszahlung für das Konto: ohne IBAN/PayPal-Adresse im Klartext */
 const auszahlungFuerKonto = (a) => ({ id: a.id, at: a.at, betrag: a.betrag, art: a.art, status: a.status, zielMaskiert: a.zielMaskiert || '',
   ausgezahltAt: a.ausgezahltAt || null, ausgezahltArt: a.ausgezahltArt || null, guthabenCode: a.status === 'ausgezahlt' ? a.guthabenCode || '' : '' });
+/** Code einer Teilnahme lesbar (eigener Code wie gespeichert, Zufallscode „7DY-6VTW“) */
+const empfCodeAnzeige = (e) => empf.codeLesbar(e?.code, { eigen: e?.codeEigen === true });
+/** Gilt der persönliche Link dieser Teilnahme gerade (Programm an, aktiv, nicht gesperrt, bestätigt, freigeschaltet oder Link für alle)? */
+const empfLinkGilt = (u) => !!u?.emailVerifiedAt && empf.linkErlaubt(u.empfehlung, settings.empfehlung);
 /**
  * Abschnitt „Empfehlen & verdienen“ im Konto (GET /api/auth/empfehlung): Programm, eigene Teilnahme, Summen je Status, Auszahlungen —
  * nie Daten der Besteller. Programm aus: ohne Teilnahme nur { programm: { aktiv: false } } (der Abschnitt verschwindet); wer schon
  * teilgenommen hat, bekommt Summen und Auszahlungen weiter (ohne Code/Link) — verdiente Provisionen bleiben auszahlbar (/mitmachen § 5).
+ * Link und Code nur, wenn der persönliche Link gilt (linkOk: freigeschaltet oder „Link für alle“); sonst nur der Galerie-Teil.
+ * Auszahlung erst nach der Zustimmung zu den Teilnahmebedingungen (zustimmung.offen → auszahlung.zustimmungFehlt).
  */
 async function kontoEmpfehlung(u) {
   const s = settings.empfehlung;
   const e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
   if (!s.aktiv && !e) return { ok: true, programm: { aktiv: false } };
   const programm = s.aktiv
-    ? { aktiv: true, prozent: s.prozent, prozentGalerie: s.prozentGalerie, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung, bedingungen: '/mitmachen', fassung: empf.BEDINGUNGEN_FASSUNG }
-    : { aktiv: false, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung, bedingungen: '/mitmachen' };
+    ? { aktiv: true, prozent: s.prozent, prozentGalerie: s.prozentGalerie, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung, bedingungen: '/mitmachen', fassung: empf.BEDINGUNGEN_FASSUNG, linkFuerAlle: s.linkFuerAlle === true }
+    : { aktiv: false, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung, bedingungen: '/mitmachen', linkFuerAlle: s.linkFuerAlle === true };
   const out = { ok: true, programm, emailBestaetigt: !!u.emailVerifiedAt, vorschlagAlias: String(u.name || '').trim().split(/\s+/)[0].slice(0, empf.ALIAS_MAX), teilnahme: null };
   if (!e) return out;
-  const offen = s.aktiv && e.aktiv === true && e.gesperrt !== true;
+  const linkOk = empfLinkGilt(u);
   const eigener = empf.eigenerSatz(e.prozent);
   const summen = summenFuer(u.id, await listOrders());
   const offeneAuszahlung = auszahlungen.some((a) => a.userId === u.id && a.status === 'offen');
+  const zugestimmt = !!e.zustimmungAt;
+  const p = linkOk && e.partner && typeof e.partner === 'object' ? empf.partnerNorm(e.partner) : null;
   return {
     ...out,
     teilnahme: {
       aktiv: e.aktiv === true, gesperrt: e.gesperrt === true, alias: String(e.alias || ''), beigetretenAt: e.beigetretenAt || null, beendetAt: e.beendetAt || null,
-      code: offen ? e.code : null, link: offen ? empfLink(e.code) : null, satz: eigener ?? s.prozent, satzGalerie: eigener ?? s.prozentGalerie,
+      linkOk, code: linkOk ? e.code : null, codeAnzeige: linkOk ? empfCodeAnzeige(e) : null, link: linkOk ? empfLink(e.code) : null,
+      partner: p ? { seit: p.seit, rabatt: p.rabatt, mitAktion: p.mitAktion } : null,
+      zustimmung: { offen: !zugestimmt, at: e.zustimmungAt || null, fassung: String(e.bedingungenFassung || ''), aktuell: empf.BEDINGUNGEN_FASSUNG },
+      satz: eigener ?? s.prozent, satzGalerie: eigener ?? s.prozentGalerie,
       kennung: String(e.code || ''),   // eigener (letzter) Code — nur zum Nachweis, etwa für eine Auszahlung nach dem Löschen des Kontos
     },
     summen,
-    auszahlung: { moeglich: e.gesperrt !== true && !offeneAuszahlung && summen.verfuegbar > 0 && summen.verfuegbar + 0.005 >= s.mindestAuszahlung, offen: offeneAuszahlung },
+    auszahlung: { moeglich: zugestimmt && e.gesperrt !== true && !offeneAuszahlung && summen.verfuegbar > 0 && summen.verfuegbar + 0.005 >= s.mindestAuszahlung, offen: offeneAuszahlung, zustimmungFehlt: !zugestimmt },
     auszahlungen: auszahlungen.filter((a) => a.userId === u.id).sort((a, b) => String(b.at).localeCompare(String(a.at))).map(auszahlungFuerKonto),
   };
 }
+/** Freischaltung für den Admin (alle Felder, auch wer) oder null */
+const partnerFuerAdmin = (e) => (e && e.partner && typeof e.partner === 'object' ? empf.partnerNorm(e.partner) : null);
 /** Bereich „Empfehlungen“ im Admin: Einstellungen, Teilnehmer mit Summen, Auszahlungen (mit vollständigem Ziel), Provisionen je Bestellung */
 async function adminEmpfehlung({ inhaber = true } = {}) {
   const orders = await listOrders();
   const opts = provisionOpts();
-  const teilnehmer = users.filter((u) => u.empfehlung && typeof u.empfehlung === 'object').map((u) => ({
-    userId: u.id, name: u.name, email: u.email, emailVerified: !!u.emailVerifiedAt, code: u.empfehlung.code || '', alias: u.empfehlung.alias || '',
-    aktiv: u.empfehlung.aktiv === true, gesperrt: u.empfehlung.gesperrt === true, prozent: empf.eigenerSatz(u.empfehlung.prozent),
-    beigetretenAt: u.empfehlung.beigetretenAt || null, beendetAt: u.empfehlung.beendetAt || null, bedingungenFassung: u.empfehlung.bedingungenFassung || '',
-    summen: empf.teilnehmerSummen(u.id, orders, auszahlungen, opts),
-  })).sort((a, b) => String(b.beigetretenAt).localeCompare(String(a.beigetretenAt)));
+  const teilnehmer = users.filter((u) => u.empfehlung && typeof u.empfehlung === 'object').map((u) => {
+    const e = u.empfehlung, linkGueltig = empfLinkGilt(u);
+    return {
+      userId: u.id, name: u.name, email: u.email, emailVerified: !!u.emailVerifiedAt, code: e.code || '', codeEigen: e.codeEigen === true, codeAnzeige: empfCodeAnzeige(e),
+      alias: e.alias || '', aktiv: e.aktiv === true, gesperrt: e.gesperrt === true, prozent: empf.eigenerSatz(e.prozent),
+      beigetretenAt: e.beigetretenAt || null, beendetAt: e.beendetAt || null, bedingungenFassung: e.bedingungenFassung || '', zustimmungAt: e.zustimmungAt || null,
+      partner: partnerFuerAdmin(e), partnerBeendet: e.partnerBeendet && typeof e.partnerBeendet === 'object' ? e.partnerBeendet : null,
+      linkGueltig, link: e.code && (linkGueltig || e.partner) ? empfLink(e.code) : null,   // Link einer Freischaltung auch, solange das Programm aus ist
+      summen: empf.teilnehmerSummen(u.id, orders, auszahlungen, opts),
+    };
+  }).sort((a, b) => String(b.beigetretenAt).localeCompare(String(a.beigetretenAt)));
   // Gelöschte Konten mit noch offenen Provisionen oder Anforderungen (Provisionen und Auszahlungen behalten die Konto-ID): als eigene
   // Zeilen „Konto gelöscht“ mit dem zuletzt bekannten Code — so kann der Admin auf Nachricht hin noch auszahlen (/mitmachen § 5)
   const bekannt = new Set(users.map((u) => u.id));
@@ -5266,13 +5467,15 @@ async function adminEmpfehlung({ inhaber = true } = {}) {
   for (const [userId, code] of geloescht) {
     const summen = empf.teilnehmerSummen(userId, orders, auszahlungen, opts);
     const sperre = empfSperrenGeloescht.find((x) => x.userId === userId);   // vor dem Löschen gesperrt (Verstoß) → im Admin sichtbar lassen
-    if (summenOffen(summen)) teilnehmer.push({ userId, geloescht: true, name: '', email: '', emailVerified: false, code: code || sperre?.code || '', alias: '', aktiv: false, gesperrt: !!sperre, ...(sperre?.gesperrtAt ? { gesperrtAt: sperre.gesperrtAt } : {}), prozent: null, beigetretenAt: null, beendetAt: null, bedingungenFassung: '', summen });
+    if (summenOffen(summen)) teilnehmer.push({ userId, geloescht: true, name: '', email: '', emailVerified: false, code: code || sperre?.code || '', codeEigen: false, codeAnzeige: empf.codeLesbar(code || sperre?.code || ''), alias: '', aktiv: false, gesperrt: !!sperre, ...(sperre?.gesperrtAt ? { gesperrtAt: sperre.gesperrtAt } : {}), prozent: null, beigetretenAt: null, beendetAt: null, bedingungenFassung: '', zustimmungAt: null, partner: null, partnerBeendet: null, linkGueltig: false, link: null, summen });
   }
   const bestellungen = {};
   for (const o of orders) {
     if (!o.empfehlung && !(Array.isArray(o.provisionen) && o.provisionen.length)) continue;
     bestellungen[o.orderId] = {
       empfehlung: o.empfehlung || null,
+      // Partner-Rabatt dieser Bestellung (Code im Gutscheinfeld, wie ein %-Gutschein) — für „Über den Code … (Rabatt …)“
+      ...(o.coupon?.empfehlung === true ? { rabatt: { code: o.coupon.code, prozent: o.coupon.value, off: o.coupon.off } } : {}),
       provisionen: (Array.isArray(o.provisionen) ? o.provisionen : []).map((p) => ({ ...p, ...empf.provisionStatus(o, p, { halteTage: opts.halteTage, now: opts.now }), voll: p.betrag })),
     };
   }
@@ -5287,6 +5490,58 @@ async function adminEmpfehlung({ inhaber = true } = {}) {
         return { ...rest, ...bank, name: konto(a.userId)?.name || '', email: konto(a.userId)?.email || '', kontoGeloescht: !konto(a.userId) };
       }),
   };
+}
+/**
+ * Mail „Dein persönlicher Empfehlungslink“ an eine freigeschaltete Person (Freischalten, Code geändert, „Mail senden“) → { status, error }
+ * wie die Einladungsmail: 'deaktiviert' (Versand aus), 'wartet'/'gesendet' (unterwegs) oder 'fehler'. Setzt partner.mailAt, wenn sie
+ * unterwegs ist. Zahlen nur aus Einstellungen und Freischaltung.
+ */
+async function partnerMailSenden(u, { geaendert = false } = {}) {
+  const e = u?.empfehlung;
+  if (!e || !e.partner) return { status: 'fehler', error: 'Nicht freigeschaltet.' };
+  try {
+    const s = settings.empfehlung, prozent = empf.eigenerSatz(e.prozent), p = empf.partnerNorm(e.partner);
+    const name = kontoMailName(u.name);
+    const m = empfehlungFreigeschaltet({ user: { name, email: u.email }, alias: String(e.alias || ''), code: e.code, codeAnzeige: empfCodeAnzeige(e), link: empfLink(e.code),
+      rabatt: p.rabatt, mitAktion: p.mitAktion, satzLink: prozent ?? s.prozent, satzGalerie: prozent ?? s.prozentGalerie, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung,
+      zustimmungOffen: !e.zustimmungAt, geaendert, settings, baseUrl: baseUrlFor(settings) });
+    const r = await mailer.queue({ to: { name, email: u.email }, subject: m.subject, text: m.text, html: m.html, kind: 'empfehlung-partner', ref: u.id });
+    const status = r?.status || 'wartet';
+    if (status !== 'deaktiviert' && status !== 'fehler' && u.empfehlung?.partner) { u.empfehlung.partner.mailAt = new Date().toISOString(); await saveUsers(); }
+    return { status, error: r?.error || '' };
+  } catch (err) {
+    console.error('Mail an die freigeschaltete Person fehlgeschlagen:', err?.message || err);
+    return { status: 'fehler', error: 'Die Mail ließ sich nicht verschicken.' };
+  }
+}
+/**
+ * Beim Start (nach users.json, Einstellungen und Prüfsummen): Teilnahmen von vor den Partner-Links übernehmen und kaputte Felder
+ * normalisieren (empf.teilnahmeLaden — wer einen aktiven Link hatte, behält ihn als „freigeschaltet, Rabatt 0 %“). Idempotent; speichert
+ * nur bei Änderungen. Warnt, wenn ein Teilnehmer-Code wie ein Gutschein heißt (in der Kasse gilt dann der Gutschein).
+ */
+function empfehlungBestandPruefen() {
+  const jetzt = new Date().toISOString();
+  let geaendert = 0, uebernommen = 0;
+  const ueberlauf = [];
+  for (const u of users) {
+    if (!u || typeof u.empfehlung !== 'object' || u.empfehlung === null || Array.isArray(u.empfehlung)) continue;
+    const r = empf.teilnahmeLaden(u.empfehlung, { jetzt });
+    for (const w of r.warnungen) console.warn(`⚠️  Empfehlungsprogramm: Konto ${u.id}: ${w}`);
+    ueberlauf.push(...r.ueberlauf);
+    if (!r.geaendert) continue;
+    u.empfehlung = r.e; geaendert++; uebernommen += r.uebernommen;
+  }
+  if (ueberlauf.length) empfCodesSperren(ueberlauf).catch(speicherFehler('empfehlung-codes-alt.json'));
+  if (geaendert) {
+    saveUsers().catch(speicherFehler('users.json'));
+    if (uebernommen) console.log(`🤝 Empfehlungsprogramm: ${uebernommen} Teilnahme(n) von vor den Partner-Links übernommen – ihr Link bleibt (freigeschaltet, Rabatt 0 %)`);
+    if (geaendert > uebernommen) console.log(`🤝 Empfehlungsprogramm: ${geaendert - uebernommen} Teilnahme(n) beim Start vervollständigt`);
+  }
+  const gutscheine = new Set((settings.coupons || []).map((c) => empf.codeSchluessel(c?.code)));
+  for (const u of users) {
+    const c = u?.empfehlung?.code;
+    if (c && gutscheine.has(empf.codeSchluessel(c))) console.warn(`⚠️  Empfehlungsprogramm: Code von Konto ${u.id} heißt wie ein Gutschein – in der Kasse gilt der Gutschein`);
+  }
 }
 /**
  * Auszahlung anfordern (Konto): den ganzen verfügbaren Betrag, höchstens eine offene Anforderung, ab dem Mindestbetrag → { auszahlung }
@@ -5781,7 +6036,10 @@ async function handleCheckout(req, res) {
     const pend = paypalPending.get(ppId);
     if (pend && pend.hash === kasseHash(data.items, data.couponCode) && paypalCap.amount === pend.totals.total.toFixed(2) && paypalCap.currency === settings.pricing.currency) garantie = pend;
   }
-  const k = pruefeKasse(data, { garantie });
+  // Konto vor der Prüfung: ein eigener Partner-Code gilt nicht (Empfehlungsprogramm). Eine bezahlte PayPal-Kasse wird auch bei der
+  // Code-Suche nie gebremst (bremseIp null) — sonst würde eine schon eingezogene Zahlung wegen der Bremse erstattet
+  const account = userFromReq(req);
+  const k = pruefeKasse(data, { garantie, accountId: account?.id || null, bremseIp: paypalCap ? null : clientIp(req) });
   if (k.error) {
     const body = { ok: false, error: k.error, ...(k.code ? { code: k.code, total: k.total } : {}), ...(k.lieferzeit ? { lieferzeit: k.lieferzeit } : {}), ...(k.feld ? { feld: k.feld } : {}) };
     return paypalCap ? kasseAbgelehntNachZahlung(res, ppId, paypalCap, k.status, body, k.customer) : send(res, k.status, body);
@@ -5805,9 +6063,10 @@ async function handleCheckout(req, res) {
   if (totals.coupon) trackCouponUse({ orderId, coupon: totals.coupon, status: 'neu', createdAt, paymentStatus: paypalCap ? 'bezahlt' : 'offen', customer });
   if (paypalCap) { paypalCap.usedBy = orderId; paypalPending.delete(ppId); await saveCaptures(); }
   await mkdir(path.join(ORDERS, orderId), { recursive: true });
-  const account = userFromReq(req);
-  // Empfehlungsprogramm: ?ref-Code aus dem Browser hier erneut geprüft (gültig, aktiv, nicht der Besteller selbst) → order.empfehlung
-  const empfehlung = empfehlungAusKasse(data.empfehlung, { account, customer });
+  // Empfehlungsprogramm: Partner-Code im Gutscheinfeld (zuletzt bewusst eingegeben) geht vor dem gemerkten ?ref-Code; der ?ref-Code aus
+  // dem Browser wird hier erneut geprüft (gültiger Link, nicht der Besteller selbst) → order.empfehlung = { code, userId, quelle }
+  const empfehlung = totals.empfehlung?.userId ? { code: totals.empfehlung.code, userId: totals.empfehlung.userId, quelle: 'code' }
+    : empfehlungAusKasse(data.empfehlung, { account, customer, quelle: data.empfehlungQuelle });
   const order = {
     orderId,
     // Zugriffsschlüssel für Rechnung, Gutschrift und Modelldateien (siehe orderZugriff) — geht nur an die Kasse zurück
@@ -5854,7 +6113,7 @@ async function handleCheckout(req, res) {
     aktion: totals.aktion,       // aktionen[0] | null (Kompatibilität)
     invoiceNo: null, filesComplete: false,
     trackingNo: '', adminNote: '',
-    ...(empfehlung ? { empfehlung } : {}),   // { code, userId } — Provision entsteht erst beim Abschluss (provisionenFesthalten)
+    ...(empfehlung ? { empfehlung } : {}),   // { code, userId, quelle } — Provision entsteht erst beim Abschluss (provisionenFesthalten)
   };
   // Nichts zu zahlen (Gutschein/Guthaben deckt alles): bezahlt erst mit dem Abschluss (rechnungFesthalten) — bis dahin ist es
   // eine offene Kasse wie jede andere (nicht in der Druckwarteschlange, eine abgebrochene wird aufgeräumt)
@@ -6475,7 +6734,7 @@ async function anfrageBearbeiten(req, res) {
         // Druckdatei-Download im Konfigurator (Admin → System; false = keine Download-Knöpfe) und Empfehlungsprogramm an/aus
         stlDownload: settings.shop?.stlDownload !== false, empfehlung: empfehlungAktiv(),
         // Sätze für den Abschnitt „Mit formsam Geld verdienen“ der Startseite (nur bei laufendem Programm): Galerie-Entwürfe und Link
-        empfehlungSaetze: empfehlungAktiv() ? { galerie: settings.empfehlung.prozentGalerie, link: settings.empfehlung.prozent } : null,
+        empfehlungSaetze: empfehlungAktiv() ? { galerie: settings.empfehlung.prozentGalerie, link: settings.empfehlung.prozent, linkFuerAlle: settings.empfehlung.linkFuerAlle === true } : null,
       });
     }
     // Desktop-Startseite (ab 701 px, js/startseite-daten.js): nur gepflegte, echte Inhalte — fehlt etwas, fehlt der Teil (die Seite blendet ihn aus)
@@ -6739,33 +6998,55 @@ async function anfrageBearbeiten(req, res) {
     }
 
     // --- Empfehlungsprogramm „Empfehlen & verdienen“ (Abschnitt „Empfehlungsprogramm“ oben, lib/empfehlung.js)
-    // Öffentlich: Code-Prüfung für ?ref — liefert NUR gültig + Anzeigename (eigener Code des angemeldeten Kontos: ungültig, eigener)
+    // Öffentlich: Code-Prüfung für ?ref — liefert NUR gültig + Anzeigename, Rabatt für Bestellende und ob er mit Aktionen gilt (eigener
+    // Code des angemeldeten Kontos: ungültig, eigener). Gültig nur Codes mit persönlichem Link (freigeschaltet oder „Link für alle“).
+    // Ungültige zählen in der Bremse gegen Code-Raten (EMPF_FEHL_*, dann 429).
     const mEmpfCode = p.match(/^\/api\/empfehlung\/([A-Za-z0-9-]{1,40})$/);
     if (req.method === 'GET' && mEmpfCode) {
-      if (forgotLimited(`empf-pruef:${clientIp(req)}`, EMPF_PRUEF_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());
+      const ip = clientIp(req);
+      if (forgotLimited(`empf-pruef:${ip}`, EMPF_PRUEF_IP_MAX, STUNDE_MS) || empfFehlGebremst(ip)) return send(res, 429, GEBREMST());
       const u = empfehlungAktiv() ? teilnehmerMitCode(mEmpfCode[1]) : null;
-      const e = u ? empfehlerVon(u.id) : null;
-      if (!e) return send(res, 200, { ok: true, gueltig: false });
+      const e = u ? empfehlerVon(u.id, { link: true }) : null;
+      if (!e) { empfFehlZaehlen(ip); return send(res, 200, { ok: true, gueltig: false }); }
       if (userFromReq(req)?.id === u.id) return send(res, 200, { ok: true, gueltig: false, eigener: true });
-      return send(res, 200, { ok: true, gueltig: true, code: e.code, alias: e.alias });
+      return send(res, 200, { ok: true, gueltig: true, code: e.code, alias: e.alias, rabatt: e.rabatt, mitAktion: e.mitAktion });
     }
-    // Konto: Abschnitt lesen, Teilnahme starten/beenden, Auszahlung anfordern
+    // Konto: Abschnitt lesen, Teilnahme starten/beenden, den Bedingungen zustimmen, Auszahlung anfordern
     if (p === '/api/auth/empfehlung' || p.startsWith('/api/auth/empfehlung/')) {
       const u = userFromReq(req);
       if (!u) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
       if ((req.method === 'GET' || req.method === 'HEAD') && p === '/api/auth/empfehlung') return send(res, 200, await kontoEmpfehlung(u));
-      const aktion = { '/api/auth/empfehlung/start': 'start', '/api/auth/empfehlung/ende': 'ende', '/api/auth/empfehlung/auszahlung': 'auszahlung' }[p];
+      const aktion = { '/api/auth/empfehlung/start': 'start', '/api/auth/empfehlung/ende': 'ende', '/api/auth/empfehlung/zustimmen': 'zustimmen', '/api/auth/empfehlung/auszahlung': 'auszahlung' }[p];
       if (req.method === 'POST' && aktion) {
         const body = await readJson(req, 16 * 1024);
-        // Pausiert: keine neue Teilnahme — beenden und verdiente Provisionen auszahlen lassen geht weiter (/mitmachen § 5)
+        // Pausiert: keine neue Teilnahme — beenden, zustimmen und verdiente Provisionen auszahlen lassen geht weiter (/mitmachen § 5)
         if (!empfehlungAktiv() && aktion === 'start') return send(res, 409, { ok: false, code: 'aus', error: 'Das Empfehlungsprogramm ist gerade pausiert.' });
         const e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
         if (e?.gesperrt && aktion !== 'ende') return send(res, 403, { ok: false, code: 'gesperrt', error: 'Deine Teilnahme am Empfehlungsprogramm ist gesperrt – schreib mir bitte; Provisionen, die nicht auf dem Verstoß beruhen, zahle ich dir nach Klärung aus.' });
         const ip = clientIp(req), jetzt = new Date().toISOString();
-        if (aktion === 'start' || aktion === 'ende') {
+        if (aktion === 'start' || aktion === 'ende' || aktion === 'zustimmen') {
           if (forgotLimited(`empf-konto:${ip}`, EMPF_KONTO_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());
           if (aktion === 'ende') {
-            if (e?.aktiv) { e.aktiv = false; e.beendetAt = jetzt; await saveUsers(); console.log(`🤝 Empfehlungsprogramm: Konto ${u.id} hat die Teilnahme beendet (Code ${e.code} ungültig)`); }
+            // „Teilnahme beenden“ beendet alles — auch eine Freischaltung (Link und Code gelten sofort nicht mehr)
+            if (e?.aktiv) {
+              e.aktiv = false; e.beendetAt = jetzt;
+              if (e.partner) { e.partner = null; e.partnerBeendet = { at: jetzt, von: 'selbst' }; }
+              await saveUsers();
+              console.log(`🤝 Empfehlungsprogramm: Konto ${u.id} hat die Teilnahme beendet (Code ${e.code} ungültig)`);
+            }
+            return send(res, 200, await kontoEmpfehlung(u));
+          }
+          if (aktion === 'zustimmen') {
+            // Zustimmung zu den Teilnahmebedingungen (Häkchen „gelesen, mindestens 18“) — nötig vor der ersten Auszahlung, etwa nach einer
+            // Freischaltung durch den Inhaber; auch nach dem Ende der Teilnahme (verdiente Provisionen bleiben auszahlbar)
+            if (!e) return send(res, 409, { ok: false, error: 'Du nimmst nicht am Empfehlungsprogramm teil.' });
+            if (body.bedingungen !== true) return send(res, 400, { ok: false, feld: 'bedingungen', error: 'Bitte bestätige, dass du die Teilnahmebedingungen gelesen hast und mindestens 18 Jahre alt bist.' });
+            const neuZu = !e.zustimmungAt || e.bedingungenFassung !== empf.BEDINGUNGEN_FASSUNG;
+            if (neuZu) {
+              e.zustimmungAt = jetzt; e.bedingungenFassung = empf.BEDINGUNGEN_FASSUNG;
+              await saveUsers();
+              console.log(`🤝 Empfehlungsprogramm: Konto ${u.id} hat den Teilnahmebedingungen zugestimmt (Fassung ${empf.BEDINGUNGEN_FASSUNG})`);
+            }
             return send(res, 200, await kontoEmpfehlung(u));
           }
           if (!u.emailVerifiedAt) return send(res, 403, { ok: false, code: 'email', error: 'Bitte bestätige zuerst deine E-Mail-Adresse – den Link findest du in deiner Willkommensmail oder oben über „Link erneut senden“.' });
@@ -6773,10 +7054,15 @@ async function anfrageBearbeiten(req, res) {
           const a = empf.aliasAus(body.alias, { marken: [BRAND] });
           if (a.error) return send(res, 400, { ok: false, feld: 'alias', error: a.error });
           if (e?.aktiv) return send(res, 200, await kontoEmpfehlung(u));   // schon dabei (Doppelklick, zweiter Tab)
-          const alteCodes = [...(Array.isArray(e?.alteCodes) ? e.alteCodes : []), ...(e?.code ? [e.code] : [])].slice(-20);
+          // Neue Teilnahme: nur der Galerie-Teil (partner: null ausdrücklich — so wird sie nach einem Neustart nie „Bestand“); persönlicher
+          // Link nur nach Freischaltung durch den Inhaber oder mit „Link für alle“. Frühere Codes bleiben gesperrt (alteCodes).
+          const alt = { alteCodes: Array.isArray(e?.alteCodes) ? [...e.alteCodes] : [] };
+          if (e?.code) alteCodeDazu(alt, e.code);
           u.empfehlung = {
-            code: empf.neuerCode(empfCodeBelegt, crypto.randomInt), aktiv: true, prozent: empf.eigenerSatz(e?.prozent), beigetretenAt: jetzt,
-            bedingungenFassung: empf.BEDINGUNGEN_FASSUNG, alias: a.alias, gesperrt: false, ...(alteCodes.length ? { alteCodes } : {}),
+            code: neuerEmpfCode(), aktiv: true, prozent: empf.eigenerSatz(e?.prozent), beigetretenAt: jetzt,
+            bedingungenFassung: empf.BEDINGUNGEN_FASSUNG, zustimmungAt: jetzt, alias: a.alias, gesperrt: false, partner: null,
+            ...(alt.alteCodes.length ? { alteCodes: alt.alteCodes } : {}),
+            ...(e?.partnerBeendet && typeof e.partnerBeendet === 'object' ? { partnerBeendet: e.partnerBeendet } : {}),
           };
           await saveUsers();
           console.log(`🤝 Empfehlungsprogramm: Konto ${u.id} nimmt teil (Code ${u.empfehlung.code})`);
@@ -6784,6 +7070,8 @@ async function anfrageBearbeiten(req, res) {
         }
         // Auszahlung anfordern: als Guthaben-Code oder per Überweisung/PayPal (IBAN bzw. Adresse nur in dieser Anforderung)
         if (!e) return send(res, 409, { ok: false, error: 'Du nimmst nicht am Empfehlungsprogramm teil.' });
+        // Auszahlen erst nach der Zustimmung zu den Teilnahmebedingungen (Freischaltung durch den Inhaber gilt sofort, die Zustimmung kommt im Konto)
+        if (!e.zustimmungAt) return send(res, 409, { ok: false, code: 'zustimmung', error: 'Bitte stimm zuerst oben den Teilnahmebedingungen zu – dann kann ich dir etwas auszahlen.' });
         const art = empf.auszahlungsArt(body.art);   // nur eigene Schlüssel — „toString“, „__proto__“ … sind keine Art
         if (!art) return send(res, 400, { ok: false, feld: 'art', error: 'Bitte wähle, wie du dein Geld bekommen möchtest.' });
         const angaben = { art };
@@ -6841,22 +7129,149 @@ async function anfrageBearbeiten(req, res) {
         settings.rev = (settings.rev || 0) + 1;
         await saveSettings();
         if (JSON.stringify(vorher) !== JSON.stringify(neu)) {
-          console.log(`🤝 Empfehlungsprogramm: Einstellungen von ${wer} gespeichert – ${neu.aktiv ? 'an' : 'aus'}, Link ${neu.prozent} %, Galerie ${neu.prozentGalerie} %, Haltefrist ${neu.halteTage} Tage, Auszahlung ab ${money(neu.mindestAuszahlung)}`);
+          console.log(`🤝 Empfehlungsprogramm: Einstellungen von ${wer} gespeichert – ${neu.aktiv ? 'an' : 'aus'}, Link ${neu.prozent} %, Galerie ${neu.prozentGalerie} %, Haltefrist ${neu.halteTage} Tage, Auszahlung ab ${money(neu.mindestAuszahlung)}, Link für alle ${neu.linkFuerAlle ? 'an' : 'aus'}`);
         }
-        return send(res, 200, { ok: true, einstellungen: settings.empfehlung, rev: settings.rev });
+        // „Link für alle“ aus: nicht freigeschaltete Teilnehmende verlieren ihren Link — vorher Bescheid sagen (/mitmachen § 10)
+        const betroffen = vorher.linkFuerAlle === true && neu.linkFuerAlle !== true
+          ? users.filter((u) => u.empfehlung && typeof u.empfehlung === 'object' && u.empfehlung.aktiv === true && !u.empfehlung.partner).length : 0;
+        return send(res, 200, { ok: true, einstellungen: settings.empfehlung, rev: settings.rev,
+          ...(betroffen ? { hinweis: `${betroffen} Teilnehmende ohne Freischaltung haben jetzt keinen persönlichen Link mehr – sag ihnen per Mail Bescheid (/mitmachen § 10).` } : {}) });
+      }
+      // Eingaben der Freischaltung (Freischalten, Ändern) → { w } oder { status, body } — Code eindeutig (codeVergeben, eigene alte Codes
+      // frei), Anzeigename wie bei der Teilnahme, eigener Satz (leer = Standard), Rabatt 0–50 %, „mit Aktion kombinierbar“, Mail ja/nein
+      const partnerEingaben = (body, u) => {
+        const w = {};
+        const fehler = (status, x) => ({ status, body: { ok: false, ...x } });
+        if (body.code !== undefined && body.code !== null && body.code !== '') {
+          const c = empf.codeEigenAus(body.code);
+          if (c.error) return fehler(400, { feld: 'code', error: c.error });
+          const belegt = codeVergeben(c.code, { ausser: u.id });
+          if (belegt) return fehler(409, { feld: 'code', code: 'belegt', error: belegt === 'gutschein' ? `Den Code „${c.code}“ gibt es schon als Gutschein – bitte einen anderen wählen.` : `Den Code „${c.code}“ hatte oder hat schon jemand – ein alter Link soll nie zu jemand anderem führen. Bitte einen anderen wählen.` });
+          w.code = c.code;
+        }
+        if (body.alias !== undefined && body.alias !== null && body.alias !== '') {
+          const a = empf.aliasAus(body.alias, { marken: [BRAND] });
+          if (a.error) return fehler(400, { feld: 'alias', error: a.error });
+          w.alias = a.alias;
+        }
+        if (body.prozent !== undefined) {
+          if (body.prozent === null || body.prozent === '') w.prozent = null;
+          else { try { w.prozent = empf.prozentAus(body.prozent, 'Provision'); } catch (err) { return fehler(400, { feld: 'prozent', error: err.message }); } }
+        }
+        if (body.rabatt !== undefined) {
+          if (body.rabatt === null || body.rabatt === '') w.rabatt = 0;
+          else { try { w.rabatt = empf.rabattAus(body.rabatt); } catch (err) { return fehler(400, { feld: 'rabatt', error: err.message }); } }
+        }
+        if (body.mitAktion !== undefined) {
+          if (typeof body.mitAktion !== 'boolean') return fehler(400, { feld: 'mitAktion', error: 'Mit Aktion kombinierbar: an oder aus (true/false)' });
+          w.mitAktion = body.mitAktion;
+        }
+        if (body.mail !== undefined && typeof body.mail !== 'boolean') return fehler(400, { feld: 'mail', error: 'Mail an die Person senden: an oder aus (true/false)' });
+        return { w };
+      };
+      const teilnehmerAus = (body) => (typeof body.userId === 'string' ? users.find((x) => x.id === body.userId) || null : null);
+      const PROGRAMM_AUS_HINWEIS = 'Das Programm ist gerade aus – Link und Code gelten erst, wenn du es einschaltest. Die Mail kannst du dann über „✉️ Mail senden“ verschicken.';
+      const satzText = (v) => (v === null || v === undefined ? 'Standard' : `${v} %`);
+      // Freischalten (nur Inhaber, NUR_INHABER): persönlicher Link /?ref=CODE und derselbe Code für die Kasse, mit Rabatt für Bestellende —
+      // gilt sofort; die Person stimmt den Bedingungen im Konto zu, bevor sie sich etwas auszahlen lässt. Ohne Teilnahme legt die Freischaltung
+      // sie an (Zustimmung offen), eine beendete lebt mit neuem Code wieder auf (Zustimmung neu), eine aktive behält ihren Code, wenn keiner
+      // angegeben ist. Mail an die Person (Vorgabe an) nur bei laufendem Programm.
+      if (req.method === 'POST' && p === '/api/admin/empfehlung/freischalten') {
+        const body = await readJson(req, 16 * 1024);
+        const u = teilnehmerAus(body);
+        if (!u) return send(res, 404, { ok: false, error: 'Kundenkonto unbekannt' });
+        if (!u.emailVerifiedAt) return send(res, 409, { ok: false, code: 'email', error: 'Die E-Mail-Adresse dieses Kontos ist noch nicht bestätigt – freischalten kann ich erst danach (Bestätigungslink in der Willkommensmail bzw. „Link erneut senden“ im Konto).' });
+        let e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
+        if (e?.gesperrt) return send(res, 409, { ok: false, code: 'gesperrt', error: 'Die Teilnahme ist gesperrt – bitte erst entsperren.' });
+        if (e?.aktiv === true && e.partner) return send(res, 409, { ok: false, code: 'schon', error: 'Schon freigeschaltet – Code, Rabatt und Satz änderst du über „Ändern“.' });
+        const ein = partnerEingaben(body, u);
+        if (ein.status) return send(res, ein.status, ein.body);
+        const { w } = ein;
+        let alias = w.alias || (e?.alias ? String(e.alias) : '');
+        if (!alias) {
+          const a = empf.aliasAus(String(u.name || '').trim().split(/\s+/)[0] || '', { marken: [BRAND] });
+          if (a.error) return send(res, 400, { ok: false, feld: 'alias', error: 'Bitte einen Anzeigenamen angeben – der Vorname des Kontos geht dafür nicht.' });
+          alias = a.alias;
+        }
+        const jetzt = new Date().toISOString(), von = adminVon(req)?.name || '';
+        const vorher = e ? 'aktiv' : 'neu';
+        if (!e) {
+          e = { code: w.code || neuerEmpfCode(), ...(w.code ? { codeEigen: true } : {}), aktiv: true, prozent: w.prozent ?? null, beigetretenAt: jetzt,
+            bedingungenFassung: '', zustimmungAt: null, alias, gesperrt: false, partner: null };
+          u.empfehlung = e;
+        } else {
+          if (e.aktiv !== true) {
+            // beendete Teilnahme: ihr Code galt als ungültig → neuer Code; den Bedingungen stimmt sie neu zu
+            const neuCode = w.code || neuerEmpfCode();
+            if (neuCode !== e.code) alteCodeDazu(e, e.code);
+            e.code = neuCode;
+            if (w.code) e.codeEigen = true; else delete e.codeEigen;
+            e.aktiv = true; e.beigetretenAt = jetzt; delete e.beendetAt; e.zustimmungAt = null; e.bedingungenFassung = '';
+          } else if (w.code) {
+            if (w.code !== e.code) alteCodeDazu(e, e.code);
+            e.code = w.code; e.codeEigen = true;
+          }
+          if (Array.isArray(e.alteCodes)) { e.alteCodes = e.alteCodes.filter((c) => c !== e.code); if (!e.alteCodes.length) delete e.alteCodes; }
+          e.alias = alias;
+          if (w.prozent !== undefined) e.prozent = w.prozent;
+          if (!Object.hasOwn(e, 'zustimmungAt')) e.zustimmungAt = null;
+        }
+        const rabatt = w.rabatt ?? 0;
+        e.partner = { seit: jetzt, von, rabatt, mitAktion: rabatt > 0 ? w.mitAktion === true : false, mailAt: null };
+        delete e.partnerBeendet;   // gilt nur für die letzte beendete Freischaltung (Hinweis im Admin vor einer neuen)
+        await saveUsers();
+        let mail = null, hinweis = '';
+        if (body.mail !== false) {
+          if (empfehlungAktiv()) mail = await partnerMailSenden(u);
+          else hinweis = PROGRAMM_AUS_HINWEIS;
+        } else if (!empfehlungAktiv()) hinweis = PROGRAMM_AUS_HINWEIS;
+        console.log(`🤝 Empfehlungsprogramm: Konto ${u.id} von ${wer} freigeschaltet (${vorher === 'neu' ? 'neue Teilnahme, ' : ''}Code ${e.code}, Rabatt ${rabatt} %, Satz ${satzText(empf.eigenerSatz(e.prozent))}, Mail ${mail ? mail.status : 'aus'})`);
+        return send(res, 200, { ...(await uebersicht()),
+          partner: { userId: u.id, code: e.code, codeAnzeige: empfCodeAnzeige(e), link: empfLink(e.code), rabatt: e.partner.rabatt, mitAktion: e.partner.mitAktion, linkGueltig: empfLinkGilt(u) },
+          mail, ...(hinweis ? { hinweis } : {}) });
+      }
+      // Freischaltung beenden (nur Inhaber): Link und Code gelten sofort nicht mehr — der Code kommt zu den alten (nie neu vergeben), die
+      // Teilnahme bekommt eine neue zufällige Kennung (mit „Link für alle“ wirkt nur diese, ohne Rabatt). Galerie-Teil, Provisionen und
+      // Auszahlungen bleiben.
+      if (req.method === 'POST' && p === '/api/admin/empfehlung/freischaltung-ende') {
+        const body = await readJson(req, 16 * 1024);
+        const u = teilnehmerAus(body);
+        if (!u || !u.empfehlung || typeof u.empfehlung !== 'object') return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
+        const e = u.empfehlung;
+        if (!e.partner) return send(res, 409, { ok: false, code: 'nicht', error: 'Nicht freigeschaltet.' });
+        const bestand = e.partner.bestand === true, alt = e.code, jetzt = new Date().toISOString();
+        alteCodeDazu(e, alt);
+        e.code = neuerEmpfCode(); delete e.codeEigen;
+        e.partner = null; e.partnerBeendet = { at: jetzt, von: adminVon(req)?.name || '' };
+        await saveUsers();
+        console.log(`🤝 Empfehlungsprogramm: Freischaltung von Konto ${u.id} von ${wer} beendet (Code ${alt} ungültig)`);
+        return send(res, 200, { ...(await uebersicht()),
+          ...(bestand ? { hinweis: 'Dieser Link stammte von vor dem 01.12.2026 – sag der Person bitte per Mail Bescheid (/mitmachen § 10).' } : {}) });
+      }
+      // Mail mit Link, Code und Bedingungen (noch einmal) an eine freigeschaltete Person (nur Inhaber)
+      if (req.method === 'POST' && p === '/api/admin/empfehlung/partner-mail') {
+        const body = await readJson(req, 16 * 1024);
+        const u = teilnehmerAus(body);
+        if (!u || !u.empfehlung || typeof u.empfehlung !== 'object') return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
+        const e = u.empfehlung;
+        if (!e.partner || e.aktiv !== true) return send(res, 409, { ok: false, code: 'nicht', error: 'Nicht freigeschaltet.' });
+        if (e.gesperrt) return send(res, 409, { ok: false, code: 'gesperrt', error: 'Die Teilnahme ist gesperrt – Link und Code gelten gerade nicht.' });
+        if (!empfehlungAktiv()) return send(res, 409, { ok: false, code: 'aus', error: 'Das Programm ist aus – die Mail kündigte einen Link an, der gerade nicht gilt.' });
+        const mail = await partnerMailSenden(u);
+        console.log(`🤝 Empfehlungsprogramm: Mail mit Link und Code an Konto ${u.id} von ${wer} (${mail.status})`);
+        return send(res, 200, { ok: true, mail });
       }
       if (req.method === 'POST' && p === '/api/admin/empfehlung/teilnehmer') {
         const body = await readJson(req, 16 * 1024);
-        const u = typeof body.userId === 'string' ? users.find((x) => x.id === body.userId) : null;
+        const u = teilnehmerAus(body);
         if (!u || !u.empfehlung || typeof u.empfehlung !== 'object') return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
-        let prozent;
-        if (body.prozent !== undefined) {
-          if (body.prozent === null || body.prozent === '') prozent = null;
-          else { try { prozent = empf.prozentAus(body.prozent, 'Eigener Satz'); } catch (err) { return send(res, 400, { ok: false, error: err.message }); } }
-        }
+        const e = u.empfehlung;
+        // Eigener Satz, Sperre und die Freischaltung (Code, Rabatt, Aktion, Mail) sind Geld → nur der Inhaber; den Anzeigenamen ändern
+        // (Moderation) darf auch ein Admin
+        const partnerFeld = ['code', 'rabatt', 'mitAktion', 'mail'].some((k) => body[k] !== undefined);
+        if ((body.prozent !== undefined || body.gesperrt !== undefined || partnerFeld) && !inhaber) return send(res, 403, NUR_INHABER_FEHLER);
+        if (partnerFeld && !e.partner) return send(res, 409, { ok: false, code: 'nicht', error: 'Nicht freigeschaltet – erst „Freischalten …“.' });
         if (body.gesperrt !== undefined && typeof body.gesperrt !== 'boolean') return send(res, 400, { ok: false, error: 'Sperre: an oder aus (true/false)' });
-        // Eigener Satz und Sperre sind Geld → nur der Inhaber; den Anzeigenamen ändern (Moderation) darf auch ein Admin
-        if ((body.prozent !== undefined || body.gesperrt !== undefined) && !inhaber) return send(res, 403, NUR_INHABER_FEHLER);
         // Anzeigename ändern (unpassender Name — /mitmachen § 2): dieselbe Prüfung wie bei der Teilnahme
         let alias;
         if (body.alias !== undefined) {
@@ -6864,16 +7279,50 @@ async function anfrageBearbeiten(req, res) {
           if (a.error) return send(res, 400, { ok: false, feld: 'alias', error: a.error });
           alias = a.alias;
         }
-        if (alias !== undefined && alias !== u.empfehlung.alias) { console.log(`🤝 Empfehlungsprogramm: Anzeigename von Teilnehmer ${u.id} von ${wer} geändert`); u.empfehlung.alias = alias; }
-        if (prozent !== undefined && prozent !== empf.eigenerSatz(u.empfehlung.prozent)) console.log(`🤝 Empfehlungsprogramm: eigener Satz von Teilnehmer ${u.id} von ${wer} auf ${prozent === null ? 'Standard' : `${prozent} %`} gesetzt`);
-        if (prozent !== undefined) u.empfehlung.prozent = prozent;
-        if (body.gesperrt !== undefined && body.gesperrt !== (u.empfehlung.gesperrt === true)) {
-          u.empfehlung.gesperrt = body.gesperrt;
-          if (body.gesperrt) u.empfehlung.gesperrtAt = new Date().toISOString(); else delete u.empfehlung.gesperrtAt;
+        let prozent;
+        if (body.prozent !== undefined) {
+          if (body.prozent === null || body.prozent === '') prozent = null;
+          else { try { prozent = empf.prozentAus(body.prozent, 'Eigener Satz'); } catch (err) { return send(res, 400, { ok: false, feld: 'prozent', error: err.message }); } }
+        }
+        let w = {};
+        if (partnerFeld) {
+          const ein = partnerEingaben({ code: body.code, rabatt: body.rabatt, mitAktion: body.mitAktion, mail: body.mail }, u);
+          if (ein.status) return send(res, ein.status, ein.body);
+          w = ein.w;
+        }
+        if (alias !== undefined && alias !== e.alias) { console.log(`🤝 Empfehlungsprogramm: Anzeigename von Teilnehmer ${u.id} von ${wer} geändert`); e.alias = alias; }
+        if (prozent !== undefined && prozent !== empf.eigenerSatz(e.prozent)) console.log(`🤝 Empfehlungsprogramm: eigener Satz von Teilnehmer ${u.id} von ${wer} auf ${satzText(prozent)} gesetzt`);
+        if (prozent !== undefined) e.prozent = prozent;
+        if (body.gesperrt !== undefined && body.gesperrt !== (e.gesperrt === true)) {
+          e.gesperrt = body.gesperrt;
+          if (body.gesperrt) e.gesperrtAt = new Date().toISOString(); else delete e.gesperrtAt;
           console.log(`🤝 Empfehlungsprogramm: Teilnehmer ${u.id} von ${wer} ${body.gesperrt ? 'gesperrt' : 'entsperrt'}`);
         }
+        let codeNeu = false;
+        if (partnerFeld) {
+          const p0 = empf.partnerNorm(e.partner);
+          const aenderung = [];
+          if (w.code && w.code !== e.code) {
+            const alt = e.code;
+            alteCodeDazu(e, alt);
+            e.code = w.code; e.codeEigen = true; codeNeu = true;
+            if (Array.isArray(e.alteCodes)) { e.alteCodes = e.alteCodes.filter((c) => c !== e.code); if (!e.alteCodes.length) delete e.alteCodes; }
+            aenderung.push(`Code ${alt} → ${e.code}`);
+          } else if (w.code) e.codeEigen = true;
+          const rabatt = w.rabatt ?? p0.rabatt;
+          const mitAktion = rabatt > 0 ? (w.mitAktion ?? p0.mitAktion) : false;
+          if (rabatt !== p0.rabatt) aenderung.push(`Rabatt ${p0.rabatt} % → ${rabatt} %`);
+          if (mitAktion !== p0.mitAktion) aenderung.push(`mit Aktion ${mitAktion ? 'kombinierbar' : 'nicht kombinierbar'}`);
+          e.partner = { ...p0, rabatt, mitAktion, ...(aenderung.length ? { geaendertAt: new Date().toISOString(), geaendertVon: adminVon(req)?.name || '' } : {}) };
+          if (aenderung.length) console.log(`🤝 Empfehlungsprogramm: Freischaltung von Teilnehmer ${u.id} von ${wer} geändert (${aenderung.join(', ')})`);
+        }
         await saveUsers();
-        return send(res, 200, await uebersicht());
+        let mail = null, hinweis = '';
+        if (body.mail === true) {
+          if (empfehlungAktiv() && e.aktiv === true && !e.gesperrt) mail = await partnerMailSenden(u, { geaendert: true });
+          else hinweis = empfehlungAktiv() ? 'Keine Mail verschickt – die Teilnahme ist beendet oder gesperrt.' : PROGRAMM_AUS_HINWEIS;
+        }
+        return send(res, 200, { ...(await uebersicht()), ...(mail ? { mail } : {}), ...(hinweis ? { hinweis } : {}), ...(codeNeu ? { partner: { userId: u.id, code: e.code, codeAnzeige: empfCodeAnzeige(e), link: empfLink(e.code), rabatt: e.partner.rabatt, mitAktion: e.partner.mitAktion, linkGueltig: empfLinkGilt(u) } } : {}) });
       }
       if (req.method === 'POST' && p === '/api/admin/empfehlung/anlegen') {
         const body = await readJson(req, 16 * 1024);
@@ -6890,7 +7339,8 @@ async function anfrageBearbeiten(req, res) {
         if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n > 100000 || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return send(res, 400, { ok: false, error: 'Betrag: über 0 €, höchstens zwei Nachkommastellen' });
         const r = await auszahlungAnlegen(userId, { betrag: empf.cent(n), art, notiz: clipText(body.notiz, 300), von: adminVon(req)?.name || '' });
         if (r.error) return send(res, r.status || 409, { ok: false, error: r.error });
-        console.log(`🤝 Empfehlungsprogramm: Auszahlung ${r.auszahlung.id} über ${money(r.auszahlung.betrag)} von ${wer} angelegt (${art})`);
+        // ohne Zustimmung zu den Teilnahmebedingungen (Freischaltung ohne Zustimmung) legt der Inhaber trotzdem an — vermerkt im Protokoll
+        console.log(`🤝 Empfehlungsprogramm: Auszahlung ${r.auszahlung.id} über ${money(r.auszahlung.betrag)} von ${wer} angelegt (${art})${u?.empfehlung && !u.empfehlung.zustimmungAt ? ' – Zustimmung zu den Teilnahmebedingungen offen' : ''}`);
         return send(res, 200, await uebersicht());
       }
       if (req.method === 'POST' && p === '/api/admin/empfehlung/auszahlung') {
@@ -7207,7 +7657,11 @@ async function anfrageBearbeiten(req, res) {
       if (Array.isArray(items) && items.length > MAX_POSITIONEN) return send(res, 400, { ok: false, error: `Höchstens ${MAX_POSITIONEN} verschiedene Designs pro Bestellung – bitte teil deine Bestellung auf.` });
       const sperre = (Array.isArray(items) && positionenFehler(items)) || produktSperre(items) || farbSperre(items);
       if (sperre) return send(res, 400, { ok: false, error: sperre });
-      const t = computeTotals(Array.isArray(items) ? items : [], couponCode, { email });
+      // Empfehlungsprogramm: Partner-Code im Gutscheinfeld — eigener Code nur über das angemeldete Konto erkannt (nicht über die E-Mail:
+      // sonst verriete die Vorschau, welche Adresse zu einem öffentlichen Code gehört); unbekannte Codes zählen in der Bremse
+      const ip = clientIp(req);
+      const t = computeTotals(Array.isArray(items) ? items : [], couponCode, { email, accountId: userFromReq(req)?.id || null, partnerSuche: !empfFehlGebremst(ip) });
+      if (t.codeUnbekannt) empfFehlZaehlen(ip);
       return send(res, 200, {
         ok: true,
         lines: t.lines.map((l) => ({ qty: l.qty, unit: l.unit, off: l.off, line: l.line, parts: l.parts, color: l.color, uvp: l.uvp, aktionProzent: l.aktionProzent, aktionBetrag: l.aktionBetrag, aktionName: l.aktionName, aktionId: l.aktionId })),
@@ -7216,6 +7670,8 @@ async function anfrageBearbeiten(req, res) {
         aktionen: t.aktionen,         // [{ id, name, prozent, ersparnis, produkte, muster }] je Aktion mit betroffener Zeile (Ersparnis absteigend)
         aktion: t.aktion,             // aktionen[0] | null
         shipping: t.shipping, total: t.total,
+        // Zuordnung über einen Partner-Code (auch bei Rabatt 0 oder nicht kombinierbarer Aktion) — nie die Konto-ID der Person
+        empfehlung: t.empfehlung ? { code: t.empfehlung.code, alias: t.empfehlung.alias, rabatt: t.empfehlung.rabatt, mitAktion: t.empfehlung.mitAktion } : null,
       });
     }
     if (req.method === 'POST' && p === '/api/checkout') return await handleCheckout(req, res);
@@ -7241,7 +7697,7 @@ async function anfrageBearbeiten(req, res) {
       if (!data || typeof data !== 'object' || Array.isArray(data)) return send(res, 400, { ok: false, error: 'Ungültige Anfrage' });
       // Vor der Zahlung genau die Prüfungen des Checkouts (Adresse, 1–20 Positionen, Sperren, Vereinbarung, Gutschein, angezeigter
       // Betrag) — sonst wäre bezahlt, die Bestellung aber abgelehnt
-      const k = pruefeKasse(data);
+      const k = pruefeKasse(data, { accountId: userFromReq(req)?.id || null, bremseIp: clientIp(req) });
       if (k.error) return send(res, k.status, { ok: false, error: k.error, ...(k.code ? { code: k.code, total: k.total } : {}), ...(k.lieferzeit ? { lieferzeit: k.lieferzeit } : {}), ...(k.feld ? { feld: k.feld } : {}) });
       if (forgotLimited(`kasse:${clientIp(req)}`, KASSE_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());   // wie /api/checkout
       const t = k.totals;
@@ -7395,7 +7851,16 @@ async function anfrageBearbeiten(req, res) {
         if (patch.pricing !== undefined) pricingNeu = preiseAus(patch.pricing);
         if (patch.colors !== undefined) colorsNeu = farbenAus(patch.colors);
         if (patch.printing !== undefined) printingNeu = druckAus(patch.printing);
-        if (patch.coupons !== undefined) couponsNeu = gutscheineAus(mergeCoupons(settings.coupons, patch.coupons, patch.couponsLoeschen));
+        if (patch.coupons !== undefined) {
+          couponsNeu = gutscheineAus(mergeCoupons(settings.coupons, patch.coupons, patch.couponsLoeschen));
+          // Empfehlungsprogramm: ein NEUER Gutschein-Code darf kein (auch früherer) Empfehlungscode sein — Vergleich ohne Groß/Klein, -, _
+          // und Leerzeichen; bestehende Gutscheine werden nicht neu geprüft
+          const bisher = new Set((settings.coupons || []).map((c) => empf.codeSchluessel(c?.code)));
+          for (const c of couponsNeu) {
+            if (bisher.has(empf.codeSchluessel(c.code)) || !codeVergeben(c.code, { gutscheine: false })) continue;
+            throw httpError(400, `Gutschein „${c.code}“: den Code gibt es schon als Empfehlungscode – bitte einen anderen wählen.`);
+          }
+        }
         if (patch.mail !== undefined) {
           // Passwort-Maske — leer = gespeichertes behalten, null = löschen; dann den zusammengeführten Stand prüfen
           const pm = objAus(patch.mail, 'E-Mail'), prev = settings.mail || {};
@@ -7826,7 +8291,10 @@ async function anfrageBearbeiten(req, res) {
     }
     if (p === '/api/admin/users') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
-      return send(res, 200, { ok: true, users: users.map((u) => ({ id: u.id, name: u.name, email: u.email, createdAt: u.createdAt, address: u.address || null, emailVerifiedAt: u.emailVerifiedAt || null })) });
+      // empfehlung: Kurzfassung für Admin → Kunden (Knopf „Freischalten“ bzw. Badge „Partner“) — Details unter „Empfehlungen“
+      const empfKurz = (e) => (e && typeof e === 'object' ? { aktiv: e.aktiv === true, gesperrt: e.gesperrt === true, partner: e.aktiv === true && !!e.partner, zustimmung: !!e.zustimmungAt,
+        beendetAt: e.beendetAt || null, partnerBeendet: e.partnerBeendet && typeof e.partnerBeendet === 'object' ? e.partnerBeendet : null } : null);
+      return send(res, 200, { ok: true, users: users.map((u) => ({ id: u.id, name: u.name, email: u.email, createdAt: u.createdAt, address: u.address || null, emailVerifiedAt: u.emailVerifiedAt || null, empfehlung: empfKurz(u.empfehlung) })) });
     }
     // Kundenkonto (Admin): Datenauskunft als JSON (Art. 15 DSGVO) bzw. löschen (Bestellungen bleiben, ohne Kontobezug)
     if ((req.method === 'GET' && p === '/api/admin/user-export') || (req.method === 'POST' && p === '/api/admin/user-delete')) {
@@ -8189,7 +8657,8 @@ try {
   loadLists();
   loadUsers();
   loadCaptures();
-  loadAuszahlungen();   // Empfehlungsprogramm: data/auszahlungen.json
+  loadAuszahlungen();   // Empfehlungsprogramm: data/auszahlungen.json (+ Sperren gelöschter Konten, Prüfsummen alter Codes)
+  empfehlungBestandPruefen();   // Empfehlungsprogramm: Teilnahmen von vor den Partner-Links übernehmen (Link bleibt), Felder vervollständigen
   loadGalerie();   // Entwürfe-Galerie (nach Einstellungen und Design-Codes: der Startbestand braucht beide); beschädigt → beiseite, ohne Abbruch
   loadAdmins();   // nach loadSettings: Migration und Abgleich mit settings.adminKeyHash
 } catch (err) {

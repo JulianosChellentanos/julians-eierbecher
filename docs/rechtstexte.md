@@ -204,8 +204,8 @@ Stand: 26.11.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
   Design-Code (entsteht erst beim Absenden und nur mit Häkchen – nur das Öffnen speichert nichts), Eingangszeit; Art. 6 Abs. 1 lit. b bzw. f DSGVO; Zustellung als Mail an dich über den eingestellten Mailserver, keine
   automatische Mail an die Kundin; Anfrageliste bis zur Erledigung, höchstens 12 Monate (der Shop löscht ältere selbst). Erledigte
   Anfragen im Admin löschen, sobald du sie nicht mehr brauchst – so steht es in der Erklärung.
-- **Mitmachen: Galerie und Empfehlungsprogramm** (`/mitmachen`, Stand 29.11.2026, Fassung `BEDINGUNGEN_FASSUNG` in
-  `lib/empfehlung.js` – wird bei der Teilnahme am Konto gespeichert): Teilnahme nur mit bestätigter E-Mail und ab 18, Provision
+- **Mitmachen: Galerie und Empfehlungsprogramm** (`/mitmachen`, Stand 01.12.2026, Fassung `BEDINGUNGEN_FASSUNG` in
+  `lib/empfehlung.js` – wird mit der Zustimmung am Konto gespeichert): Teilnahme nur mit bestätigter E-Mail und ab 18, Provision
   (Satz wie im Konto, Grundlage ohne Versand und vor Guthaben, bei Regelbesteuerung netto), Entstehen nach Versand + Haltefrist
   (Satz, Grundlage und Haltefrist stehen mit dem Abschluss der Bestellung fest – spätere Änderungen gelten nur für neue Bestellungen),
   Entfallen bei Storno/voller Erstattung des Preises der Vasen, Teilerstattung mindert im Verhältnis zum Preis der Vasen (nach Gutschein,
@@ -235,6 +235,31 @@ Stand: 26.11.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
     Grundlage wie beim `?ref`-Link (§ 25 Abs. 2 Nr. 2 TDDDG, siehe oben) – das Risiko ist dasselbe.
   - **Startseite „Mit formsam Geld verdienen“:** erscheint nur bei laufendem Programm, nennt die Sätze aus den Einstellungen und
     weist auf die Kennzeichnung als Werbung hin. Werbeaussage = Provision für Teilnehmer; keine Umwelt- oder Einkommensversprechen.
+  - **Partner-Links und -Codes (Fassung 2026-12-01, `LEGAL_STAND` 01.12.2026):** Provision auf eigene Galerie-Entwürfe für alle
+    Teilnehmenden; persönlicher Link und Code nur nach Freischaltung durch dich (Admin → Empfehlungen/Kunden) – mit dem Schalter
+    „Empfehlungslink für alle“ wieder für alle (dann ohne Rabatt). Freigeschaltete können einen eigenen Code („MIA10“) und einen
+    Rabatt für Bestellende haben (0–50 %, wie ein %-Gutschein auf die Vasen, je Bestellung ein Code, nicht mit Aktionen außer
+    „kombinierbar“). Zustimmung zu den Bedingungen im Konto vor der ersten Auszahlung (§ 2, § 5); Teilnahmen von vor dem 01.12.2026
+    mit aktivem Link behalten ihn (gelten als freigeschaltet mit Rabatt 0 und als zugestimmt). **Offene Punkte – bitte prüfen:**
+    - **AGB § 14 und Partner-Codes:** Die AGB sagen „Bedingungen nenne ich dort, wo ich den Gutschein bekannt gebe“ und „Je Bestellung
+      gilt ein Gutscheincode“. Partner-Codes gibt aber die Partnerin bekannt, nicht der Shop. Die Kasse zeigt die Bedingungen
+      (Rabatt, nur Vasen, ggf. nicht mit Aktion), /mitmachen § 3/§ 6 verpflichtet Partner, den Rabatt nur so zu nennen. Ob AGB § 14
+      dafür einen eigenen Satz braucht („Empfehlungscodes von Partnerinnen und Partnern gelten wie Gutscheine; ihre Bedingungen zeigt
+      die Kasse an“), bitte mit der Rechtsberatung klären – geändert habe ich die AGB nicht.
+    - **§ 10 beim Beenden von Bestand-Freischaltungen:** Wer vor dem 01.12.2026 schon einen Link hatte, behält ihn. Beendest du so eine
+      Freischaltung oder schaltest „Link für alle“ aus, ist das eine Änderung zum Nachteil – nach § 10 vorher per Mail Bescheid sagen
+      (der Admin weist darauf hin). Die neue Fassung gibt dir das Recht, Freischaltungen zu beenden (§ 9); Bestand-Teilnehmende haben
+      ihr nicht neu zugestimmt. Produktiv gab es am 01.12.2026 keine Teilnehmenden.
+    - **Rabatt-Werbung durch Partner (UWG, PAngV):** „10 % Rabatt“ gilt nur auf die Vasen, ohne Versand, ggf. nicht mit Aktionen –
+      Partner müssen das so nennen (§ 6) und als Werbung kennzeichnen. Ob für solche Code-Rabatte Angaben nach § 11 PAngV
+      (niedrigster Preis der letzten 30 Tage) nötig sind, bitte prüfen lassen – die Kasse nennt den Code-Rabatt wie einen Gutschein,
+      ohne Bezugspreis. Werbung der Partner kann dir zugerechnet werden; bei Bedarf Musterformulierungen für Partner bereitstellen.
+    - **Prüfsumme gelöschter Codes:** HMAC-SHA-256 mit einem zufälligen Schlüssel in `data/empfehlung-codes-alt.json`, ohne Namen und
+      Konto; Datenschutz `#empfehlung`/Speicherdauer nennen sie mit lit. f („solange der Shop Empfehlungscodes vergibt“). Kurze Codes
+      sind damit pseudonym, nicht anonym – wer Datei und Schlüssel hat, kann einen geratenen Code prüfen.
+    - **Bremse gegen Code-Raten:** 60 ungültige Codes je IP/Stunde (dazu je IPv6-/48 und insgesamt). Hinter einem Mobilfunk-NAT teilen
+      sich viele Handys eine IP – gültige Codes zählen nie, Gutscheine wirken weiter; bei Beschwerden Grenze in `server.js`
+      (`EMPF_FEHL_IP_MAX`) anheben.
 - **Datenschutz – Empfehlungsprogramm und Galerie** (Abschnitte `#empfehlung`, `#galerie`, dazu „Speicherung in deinem Browser“,
   Speicherdauer, Empfänger): Teilnahmedaten am Konto (solange das Konto besteht), Zuordnung und Provision an der Bestellung (so lange
   wie die Bestellung; nach dem Löschen des Kontos nur mit interner Kennung und Code, ggf. mit Sperrvermerk; Kontoinhaber und

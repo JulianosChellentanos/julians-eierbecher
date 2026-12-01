@@ -61,6 +61,12 @@ console.log('\n— Regeln ohne Server');
   const t = G.teilenSeite(e, { base: BASE, bild: `${BASE}/x.jpg`, ref: 'ANNA234' });
   check(t.includes('location.replace("/?entwurf=ABCDEFGH&ref=ANNA234")') && G.teilenSeite(e, { base: BASE, bild: 'x', ref: 'x"><b' }).includes('location.replace("/?entwurf=ABCDEFGH")'),
     'Teilen-Seite: Weiterleitung mit &ref=CODE, ungültiger Code wird nicht angehängt');
+  // Partner-Codes (eigene Codes des Inhabers): 4–20 Zeichen A–Z/0–9 wie lib/empfehlung.js codeNorm
+  const codes = ['ANNA', 'MIA10', 'SOMMERMIA2026', 'X'.repeat(20)], falsch = ['ABC', 'X'.repeat(21), 'mia10', 'MIA_10', 'MIA-10'];
+  check(codes.every((c) => G.galerieOeffentlich(e, { ref: c }).ref === c && G.teilenSeite(e, { base: BASE, bild: 'x', ref: c }).includes(`location.replace("/?entwurf=ABCDEFGH&ref=${c}")`)
+    && G.erstellerSeite({ kennung: 'QRSTUVWX', name: 'A', anzahl: 1 }, { base: BASE, bild: 'x', ref: c }).includes(`location.replace("/?von=QRSTUVWX&ref=${c}")`))
+    && falsch.every((c) => !('ref' in G.galerieOeffentlich(e, { ref: c })) && G.teilenSeite(e, { base: BASE, bild: 'x', ref: c }).includes('location.replace("/?entwurf=ABCDEFGH")')),
+  'Partner-Codes mit 4, 5, 13 und 20 Zeichen in API, Teilen- und Ersteller-Seite; 3/21 Zeichen, klein, _ und - (keine Normalform) nicht', codes.map((c) => G.galerieOeffentlich(e, { ref: c }).ref));
   const v = G.erstellerSeite({ kennung: 'QRSTUVWX', name: 'Anna <b>', anzahl: 2 }, { base: BASE, bild: `${BASE}/x.jpg`, ref: 'ANNA234' });
   check(v.includes('<title>Entwürfe von Anna &lt;b&gt; | formsam</title>') && v.includes('content="2 Vasen von Anna &lt;b&gt;') && v.includes(`<link rel="canonical" href="${BASE}/von/QRSTUVWX">`)
     && v.includes('location.replace("/?von=QRSTUVWX&ref=ANNA234")') && v.includes('noindex') && !v.includes('<b>'), 'Ersteller-Seite: Titel, Beschreibung, Canonical, Weiterleitung mit ref, maskiert');
@@ -136,7 +142,8 @@ const SETTINGS = (smtpPort) => ({
   adminKey: ADMIN, wartung: { aktiv: false }, company: FIRMA, shop: { lieferzeit: '5–8 Werktage', liefergebiet: 'Deutschland' }, colors: FARBEN,
   legal: { hoster: 'Probe-Hosting GmbH, Serverweg 1, 10115 Berlin', serverOrt: 'Berlin (Deutschland)', avVertrag: true, mailVersand: 'eigen' },
   paypal: { enabled: false, sandbox: true, clientId: '', secret: '' },
-  empfehlung: { aktiv: true, prozent: 10, prozentGalerie: 20, halteTage: 0, mindestAuszahlung: 1 },
+  // Bestand der Abläufe: „Empfehlungslink für alle“ an (wie vor den Partner-Links); die Vorgabe aus prüft der Block „Zwei Stufen“
+  empfehlung: { aktiv: true, prozent: 10, prozentGalerie: 20, halteTage: 0, mindestAuszahlung: 1, linkFuerAlle: true },
   mail: { enabled: true, host: '127.0.0.1', port: smtpPort, secure: 'none', user: 'shop', pass: 'pw', from: 'shop@formsam.example', fromName: 'formsam',
     replyTo: 'hallo@formsam.example', adminTo: 'admin@formsam.example', adminCopy: true, autoStatusMails: false, publicUrl: BASE },
 });
@@ -220,10 +227,12 @@ async function main() {
 
   console.log('\n— Startseite, Sitemap, Service Worker');
   let r = await req('GET', '/api/pricing');
-  check(r.json?.empfehlung === true && r.json.empfehlungSaetze?.galerie === 20 && r.json.empfehlungSaetze?.link === 10, '/api/pricing: Sätze für „Mit formsam Geld verdienen“', r.json?.empfehlungSaetze);
+  check(r.json?.empfehlung === true && r.json.empfehlungSaetze?.galerie === 20 && r.json.empfehlungSaetze?.link === 10 && r.json.empfehlungSaetze?.linkFuerAlle === true,
+    '/api/pricing: Sätze für „Mit formsam Geld verdienen“ (mit linkFuerAlle)', r.json?.empfehlungSaetze);
   r = await req('GET', '/');
-  check(/<section id="geld-verdienen" class="steps-band geld-band"[^>]*hidden>/.test(r.text) && r.text.includes('Mit <span class="nm">formsam</span> Geld verdienen.')
-    && r.text.includes('Entwurf einreichen oder Link teilen') && r.text.includes('href="/mitmachen"') && /als Werbung/.test(r.text)
+  // Texte des Abschnitts prüft test-empfehlung-ui (Partner-Links: Entwürfe- bzw. Link-Fassung) — hier nur Bestand: Abschnitt, hidden, Reihenfolge
+  check(/<section id="geld-verdienen" class="[^"]*geld-band[^"]*"[^>]*hidden>/.test(r.text) && /Geld verdienen/.test(r.text)
+    && r.text.includes('href="/mitmachen"') && /als Werbung/.test(r.text)
     && r.text.indexOf('id="entwuerfe"') < r.text.indexOf('id="geld-verdienen"') && r.text.indexOf('id="geld-verdienen"') < r.text.indexOf('id="story"'),
   'Startseite: Abschnitt „Mit formsam Geld verdienen“ (bis zum Laden verborgen) nach den Entwürfen, vor der Story, mit Werbe-Hinweis und /mitmachen');
   const locs = [...(await req('GET', '/sitemap.xml')).text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(BASE, ''));
@@ -385,6 +394,49 @@ async function main() {
   r = await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: A.id, gesperrt: true });
   check(refAus((await req('GET', `/e/${eA.id}`)).text) === `/?entwurf=${eA.id}`, 'gesperrte Teilnehmerin: Teilen-Link ohne Code');
   await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: A.id, gesperrt: false });
+
+  console.log('\n— Zwei Stufen (Vorgabe): Link und Code nur nach Freischaltung durch den Inhaber');
+  r = await admin('POST', '/api/admin/empfehlung/einstellungen', { einstellungen: { linkFuerAlle: false } });
+  check(r.status === 200 && r.json.einstellungen.linkFuerAlle === false && (await req('GET', '/api/pricing')).json?.empfehlungSaetze?.linkFuerAlle === false, '„Empfehlungslink für alle“ aus (Vorgabe)');
+  r = await als(C)('POST', '/api/auth/empfehlung/start', { alias: 'Cora', bedingungen: true }, { 'x-forwarded-for': neueIp() });
+  check(r.status === 200 && r.json.teilnahme?.aktiv === true && r.json.teilnahme.linkOk === false && r.json.teilnahme.code === null && r.json.teilnahme.link === null, 'Cora macht mit: Konto ohne Link und Code (nur Galerie-Teil)', r.json?.teilnahme);
+  check(refAus((await req('GET', `/e/${eC.id}`)).text) === `/?entwurf=${eC.id}` && refAus((await req('GET', `/von/${kC}`)).text) === `/?von=${kC}` && !('ref' in (await req('GET', `/api/galerie/${eC.id}`)).json.eintrag)
+    && !('ref' in ((await req('GET', `/api/galerie?ersteller=${kC}`)).json?.ersteller || {})) && (await als(C)('GET', '/api/galerie/meine')).json?.empfehlung === false,
+  'ohne Freischaltung: Teilen-Link, Ersteller-Seite, Einzelabruf und ?ersteller= ohne ref; Konto ohne Hinweis auf den Link');
+  check(refAus((await req('GET', `/e/${eA.id}`)).text) === `/?entwurf=${eA.id}` && (await req('GET', `/api/empfehlung/${codeA}`)).json?.gueltig === false, 'Anna (Teilnahme von vorhin, nicht freigeschaltet): Code gilt nicht mehr als Link');
+  const bC = await bestellung([position((await req('GET', `/api/galerie/${eC.id}`)).json.eintrag)]);
+  o = order(bC.orderId);
+  check(!o.empfehlung && o.provisionen?.length === 1 && o.provisionen[0].art === 'galerie' && o.provisionen[0].userId === C.id && o.provisionen[0].prozent === 20, 'Galerie-Provision bleibt ohne Freischaltung (20 % an Cora)', o.provisionen);
+  for (const [pfad, body, was] of [['/api/admin/empfehlung/freischalten', { userId: C.id, code: 'CORA10' }, 'freischalten'], ['/api/admin/empfehlung/freischaltung-ende', { userId: C.id }, 'Freischaltung beenden'],
+    ['/api/admin/empfehlung/partner-mail', { userId: C.id }, 'Mail senden'], ['/api/admin/empfehlung/teilnehmer', { userId: C.id, rabatt: 5 }, 'Rabatt'],
+    ['/api/admin/empfehlung/teilnehmer', { userId: C.id, code: 'CORA10' }, 'Code'], ['/api/admin/empfehlung/teilnehmer', { userId: C.id, mitAktion: true }, 'mit Aktion'],
+    ['/api/admin/empfehlung/teilnehmer', { userId: C.id, mail: true }, 'Mail'], ['/api/admin/empfehlung/einstellungen', { einstellungen: { linkFuerAlle: true } }, 'Link für alle']]) {
+    r = await MIA('POST', pfad, body);
+    check(r.status === 403 && r.json?.code === 'rolle', `Rolle admin: ${was} → 403`, [r.status, r.json]);
+  }
+  check(!lies('users.json').users.find((u) => u.id === C.id).empfehlung.partner && lies('settings.json').empfehlung.linkFuerAlle === false, 'nichts davon gespeichert');
+  r = await admin('POST', '/api/admin/empfehlung/freischalten', { userId: C.id, code: 'cora-10', rabatt: 10, mail: false });
+  check(r.status === 200 && r.json.partner?.code === 'CORA10' && await imLog(new RegExp(`Konto ${C.id} von „Inhaber“ freigeschaltet \\(Code CORA10, Rabatt 10 %`)), 'Inhaber schaltet Cora frei (eigener Code CORA10, Rabatt 10 %), Protokoll nennt ihn', r.json?.partner);
+  r = await admin('POST', '/api/admin/empfehlung/freischalten', { userId: A.id, code: 'anna', mail: false });
+  check(r.status === 200 && r.json.partner?.code === 'ANNA' && r.json.partner.codeAnzeige === 'ANNA', 'Anna freigeschaltet mit dem 4-Zeichen-Code ANNA (ihr bisheriger Code kommt zu den alten)', r.json?.partner);
+  check(refAus((await req('GET', `/e/${eC.id}`)).text) === `/?entwurf=${eC.id}&ref=CORA10` && refAus((await req('GET', `/von/${kC}`)).text) === `/?von=${kC}&ref=CORA10`
+    && (await req('GET', `/api/galerie/${eC.id}`)).json.eintrag.ref === 'CORA10' && (await req('GET', `/api/galerie?ersteller=${kC}`)).json.ersteller.ref === 'CORA10'
+    && (await als(C)('GET', '/api/galerie/meine')).json?.empfehlung === true && refAus((await req('GET', `/e/${eA.id}`)).text) === `/?entwurf=${eA.id}&ref=ANNA`,
+  'nach der Freischaltung: ref=CORA10 bzw. ref=ANNA in Teilen-Link, Ersteller-Seite und API');
+  check(refAus((await req('GET', `/e/${eA.id}?ref=cora-10`)).text) === `/?entwurf=${eA.id}&ref=CORA10` && refAus((await req('GET', `/e/${eA.id}?ref=${codeA}`)).text) === `/?entwurf=${eA.id}&ref=ANNA`,
+    '?ref einer anderen Partnerin geht vor (auch klein mit Strich); Annas alter Code fällt auf ihren neuen zurück');
+  const tC = (await MIA('GET', '/api/admin/empfehlung')).json?.teilnehmer?.find((t) => t.userId === C.id);
+  r = await MIA('POST', '/api/admin/empfehlung/teilnehmer', { userId: C.id, alias: 'Cora C.' });
+  check(tC?.partner?.rabatt === 10 && tC.codeAnzeige === 'CORA10' && tC.linkGueltig === true && r.status === 200 && (await req('GET', '/api/empfehlung/CORA10')).json?.alias === 'Cora C.',
+    'Rolle admin sieht die Freischaltung und darf den Anzeigenamen ändern', tC?.partner);
+  // Bremse gegen Code-Raten über ?ref an Teilen-Seiten: nach 60 ungültigen wird ?ref nicht mehr geprüft (gültig = ungültig)
+  const ipRaten = '203.0.113.201';
+  for (let i = 0; i < 60; i++) await req('GET', `/e/${eC.id}?ref=RATE${String(i).padStart(3, '0')}`, undefined, { 'x-forwarded-for': ipRaten });
+  const gebremst = refAus((await req('GET', `/e/${eA.id}?ref=CORA10`, undefined, { 'x-forwarded-for': ipRaten })).text);
+  const andere = refAus((await req('GET', `/e/${eA.id}?ref=CORA10`, undefined, { 'x-forwarded-for': neueIp() })).text);
+  check(gebremst === `/?entwurf=${eA.id}&ref=ANNA` && andere === `/?entwurf=${eA.id}&ref=CORA10` && (await req('GET', '/api/empfehlung/CORA10', undefined, { 'x-forwarded-for': ipRaten })).status === 429,
+    '61. Versuch von derselben IP: ?ref=CORA10 wird nicht mehr geprüft (Erstellerin gilt), Prüfroute 429; andere IP unverändert', [gebremst, andere]);
+  await admin('POST', '/api/admin/empfehlung/einstellungen', { einstellungen: { linkFuerAlle: true } });
 
   console.log('\n— Zugangsdaten nur mit frischer Inhaber-Sitzung');
   r = await req('POST', '/api/admin/anmelden', { email: 'chefin@formsam.example', passwort: ADMIN }, { 'x-forwarded-for': neueIp() });

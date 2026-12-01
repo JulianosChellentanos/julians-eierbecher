@@ -213,6 +213,24 @@ function vorlagen() {
   check(dst('2026-10-20T22:30:00Z') === 'Mittwoch, 4. November 2026' && dst('2026-10-20T23:30:00Z') === 'Mittwoch, 4. November 2026', 'Zahlungsfrist in Kalendertagen: Bestellung kurz nach Mitternacht vor dem Ende der Sommerzeit → 4.11.', [dst('2026-10-20T22:30:00Z'), dst('2026-10-20T23:30:00Z')]);
   check(!/storniere/.test(zf.text) && /Zahlungsfrist läuft noch/.test(zf.text) && !/storniere/.test(zc.text), 'Frühe Zahlungserinnerung (Zahlungsfrist läuft noch): keine Stornoankündigung (AGB § 8: erst nach Erinnerung mit Nachfrist)');
   check(!/OVJU/i.test(Object.values({ b, sk, sg, rk, s1, ze }).map((m) => m.text + m.html + m.subject).join('')), 'Marke: kein „OVJU“');
+  // Empfehlungsprogramm: Freischaltung als Partnerin (Link, Code, Rabatt, Sätze, Haltefrist, Mindestbetrag, Zustimmung, Bedingungen)
+  const fs = (o = {}) => T.empfehlungFreigeschaltet({ user: { name: 'Dr. Mia <b>Muster</b>', email: 'mia@example.com' }, alias: 'Mia <i>', code: 'MIA10', codeAnzeige: 'MIA10',
+    link: `${BASE}/?ref=MIA10`, rabatt: 10, mitAktion: false, satzLink: 12.5, satzGalerie: 15, halteTage: 30, mindestAuszahlung: 25, zustimmungOffen: true, settings: SET, baseUrl: BASE, ...o });
+  const f1 = fs(), t1 = nb(f1.text);
+  check(f1.subject === 'Dein persönlicher Empfehlungslink bei formsam' && t1.startsWith('Hallo Mia,') && /ich habe dich für „Empfehlen & verdienen“ freigeschaltet/.test(t1)
+    && t1.includes(`Dein Link: ${BASE}/?ref=MIA10`) && t1.includes('Dein Code: MIA10') && /bekommt 10 % Rabatt auf den Preis der Vasen \(ohne Versand\); nicht zusammen mit einer laufenden Aktion/.test(t1)
+    && /Du bekommst 12,5 % vom Preis der Vasen jeder Bestellung über deinen Link oder Code \(nach dem Rabatt\) und 15 % für jede bestellte Vase deiner Galerie-Entwürfe/.test(t1)
+    && /30 Tage nach dem Versand/.test(t1) && /ab 25,00 €/.test(t1) && /Bevor ich dir etwas auszahlen kann/.test(t1) && t1.includes(`${BASE}/mitmachen`) && /„Anzeige“/.test(t1)
+    && t1.includes(`Zu meinem Konto: ${BASE}/?konto`) && /Viele Grüße/.test(t1) && !/undefined|NaN|null/.test(f1.text + f1.html),
+  'Freischaltung: Ich-Form, Link, Code, Rabatt (nicht mit Aktion), beide Sätze, Haltefrist, Mindestbetrag, Zustimmung, /mitmachen, Werbung, Konto-Knopf', t1.slice(0, 700));
+  check(f1.html.includes('Mia &lt;i&gt;') && !f1.html.includes('<i>') && !f1.html.includes('<b>Muster') && f1.html.includes(`href="${BASE}/?ref=MIA10"`) && f1.html.includes(`href="${BASE}/mitmachen"`),
+    'Freischaltung: Eingaben maskiert (Anzeigename, Name), Links im HTML');
+  const f0 = nb(fs({ rabatt: 0, halteTage: 0, zustimmungOffen: false, mitAktion: true }).text);
+  check(/wird dir zugeordnet – am Preis ändert das für die Bestellenden nichts/.test(f0) && !/Rabatt auf den Preis/.test(f0) && !/\(nach dem Rabatt\)/.test(f0)
+    && /sobald die Bestellung bezahlt und versendet ist/.test(f0) && !/Bevor ich dir etwas auszahlen kann/.test(f0), 'Rabatt 0: nur Zuordnung; Haltefrist 0: „sobald … bezahlt und versendet“; Zustimmung erledigt → kein Satz', f0.slice(0, 500));
+  check(!/nicht zusammen mit einer laufenden Aktion/.test(nb(fs({ mitAktion: true }).text)) && /1 Tag nach dem Versand/.test(nb(fs({ halteTage: 1 }).text)), 'mit Aktion kombinierbar: kein Aktions-Satz; 1 Tag (Einzahl)');
+  const fg = fs({ geaendert: true, code: 'MIA20', codeAnzeige: 'MIA20', link: `${BASE}/?ref=MIA20` });
+  check(fg.subject === 'Deine Empfehlungsangaben bei formsam haben sich geändert' && /ich habe deine Angaben für „Empfehlen & verdienen“ geändert/.test(fg.text) && fg.text.includes('Dein Code: MIA20'), 'geändert: eigener Betreff und Einleitung', fg.subject);
 }
 
 // ---------------------------------------------------------------------------
