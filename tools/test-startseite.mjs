@@ -222,7 +222,17 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
     'Jost selbst gehostet (woff2, < 40 KB) mit Lizenztext');
   check(!/fonts\.googleapis|fonts\.gstatic|cdn\./i.test(html + ss + lies('public/css/startseite-szenen.css')), 'keine fremden Schrift- oder CDN-Adressen');
   check(/font-family: 'Jost'[\s\S]*font-weight: 300 500/.test(ss) && /--ss-breite: 1360px/.test(ss) && /--ss-knopf: 52px/.test(ss) && /:focus-visible/.test(ss) && /prefers-reduced-motion/.test(ss), 'Designsystem: Jost 300–500, Raster 1360 px, Knöpfe 52 px, Fokus, reduzierte Bewegung');
-  check(/const VERSION = 'formsam-v6'/.test(sw) && /SWR_IMAGE_PREFIXES = \[[^\]]*'\/img\/startseite\/'/.test(sw), 'Service Worker: VERSION v6 (Deko unter gleichem Namen neu gezeichnet), /img/startseite/ stale-while-revalidate');
+  check(/const VERSION = 'formsam-v7'/.test(sw) && /SWR_IMAGE_PREFIXES = \[[^\]]*'\/img\/startseite\/'/.test(sw), 'Service Worker: VERSION v7 (Handy im neuen Design), /img/startseite/ stale-while-revalidate');
+  {
+    // Offline-Seite im neuen Design: Jost aus /fonts, Farben der Startseite, 2-px-Ecken, 52-px-Knopf in Tinte, immer hell, ohne Ausrufezeichen
+    const off = (sw.match(/const OFFLINE_HTML = `([\s\S]*?)`;/) || [])[1] || '';
+    check(/@font-face\{font-family:'Jost';src:url\('\/fonts\/jost-latin\.woff2'\)/.test(off) && /background:#f6f3ee/.test(off) && /color:#1c1b19/.test(off)
+      && /border-radius:2px/.test(off) && /min-height:52px/.test(off) && /background:#1c1b19/.test(off) && /fill:#c86f4a/.test(off),
+      'Offline-Seite im Design der Startseite (Jost, #f6f3ee/#1c1b19, 2 px, Knopf 52 px in Tinte, Bildzeichen Terrakotta)');
+    check(/color-scheme:light/.test(off) && !/prefers-color-scheme/.test(off) && !/999px/.test(off) && !/Georgia|Fraunces/.test(off)
+      && !/!</.test(off.replace(/<!doctype/i, '')) && /Du bist offline/.test(off) && /Erneut versuchen/.test(off),
+      'Offline-Seite immer hell, ohne Pillen-Knopf und Serifenschrift, ohne Ausrufezeichen');
+  }
   // Kontraste der Text-Tokens (≥ 4,5:1)
   const lum = (h) => { const c = [0, 2, 4].map((i) => parseInt(h.slice(1).slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const k = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
@@ -302,6 +312,8 @@ console.log('\n— Handy-Gerüst (bis 700 px): Token, Leiste, Kopf, Menü-Blatt,
   check(/matchMedia\('\(max-width: 700px\)'\)/.test(kw) && /classList\.contains\('konf-stuck'\)/.test(kw) && /classList\.toggle\('ss-kopf-weg', neu\)/.test(kw) && /new Event\('ss:kopf'\)/.test(kw)
     && /body\.ss\.ss-kopf-weg \{ --ss-kopf-oben: 0px; \}/.test(block) && /body\.ss\.ss-kopf-weg \.ss-kopf \{ transform: translateY\(-100%\); visibility: hidden;/.test(block),
   'Kopf gleitet im angedockten Konfigurator weg (nur bis 700 px, nicht bei offenem Menü/Suche), dann unsichtbar und --ss-kopf-oben 0; meldet ss:kopf');
+  check(/classList\.contains\('m-konf-out'\)/.test(kw) && /b\.classList\.toggle\('m-konf-out'/.test(lies('public/js/ss-handy-konfigurator.js')),
+    'Kopf kommt unterhalb des Konfigurators zurück (body.m-konf-out, gesetzt von ss-handy-konfigurator.js) — konf-stuck bleibt dort stehen');
   // Hero: Szene statisch = js/ss-bilder.js buehne(SZENEN.hero) mit den Deko-Werten aus dekoLage
   const B = await import(path.join(ROOT, 'public/js/ss-bilder.js'));
   const pz = (v) => `${(v * 100).toFixed(2)}%`;
@@ -321,6 +333,13 @@ console.log('\n— Handy-Gerüst (bis 700 px): Token, Leiste, Kopf, Menü-Blatt,
   check(/body\.ss \.ss-fuss-spalten \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/.test(block) && /li > :is\(a, button, \[data-kontakt-mail\]\) \{[^}]*min-height: var\(--ss-ziel\);/.test(block)
     && /body\.ss \.ss-fuss \{ padding-block: 40px calc\(24px \+ var\(--ss-unten-h, 0px\) \+ env\(safe-area-inset-bottom, 0px\)\); \}/.test(block),
   'Fuß am Handy: zwei Spalten, Zeilen ≥ 44 px, unten Platz für die feste Leiste (--ss-unten-h) und die Safe-Area');
+  check(/body\.ss \.ss-fuss-spalten li > a:has\(\.ss-bald\) \{ flex-wrap: wrap;[^}]*overflow-wrap: normal;/.test(block) && /body\.ss \.ss-fuss-spalten \.ss-bald \{ margin-left: 0; white-space: nowrap; \}/.test(block),
+    'Fuß am Handy: „Uhren“ und „Coming soon“ werden nicht mitten im Wort getrennt (320 px), der Hinweis rückt ganz in die nächste Zeile');
+  check(/body\.ss \.ss-hero-meta \{ flex-wrap: wrap; gap: 4px 25px;[^}]*clip-path: inset\(-24px 0 -24px 0\); \}/.test(block)
+    && /body\.ss \.ss-hero-meta > span:not\(\[hidden\]\) \+ span::before \{ position: absolute; left: -13px;/.test(block)
+    && /body\.ss \.ss-hero-meta \.ss-b-hero-preis a \{ display: inline-block; padding-block: 14px; margin-block: -14px; \}/.test(block) && !/body\.ss \.ss-hero-meta a \{/.test(block),
+    'Hero-Zeile am Handy: umbrochen beginnt keine Zeile mit dem Trennstrich; der 44-px-Treffer gilt nur „Versand“, nicht der Bewertungszeile (sonst kein Abstand zu den Sternen)');
+  check(/body\.ss \.ss-unsichtbar \{ font-family: var\(--ss-inter\); \}/.test(block), 'Unsichtbare Überschriften am Handy ohne Serifenschrift — Fraunces wird dort nicht geladen');
   check(/<picture><source srcset="data:image\/gif;base64,[A-Za-z0-9+/=]+"><img class="hero-fallback" src="\/img\/studio\/fdm-collection\.webp"/.test(html),
     'altes Hero-Bild (190 KB, ausgeblendeter Abschnitt) lädt auf keiner Breite (Platzhalter-Quelle ohne media)');
 }

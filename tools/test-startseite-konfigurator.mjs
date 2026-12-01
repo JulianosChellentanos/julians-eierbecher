@@ -204,6 +204,11 @@ console.log('\n— Handy: Konfigurator, Preis- und Gestalten-Leiste, Dialoge (Te
     && /height:calc\(env\(safe-area-inset-top, 0px\) \+ var\(--stage-h-stuck\)\)/.test(hk) && /return h \+ leiste\.offsetHeight;/.test(hk)
     && /export function activateTab\(key, dir, byUser = false, \{ springen = true \} = \{\}\)/.test(mob),
   '„Weiter“: Reiterwechsel ohne eigenen Sprung, EIN Ziel 12 px unter den angedockten Reitern (Zielwert: Safe-Area + --stage-h-stuck + Reiter), Nachkontrolle nach 0,6 s');
+  check(/function weiterZiel\(oben\)/.test(hk) && /const angedockt = unten < -48 \|\| \(document\.body\.classList\.contains\('konf-stuck'\) && unten <= -20\);/.test(hk)
+    && /return angedockt \? yA : Math\.max\(0, Math\.round\(oben - reiterVollUnten\(\) - 12\)\);/.test(hk) && /height:var\(--stage-h-full\)/.test(hk)
+    && /return kopfHoehe\(\) \+ h \+ tabs\.offsetHeight;/.test(hk) && /c \? weiterZiel\(c\.getBoundingClientRect\(\)\.top \+ scrollY\) : null/.test(hk)
+    && /const stuck = bottom < -48 \? true : bottom > -20 \? false : was;/.test(mob),
+  '„Weiter“ rechnet nur dann mit den angedockten Reitern, wenn die Bühne beim Ziel auch andockt (Schwellen von mobile.js: −48/−20 px) — sonst unter Kopf + voller Bühne + Reitern (320 × 568)');
   check(/panel\.insertBefore\(det, panel\.querySelector\(':scope > \.m-angebot, :scope > \.m-reset-row'\)\)/.test(hk) && /Für Trockenblumen · i\. d\. R\. wasserfest/.test(hk)
     && /note\.hidden = false;/.test(hk) && /\.panel > \.ss-ka-hinweis \{ order: 1; \}/.test(block) && /\.panel > \.angebot-zeile \{ order: 2;/.test(block)
     && /\.panel > \.m-reset-row \{ order: 3;/.test(block) && /\.panel > \.draft-note \{ order: 4; \}/.test(block),
@@ -221,6 +226,9 @@ console.log('\n— Handy: Konfigurator, Preis- und Gestalten-Leiste, Dialoge (Te
     && /<button class="mb-dl" id="mb-download" title="Druckdatei \(STL\) herunterladen" aria-label="Druckdatei herunterladen"><svg class="ss-i"/.test(bar)
     && /<button class="mb-cart" id="mb-cart">In den Warenkorb<\/button>/.test(bar) && !/\p{Extended_Pictographic}/u.test(bar.replace(/<!--[\s\S]*?-->/g, '')),
   'Preisleiste: Code und Download als benannte Linien-Icons, Kaufknopf ohne Emoji/Pfeil');
+  check(/\.mobile-bar \.mb-price small \.aktion-countdown \{ font: inherit; white-space: nowrap; \}/.test(block) && /\.mobile-bar \.mb-price small \.aktion-badge \{ display: none; \}/.test(block)
+    && /\.mobile-bar:has\(#mb-price\.aktion\) \.mb-cart \{ width: min-content; min-width: 104px; white-space: normal;/.test(block),
+  'Preisleiste mit Aktion: Countdown in der Schrift der Leiste und am Stück, kein Badge (wie früher am Handy), Kaufknopf zweizeilig — 99 statt 137 px hoch');
   check(/body\.ss \.mobile-bar \{\s*display: flex;[^}]*border-top: 1px solid var\(--ss-linie\); border-radius: 0; background: #fff; box-shadow: none;/.test(block)
     && /\.mb-cart \{[^}]*height: 48px;[^}]*text-overflow: clip; white-space: nowrap;/.test(block) && /\.mb-ref \{[^}]*white-space: normal; overflow: visible; text-overflow: clip;/.test(block)
     && !/text-overflow: ellipsis/.test(block) && /\.mb-ship a::after \{[^}]*top: -14px; bottom: -16px;/.test(block)

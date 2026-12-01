@@ -114,7 +114,7 @@ console.log('\n— Startseite (index.html, ss-designs.js, ss-suche.js, CSS, Admi
   const an = lies('public/js/anfrage.js');
   check(/anlass === 'uhren' \? 'uhren'/.test(an) && /#uhren-bescheid/.test(an) && /codeHolen = codeFest \|\| a === 'uhren' \? null/.test(an), 'Anfrageformular: Anlass „uhren“ über #uhren-bescheid, ohne Design-Code');
   const sw = lies('public/sw.js');
-  check(/PAGE_PATHS = \[[^\]]*'\/uhren', '\/faq'\]/.test(sw) && /const VERSION = 'formsam-v6'/.test(sw), 'Service Worker: /uhren und /faq wie Rechtsseiten, VERSION v6');
+  check(/PAGE_PATHS = \[[^\]]*'\/uhren', '\/faq'\]/.test(sw) && /const VERSION = 'formsam-v7'/.test(sw), 'Service Worker: /uhren und /faq wie Rechtsseiten, VERSION v7');
   check(/\.ss-d-herz \{[^}]*min-width: 44px; height: 44px/.test(css) && /\.ss-d-pfeil \{[^}]*width: 48px; height: 48px/.test(css), 'Ziele: Herz 44 px, Pfeile 48 px');
 }
 

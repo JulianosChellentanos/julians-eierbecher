@@ -214,12 +214,16 @@ function sucheHandy() {
  * Kopf am Handy im angedockten Konfigurator weg (body.konf-stuck von mobile.js → body.ss-kopf-weg, nur bis 700 px, nicht bei offenem
  * Menü oder offener Suche): CSS schiebt ihn nach oben weg und setzt --ss-kopf-oben auf 0, damit Bühne und Reiter oben kleben.
  * „ss:kopf“ meldet die Änderung (wie kopfHoehe) — Team a richtet sich danach (handy-plan.md, Vertrag des Kopfs).
+ * Unterhalb des Konfigurators kommt er zurück: mobile.js lässt konf-stuck dort stehen (der Sentinel liegt weiter über dem Fenster),
+ * ss-handy-konfigurator.js setzt aber body.m-konf-out, sobald vom Panel nichts mehr zu bedienen ist (die Preisleiste fährt im selben
+ * Moment aus) — ohne diese Bedingung fehlten Menü, Suche und Warenkorb in allen Abschnitten danach.
  */
 function kopfWeg() {
   const handy = matchMedia('(max-width: 700px)'), b = document.body;
   let weg = false;
   const pruefen = () => {
-    const neu = handy.matches && b.classList.contains('konf-stuck') && !b.classList.contains('ss-menue-offen') && !b.classList.contains('ss-suche-offen');
+    const neu = handy.matches && b.classList.contains('konf-stuck') && !b.classList.contains('m-konf-out')
+      && !b.classList.contains('ss-menue-offen') && !b.classList.contains('ss-suche-offen');
     if (neu === weg) return;
     weg = neu;
     b.classList.toggle('ss-kopf-weg', neu);

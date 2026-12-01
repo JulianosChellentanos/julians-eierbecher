@@ -695,6 +695,15 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   body.ss .mobile-bar .mb-price small { max-width: none; overflow: visible; text-overflow: clip; font: 400 12px/1.3 var(--ss-inter); color: var(--ss-gedaempft); white-space: normal; }
   body.ss .mobile-bar .mb-price .mb-ship { white-space: nowrap; }
   body.ss .mobile-bar .mb-price small .aktion-badge { display: inline-block; padding: 1px 5px; border-radius: var(--ss-radius); background: var(--ss-tinte); color: #fff; font: 500 11px/1.4 var(--ss-inter); }
+  /* Countdown der Aktion in der Schrift der Leiste (style.css setzt die Serifenschrift der alten Handy-Seite) und als Ganzes — „noch 2 Tage
+     3 Std“ bricht höchstens vor sich um, nie mitten hinein */
+  body.ss .mobile-bar .mb-price small .aktion-countdown { font: inherit; white-space: nowrap; }
+  /* Aktion: Hinweis zum 30-Tage-Preis, Preis, Streichpreis, Badge, Countdown und Versand machten die Leiste 137 px hoch (main 85 px) — bei
+     320 × 568 blieben unter der angedockten Bühne kaum 130 px für den Schritt. Das Badge entfällt in der Leiste wie früher am Handy
+     (Akzent- und Streichpreis zeigen die Aktion, „−15 %“ steht in der Aktionsleiste und im Aktionsblock); der Kaufknopf bricht in zwei
+     Zeilen um („In den / Warenkorb“), damit der Streichpreis neben den Preis passt */
+  body.ss .mobile-bar .mb-price small .aktion-badge { display: none; }
+  body.ss .mobile-bar:has(#mb-price.aktion) .mb-cart { width: min-content; min-width: 104px; white-space: normal; line-height: 1.25; text-align: center; }
   body.ss .mobile-bar .mb-price small .mb-aktion-hint { padding: 12px 0; margin: -12px 0; border: 0; background: none; color: #8f2f16; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   body.ss .mobile-bar .mb-ship a { position: relative; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
   body.ss .mobile-bar .mb-ship a::after { content: ''; position: absolute; left: -8px; right: -8px; top: -14px; bottom: -16px; }

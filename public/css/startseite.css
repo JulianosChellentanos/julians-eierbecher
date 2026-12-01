@@ -332,6 +332,8 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
   /* ---------- Grundstile ---------- */
   body.ss .ss-raster { padding-inline: max(var(--ss-rand), env(safe-area-inset-left, 0px)) max(var(--ss-rand), env(safe-area-inset-right, 0px)); }
   body.ss .ss-ab-701 { display: none !important; }
+  /* unsichtbare Überschriften (z. B. „Kategorien“) erbten die Serifenschrift von style.css — allein dafür lud das Handy Fraunces (67 kB) */
+  body.ss .ss-unsichtbar { font-family: var(--ss-inter); }
   body.ss .ss-eyebrow { font-size: 11px; letter-spacing: .2em; margin-bottom: 12px; }
   body.ss .ss-h1 { font-size: clamp(38px, 11.5vw, 52px); line-height: 1.02; margin-bottom: 16px; }
   body.ss .ss-h2 { font-size: clamp(28px, 8.2vw, 34px); line-height: 1.12; }
@@ -443,9 +445,13 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
   body.ss .ss-hero-in { padding-block: 24px 40px; }
   body.ss .ss-hero-text { max-width: none; margin-left: 0; }
   body.ss .ss-hero-sub { max-width: 34em; margin: 0 0 24px; font-size: 16px; line-height: 1.5; }
-  body.ss .ss-hero-meta { flex-wrap: wrap; gap: 4px 12px; margin-top: 20px; }
-  body.ss .ss-hero-meta > span:not([hidden]) + span::before { margin-right: 12px; }
-  body.ss .ss-hero-meta a { display: inline-block; padding-block: 14px; margin-block: -14px; }   /* „Versand“: Treffer 44 px, Zeile bleibt */
+  /* Bricht die Zeile um (Bewertung oder Preis + „Made in Germany“, schmale Handys), steht der Trennstrich in der Lücke davor und wird am
+     linken Rand abgeschnitten — keine Zeile beginnt mit „│“. clip-path statt overflow, damit die 44-px-Treffer oben und unten bleiben */
+  body.ss .ss-hero-meta { flex-wrap: wrap; gap: 4px 25px; margin-top: 20px; clip-path: inset(-24px 0 -24px 0); }
+  body.ss .ss-hero-meta > span:not([hidden]) + span { position: relative; }
+  body.ss .ss-hero-meta > span:not([hidden]) + span::before { position: absolute; left: -13px; top: 50%; margin: -7px 0 0; }
+  /* „Versand“: Treffer 44 px, Zeile bleibt (nicht die Bewertungszeile — sie ist ein Flex-Link mit eigener Höhe und Abstand zu den Sternen) */
+  body.ss .ss-hero-meta .ss-b-hero-preis a { display: inline-block; padding-block: 14px; margin-block: -14px; }
 
   /* ---------- USP: drei gleich breite Spalten, Icon über dem Text ---------- */
   body.ss .ss-usp-liste { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; min-height: 0; padding-block: 14px; }   /* Trenner gleich hoch, Icons auf einer Linie */
@@ -461,6 +467,10 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
   body.ss .ss-fuss-titel { font-size: 18px; margin-bottom: 4px; }
   body.ss .ss-fuss-spalten li { margin: 0; font-size: 14px; line-height: 1.35; }
   body.ss .ss-fuss-spalten li > :is(a, button, [data-kontakt-mail]) { display: flex; align-items: center; width: 100%; min-height: var(--ss-ziel); overflow-wrap: anywhere; }
+  /* „Uhren“ + „Coming soon“: passt beides nicht in die Spalte (320 px: 136 px), rückt der Hinweis ganz in die nächste Zeile, statt „Uhre|n“
+     und „Coming|soon“ zu trennen */
+  body.ss .ss-fuss-spalten li > a:has(.ss-bald) { flex-wrap: wrap; column-gap: 6px; row-gap: 4px; overflow-wrap: normal; padding-block: 6px; }
+  body.ss .ss-fuss-spalten .ss-bald { margin-left: 0; white-space: nowrap; }
   body.ss .ss-fuss-hinweise { margin-top: 32px; padding-top: 24px; }
   body.ss .ss-fuss-zeile { flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 28px; padding-top: 20px; }
   body.ss .ss-fuss-zeile a { display: inline-block; padding-block: 12px; margin-block: -12px; }   /* Treffer 44 px, Zeile bleibt */

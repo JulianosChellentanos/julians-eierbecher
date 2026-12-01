@@ -67,6 +67,32 @@ export function reiterAngedocktUnten(leiste = tabs) {
   return h + leiste.offsetHeight;
 }
 
+/** Unterkante der Reiter im vollen Zustand (nicht angedockt): Kopf, Bühne in --stage-h-full, Reiter */
+function reiterVollUnten() {
+  const p = document.createElement('div');
+  p.style.cssText = 'position:absolute;left:0;top:0;width:1px;visibility:hidden;pointer-events:none;height:var(--stage-h-full)';
+  document.body.appendChild(p);
+  const h = p.getBoundingClientRect().height;
+  p.remove();
+  return kopfHoehe() + h + tabs.offsetHeight;
+}
+
+/**
+ * Scroll-Ziel für „Weiter“: Anfang des Schritts (Lage im Dokument) 12 px unter den Reitern. Gerechnet wird mit dem angedockten Zustand —
+ * aber nur, wenn die Bühne bei diesem Ziel auch andockt (mobile.js: Wächter mehr als 48 px über dem Fenster, angedockt bleibt sie bis 20 px).
+ * Auf kleinen Handys (320 × 568: Bühne voll 250, angedockt 240 px) liegt der Schritt so nah am Raster, dass das Ziel noch vor dem Andocken
+ * liegt — dann bleiben Kopf und volle Bühne stehen, und der Schritt muss unter DIESEN Reitern beginnen (sonst lag sein Anfang 55 px darunter).
+ * Der Inhalt springt beim Andocken nicht (das Panel bekommt die eingesparte Höhe als Rand), die Lage im Dokument gilt also in beiden Zuständen.
+ */
+function weiterZiel(oben) {
+  const yA = Math.max(0, Math.round(oben - reiterAngedocktUnten() - 12));
+  const w = $('.stage-sentinel', grid);
+  if (!w) return yA;
+  const unten = w.getBoundingClientRect().bottom + scrollY - yA;   // Unterkante des Wächters im Fenster beim Ziel
+  const angedockt = unten < -48 || (document.body.classList.contains('konf-stuck') && unten <= -20);
+  return angedockt ? yA : Math.max(0, Math.round(oben - reiterVollUnten() - 12));
+}
+
 /**
  * Am Ende jedes Reiters ein Umriss-Knopf über die ganze Breite „Weiter: Oberfläche →“ …, im letzten „Fertig · In den Warenkorb“ (derselbe
  * Weg wie der Knopf der Preisleiste) bzw. „Fertig · Farbe anfragen“ (body.farbe-anfrage; app.js renderVerfuegbarkeit schreibt .m-next-done
@@ -99,7 +125,7 @@ function weiterKnoepfe() {
     buzz();
     const naechster = b.dataset.next;
     activateTab(naechster, 'right', false, { springen: false });
-    const ziel = () => { const c = $(`.ctrl[data-tab="${naechster}"]`, panel); return c ? Math.max(0, Math.round(c.getBoundingClientRect().top + scrollY - reiterAngedocktUnten() - 12)) : null; };
+    const ziel = () => { const c = $(`.ctrl[data-tab="${naechster}"]`, panel); return c ? weiterZiel(c.getBoundingClientRect().top + scrollY) : null; };
     const y = ziel();
     if (y === null) return;
     window.scrollTo({ top: y, behavior: 'instant' });

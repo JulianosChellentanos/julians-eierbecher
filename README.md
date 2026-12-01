@@ -16,6 +16,8 @@ Marke, Farben, Schriften und Logo-Dateien: [docs/marke.md](docs/marke.md).
 ## Studio-Redesign
 
 Interaktive 3D-Formenwelt mit sechs direkt übernehmbaren Entwürfen, Live-Silhouetteneditor, KI-Produktfotos auf Basis der tatsächlichen Modelle, Scroll-Animationen, Darkmode und responsivem Layout. Die Szenen pausieren außerhalb des Sichtbereichs und respektieren reduzierte Bewegung. Gestaltung und Bildherkunft: [docs/studio-redesign.md](docs/studio-redesign.md).
+Seit der Handy-Fassung der neuen Startseite (01.12.2026) lädt die Startseite diese Formenwelt, die Oberflächen-Story und den Darkmode auf keiner
+Breite mehr (siehe „Startseite“); Code und Bilder bleiben bis zum Aufräumen im Projekt.
 
 ## Startseite
 
@@ -63,7 +65,9 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
   - *Leiste:* eine Zeile, 36 px; „3D-gedruckt in Deutschland ·“ steht erst ab 500 px mit drin (beide Teile ≈ 445 px breit), darunter nur
     „Lieferung in 5–8 Werktagen“.
   - *Kopf:* klebt; Menü-Knopf, Logo, Such-Knopf, Konto (ab 360 px, sonst im Menü), Warenkorb — je 44 × 44. Im angedockten Konfigurator
-    (`body.konf-stuck`) gleitet er in 200 ms nach oben weg und ist dann unsichtbar (nicht fokussierbar); beim Verlassen kommt er zurück.
+    (`body.konf-stuck`) gleitet er in 200 ms nach oben weg und ist dann unsichtbar (nicht fokussierbar); beim Verlassen kommt er zurück —
+    nach oben wie nach unten: `mobile.js` lässt `konf-stuck` unterhalb des Konfigurators stehen, deshalb zählt dort `body.m-konf-out`
+    (gesetzt, sobald die Preisleiste ausfährt; siehe „Zusammenführung“).
   - *Menü-Blatt:* `<dialog id="ss-menue-blatt">` mit `showModal()` außerhalb des Kopfs (Top Layer über allen festen Leisten, Hintergrund
     inert, Fokus bleibt im Blatt und geht danach an den Menü-Knopf zurück), von links, höchstens 360 px breit. Die Navigation des Kopfs
     (`nav.ss-nav` samt Entdecken-Liste — ein Markup für alle Breiten) wird beim Öffnen hineingehängt und beim Schließen zurück; die
@@ -74,8 +78,10 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
     60 svh, scrollbar); Suchen und Ausführen bleiben bei `ss-suche.js`.
   - *Hero:* erst die Szene über die volle Breite (`clamp(220px, 40svh, 340px)`, dieselben drei Vasen über die Breite verteilt, Deko aus der
     Öffnung; Lage im Abschnitt „Hero am Handy“ von `startseite-szenen.css`), dann Eyebrow, H1, Satz, „Jetzt gestalten“ und „Beliebte Designs“
-    untereinander, „Vasen ab … zzgl. Versand │ Made in Germany“. *USP:* drei gleich breite Spalten, Icon über dem Text. *Fuß:* zwei Spalten
-    (Navigation │ Service, Rechtliches │ Social), Zeilen ≥ 44 px, unten Platz für die feste Leiste und die Safe-Area.
+    untereinander, „Vasen ab … zzgl. Versand │ Made in Germany“ (bzw. mit Kundenstimmen die Bewertungszeile; bricht die Zeile um, beginnt
+    keine Zeile mit dem Strich). *USP:* drei gleich breite Spalten, Icon über dem Text. *Fuß:* zwei Spalten (Navigation │ Service,
+    Rechtliches │ Social), Zeilen ≥ 44 px, unten Platz für die feste Leiste und die Safe-Area; „Uhren“ und „Coming soon“ teilen sich bei 320 px
+    zwei Zeilen statt das Wort zu trennen.
   - *Vertrag für die Bereiche:* `body.ss-menue-offen`, `body.ss-suche-offen`, `body.ss-kopf-weg` (dann `--ss-kopf-oben: 0`), Ereignis
     `ss:kopf` bei jeder Änderung der Kopflage; `--ss-unten-h` = Höhe der gerade sichtbaren festen Leiste unten (setzt der Konfigurator-Teil,
     Vorgabe 0).
@@ -106,9 +112,9 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
   | Kontakt, Fuß | Einstellungen (E-Mail, Telefon nur mit Häkchen, Social-Links), Zahlarten (PayPal nur aktiv) | nur E-Mail, keine Social-Spalte |
 - **Erreichbar außerhalb der festen Abschnittsfolge:** „So funktioniert es“ und die FAQ auf `/faq` (Entdecken, Fuß „Service“, Suche), alle
   Entwürfe auf `/entwuerfe` (Kachel „Beliebte Designs“, „Alle Designs ansehen“, Entdecken), „Mit formsam Geld verdienen“ (nur bei laufendem
-  Programm, nach der Story und im Entdecken-Menü), Uhren auf `/uhren` (Kopf und Fuß, „Coming soon“). Die Formenwelt und die Oberflächen-Story
-  gibt es weiter auf dem Handy; am Desktop übernimmt der Konfigurator (Formen und Oberflächen). Die Druck-Animation des Bildzeichens steht
-  am Desktop groß über der Story („Schicht für Schicht, nur für dich.“, siehe „Feinschliff“): dieselben Keyframes `sm-*` (studio.css) mit eigenen Klassen
+  Programm, nach der Story und im Entdecken-Menü), Uhren auf `/uhren` (Kopf und Fuß, „Coming soon“). Formenwelt und Oberflächen-Story der
+  alten Handy-Seite entfallen auf allen Breiten; Formen und Oberflächen wählt man im Konfigurator. Die Druck-Animation des Bildzeichens steht
+  groß über der Story („Schicht für Schicht, nur für dich.“, siehe „Feinschliff“, am Handy 96 px): dieselben Keyframes `sm-*` (studio.css) mit eigenen Klassen
   (`.ss-b-druck`, `.ss-b-bereit`/`.ss-b-drucken`, `css/startseite-szenen.css`, Start `ss-bilder.js druckZeichen`) — bewusst ohne `.story-mark`
   und `.reveal`, weil `studio.js` am Handy die erste `.story-mark` der Seite nimmt und `.reveal` das ganze Element ausblendet.
 - **Zusammenführung der vier Bereiche** (Zweig `redesign`): Die Kachel „Beliebte Designs“ führt zu allen Entwürfen (`/entwuerfe`), Navigation
@@ -116,8 +122,9 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
   Farbige Emoji vor den Texten aus `app.js` (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) blendet `ss-konfigurator.js` am Desktop aus
   (Designsystem: nur dünne Linien-Icons; die Druck-Ampel trägt dafür einen Statuspunkt). Am Handy hängt `mobile-home.js` den Hinweis
   „Für Trockenblumen“ vor „Sonderwunsch?“/„Zurücksetzen“ ein — unabhängig davon, ob `studio.js` (seit dem Umbau per `import()`) vor oder nach
-  `initMobileShell` läuft. Logos von Siegeln/Presse stehen nicht in der Bildauswahl der Galerie-Entwürfe. Service Worker `formsam-v5`
-  (gegenüber dem Stand vor dem Umbau einmal erhöht; seit dem Feinschliff `formsam-v6`).
+  `initMobileShell` läuft (seit der Handy-Fassung übernimmt das `ss-handy-konfigurator.js`). Logos von Siegeln/Presse stehen nicht in der
+  Bildauswahl der Galerie-Entwürfe. Service Worker `formsam-v5` (gegenüber dem Stand vor dem Umbau einmal erhöht; seit dem Feinschliff
+  `formsam-v6`, seit der Handy-Fassung `formsam-v7`).
 - *Verlauf der Desktop-Startseite* — die folgenden Punkte beschreiben den Stand vor der Handy-Fassung; „am Handy unverändert“ heißt dort:
   die damalige alte Handy-Seite.
 - **Nacharbeit nach der Prüfung (30.11.2026):**
@@ -295,6 +302,59 @@ einen Block `@media (max-width: 700px)` am Ende („Handy (bis 700 px) — Team 
 - Test: `node tools/test-startseite-bilder.mjs`, `tools/test-startseite-designs.mjs`, `tools/test-startseite-vertrauen.mjs` (je Abschnitt
   „Handy (bis 700 px)“: nur Regeln bis 700 px am Dateiende, Wischreihen, Maße, Treffer, Kurzform der Leiste, Mosaik, STL-Frage samt
   Download-Schalter auf `/faq`, Handy-Fassung der Fotos in der Shop-Instanz).
+
+### Startseite am Handy: Zusammenführung und Abnahme
+
+Gerüst (`3067395`), Team a (Konfigurator, Leisten, Dialoge) und Team b (Abschnitte) sind im Zweig `handy` zusammengeführt (01.12.2026, ohne
+Textkonflikte; Plan `tmp-tests/redesign/handy-plan.md` 6.4). Am Handy (bis 700 px, hoch und quer) läuft damit die ganze Startseite im neuen
+Design — dieselben Abschnitte in derselben Reihenfolge wie am Desktop, eine Gestaltungsquelle (`css/startseite*.css`, je ein Block bis 700 px),
+keine zweite Handy-Optik. Bei der Gesamtabnahme nachgezogen:
+
+- **Kopf unterhalb des Konfigurators:** `mobile.js` lässt `body.konf-stuck` stehen, solange der Wächter über dem Fenster liegt — also auch in
+  allen Abschnitten danach; der Kopf blieb dort weg (kein Menü, keine Suche, kein Warenkorb). `startseite.js kopfWeg` verlangt jetzt zusätzlich
+  `:not(.m-konf-out)`: Fährt am Ende des Konfigurators die Preisleiste aus, gleitet der Kopf im selben Moment zurück, Bühne und Reiter rücken
+  im selben Takt darunter (200 ms) und rollen danach mit dem Raster aus; zurück nach oben gleitet er wieder weg.
+- **„Weiter“ auf kleinen Handys:** Das Ziel rechnete immer mit angedockter Bühne. Bei 320 × 568 (Bühne voll 250, angedockt 240 px) liegt der
+  Schritt so nah am Raster, dass die Bühne beim Ziel noch nicht andockt — der Schritt begann 55 px unter den Reitern. `weiterZiel` prüft die
+  Schwellen von `mobile.js` (−48/−20 px) und rechnet sonst mit Kopf + voller Bühne + Reitern (gemessen: 320 × 568 Schritt bei 372 unter den
+  Reitern bei 360; 360/390/430 unverändert angedockt, Schritt 12 px unter den Reitern).
+- **Preisleiste mit Aktion:** Hinweis zum 30-Tage-Preis, Preis, Streichpreis, Badge, Countdown (in der Serifenschrift der alten Seite und
+  mitten getrennt) und Versand machten sie 137 px hoch (`main` 85). Jetzt: Countdown in Inter am Stück, kein Badge in der Leiste (wie früher
+  am Handy; Akzent- und Streichpreis zeigen die Aktion, „−15 %“ steht in Aktionsleiste und Aktionsblock), Kaufknopf zweizeilig „In den /
+  Warenkorb“, damit der Streichpreis neben den Preis passt — 99 px bei 320–430 px, ohne Aktion unverändert 78 px.
+- **Hero-Zeile:** Mit Kundenstimmen begann die zweite Zeile mit dem Trennstrich, und die 44-px-Regel für „Versand“ machte auch die
+  Bewertungszeile zum Inline-Block (Sterne klebten am Text). Strich jetzt in der Lücke (umbrochen am Rand abgeschnitten, `clip-path` statt
+  `overflow`, damit die Treffer bleiben), die Treffer-Regel gilt nur dem Preis-Link.
+- **Fuß bei 320 px:** „Uhren“ wurde zu „Uhre|n“ getrennt (`overflow-wrap: anywhere` im schmalen Flex-Link); jetzt rückt „Coming soon“ ganz
+  in die nächste Zeile.
+- **Schrift:** Allein die unsichtbare Überschrift „Kategorien“ erbte Fraunces aus `style.css` — das Handy lud dafür 67 kB. Am Handy Inter;
+  geladen werden nur noch Jost und Inter.
+- **Banner „Mit persönlicher Gravur.“:** Am Handy übernimmt `ss-handy-konfigurator.js` den Klick in der Erfassungsphase (ein Ablauf: Reiter
+  Gravur, Landung, Fokus); der Fokus-Nachlauf aus `ss-bilder.js` greift am Desktop. Ohne Nachstellung geprüft: Fokus in `#i-text`.
+- **Service Worker `formsam-v7`** (gecachte Styles und Module geändert, `ss-handy-konfigurator.js` und `startseite-dialoge.css` neu) und
+  **Offline-Seite im neuen Design:** Bildzeichen in Terrakotta mit Wortmarke, Eyebrow „Keine Verbindung“, „Du bist offline“ in Jost 300,
+  Knopf wie `.ss-btn-primaer` (52 px, Tinte, 2 px), Grund `#f6f3ee`, immer hell (auch bei dunklem System); Jost und Inter kommen offline aus
+  dem Cache.
+
+**Abnahme** (Chrome-Emulation mit Touch, Belege und Skripte `tmp-tests/fix/hp-m/`):
+- 320 × 568, 360 × 740, 390 × 844, 430 × 932, ohne und mit Daten (Aktion, Gutschein, fünf Kundenstimmen mit Hinweis, Siegel/Presse,
+  Empfehlungsprogramm, Sets mit Label, „Zuhause“-Fotos): Abschnittsfolge wie am Desktop, nichts doppelt (alte Handy-Abschnitte unsichtbar),
+  keine waagerechte Scrollleiste, keine Ziele unter 44 px, keine bunten Emoji/Ausrufezeichen in Bedienelementen, keine doppelten IDs, genau
+  eine `h1`, kein `html.dark`, keine Konsolenfehler, keine `/img/studio/*`. Kopf, Preis- und Gestalten-Leiste an elf Stellen der Seite
+  (vor, im, nach dem Konfigurator, Abschnitte, Fuß) gemessen und fotografiert.
+- Abläufe per Touch: Menü (alle Ziele, Escape, Zurück-Taste, Fokus), Suche, Ankunft auf der Bühne (Hero, Kachel, Menü, Suche, Banner,
+  Galerie „Anpassen“), Weiter-Kette bis „Fertig · In den Warenkorb“, Wischen, Vollbild mit Zurück, quer 667 × 375/640 × 360/568 × 320,
+  Drehen 390 × 844 ↔ 844 × 390, Wischreihen, Sets in den Warenkorb, Bewertungen, Story-Druck (vier Zeitpunkte), Leiste „Details“, Kontakt,
+  `/entwuerfe`, alle Dialoge als Bottom-Sheet, Registrieren/Bestätigen/Konto/Passwort vergessen, Listen, Code, Einreichen samt Freigabe,
+  Anfrage, Bestellung per Vorkasse (Mails im Fake-SMTP; PayPal nie ausgelöst), PWA (SW aktiv, `formsam-v7`, Offline-Seite bei
+  gestopptem Server).
+- Desktop gegen `main` (ganze Seite, reduzierte Bewegung, Live-3D ausgeblendet): 1440 × 900, 1280 × 800, 1024 × 768, 768 × 1024, 844 × 390
+  je 0 Pixel bzw. Rundungsrauschen (größte Kanalabweichung 1 von 255; die „Zuhause“-JPEGs dekodiert Chrome je Lauf leicht anders — gleiches
+  Markup, gleiche Lage); Entdecken, Warenkorb, Konto, Kasse offen ebenso.
+- Leistung 390 × 844 (CPU 4×, 9 Mbit/s, 60 ms, kalt) gegen `main` (alte Handy-Seite): Long Tasks Σ 2,2–2,4 s statt 4,7–4,8 s (größter
+  1,1 statt 2,6 s), 767 statt 853–865 kB, CLS 0,003; LCP 1,34–1,51 s statt 0,92–0,99 s — LCP-Element ist weiter `pampas.svg`.
+- Offen: Prüfung auf echten Geräten (iOS Safari, Android) vor dem Produktivserver; LCP am Handy (Weichzeichner in `pampas.svg`, siehe
+  Plan 10.5 — eine Änderung der Zeichnung verändert den Desktop und braucht Julians OK); Aufräumen der ausgeblendeten Alt-Bausteine.
 
 ### Desktop-Startseite: Szenen und Bilder
 
@@ -514,14 +574,22 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
   - Beim Speichern prüft der Server jedes Feld (400 mit deutscher Meldung, nichts wird übernommen): Beträge ≥ 0 mit höchstens zwei Nachkommastellen, Grundpreise > 0, Staffel unter 100 %, Währung EUR, Gutschein-Codes eindeutig (A–Z, 0–9, - _), Prozent bis 100, Farben mit Hex-Wert; E-Mail: Host ohne `smtp://`, Port 1–65535, Absender/Antwort/Admin-Adressen gültig (mehrere Admin-Adressen mit Komma), öffentliche Shop-Adresse als `https://…` ohne Pfad und Pflicht bei aktivem Versand. Ältere gespeicherte Preise mit drei Nachkommastellen rundet der Shop beim Start auf Cent
   - Mein Unternehmen (Anbieter, Steuer & Belege inkl. Wirtschafts-Identifikationsnummer `DE123456789-00001` als eigenes Feld, Bankverbindung, **Shop-Angaben** Lieferzeit/Liefergebiet, **Rechtstexte** Hoster/Serverstandort/AV-Vertrag/Mail-Versand je Server), PayPal, E-Mail, System (Passwort, Produktschalter, JSON-Backup) — alles in `data/settings.json` (nicht im Git)
 - **Kundenkonten**: Registrierung/Login (scrypt-gehashte Passwörter, 8–200 Zeichen — ältere kürzere gelten weiter; Sessions in `data/`, höchstens 20 je Konto), Bestellhistorie mit Status & Rechnungen, Standard-Lieferadresse mit Checkout-Vorbefüllung. Name 2–80 Zeichen ohne `<` `>`, E-Mail wie beim Mailversand (höchstens 254 Zeichen, vor dem @ nur ASCII), Adresse nur Text (Straße 120, PLZ 10, Ort 80) — bestehende Konten bleiben unverändert. Unter „🔐 Passwort & Konto“: Passwort ändern (altes Passwort, höchstens 5 Wechsel je Stunde, beendet alle anderen Anmeldungen, Mail „Passwort geändert“ — je Adresse höchstens 3 am Tag, an eine unbestätigte nur 1), auf allen Geräten abmelden, Konto löschen (Bestellungen und Rechnungen bleiben wegen der Aufbewahrungspflicht, ohne Kontobezug). Mails an die Kontoadresse (Willkommen, Passwort vergessen/geändert, Bestätigungslink) übernehmen den Kontonamen nur, wenn er wie ein Name aussieht (Buchstaben, Bindestrich, Apostroph, bis 6 Wörter), sonst „Hallo!“ — kein fremder Text, keine Links
-- **Mobil** (≤ 700 px): Startseite mit der 3D-Formenwelt als Bühne (Wischen wechselt die Form), darunter gleich „Drei Schritte. Dein Einzelstück.“ (`#sogehts`, auch am Desktop direkt unter dem Seitenanfang), Kataloge „Formen“ und „Oberflächen“ (Kacheln nur mit Namen, „9 Oberflächen zur Wahl“ — Anzahl ohne führende Null; „ab“-Preis und Aufpreis stehen im Detailblatt) mit Detailblättern im Bottom-Sheet, ein klebender Bestellknopf (weicht den Ruhezonen „Drei Schritte“ und FAQ); im Konfigurator klebende 3D-Bühne + Tab-Leiste statt Endlos-Scroll, Swipe zwischen Tabs, angedockte Bottom-Bar mit Live-Preis & Warenkorb, Vollbild-3D, Toasts, Haptik. Desktop (≥ 981 px) bleibt davon unberührt — `mobile-home.js` (samt Sheet und Muster-Vorschau) lädt `studio.js` nur auf dem Handy nach (`modulepreload` im Kopf).
-  „Weiter: Oberfläche →“ wechselt den Tab ohne eigenen Sprung und scrollt einmal absolut: Abschnittsanfang unter der Tab-Leiste, wie sie bei angedockter Bühne steht (`--stage-h-stuck`; läuft das Andocken gerade, zählt der Zielwert des Übergangs, nicht der Zwischenstand). Handy quer (≤ 500 px hoch): kleinere Bühne (52 vh, angedockt 36 vh) und kompakte Tab-Leiste, die Bedienung darunter scrollt. Vollbild-3D legt einen eigenen History-Eintrag an: Android-Zurück und Escape schließen es, ✕ nimmt den Eintrag wieder weg. Das Hero-Poster wird nur eingeblendet, wenn es beim Aufbau noch lädt; bis zum 3D-Start steht darunter neutral „Vasen ab …“
-- **Preise auf der Startseite**: Beispielpreise stehen als „ab …“ — Hero-Preiszeile am Handy („Hammerschlag ab 24,90 €“), „Vasen ab …“ im Hero-Hinweis, Pille, Produktkarten und Detailblätter. Gerechnet wird mit `pricing.js` `abPreis(produkt, muster?)`: günstigste tatsächlich bestellbare Variante (Normalgröße oder kleiner, also ohne Größenaufschlag; bestellbare Farbe mit dem niedrigsten Aufpreis, nicht „auf Anfrage“; ohne Gravur; mit Muster-Aufpreis und der Aktion, die der Warenkorb für diese Zeile rechnet; ohne Muster das Minimum über alle Muster). Streichpreis dazu nur nach § 11 PAngV: niedrigster Preis irgendeiner Variante dieses „ab“ in den 30 Tagen vor der Aktion (`node tools/test-referenzpreis.mjs`, Abschnitt 11). Den genauen Preis einer konkreten Gestaltung zeigen der Konfigurator und im Detailblatt die Zeile „So wie gezeigt: …“ (genau die Vase, die dessen Knopf öffnet). Kundenbegriff für Rippen, Wellen, Hammerschlag … ist durchgehend „Oberfläche“ (Startseite, Hero-Kapsel, Konfigurator-Reiter „02 Oberfläche“); Belege, Mails und Rechtstexte nennen das Positionsmerkmal weiter „Muster“
-- **PWA**: Manifest („formsam – Vasen selbst gestalten“), Service Worker (`public/sw.js`), Home-Screen-Icons mit dem formsam-Zeichen, Theme-Color folgt dem Darkmode (Farbe des Seitengrunds). Kein Install-Banner — wer mag, legt die Seite selbst über das Browser-Menü auf den Home-Bildschirm.
-  Service Worker: `/vendor`, `/fonts`, `/env`, `/img/gallery` cache-first (geänderte Dateien bekommen einen neuen Namen); `/img/studio`, `/img/brand`, `/img/icons` stale-while-revalidate (sofort aus dem Cache, im Hintergrund nachgefragt — ein unter gleichem Namen getauschtes Bild ist beim nächsten Aufruf da); CSS/JS network-first mit Kopie. Seitenaufrufe gehen immer ans Netz (ohne Zeitlimit); ohne Netz kommt die Offline-Seite „Du bist offline“ — auch für die Startseite (vorher eine gespeicherte Hülle mit endlosem „Lade 3D-Studio …“). **Bei Änderungen an `sw.js` `VERSION` erhöhen** (verwirft alte Caches; zuletzt `formsam-v6`: Deko-Zeichnungen `pampas.svg`/`zweige.svg` unter gleichem Namen neu — sonst käme beim ersten Besuch die alte Zeichnung zur neuen Lage; davor `formsam-v5`: Desktop-Startseite — neue Styles/Module, Jost, `/img/startseite/` stale-while-revalidate; davor `formsam-v4`: `/mitmachen` wie die übrigen Rechtsseiten network-first unter eigener Adresse, `/entwuerfe`, `/e/<id>` und `/von/<Kennung>` nur übers Netz)
+- **Mobil** (≤ 700 px): dieselbe Startseite wie am Desktop im neuen Design, einspaltig (siehe „Startseite“ und die Unterabschnitte
+  „Startseite am Handy“): Kopf mit Menü-Blatt und Suche, Wischreihen, Bottom-Sheets, Gestalten-Leiste unten. Im Konfigurator die bewährte
+  Handy-Bedienung: klebende 3D-Bühne + Reiter 01–04 statt Endlos-Scroll, Wischen zwischen den Reitern, angedockte Preisleiste mit Live-Preis
+  & Warenkorb, Vollbild-3D, Toasts, Haptik (`app.js IS_PHONE`, `mobile.js`, `ss-handy-konfigurator.js` — lädt nur unter 701 px). Die frühere
+  Handy-Startseite (3D-Formenwelt, Kataloge „Formen“/„Oberflächen“ mit Detailblättern, „Drei Schritte“, Pille) lädt nicht mehr.
+  „Weiter: Oberfläche →“ wechselt den Reiter ohne eigenen Sprung und scrollt einmal absolut: Abschnittsanfang 12 px unter den Reitern, wie sie
+  bei angedockter Bühne stehen (`--stage-h-stuck`; läuft das Andocken gerade, zählt der Zielwert des Übergangs) — dockt die Bühne beim Ziel
+  gar nicht an (kleine Handys), unter Kopf + voller Bühne + Reitern. Handy quer unter 701 px: dieselbe Bedienung, nur kompakter (kleinere
+  Bühne, einzeilige Reiter und Preisleiste). Vollbild-3D legt einen eigenen History-Eintrag an: Android-Zurück und Escape schließen es,
+  ✕ nimmt den Eintrag wieder weg.
+- **Preise auf der Startseite**: Beispielpreise stehen als „ab …“ — „Vasen ab …“ im Hero, in der Gestalten-Leiste am Handy und auf den Produktkarten. Gerechnet wird mit `pricing.js` `abPreis(produkt, muster?)`: günstigste tatsächlich bestellbare Variante (Normalgröße oder kleiner, also ohne Größenaufschlag; bestellbare Farbe mit dem niedrigsten Aufpreis, nicht „auf Anfrage“; ohne Gravur; mit Muster-Aufpreis und der Aktion, die der Warenkorb für diese Zeile rechnet; ohne Muster das Minimum über alle Muster). Streichpreis dazu nur nach § 11 PAngV: niedrigster Preis irgendeiner Variante dieses „ab“ in den 30 Tagen vor der Aktion (`node tools/test-referenzpreis.mjs`, Abschnitt 11). Den genauen Preis einer konkreten Gestaltung zeigen der Konfigurator und im Detailblatt die Zeile „So wie gezeigt: …“ (genau die Vase, die dessen Knopf öffnet). Kundenbegriff für Rippen, Wellen, Hammerschlag … ist durchgehend „Oberfläche“ (Startseite, Hero-Kapsel, Konfigurator-Reiter „02 Oberfläche“); Belege, Mails und Rechtstexte nennen das Positionsmerkmal weiter „Muster“
+- **PWA**: Manifest („formsam – Vasen selbst gestalten“), Service Worker (`public/sw.js`), Home-Screen-Icons mit dem formsam-Zeichen, Theme-Color der Startseite Weiß (kein Darkmode mehr). Kein Install-Banner — wer mag, legt die Seite selbst über das Browser-Menü auf den Home-Bildschirm.
+  Service Worker: `/vendor`, `/fonts`, `/env`, `/img/gallery` cache-first (geänderte Dateien bekommen einen neuen Namen); `/img/studio`, `/img/brand`, `/img/icons` stale-while-revalidate (sofort aus dem Cache, im Hintergrund nachgefragt — ein unter gleichem Namen getauschtes Bild ist beim nächsten Aufruf da); CSS/JS network-first mit Kopie. Seitenaufrufe gehen immer ans Netz (ohne Zeitlimit); ohne Netz kommt die Offline-Seite „Du bist offline“ — auch für die Startseite (vorher eine gespeicherte Hülle mit endlosem „Lade 3D-Studio …“), im Design der Startseite (Jost, 2-px-Ecken, immer hell). **Bei Änderungen an `sw.js` `VERSION` erhöhen** (verwirft alte Caches; zuletzt `formsam-v7`: Handy im neuen Design — dieselben Styles und Module auf allen Breiten, neue Offline-Seite; davor `formsam-v6`: Deko-Zeichnungen `pampas.svg`/`zweige.svg` unter gleichem Namen neu — sonst käme beim ersten Besuch die alte Zeichnung zur neuen Lage; davor `formsam-v5`: Desktop-Startseite — neue Styles/Module, Jost, `/img/startseite/` stale-while-revalidate; davor `formsam-v4`: `/mitmachen` wie die übrigen Rechtsseiten network-first unter eigener Adresse, `/entwuerfe`, `/e/<id>` und `/von/<Kennung>` nur übers Netz)
 - **Ohne WebGL** (abgeschaltete Hardwarebeschleunigung, alte Treiber, Suchmaschinen-Renderer): Inhalte, Preise, Warenkorb und Konto laden normal; die Bühne erklärt statt „Lade 3D-Studio …“, was fehlt (Hardwarebeschleunigung/aktueller Browser, Kontakt über das Impressum). Der Renderer wird abgesichert erzeugt, alles Zeichnende prüft ihn
 - **Barrierefreiheit**: Auswahlknöpfe (Bereiche, Formen, Muster, Verlauf, Rand, Farben, Schriften, Stile, Szenen) melden ihren Zustand per `aria-pressed`; Symbolknöpfe (auch 🗑/−/+ im Warenkorb, dort mit der Position im Namen: „Eins mehr: Vase „Flasche““, bei gleich benannten Vasen samt Nummer), 3D-Fläche, Gravurfeld und Dialoge haben Namen (Kasse/Konto ergänzt `app.js` `initBedienhilfen`, nur wo das Markup nichts angibt); Fehler (Gravur, Design-Code, Anmeldung, Gutschein) und Fortschritt als Live-Region (eine alte Fehlermeldung im Anmelde-Dialog verschwindet beim Weitertippen); Nebentexte (`--ink-soft`) ≥ 4,5:1, Fehler- und Erfolgstext (Gutschein, Design-Code) im Dunkelmodus hell. Desktop: Ist „In den Warenkorb“ des Preisbereichs nicht ganz im Panel zu sehen, liegt unten im Panel eine kompakte Leiste (Preis, „/ Stück · zzgl. Versand“, In den Warenkorb, ≈ 70 px; `#cta-mini`, `app.js` `initPanelCta`) — außer der Preis steht ganz und der Kaufknopf mindestens zur Hälfte (samt Aufschrift) im Panel: Dann bleibt der Preisbereich wie abgenommen stehen, unten leicht angeschnitten. Solange die Leiste anliegt, ist der Preisbereich ausgeblendet (nie ein halber oder doppelter Preis über der Leiste; per Tastatur fokussiert erscheint er). Der Preisbereich selbst bleibt unverändert im Fluss; „↺ Zurücksetzen“ steht im Panel-Kopf neben „↗ Design-Code“, damit der Kopf zweizeilig bleibt. Bei 1440×900 stehen Preis und Kaufknopf damit in den Reitern Gravur und Farbe ganz da, im Reiter Form (Produkthinweis in 11 px, dreizeilig) ist der Kaufknopf unten angeschnitten, im Reiter Oberfläche liegt die Leiste an. Hinweise sowie Preis-, Versand- und Aufpreiszeilen im Panel mindestens 11 px; die kleinen Aufpreis-Marken an Muster-, Stil- und Farbknöpfen bleiben (abgenommene Optik), derselbe Betrag steht nach der Wahl in der Aufpreiszeile unter dem Preis
-- **Darkmode** (nur Handy bis 700 px): Umschalter im Header (🌙/☀️), merkt sich die Wahl, folgt sonst der Systemeinstellung; die Desktop-Startseite bleibt hell
+- **Kein Darkmode auf der Startseite** (seit der Handy-Fassung, alle Breiten hell; eine früher gespeicherte Wahl `ovju-theme` entfernt das Früh-Skript einmal). Die Rechtsseiten (`lib/legal.js`) folgen der Systemeinstellung
 - **Druckbarkeits-Ampel**: analysiert live die Flächennormalen des Meshes (Überhangwinkel) — ✅/⚠️/🔶 direkt im Konfigurator; Querwellen werden serverseitig auf druckbare Wellenlängen/Tiefen geklemmt (`tools/check-printability.mjs` für Offline-Analysen)
 - **Rechtliche Produkthinweise** aus einer Quelle (`lib/produkthinweise.js`): pflanzenbasiertes PLA (nicht spülmaschinenfest, nicht über 50 °C), Trockenblumen-Zweck, imprägniert/i. d. R. wasserfest ohne Gewähr, offene Muster (Voronoi) halten kein Wasser – nur mit Einsatz, keine Standfestigkeits-Zusage bei frei gestalteten Formen. Die Rechnung nimmt die Sätze von dort (Voronoi- und Formen-Satz mit den betroffenen Positionen; nur neue Rechnungen), der Kassenhinweis (`content.json → hinweise.checkout`) enthält sie wörtlich (`node tools/test-recht.mjs` prüft das); dazu Konfigurator, FAQ, Footer. In der Kasse bestätigt die Kundschaft Wasser/Standfestigkeit gesondert per Pflicht-Häkchen (§ 476 Abs. 1 S. 2 BGB): Zeitpunkt in `order.beschaffenheitBestaetigt`, Fassung des Wortlauts in `order.beschaffenheitFassung` (Text je Fassung in `lib/produkthinweise.js`); darunter Links zu AGB, Widerrufsbelehrung und Datenschutz und der Hinweis, dass nach deinem Design gefertigte Vasen in der Regel vom Widerrufsrecht ausgenommen sind (wie FAQ und AGB § 10)
 - Kein Build-Schritt, keine Runtime-Dependencies — alles lokal gevendort (Three.js, Schriften Fraunces/Inter unter `public/fonts`); keine externen Ressourcen
@@ -1162,7 +1230,7 @@ Name immer klein: **formsam**. Leitfaden (Schreibweise, Claim, Tonalität, Farbe
 
 Home-Screen-Icons: `public/img/icons/` (apple-touch-icon, icon-192, icon-512, icon-maskable-512).
 Bewegung: In der Story „Über formsam“ wird das Bildzeichen beim ersten Hereinscrollen einmal von unten nach oben „gedruckt“, sobald
-das Zeichen selbst zu ≥ 90 % im Bild steht (`public/js/studio.js` setzt `.printing`; die Fläche blendet vorher mit `.reveal` ein) — ein
+das Zeichen selbst zu ≥ 90 % im Bild steht (`public/js/ss-bilder.js druckZeichen` setzt `.ss-b-drucken`, auf allen Breiten; früher `studio.js` mit `.printing`) — ein
 kleiner Druckkopf fährt jede der fünf Schichten abwechselnd nach rechts und nach links ab, die Schicht wächst hinter der Düse
 (knapp 3 s, nur `transform`/`opacity`/`clip-path`, `public/css/studio.css` Keyframes `sm-*`; Zeitplan und Prüfung:
 `node tools/check-story-druck.mjs`, neu erzeugen mit `--css`). Ladeanzeige und Druck-Pille im Konfigurator bauen es im Kreis
@@ -1206,9 +1274,11 @@ public/
   js/galerie.js            Entwürfe zum Nachbestellen: Karten, Herz, Teilen, Detail, Einreichen, „Meine Entwürfe“ im Konto
   js/galerie-regel.js      „Position = Galerie-Entwurf?“ — gemeinsame Vergleichsregel für Browser und Server
   js/designcode.js, js/lists.js   Design-Codes und Listen (Links ?d= / ?l=)
-  js/studio.js, js/mobile*.js     3D-Formenwelt der Startseite; Handy-Oberfläche (mobile-home.js lädt nur unter 700 px)
-  js/startseite.js, js/ss-*.js    Desktop-Startseite ab 701 px (Kopf, Fuß, Plätze; Bereiche je Team), Daten js/startseite-daten.js
-  css/startseite*.css             Desktop-Startseite ab 701 px: Designsystem/Kopf/Fuß, Szenen, Konfigurator, Designs, Vertrauen
+  js/mobile.js                    Handy-Bedienung des Konfigurators (Reiter, Wischen, Andocken, Preisleiste, Vollbild)
+  js/studio.js, js/mobile-*.js    alte Handy-Startseite (3D-Formenwelt, Kataloge) — lädt nicht mehr, bleibt bis zum Aufräumen
+  js/startseite.js, js/ss-*.js    Startseite auf allen Breiten (Kopf, Menü-Blatt, Suche, Fuß, Plätze; Bereiche), Daten js/startseite-daten.js;
+                                  js/ss-handy-konfigurator.js nur unter 701 px (Weiter-Knöpfe, Leisten, Ankunft)
+  css/startseite*.css             Startseite: Designsystem/Kopf/Fuß, Dialoge, Szenen, Konfigurator, Designs, Vertrauen — je ein Block bis 700 px
   js/admin/startseite*.js         Admin-Bereich „Startseite“ (settings.startseite)
   sw.js                    Service Worker (VERSION bei Änderungen erhöhen)
   admin.html, js/admin/    Admin-Oberfläche
@@ -1446,7 +1516,9 @@ neueste Stand, und ab 160 ms Rechenzeit zeigt die Bühne einen Fortschrittsbalke
 berechnet …“. Warenkorb, Download, Design-Code und Listen warten automatisch auf den fertigen Stand. Druckdateien für
 Download und Kasse entstehen ebenfalls im Worker. Ohne Worker-Unterstützung rechnet die Seite wie früher selbst.
 Die Startseite hat neben dem Konfigurator keine zweite WebGL-Szene und keine Hintergrundarbeit mehr (die 3D-Formenwelt und die
-Muster-Vorschaubilder der alten Handy-Seite laden nicht mehr), es gibt also nichts mehr zu pausieren. Die Gravurschriften lädt der Worker erst
+Muster-Vorschaubilder der alten Handy-Seite laden nicht mehr), es gibt also nichts mehr zu pausieren; Seitenschriften am Handy nur Jost und
+Inter (Fraunces nicht mehr). Bedienung und Messwerte des Konfigurators am Handy (Bildrate der Bühne, Rechenzeiten, Andocken, „Weiter“):
+„Startseite am Handy: Konfigurator und Dialoge“ und „… Zusammenführung und Abnahme“. Die Gravurschriften lädt der Worker erst
 auf Zuruf (`model-builder.js` `preloadFonts`: Gravur-Reiter, „Weiter: Gravur“, Häkchen, Feld, Schriftwahl) oder mit dem ersten Text.
 Wichtig: Module, die der Worker lädt, importieren three.js relativ (`../vendor/three.module.js`), nicht über die Import-Map.
 
@@ -1477,11 +1549,11 @@ node tools/test-mitmachen.mjs                      # Galerie × Empfehlungsprogr
 node tools/test-pdf.mjs && node tools/test-html-pdf.mjs && node tools/test-legal-pdf.mjs   # PDF-Kern, Satz, Druckfassung
 node tools/test-pdf-einbau.mjs                     # PDF-Belege und -Rechtstexte in Mails, Route, Erneut, Rückfälle (eigene Instanz)
 node tools/test-konfigurator.mjs                   # Ø-Angabe, Entwürfe, Service Worker, Startseite/Bedienhilfen (ohne Server, ohne Browser)
-node tools/test-startseite.mjs                     # Desktop-Startseite: Datenmodell, /api/startseite, Gerüst, Kontraste (eigene Instanz)
-node tools/test-startseite-bilder.mjs              # Desktop-Startseite: Renders und Szenen (eigene Instanz, ohne Browser)
-node tools/test-startseite-konfigurator.mjs        # Desktop-Startseite: Konfigurator (ohne Server, ohne Browser)
-node tools/test-startseite-designs.mjs             # Desktop-Startseite: Uhren, FAQ, Sets, Label, Suche (eigene Instanz)
-node tools/test-startseite-vertrauen.mjs           # Desktop-Startseite: Bewertungen, Siegel/Presse, Zuhause, Aktion (eigene Instanz)
+node tools/test-startseite.mjs                     # Startseite: Datenmodell, /api/startseite, Gerüst samt Handy, Offline-Seite, Kontraste (eigene Instanz)
+node tools/test-startseite-bilder.mjs              # Startseite: Renders und Szenen, Handy-Abschnitte (eigene Instanz, ohne Browser)
+node tools/test-startseite-konfigurator.mjs        # Startseite: Konfigurator, am Handy samt Leisten und Dialogen (ohne Server, ohne Browser)
+node tools/test-startseite-designs.mjs             # Startseite: Uhren, FAQ, Sets, Label, Suche (eigene Instanz)
+node tools/test-startseite-vertrauen.mjs           # Startseite: Bewertungen, Siegel/Presse, Zuhause, Aktion (eigene Instanz)
 ```
 
 Der Validator prüft: Dateikonsistenz, degenerierte Dreiecke, NaN, Bounding Box,
