@@ -1341,7 +1341,7 @@ async function galerieMailEntscheidung(e, ergebnis) {
   const name = kontoMailName(u.name);
   const info = ergebnis === 'frei' ? erstellerInfo(u) : null;
   const m = galerieEntscheidung({ eintrag: e, user: { name }, ergebnis, settings, baseUrl, teilenLink: ergebnis === 'frei' ? `${baseUrl}/e/${e.id}` : '',
-    erstellerLink: info ? `${baseUrl}/von/${info.kennung}` : '' });
+    erstellerLink: info ? `${baseUrl}/von/${info.kennung}` : '', mitLink: !!erstellerRef(u.id) });   // Provision über den Teilen-Link nur mit persönlichem Link
   await mailer.queue({ to: { name, email: u.email }, subject: m.subject, text: m.text, html: m.html, kind: `galerie-${ergebnis}`, ref: e.id });
 }
 const methodeFalsch = (res, allow) => { res.setHeader('Allow', allow); return send(res, 405, { ok: false, error: 'Methode nicht erlaubt' }); };

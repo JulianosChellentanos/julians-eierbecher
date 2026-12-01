@@ -225,11 +225,16 @@ function vorlagen() {
   'Freischaltung: Ich-Form, Link, Code, Rabatt (nicht mit Aktion), beide Sätze, Haltefrist, Mindestbetrag, Zustimmung, /mitmachen, Werbung, Konto-Knopf', t1.slice(0, 700));
   check(f1.html.includes('Mia &lt;i&gt;') && !f1.html.includes('<i>') && !f1.html.includes('<b>Muster') && f1.html.includes(`href="${BASE}/?ref=MIA10"`) && f1.html.includes(`href="${BASE}/mitmachen"`),
     'Freischaltung: Eingaben maskiert (Anzeigename, Name), Links im HTML');
+  check(f1.html.includes('10&nbsp;% Rabatt') && f1.html.includes('12,5&nbsp;%') && !/\d %/.test(f1.html), 'Freischaltung: „10&nbsp;%“ bricht im HTML nicht um');
   const f0 = nb(fs({ rabatt: 0, halteTage: 0, zustimmungOffen: false, mitAktion: true }).text);
   check(/wird dir zugeordnet – am Preis ändert das für die Bestellenden nichts/.test(f0) && !/Rabatt auf den Preis/.test(f0) && !/\(nach dem Rabatt\)/.test(f0)
     && /sobald die Bestellung bezahlt und versendet ist/.test(f0) && !/Bevor ich dir etwas auszahlen kann/.test(f0), 'Rabatt 0: nur Zuordnung; Haltefrist 0: „sobald … bezahlt und versendet“; Zustimmung erledigt → kein Satz', f0.slice(0, 500));
   check(!/nicht zusammen mit einer laufenden Aktion/.test(nb(fs({ mitAktion: true }).text)) && /1 Tag nach dem Versand/.test(nb(fs({ halteTage: 1 }).text)), 'mit Aktion kombinierbar: kein Aktions-Satz; 1 Tag (Einzahl)');
   const fg = fs({ geaendert: true, code: 'MIA20', codeAnzeige: 'MIA20', link: `${BASE}/?ref=MIA20` });
+  // Galerie-Freigabe: Provision über den Teilen-Link nur mit persönlichem Empfehlungslink (Partner-Links, zwei Stufen)
+  const ge = (mitLink) => T.galerieEntscheidung({ eintrag: { id: 'ABCDEFGH', titel: 'Wiese', alias: 'Anna' }, user: { name: 'Anna' }, ergebnis: 'frei', settings: SET, baseUrl: BASE, teilenLink: `${BASE}/e/ABCDEFGH`, mitLink }).text;
+  check(/über deinen Teilen-Link auch für alles andere/.test(ge(true)) && !/Teilen-Link auch für alles andere/.test(ge(false)) && /bekommst du für Bestellungen deines Entwurfs eine Provision\./.test(ge(false)),
+    'Galerie-Freigabe: „auch für alles andere“ nur mit persönlichem Link, sonst nur die Provision für den Entwurf');
   check(fg.subject === 'Deine Empfehlungsangaben bei formsam haben sich geändert' && /ich habe deine Angaben für „Empfehlen & verdienen“ geändert/.test(fg.text) && fg.text.includes('Dein Code: MIA20'), 'geändert: eigener Betreff und Einleitung', fg.subject);
 }
 

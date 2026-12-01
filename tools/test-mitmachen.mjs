@@ -311,6 +311,8 @@ async function main() {
   r = await als(A)('GET', '/api/galerie/meine');
   check(r.json?.seite?.url === `/von/${kA}` && r.json.seite.name === 'Anna' && r.json.empfehlung === true, 'Konto: „Deine Seite“ mit Adresse, Hinweis auf Empfehlungslink');
   check((await als(C)('GET', '/api/galerie/meine')).json?.empfehlung === false && (await als(B)('GET', '/api/galerie/meine')).json?.seite === null, 'Konto ohne Teilnahme: Seite ohne Empfehlung; ohne Entwürfe keine Seite');
+  const freiC = mailsAn('cora@formsam.example').find((m) => /jetzt in der formsam-Galerie/.test(m.subject));
+  check(freiC && !/Teilen-Link auch für alles andere/.test(freiC.text) && /bekommst du für Bestellungen deines Entwurfs eine Provision\./.test(freiC.text), 'Freigabe-Mail ohne persönlichen Link: kein Versprechen für andere Vasen', freiC?.text?.slice(-500));
 
   console.log('\n— Bestellung über den Teilen-Link: Galerie-Satz und Link-Satz');
   const ganzA = (await req('GET', `/api/galerie/${eA.id}`)).json.eintrag, ganzC = (await req('GET', `/api/galerie/${eC.id}`)).json.eintrag;
