@@ -1,5 +1,5 @@
 // formsam Studio — Bereich „Startseite“: Kundenstimmen (mit Pflichthinweis § 5b Abs. 3 UWG), Siegel/Presse, beworbener Gutschein-Code,
-// Herkunft der „Zuhause“-Fotos. Team vertrauen.
+// Abschnitt „Zuhause“ zeigen (Vorgabe aus) und Herkunft seiner Fotos. Team vertrauen.
 // Klassisches Skript nach js/admin/startseite.js: Formular in #st-vertrauen, Anmeldung über
 // startseiteTeil({ schluessel: [bewertungen, siegel, presse, aktion, zuhause], fuellen(st), patch() }).
 // patch() liefert nur die eigenen Teile von settings.startseite (Prüfung: lib/startseite.js); null = Formular nie gefüllt → nichts mitschicken.
@@ -10,7 +10,7 @@ const ST_V_QUELLEN = [['mail', 'per E-Mail'], ['bestellung', 'aus einer Bestellu
 // Vorschläge für den Pflichthinweis — die beiden ehrlichen Fälle (§ 5b Abs. 3 UWG: ob und wie geprüft wird, dass die Stimmen von echten Kund:innen stammen)
 const ST_V_HINWEIS_GEPRUEFT = 'Ich zeige nur Kundenstimmen, die ich anhand der Bestellnummer einer Bestellung bei formsam zugeordnet habe.';
 const ST_V_HINWEIS_OFFEN = 'Ich prüfe nicht, ob die Kundenstimmen von Personen stammen, die bei formsam gekauft haben. Stimmen mit dem Vermerk „Kauf geprüft“ habe ich anhand der Bestellnummer einer Bestellung zugeordnet.';
-let stV = null;   // { hinweis, liste[], siegel[], presse[], code, kundenfotos } — Arbeitsstand des Formulars
+let stV = null;   // { hinweis, liste[], siegel[], presse[], code, zuhauseZeigen, kundenfotos } — Arbeitsstand des Formulars
 let stVLogos = [];   // /api/gallery-Dateien der Kategorie „logo“
 
 const stVId = () => { let s = ''; while (s.length < 8) s += Math.random().toString(36).slice(2); return s.slice(0, 8); };
@@ -55,8 +55,10 @@ function stVGeruest() {
   </div>
   <div class="card" id="st-v-zuhause-karte">
     <h2>🏡 Fotos „bei dir zuhause“ <small>— Galerie-Fotos aus „Produktfotos &amp; Galerie“</small></h2>
-    <label class="inline" style="margin-top:6px"><input type="checkbox" id="st-v-kundenfotos"> Die Galerie-Fotos zeigen Vasen bei Kund:innen – und sie haben der Veröffentlichung zugestimmt</label>
-    <p class="muted" style="margin-top:8px">Mit Häkchen heißt der Abschnitt „formsam bei dir zuhause“, ohne „Zuhause bei formsam“ (eigene Fotos). Ohne Galerie-Fotos ist er ausgeblendet. <span id="st-v-fotos-zahl"></span></p>
+    <label class="inline" style="margin-top:6px"><input type="checkbox" id="st-v-zuhause-zeigen"> Abschnitt auf der Startseite zeigen</label>
+    <p class="muted" style="margin-top:6px">Ohne Häkchen erscheint der Abschnitt nicht (Vorgabe) – sinnvoll, solange es keine echten Fotos gibt. Mit Häkchen steht er über dem Kontakt-Abschnitt, sobald es Galerie-Fotos gibt. <span id="st-v-fotos-zahl"></span></p>
+    <label class="inline" style="margin-top:12px"><input type="checkbox" id="st-v-kundenfotos"> Die Galerie-Fotos zeigen Vasen bei Kund:innen – und sie haben der Veröffentlichung zugestimmt</label>
+    <p class="muted" style="margin-top:8px">Mit diesem Häkchen heißt der Abschnitt „formsam bei dir zuhause“, ohne „Zuhause bei formsam“ (eigene Fotos).</p>
   </div>`;
 
   // Eingaben → Arbeitsstand (admin.js markiert den Bereich bei input/change als ungespeichert)
@@ -99,6 +101,7 @@ function stVEingabe(ev) {
   if (t.id === 'st-v-hinweis') stV.hinweis = t.value;
   else if (t.id === 'st-v-code') stV.code = t.value;
   else if (t.id === 'st-v-kundenfotos') stV.kundenfotos = t.checked;
+  else if (t.id === 'st-v-zuhause-zeigen') stV.zuhauseZeigen = t.checked;
   else if (t.dataset.stVFeld) {
     const art = t.dataset.stVArt, i = +t.dataset.stVI, f = t.dataset.stVFeld;
     const e = (art === 'stimme' ? stV.liste : stV[art])?.[i];
@@ -172,6 +175,7 @@ function stVRender() {
   const codes = (typeof coupons !== 'undefined' ? coupons : []).filter((c) => c && !c.guthaben && c.code).map((c) => String(c.code).trim().toUpperCase());
   const alle = [...new Set([...codes, ...(stV.code ? [stV.code] : [])])];
   $('#st-v-code').innerHTML = `<option value="">— keiner —</option>${alle.map((c) => `<option value="${esc(c)}"${c === stV.code ? ' selected' : ''}>${esc(c)}</option>`).join('')}`;
+  $('#st-v-zuhause-zeigen').checked = !!stV.zuhauseZeigen;
   $('#st-v-kundenfotos').checked = !!stV.kundenfotos;
   // nur abgeschlossene Bestellungen (Rechnung bzw. Abschluss) — eine abgebrochene Kasse ist kein Kauf (der Server lehnt sie ab)
   $('#st-v-bestellungen').innerHTML = (DATA?.orders || []).filter((o) => o?.orderId && (o.completedAt || o.invoiceNo)).slice(0, 300).map((o) => `<option value="${esc(o.orderId)}">`).join('');
@@ -216,6 +220,7 @@ startseiteTeil({
       siegel: kopie(st.siegel).map((e) => ({ bild: '', text: '', ...e, bestaetigt: e.bestaetigt === true })),
       presse: kopie(st.presse).map((e) => ({ bild: '', text: '', url: '', ...e, bestaetigt: e.bestaetigt === true })),
       code: st.aktion?.code || '',
+      zuhauseZeigen: st.zuhause?.zeigen === true,
       kundenfotos: st.zuhause?.kundenfotos === true,
     };
     stVRender();
@@ -235,7 +240,7 @@ startseiteTeil({
       siegel: stV.siegel.map(nachweis),
       presse: stV.presse.map(nachweis),
       aktion: { code: stV.code },
-      zuhause: { kundenfotos: !!stV.kundenfotos },
+      zuhause: { zeigen: !!stV.zuhauseZeigen, kundenfotos: !!stV.kundenfotos },
     };
   },
 });

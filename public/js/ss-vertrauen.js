@@ -15,7 +15,8 @@
 //   • Bewertungen (#ss-bewertungen, Hero-Zeile #ss-hero-bewertung, Fuß): nur mit Kundenstimmen samt Pflichthinweis (§ 5b Abs. 3 UWG); Anzahl
 //     und Schnitt über ALLE Einträge (Server), Zitate nur mit Einwilligung. Sterne als Grafik mit Textalternative, Schnitt genau (4,8 → 96 %).
 //   • Siegel/Presse (#ss-siegel): nur bestätigte Einträge, Link zum Nachweis.
-//   • Zuhause (#ss-zuhause): Fotos aus Admin → Produktfotos & Galerie (Kategorie galerie), Überschrift nach Herkunft (Kund:innen oder eigene).
+//   • Zuhause (#ss-zuhause): nur mit Häkchen „Abschnitt auf der Startseite zeigen“ (/api/startseite zuhause.zeigen, Vorgabe aus); Fotos aus
+//     Admin → Produktfotos & Galerie (Kategorie galerie), Überschrift nach Herkunft (Kund:innen oder eigene).
 //   • Kontakt (#ss-kontakt): E-Mail, Telefon nur mit Häkchen, Erreichbarkeit nur, wenn gepflegt. Fuß: Bewertungszeile, Service-Links.
 import { aktionenActive, aktionProzentGueltig, aktionScopeLabel, aktionText, aktionTextKurz, aktionMuster, onAktionEnde, fmt, discountTeaser } from './pricing.js';
 import { esc, sichereUrl, $, $$ } from './startseite-daten.js';
@@ -324,11 +325,13 @@ export function fotoQuellen(g, i, n) {
   const breit = i === 0 || (i === n - 1 && i % 2 === 1);
   return ` srcset="${esc(klein)} 700w, ${esc(g.file)} 1200w" sizes="(max-width: 700px) ${breit ? 'calc(100vw - 40px)' : 'calc(50vw - 24px)'}, 1200px"`;
 }
-/** „formsam bei dir zuhause“ bzw. „Zuhause bei formsam“: Fotos der Kategorie galerie (wie die Handy-Seite), 2fr 1fr 1fr, höchstens fünf; ohne Fotos aus */
+/** „formsam bei dir zuhause“ bzw. „Zuhause bei formsam“: Fotos der Kategorie galerie (wie die Handy-Seite), 2fr 1fr 1fr, höchstens fünf; aus ohne
+ *  Fotos und solange das Häkchen „Abschnitt auf der Startseite zeigen“ (Admin → Startseite, zuhause.zeigen) fehlt — Vorgabe aus */
 const istKi = (f) => /(^|[-_/])(ki|ai)([-_.]|$)/i.test(String(f).replace(/^.*\//, ''));
 async function zuhause() {
   const sec = $('#ss-zuhause'), box = $('#ss-zuhause-inhalt');
   if (!sec || !box) return;
+  if (daten?.zuhause?.zeigen !== true) { sec.hidden = true; box.innerHTML = ''; return; }
   let fotos = [];
   try {
     const r = await fetch('/api/gallery', { headers: { accept: 'application/json' } });

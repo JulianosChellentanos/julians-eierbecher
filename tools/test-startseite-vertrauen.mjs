@@ -52,6 +52,12 @@ console.log('\n— Regeln (lib/startseite.js)');
     && wirft(() => S.zuhauseAus(null), /^Zuhause:/) && S.startseiteLaden({}).zuhause.kundenfotos === false && S.zuhauseOeffentlich(undefined).kundenfotos === false,
   '„Zuhause“: Vorgabe eigene Fotos, Kundenfotos nur ausdrücklich, falsches Format → 400 mit Präfix „Zuhause“');
   check(S.startseiteAus({ zuhause: { kundenfotos: true } }, S.startseiteVorgabe()).zuhause.kundenfotos === true, 'Patch mit Teil „zuhause“ wird angenommen');
+  // Julian: „Zuhause bei formsam – aktuell nicht aussagekräftig“ → Abschnitt aus, im Admin einschaltbar; alte Daten ohne das Feld bleiben aus
+  check(S.startseiteVorgabe().zuhause.zeigen === false && S.zuhauseAus({ kundenfotos: true }).zeigen === false && S.zuhauseAus({ zeigen: true }).zeigen === true
+    && S.startseiteLaden({ zuhause: { kundenfotos: true } }).zuhause.zeigen === false && S.startseiteLaden({ zuhause: { zeigen: true, kundenfotos: false } }).zuhause.zeigen === true
+    && wirft(() => S.zuhauseAus({ zeigen: 'ja' }), /^Zuhause: Abschnitt zeigen ja oder nein/) && S.zuhauseOeffentlich({ kundenfotos: true }).zeigen === false
+    && S.zuhauseOeffentlich({ zeigen: true }).zeigen === true && S.startseiteLaden({ zuhause: { zeigen: 'x' } }).zuhause.zeigen === false,
+  '„Zuhause“ zeigen: Vorgabe aus, gespeicherte Daten ohne Feld aus, nur true schaltet ein, falsches Format → 400 (beim Start: Vorgabe)');
 }
 
 // ---------------------------------------------------------------------------
@@ -107,6 +113,11 @@ console.log('\n— Dateien (index.html, CSS, Modul, Admin, Datenschutz)');
   check(/grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat\(2, 252px\)/.test(css) && /min-height: 44px/.test(css), '„Zuhause“ 2fr 1fr 1fr, zwei Zeilen à 252 px; Ziele ≥ 44 px');
   check(!/--ss-(?!t-|wisch-breite)[a-z-]+\s*:/.test(css) && !/\.ss-(?!t-|leiste|btn|h2|eyebrow|link|text|klein|kopfzeile|unsichtbar|fuss|hero|aktion|bewertungen|siegel|zuhause|kontakt|raster|greige|wischreihe)/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')),
     'CSS: eigene Klassen nur mit Präfix ss-t-, keine neuen gemeinsamen Variablen (Wischreihe und --ss-wisch-breite sind Bausteine des Gerüsts)');
+  check(/if \(daten\?\.zuhause\?\.zeigen !== true\) \{ sec\.hidden = true; box\.innerHTML = ''; return; \}/.test(js) && js.indexOf('zuhause?.zeigen !== true') < js.indexOf("fetch('/api/gallery'")
+    && /id="st-v-zuhause-zeigen"> Abschnitt auf der Startseite zeigen<\/label>/.test(adm) && /zuhause: \{ zeigen: !!stV\.zuhauseZeigen, kundenfotos: !!stV\.kundenfotos \}/.test(adm)
+    && /zuhauseZeigen: st\.zuhause\?\.zeigen === true/.test(adm) && /\$\('#st-v-zuhause-zeigen'\)\.checked = !!stV\.zuhauseZeigen;/.test(adm)
+    && !/href="#ss-zuhause"/.test(html) && !/ss-zuhause/.test(lies('public/js/ss-suche.js')),
+    '„Zuhause“ nur mit Häkchen „Abschnitt auf der Startseite zeigen“ (vor dem Laden der Fotos), Admin-Häkchen speichert zeigen; kein Link/Suchtreffer dorthin');
   check(/startseiteTeil\(\{\s*schluessel: \['bewertungen', 'siegel', 'presse', 'aktion', 'zuhause'\]/.test(adm) && /Einwilligung zur Veröffentlichung liegt vor/.test(adm) && /bestätigt:/.test(adm)
     && /cat=logo/.test(adm) && /\|Zuhause\)\\b/.test(admBasis), 'Admin: Kundenstimmen mit Einwilligung, Siegel/Presse mit Bestätigung und Logo-Upload, Code, Zuhause; Fehler springen in den Bereich');
   check(/Anzahl und Durchschnitt zählen alle Einträge/.test(adm) && /§ 5b Abs\. 3 UWG/.test(adm), 'Admin: Hinweis „alle Einträge zählen“ und Pflichthinweis erklärt');
@@ -196,7 +207,7 @@ async function main() {
   const neu = [];
   try {
     let d = (await req('GET', '/api/startseite')).json;
-    check(d?.ok && d.zuhause?.kundenfotos === false && !d.siegel.length && !d.presse.length && d.bewertungen === null, 'Bestand: „Zuhause“ mit Vorgabe, keine Siegel/Presse/Bewertungen');
+    check(d?.ok && d.zuhause?.kundenfotos === false && d.zuhause?.zeigen === false && !d.siegel.length && !d.presse.length && d.bewertungen === null, 'Bestand: „Zuhause“ mit Vorgabe (aus), keine Siegel/Presse/Bewertungen');
     // Logo hochladen (Kategorie logo) — taucht als „logo“ auf, nicht als Galerie-Foto
     let r = await admin('PUT', '/api/admin/gallery?cat=logo&name=probe-siegel.png', PNG, { 'content-type': 'image/png' });
     const logo = r.json?.file;
@@ -209,18 +220,23 @@ async function main() {
       bewertungen: { hinweis: 'Wir prüfen nicht, ob die Stimmen von Käufer:innen stammen.', liste: [stimme({ einwilligung: true }), stimme({ id: 'prb00002', sterne: 1, einwilligung: false })] },
       siegel: [{ id: 'sie00001', name: 'Probe-Siegel', url: 'https://example.org/n', bild: logo, bestaetigt: true }, { id: 'sie00002', name: 'Offen', url: 'https://example.org/o', bestaetigt: false }],
       presse: [{ id: 'pre00001', name: 'Probe-Zeitung', bestaetigt: true }],
-      zuhause: { kundenfotos: true },
+      zuhause: { zeigen: true, kundenfotos: true },
     });
     check(r.status === 200, 'Admin speichert Kundenstimmen, Siegel/Presse und „Zuhause“', r.json?.error);
     d = (await req('GET', '/api/startseite')).json;
     check(d.bewertungen?.anzahl === 2 && d.bewertungen.schnitt === 3 && d.bewertungen.liste.length === 1 && d.bewertungen.liste[0].name === 'Probe "A" & Co',
       'öffentlich: Schnitt 3,0 aus 2 (auch ohne Einwilligung gezählt), nur das eingewilligte Zitat', d.bewertungen);
-    check(d.siegel.length === 1 && d.siegel[0].bild === logo && !('bestaetigt' in d.siegel[0]) && d.presse.length === 1 && d.presse[0].url === '' && d.zuhause.kundenfotos === true,
-      'öffentlich: nur bestätigte Siegel (mit Logo), Presse ohne Link, Kundenfotos-Angabe', { siegel: d.siegel, presse: d.presse });
+    check(d.siegel.length === 1 && d.siegel[0].bild === logo && !('bestaetigt' in d.siegel[0]) && d.presse.length === 1 && d.presse[0].url === '' && d.zuhause.kundenfotos === true && d.zuhause.zeigen === true,
+      'öffentlich: nur bestätigte Siegel (mit Logo), Presse ohne Link, „Zuhause“ eingeschaltet mit Kundenfotos-Angabe', { siegel: d.siegel, presse: d.presse });
     r = await speichern({ bewertungen: { hinweis: 'x', liste: [stimme({ einwilligung: 'ja' })] } });
     check(r.status === 400 && /^Kundenstimme 1: Einwilligung/.test(r.json?.error || ''), 'Einwilligung als Text → 400 mit Meldung', r.json);
     r = await speichern({ zuhause: { kundenfotos: 'ja' } });
     check(r.status === 400 && /^Zuhause:/.test(r.json?.error || ''), '„Zuhause“ falsches Format → 400 (Präfix für den Sprung in den Bereich)', r.json);
+    r = await speichern({ zuhause: { zeigen: 'ja' } });
+    const z = (await req('GET', '/api/startseite')).json?.zuhause;
+    check(r.status === 400 && /^Zuhause: Abschnitt zeigen/.test(r.json?.error || '') && z?.zeigen === true, '„Zuhause“ zeigen als Text → 400, gespeicherter Stand bleibt', r.json);
+    r = await speichern({ zuhause: { kundenfotos: true } });
+    check(r.status === 200 && (await req('GET', '/api/startseite')).json?.zuhause?.zeigen === false, '„Zuhause“ ohne zeigen gespeichert (älterer Admin-Stand) → aus');
     r = await speichern({ siegel: [{ id: 'sie00001', name: 'Probe-Siegel', url: 'http://example.org/n', bestaetigt: true }] });
     check(r.status === 400 && /^Siegel 1 – Nachweis: nur https/.test(r.json?.error || ''), 'Siegel mit http-Nachweis → 400', r.json);
     // Logo gelöscht → öffentlich ohne Bild (die Seite zeigt den Namen)

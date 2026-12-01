@@ -250,9 +250,15 @@ export function initMobileShell({ product }) {
   // Hinweis „Sonderwunsch? … individuelles Angebot“ steht am Desktop unter dem Kaufknopf (Preisbereich, hier ausgeblendet) → ans Panel-Ende
   const angebot = $('.panel-cta .angebot-zeile');
   if (angebot) { angebot.classList.add('m-angebot'); $('.panel').appendChild(angebot); }
-  // „Zurücksetzen“ wohnt am Desktop im Panel-Kopf, der hier ausgeblendet ist → als Textknopf ans Panel-Ende (Klick-Logik bleibt in app.js)
-  const reset = $('#btn-reset');
-  if (reset) { const row = document.createElement('p'); row.className = 'm-reset-row'; reset.className = 'linkbtn'; row.appendChild(reset); $('.panel').appendChild(row); }
+  // „Zurücksetzen“ wohnt am Desktop und Tablet im Panel-Kopf (Werkzeugzeile mit Inspiration und Design-Code). Am Handy (bis 700 px) ist der
+  // Kopf aus → als Textknopf in einer schmalen Zeile ganz oben im Panel, rechtsbündig direkt unter den Reitern 01–04 — wie am Desktop über dem
+  // Schritt und gleich beim Öffnen jedes Reiters zu sehen; der Entwurf-Hinweis mit „Rückgängig“ (#draft-note) folgt direkt darunter. Klick-
+  // Logik bleibt in app.js. Kein Symbol auf der Bühne: „↺“ dort läse sich wie „Ansicht zurücksetzen“ und verwürfe das Design aus Versehen
+  const reset = $('#btn-reset'), panel = $('.panel');
+  if (reset && matchMedia('(max-width: 700px)').matches) {
+    const row = document.createElement('p'); row.className = 'm-reset-row'; reset.className = 'linkbtn'; row.appendChild(reset);
+    panel.insertBefore(row, $('#draft-note')?.parentElement === panel ? $('#draft-note') : panel.firstChild);
+  }
   // Haptik auf allen Auswahl-Buttons
   $('.panel').addEventListener('click', (e) => {
     if (e.target.closest('.pattern-btn, .flow-btn, .preset-btn, .product-tab, .font-chip, .swatch, .check-row')) buzz();

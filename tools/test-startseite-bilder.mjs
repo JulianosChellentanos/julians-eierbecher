@@ -195,9 +195,16 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
     'altes Hero-Bild (KI, 190 KB) lädt auf keiner Breite (Platzhalter ohne Leerzeichen im srcset, ohne media)');
   const links = [...kacheln.matchAll(/<a class="ss-b-kachel" href="([^"]+)"([^>]*)>/g)].map((m) => m[1] + (m[2].includes('data-ss-alle-designs') ? '+alle' : ''));
   const titel = [...kacheln.matchAll(/<h3 class="ss-b-kachel-titel">([^<]+)<\/h3>/g)].map((m) => m[1]);
-  check(links.join(',') === '#gestalten,/entwuerfe+alle,#sets' && titel.join(',') === 'Vasen gestalten,Beliebte Designs,Sets' && /<h2 class="ss-unsichtbar" id="ss-kacheln-titel">/.test(kacheln)
-    && ['kachel-gestalten', 'kachel-designs', 'kachel-sets'].every((n) => kacheln.includes(`data-ss-szene="${n}" aria-hidden="true"`)) && /<li id="ss-b-kachel-sets">/.test(kacheln),
-  'Kacheln: Vasen gestalten → #gestalten, Beliebte Designs → /entwuerfe, Sets → #sets; Überschriften h2 → h3; Szenen');
+  check(links.join(',') === '#gestalten,#ss-designs,#sets' && titel.join(',') === 'Vasen gestalten,Beliebte Designs,Sets' && /<h2 class="ss-unsichtbar" id="ss-kacheln-titel">/.test(kacheln)
+    && ['kachel-gestalten', 'kachel-designs', 'kachel-sets'].every((n) => kacheln.includes(`data-ss-szene="${n}" aria-hidden="true"`)) && /<li id="ss-b-kachel-sets">/.test(kacheln) && /<li id="ss-b-kachel-designs">/.test(kacheln),
+  'Kacheln: Vasen gestalten → #gestalten, Beliebte Designs → Karussell #ss-designs (wie Kopf und Hero), Sets → #sets; Überschriften h2 → h3; Szenen');
+  // Rückfall: ohne Karussell (keine freigegebenen Entwürfe) bzw. ohne Sets führen die Kacheln zu allen Entwürfen — über den ersten Link mit
+  // data-ss-alle-designs (js/startseite.js: ohne Einträge normal zu /entwuerfe), nicht mehr über die Kachel selbst
+  const sbJs = lies('public/js/ss-bilder.js');
+  check(/\$\('#ss-b-kachel-designs a'\)\?\.addEventListener\('click', \(ev\) => \{\s*if \(\$\('#ss-designs'\) && !\$\('#ss-designs'\)\.hidden\) return;\s*ev\.preventDefault\(\);\s*zuAllenEntwuerfen\(\);/.test(sbJs)
+    && /if \(\$\('#sets'\) && !\$\('#sets'\)\.hidden\) return;\s*ev\.preventDefault\(\);\s*zuAllenEntwuerfen\(\);/.test(sbJs)
+    && /const alle = \$\('a\[data-ss-alle-designs\]'\);\s*if \(alle\) alle\.click\(\); else location\.href = '\/entwuerfe';/.test(sbJs) && !/#ss-kacheln \[data-ss-alle-designs\]/.test(sbJs),
+  'Kachel „Beliebte Designs“ ohne Karussell bzw. „Sets“ ohne Sets → alle Entwürfe (sonst /entwuerfe)');
   check(/id="ss-banner-titel">Mit persönlicher Gravur\.<\/h2>/.test(banner) && /href="#gestalten" data-ss-gravur>Jetzt gestalten<\/a>/.test(banner)
     && /data-ss-szene="banner"/.test(banner) && /class="ss-szene ss-szene-dunkel/.test(banner), 'Banner: dunkle Szene, Überschrift, Knopf zum Konfigurator (Fokus ins Gravurfeld)');
   check(/data-ss-szene="banner" role="img" aria-label="[^"]*Gravur „Für Mia“[^"]*"/.test(banner) && !/data-ss-szene="banner"[^>]*aria-hidden/.test(banner)
@@ -250,8 +257,8 @@ console.log('\n— Handy (bis 700 px): Kacheln, Banner, Story (Team b, Block am 
   check(/\.ss-banner \{ display: block; min-height: 0; \}/.test(block) && /\.ss-banner-in \{ padding-block: 44px 340px; \}/.test(block) && /\.ss-banner-in \.ss-btn \{ width: 100%; \}/.test(block)
     && /\.ss-b-banner \.ss-b-buehne \{ top: auto; height: 360px; \}/.test(block) && /\.ss-b-banner \.ss-b-v1 \{ --x: 60%; --y: 6\.5%; --h: 80%; \}/.test(block) && /mask-image: linear-gradient/.test(block),
   'Banner am Handy: Text oben mit weißem Knopf über die volle Breite, darunter die Tropfen-Vase (80 % von 360 px ≈ 288 px), Strahl nur hinter der Vase');
-  check(/setTimeout\(versuch, 100\)/.test(js) && /\.mtab\[data-tab="gravur"\]/.test(js) && /\$\('#i-text'\), \$\('#c-gravur'\)/.test(js),
-    'Banner-Knopf öffnet den Gravur-Reiter und setzt den Fokus ins Feld, sobald es sichtbar ist (bis 1,5 s)');
+  check(/setTimeout\(versuch, 100\)/.test(js) && /\.mtab\[data-tab="gravur"\]/.test(js) && /\$\('#i-text'\), \$\('#c-gravur'\)/.test(js) && /fokusSelbst\(ev\.detail === 0\)/.test(js),
+    'Banner-Knopf öffnet den Gravur-Reiter und führt zum Feld, sobald es sichtbar ist (bis 1,5 s): Fokus mit Maus/Tastatur, am Touchgerät hervorheben');
   check(/\.ss-b-druck \{ --ss-b-druck-h: 96px; margin-bottom: 24px; \}/.test(block) && /\.ss-b-story-szene \{ max-width: none; aspect-ratio: 4 \/ 5; max-height: 420px; \}/.test(block)
     && /\.ss-b-mehr summary \{ padding-block: 15px 14px; \}/.test(block) && /intersectionRatio >= 0\.9/.test(js) && /prefers-reduced-motion: reduce/.test(js),
   'Story am Handy: Bildzeichen 96 px (druckt einmal bei ≥ 90 % Sichtbarkeit, bei reduzierter Bewegung ruhig), „Mehr über formsam“ 44 px, Szene 4:5 höchstens 420 px');

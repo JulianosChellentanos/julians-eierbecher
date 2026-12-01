@@ -42,6 +42,8 @@ const CODE_RE = /^[A-Z0-9]{4,20}$/;
 const ZUFALL_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{7}$/;   // Zufallscode (lib/empfehlung.js CODE_ZEICHEN, 7 Zeichen)
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** Teilen-Symbol wie js/designcode.js TEILEN_ICON (#ss-i-teilen in index.html) — hier ohne Import (Galerie importiert dieses Modul) */
+const TEILEN_ICON = '<svg class="teilen-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ss-i-teilen"/></svg>';
 const euro = (v) => (Number(v) || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 const prozent = (v) => `${(Number(v) || 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`;
 /** Satz fett für die Texte unten */
@@ -489,7 +491,7 @@ function kontoZeigen() {
       ? `Wer deinen Link oder Code nutzt, bekommt <b>${esc(prozent(rabatt))}</b> Rabatt auf die Vasen (ohne Versand)${p.mitAktion ? '' : ', nicht zusammen mit einer laufenden Aktion'}. Nenne den Rabatt bitte nur so, wie er hier steht.`
       : 'Am Preis ändert dein Link bzw. Code für die Bestellenden nichts.';
     inhalt = `${zustimmungHTML(r)}<p class="tiny left">Dein persönlicher Link (Anzeigename „${esc(t.alias)}“):</p>
-      <div class="coupon-row empf-link"><input type="text" id="empf-link" readonly value="${esc(t.link)}" aria-label="Dein Empfehlungslink"><button type="button" class="btn btn-ghost" id="empf-copy">Kopieren</button><button type="button" class="btn btn-ghost" id="empf-share">Teilen</button></div>
+      <div class="coupon-row empf-link"><input type="text" id="empf-link" readonly value="${esc(t.link)}" aria-label="Dein Empfehlungslink"><button type="button" class="btn btn-ghost" id="empf-copy">Kopieren</button><button type="button" class="btn btn-ghost" id="empf-share">${TEILEN_ICON}Teilen</button></div>
       ${codeZeile}
       <p class="tiny left">${rabattText}</p>
       <p class="tiny left">${provisionSatz({ link: t.satz, galerie: t.satzGalerie, nachRabatt: rabatt > 0 })} Reichst du Entwürfe in der Galerie ein, tragen auch ihr Teilen-Link und deine Seite unter „Meine Entwürfe“ deinen Code. Weil du für Empfehlungen Geld bekommst, ist das Werbung: Kennzeichne Beiträge bitte deutlich, zum Beispiel mit „Anzeige“ – mehr in den ${bedingungenLink(pr)}.</p>

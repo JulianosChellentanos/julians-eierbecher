@@ -25,7 +25,7 @@ Breite mehr (siehe „Startseite“); Code und Bilder bleiben bis zum Aufräumen
 dem Desktop wie auf dem Handy die Neugestaltung nach Chris' Entwurf (Laptop 1440 px, Raster 1360 px): Aktionsleiste, Kopf (Logo, Navigation
 „Vasen gestalten · Beliebte Designs · Sets · Uhren (Coming soon) · Entdecken“, Suche, Konto, Warenkorb), Hero, USP-Leiste, Konfigurator
 (`#konfigurator`, Sprungziel `#gestalten`), Kategorie-Kacheln, „Meistgeliebte Designs“, Sets (`#sets`), Bewertungen, Siegel/Presse,
-redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause“, Kontakt, Fuß — in dieser festen Reihenfolge. Ab 701 px gilt alles
+redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause“ (nur eingeschaltet), Kontakt, Fuß — in dieser festen Reihenfolge. Ab 701 px gilt alles
 unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite einspaltig und handygerecht angeordnet in je einem Block
 `@media (max-width: 700px)` am Ende der zuständigen Startseiten-Datei. Die alte Handy-Startseite (`mobile.css`, `mobile-home.js`,
 3D-Formenwelt `studio.js`, `surface-story.js`) lädt nicht mehr; ihre Abschnitte stehen bis zum Aufräumen ausgeblendet im HTML.
@@ -94,8 +94,8 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
   ein beworbener Gutschein-Code erscheinen nur, wenn sie im Admin gepflegt sind — sonst bleibt der Teil ausgeblendet. Kein Newsletter;
   Zahlarten im Fuß nur die angebotenen (Überweisung, PayPal nur aktiv); keine Öffnungszeiten.
 - **Daten:** `settings.startseite` (`lib/startseite.js`: Vorgaben, Prüfung, öffentliche Sicht) mit `social`, `kontakt`, `aktion`,
-  `bewertungen`, `siegel`, `presse`, `zuhause`, `sets` (`null` = Startbestand „Trio“/„Duo“ aus kuratierten Entwürfen ohne Label, `[]` = keine). Bestand
-  ohne Feld bekommt beim Start die Vorgaben (alles leer). Gespeichert über `POST /api/admin/settings` (`startseite`, jeder enthaltene Teil
+  `bewertungen`, `siegel`, `presse`, `zuhause` (`{ zeigen, kundenfotos }`, `zeigen` Vorgabe `false`), `sets` (`null` = Startbestand „Trio“/„Duo“
+  aus kuratierten Entwürfen ohne Label, `[]` = keine). Bestand ohne Feld bekommt beim Start die Vorgaben (alles leer, „Zuhause“ aus). Gespeichert über `POST /api/admin/settings` (`startseite`, jeder enthaltene Teil
   ganz geprüft, 400 mit Meldung; beide Admin-Rollen), Admin → 🏠 Startseite. Öffentlich: `GET /api/startseite` (Social, Kontakt,
   gültiger Code, Kundenstimmen nur mit Hinweis — Anzahl und Schnitt über **alle** Einträge —, Siegel, Presse, Sets mit den öffentlichen
   Feldern ihrer freigegebenen Entwürfe).
@@ -111,20 +111,21 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
   | Sets | Admin → 🏠 Startseite → Sets (ohne Pflege Trio/Duo aus den formsam-Entwürfen) | bei „Keine Sets“ aus; Kachel führt dann zu allen Entwürfen, „Sets“ in Kopf und Fuß (auch auf `/uhren`, `/faq`) entfällt |
   | Siegel/Presse | Admin → 🏠 Startseite → Siegel & Presse (nur „bestätigt“) | aus |
   | Aktionsblock | laufende Aktion und/oder beworbener Code | aus |
-  | „Zuhause“ | Admin → Produktfotos & Galerie (Kategorie galerie), Häkchen „Kundenfotos“ | aus |
+  | „Zuhause“ | nur mit Häkchen „Abschnitt auf der Startseite zeigen“ (Admin → 🏠 Startseite → Fotos „bei dir zuhause“, Vorgabe aus); Fotos aus Admin → Produktfotos & Galerie (Kategorie galerie), Häkchen „Kundenfotos“ für die Überschrift | aus (auch ohne Häkchen) |
   | Kontakt, Fuß | Einstellungen (E-Mail, Telefon nur mit Häkchen, Social-Links), Zahlarten (PayPal nur aktiv) | nur E-Mail, keine Social-Spalte |
 - **Erreichbar außerhalb der festen Abschnittsfolge:** „So funktioniert es“ und die FAQ auf `/faq` (Entdecken, Fuß „Service“, Suche), alle
-  Entwürfe auf `/entwuerfe` (Kachel „Beliebte Designs“, „Alle Designs ansehen“, Entdecken), „Mit formsam Geld verdienen“ (nur bei laufendem
+  Entwürfe auf `/entwuerfe` („Alle Designs ansehen“, Entdecken „Entwürfe der Community“, Suche, Fuß; die Kachel „Beliebte Designs“ führt seit
+  dem 01.12.2026 wie Kopf und Hero zum Karussell), „Mit formsam Geld verdienen“ (nur bei laufendem
   Programm, nach der Story und im Entdecken-Menü), Uhren auf `/uhren` (Kopf und Fuß, „Coming soon“). Formenwelt und Oberflächen-Story der
   alten Handy-Seite entfallen auf allen Breiten; Formen und Oberflächen wählt man im Konfigurator. Die Druck-Animation des Bildzeichens steht
   groß über der Story („Schicht für Schicht, nur für dich.“, siehe „Feinschliff“, am Handy 96 px): dieselben Keyframes `sm-*` (studio.css) mit eigenen Klassen
   (`.ss-b-druck`, `.ss-b-bereit`/`.ss-b-drucken`, `css/startseite-szenen.css`, Start `ss-bilder.js druckZeichen`) — bewusst ohne `.story-mark`
   und `.reveal`, weil `studio.js` am Handy die erste `.story-mark` der Seite nimmt und `.reveal` das ganze Element ausblendet.
-- **Zusammenführung der vier Bereiche** (Zweig `redesign`): Die Kachel „Beliebte Designs“ führt zu allen Entwürfen (`/entwuerfe`), Navigation
-  und Hero-Knopf zum Karussell (`#ss-designs`). Die Form-Kacheln des Konfigurators zeigen die gerenderten Mini-Vasen (`data-bilder="an"`).
+- **Zusammenführung der vier Bereiche** (Zweig `redesign`): Navigation und Hero-Knopf führen zum Karussell (`#ss-designs`), die Kachel „Beliebte
+  Designs“ seit dem 01.12.2026 ebenso (vorher zu allen Entwürfen; ohne Karussell — keine freigegebenen Entwürfe — dorthin, `ss-bilder.js kacheln`). Die Form-Kacheln des Konfigurators zeigen die gerenderten Mini-Vasen (`data-bilder="an"`).
   Farbige Emoji vor den Texten aus `app.js` (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) blendet `ss-konfigurator.js` am Desktop aus
   (Designsystem: nur dünne Linien-Icons; die Druck-Ampel trägt dafür einen Statuspunkt). Am Handy hängt `mobile-home.js` den Hinweis
-  „Für Trockenblumen“ vor „Sonderwunsch?“/„Zurücksetzen“ ein — unabhängig davon, ob `studio.js` (seit dem Umbau per `import()`) vor oder nach
+  „Für Trockenblumen“ vor „Sonderwunsch?“ ein — unabhängig davon, ob `studio.js` (seit dem Umbau per `import()`) vor oder nach
   `initMobileShell` läuft (seit der Handy-Fassung übernimmt das `ss-handy-konfigurator.js`). Logos von Siegeln/Presse stehen nicht in der
   Bildauswahl der Galerie-Entwürfe. Service Worker `formsam-v5` (gegenüber dem Stand vor dem Umbau einmal erhöht; seit dem Feinschliff
   `formsam-v6`, seit der Handy-Fassung `formsam-v7`).
@@ -226,9 +227,13 @@ Team a (Plan `tmp-tests/redesign/handy-plan.md`, 4.1, 4.2, 6.2 und „Änderunge
   Lieferzeit der Farbe; Stil-Chips (Name mittig im 44-px-Chip) und Verlauf ohne Emoji. Am Ende jedes Reiters „Weiter: Oberfläche →“ … (Umriss, 52 px), im letzten
   „Fertig · In den Warenkorb“ bzw. „Fertig · Farbe anfragen“ (gefüllt). „Weiter“ landet immer 12 px unter den angedockten Reitern
   (`reiterAngedocktUnten`: Safe-Area + `--stage-h-stuck` + Reiterhöhe — der Zielwert, nicht die laufende Lage), aus vollem wie aus
-  angedocktem Zustand gleich. Danach: Hinweis-Kapsel „Für Trockenblumen · i. d. R. wasserfest — Details“ (aufklappbar, Volltext),
-  „Sonderwunsch? … individuelles Angebot“, „Zurücksetzen“, Entwurf-Hinweis („Rückgängig“ direkt beim Zurücksetzen), „Lieber etwas
-  Fertiges? … Entwürfe“. Preisblock und `#cta-mini` sind am Handy aus.
+  angedocktem Zustand gleich. Vor dem Schritt (seit 01.12.2026, Julian: am Panel-Ende wirkte es „verloren“): „↺ Zurücksetzen“ rechtsbündig
+  direkt unter den Reitern (`mobile.js` `.m-reset-row`, Textknopf, Treffer 44 px, die Zeile nimmt sichtbar ≈ 20 px) — wie am Desktop über
+  dem Schritt und beim Öffnen jedes Reiters zu sehen —, darunter der Entwurf-Hinweis („Rückgängig“ direkt beim Zurücksetzen). Bewusst kein
+  Symbol auf der Bühne: „↺“ neben Vollbild und Szenenbildern läse sich wie „Ansicht zurücksetzen“ und verwürfe das Design aus Versehen; die
+  Infozeile auf der Bühne ist angedockt aus. Ab 701 px (Tablet, Desktop) bleibt es im Panel-Kopf neben Inspiration und Design-Code. Nach dem
+  Schritt: Hinweis-Kapsel „Für Trockenblumen · i. d. R. wasserfest — Details“ (aufklappbar, Volltext), „Sonderwunsch? … individuelles
+  Angebot“, „Lieber etwas Fertiges? … Entwürfe“. Preisblock und `#cta-mini` sind am Handy aus.
 - **Preisleiste `#mobile-bar`:** weiß, Linie oben, eckig, Safe-Area; links Preis (Jost 22 px, bei Aktion mit Streichpreis und darüber dem
   Hinweis zum niedrigsten Preis der letzten 30 Tage), „pro Stück“ bzw. Aufpreise/Aktion, „zzgl. Versand“ (Link, Treffer 44 px); rechts
   Design-Code und Download als Linien-Icons (Download nur, wenn erlaubt — unter 360 px als Textlink im Reiter Farbe), „In den Warenkorb“
@@ -244,7 +249,8 @@ Team a (Plan `tmp-tests/redesign/handy-plan.md`, 4.1, 4.2, 6.2 und „Änderunge
   Szenen-Chips unten, Safe-Areas.
 - **Ankunft auf der Bühne:** `#gestalten` (Hero, Kacheln, Menü, Suche, Gestalten-Leiste) und `#konfigurator` (Galerie „Anpassen“, Listen,
   Design-Code) tragen einen negativen `scroll-margin-top` — die Bühne steht danach genau unter dem Kopf, nicht die Überschrift. Der Banner
-  „Mit persönlicher Gravur“ öffnet den Reiter Gravur, landet ebenso und setzt den Fokus ins Feld. Ein eingetippter Design-Code (Menü-Blatt,
+  „Mit persönlicher Gravur“ öffnet den Reiter Gravur und landet ebenso; am Touchgerät hebt danach ein kurzer Ring das Gravurfeld hervor
+  (kein Fokus, siehe „Banner“ unten), mit Tastatur bekommt es den Fokus. Ein eingetippter Design-Code (Menü-Blatt,
   Warenkorb, Preisleiste; `designcode.js` meldet `ovju:code-geladen`) landet ebenso auf der Bühne, wenn der Konfigurator nicht im Bild ist —
   sonst bleibt die Seite stehen. Nach einer Übergabe wird die Landung einmal nachgeführt; der federnde Puls entfällt.
 - **Dialoge** (Warenkorb, Kasse, Bestätigung, Konto, Listen, Design-Code, Anfrage, Entwurf, Einreichen, Szenenbilder) als Bottom-Sheets:
@@ -277,7 +283,7 @@ einen Block `@media (max-width: 700px)` am Ende („Handy (bis 700 px) — Team 
 |---|---|---|
 | Kategorie-Kacheln | Wischreihe (`.ss-wischreihe` des Gerüsts am `<ul>`), Kachel 78 % breit (höchstens 300 px), 4:5, 12 px Abstand, Eyebrow, Titel Jost 300 24 px, Pfeil-Link; die nächste Kachel lugt hervor. Deko (Pampasgras, Zweige) weiter aus der gemessenen Öffnung (`dekoLage`, in % der Vasen-Box) | `startseite-szenen.css`, `index.html` |
 | Beliebte Designs | ohne Pfeil-Knöpfe — Wischen; die Tastatur blättert weiter über die fokussierbare Spur (←/→, Pos1/Ende). Spur randlos bis an den Bildschirmrand (Rand nach der letzten Karte über `::after`), Karte 72 % (≈ 252 px bei 390, mindestens 230), Bild 4:5, Herz 44 × 44, Name Jost 18 und „Versand“ mit 44-px-Treffer (Innenabstand mit negativem Rand, die Zeile bleibt; der Name liegt über der Zeile „formsam-Entwurf“, sonst blieben 38 px), Preis mit „zzgl. Versand“, Farbpunkt +N; Platz für die Karten, solange sie laden; „Alle Designs ansehen“ über die volle Breite | `startseite-designs.css` |
-| Alle Entwürfe (`#entwuerfe`) | nur nach „Alle Designs ansehen“, `/entwuerfe`, `?entwurf=`, `?von=` (wie am Desktop); zwei Spalten (unter 360 px eine) statt der früheren Wischreihe aus `style.css` (auch `display` überstimmt), Sortierung als Chips (44 px), Herz/Teilen sichtbar wie am Desktop (36 px) mit 44-px-Treffer, „In den Warenkorb“/„Anpassen“ untereinander. `galerie.js` setzt `.ew-phone` nicht mehr (hatte keine Regeln) | `startseite-designs.css`, `galerie.js` |
+| Alle Entwürfe (`#entwuerfe`) | nur nach „Alle Designs ansehen“, `/entwuerfe`, `?entwurf=`, `?von=` (wie am Desktop); zwei Spalten (unter 360 px eine) statt der früheren Wischreihe aus `style.css` (auch `display` überstimmt), eingeklappt zuerst vier Karten (unter 360 px zwei), darunter die nächste Reihe angeschnitten und „Alle n Entwürfe zeigen“ über die volle Breite (siehe „Entwürfe zum Nachbestellen“), Sortierung als Chips (44 px), Herz/Teilen sichtbar wie am Desktop (36 px) mit 44-px-Treffer, „In den Warenkorb“/„Anpassen“ untereinander. `galerie.js` setzt `.ew-phone` nicht mehr (hatte keine Regeln) | `startseite-designs.css`, `galerie.js` |
 | Sets | Szene (bzw. Collage) oben 4:3, klebt nicht mit; Vorteile als Liste; Set-Zeilen: Mini 72 px links, daneben Label (nur wenn gesetzt), Name Jost 18, Beschreibung mit „· 2 Vasen“ (geschützte Leerzeichen: bricht nur als Ganzes um), echter Preis (`pricing.js linePrice`), „Set ansehen“ (44 px, klappt die Teile auf); „Set in den Warenkorb“ 52 px über die volle Breite, bei einer Farbe „auf Anfrage“ „Farbe anfragen“ → Anfrageformular | `startseite-designs.css` |
 | Bewertungen (nur mit Daten) | Kopf links, Karten 85 % als Wischreihe (`ss-wischreihe` am `<ul>`), lange Zitate mit „Weiterlesen“, darunter Schnitt, Anzahl, „Alle Bewertungen ansehen“ (ab fünf) und der Pflichthinweis sichtbar | `startseite-vertrauen.css`, `ss-vertrauen.js` |
 | Siegel/Presse (nur mit Daten) | je Gruppe zwei Spalten, die Kachel führt zum Nachweis (neues Fenster) | `startseite-vertrauen.css` |
@@ -285,7 +291,7 @@ einen Block `@media (max-width: 700px)` am Ende („Handy (bis 700 px) — Team 
 | Story | Bildzeichen 96 px in Terrakotta, druckt einmal bei ≥ 90 % Sichtbarkeit oberhalb der Gestalten-Leiste (unten mindestens 96 px frei statt 10 %; bei reduzierter Bewegung steht es ruhig da); Eyebrow, Überschrift, Text, drei Fakten, Julian · Gründer, Tags, „Mehr über formsam“ (44 px); danach die Szene 4:5, höchstens 420 px hoch | `startseite-szenen.css` |
 | Geld verdienen (nur bei laufendem Programm) | eine Spalte, Schritte untereinander (überstimmt `#geld-steps` aus `style.css`), Links mit 44-px-Treffer | `startseite-designs.css` |
 | Aktionsblock (nur mit Aktion/Code) | mittig, Knopf über die volle Breite, Bedingungen darunter; Name der Aktion ohne Ausrufezeichen | `startseite-vertrauen.css`, `ss-vertrauen.js` |
-| Zuhause (nur mit Fotos) | Mosaik: erstes Foto 4:3 über die volle Breite, darunter Quadrate zu zweit, ein übrig gebliebenes 2:1; lazy, mit `srcset`/`sizes`, sobald es die Handy-Fassung gibt (siehe unten); Instagram nur mit Link | `startseite-vertrauen.css`, `ss-vertrauen.js` |
+| Zuhause (nur eingeschaltet und mit Fotos) | Mosaik: erstes Foto 4:3 über die volle Breite, darunter Quadrate zu zweit, ein übrig gebliebenes 2:1; lazy, mit `srcset`/`sizes`, sobald es die Handy-Fassung gibt (siehe unten); Instagram nur mit Link | `startseite-vertrauen.css`, `ss-vertrauen.js` |
 | Kontakt | eine Spalte: formsam und E-Mail (Telefon/Erreichbarkeit nur mit Daten), „Etwas Eigenes im Sinn?“ mit „Individuelles Angebot anfragen“ über die volle Breite, Datenschutz-Satz, drei Vorteile | `startseite-vertrauen.css` |
 
 - **Aktionsleiste mit Aktion oder Code** (`ss-vertrauen.js leiste`, am Handy `leisteHandy`): Kurzform wie früher am Handy — „Black Week ·
@@ -346,7 +352,18 @@ keine zweite Handy-Optik. Bei der Gesamtabnahme nachgezogen:
 - **Schrift:** Allein die unsichtbare Überschrift „Kategorien“ erbte Fraunces aus `style.css` — das Handy lud dafür 67 kB. Am Handy Inter;
   geladen werden nur noch Jost und Inter.
 - **Banner „Mit persönlicher Gravur.“:** Am Handy übernimmt `ss-handy-konfigurator.js` den Klick in der Erfassungsphase (ein Ablauf: Reiter
-  Gravur, Landung, Fokus); der Fokus-Nachlauf aus `ss-bilder.js` greift am Desktop. Ohne Nachstellung geprüft: Fokus in `#i-text`.
+  Gravur, Landung, dann das Feld); der Nachlauf aus `ss-bilder.js` greift ab 701 px. **Seit 01.12.2026 am Touchgerät kein Fokus** (Julian,
+  iPhone: „Link funktioniert nicht bzw. die Seite lädt danach nicht mehr richtig“): Der Fokus 650 ms nach dem Antippen holte unter iOS die
+  Bildschirmtastatur mitten in den weichen Sprung — Safari schob die Seite dann selbst zum Feld (unter die klebende Vorschau, an der festen
+  Preisleiste vorbei), quer bzw. am iPad (Gravurfeld dort 15 px) zoomte es zusätzlich hinein. Jetzt entscheidet `startseite-daten.js
+  fokusSelbst(ev.detail === 0)`: Feinzeiger (Maus) oder Tastatur-Klick → Fokus wie bisher; Touch (`pointer: coarse`) → nach dem Ende des
+  Sprungs (`nachDemScrollen`) zwei weiche Ring-Pulse um das Feld (`hervorheben`, `.ss-hervor`, Keyframes in `style.css`; bei reduzierter
+  Bewegung nichts) — ein Tipp öffnet die Tastatur. Ab 701 px am Touchgerät (iPad, Handy quer) statt des Ankers ein weicher Sprung direkt
+  zum Feld (`scrollIntoView`, Mitte), dann der Ring. Am Touchgerät setzt der Ablauf keine Adresse (`#gestalten` nur mit Maus/Tastatur ab
+  701 px als Anker): Neuladen bleibt an der Stelle, Zurück verlässt die Seite wie vorher. Gravur- und Suchfeld haben am Touchgerät auch ab 701 px 16 px Schrift (kein
+  iOS-Zoom beim Antippen; bis 700 px galt das schon). Geprüft (Chrome, Touch-Emulation 390 × 844 und 360 × 740, Desktop 1440 × 900): Landung
+  auf der Bühne, Reiter 03, Feld über der Preisleiste, Ring sichtbar, kein Fokus; quer 844 × 390 das Feld mittig neben der Vorschau; Enter
+  auf dem Knopf → Fokus; `/` und `/#gestalten` laden und neu laden ohne Fehler; Zurück nach dem Banner am Desktop wieder am Banner. Ein echtes iPhone fehlt hier (kein WebKit) — bitte dort nachprüfen.
 - **Service Worker `formsam-v7`** (gecachte Styles und Module geändert, `ss-handy-konfigurator.js` und `startseite-dialoge.css` neu) und
   **Offline-Seite im neuen Design:** Bildzeichen in Terrakotta mit Wortmarke, Eyebrow „Keine Verbindung“, „Du bist offline“ in Jost 300,
   Knopf wie `.ss-btn-primaer` (52 px, Tinte, 2 px), Grund `#f6f3ee`, immer hell (auch bei dunklem System); Jost und Inter kommen offline aus
@@ -412,9 +429,11 @@ Bilder `public/img/startseite/`; Herkunft, Konfigurationen und Neu-Rendern: [doc
 - **Hero:** drei Vasen rechts (Voronoi mit Pampasgras, Orbit-Kugel mit Rippen, Twist mit Wellen und Zweigen), Text links. Ohne Kundenstimmen
   steht statt Sternen die wahre Preiszeile „Vasen ab … zzgl. Versand“ (`pricing.js abPreis`, günstigste bestellbare Variante); gibt es eine
   Bewertungszeile (`#ss-hero-bewertung`), entfällt sie.
-- **Kacheln:** „Vasen gestalten“ (→ `#gestalten`), „Beliebte Designs“ (→ `/entwuerfe`), „Sets“ (→ `#sets`, nur wenn es Sets gibt; ist der
-  Abschnitt aus, führt sie zu allen Entwürfen). **Banner** „Mit persönlicher Gravur.“: Vase mit echter Gravur „Für Mia“; „Jetzt gestalten“
-  springt zum Konfigurator und setzt den Fokus ins Gravurfeld.
+- **Kacheln:** „Vasen gestalten“ (→ `#gestalten`), „Beliebte Designs“ (→ Karussell `#ss-designs` wie Kopf und Hero, Anker mit demselben
+  weichen Sprung; ohne Karussell — keine freigegebenen Entwürfe — zu allen Entwürfen), „Sets“ (→ `#sets`, nur wenn es Sets gibt; ist der
+  Abschnitt aus, führt sie zu allen Entwürfen). Beide Rückfälle lösen den ersten Link mit `data-ss-alle-designs` aus (ohne Einträge lädt er
+  `/entwuerfe`). **Banner** „Mit persönlicher Gravur.“: Vase mit echter Gravur „Für Mia“; „Jetzt gestalten“ springt zum Konfigurator und
+  führt zum Gravurfeld (Maus/Tastatur: Fokus; Touch: kurzer Ring, siehe Handy-Fassung „Banner“).
   **Story:** großes gedrucktes Bildzeichen in Terrakotta (Druck-Animation, siehe oben), Julians Geschichte (Eierbecher), drei Fakten, „Julian · Gründer“, Tags,
   „Mehr über formsam“ (aufklappbar: Herkunft des Namens, „Du entwirfst, ich drucke.“).
 - **Leistung:** Hero ≈ 50 KB Bilder (1×), alles andere `loading="lazy"` mit festen Maßen; das verborgene KI-Bild des alten Heros lädt ab 701 px
@@ -459,7 +478,7 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
 - **„Vorschau vereinfacht“** steht nur, wenn es stimmt: Tablet bis 980 px beim Laden (Vorschau mit `quality` 0,55) sowie Gehämmert und Voronoi
   (Druckdatei mit feinerem Raster, `exportRes`). Sonst rechnet die Vorschau mit demselben Raster wie die Druckdatei.
 - **Erreichbar bleiben:** Inspiration, Design-Code (anzeigen/eingeben, Galerie einreichen, Listen), Zurücksetzen und Entwurf-Hinweis
-  (Werkzeugzeile über den Schritten), Szenen und Szenenbilder auf der Bühne, Druck-Ampel (Text in Tinte, der Stand als farbiger Statuspunkt),
+  (Werkzeugzeile über den Schritten, auch am Tablet; am Handy „Zurücksetzen“ allein rechts oben über dem Schritt), Szenen und Szenenbilder auf der Bühne, Druck-Ampel (Text in Tinte, der Stand als farbiger Statuspunkt),
   Öffnungs-Hinweis, Vollbild (Tablet), Download.
 - **Mausrad über der Vorschau:** Die Bühne klebt neben den Schritten und nimmt die halbe Breite ein — das Rad scrollt deshalb am Desktop die
   Seite, gezoomt wird mit Strg (bzw. ⌘) + Rad oder der Zwei-Finger-Geste des Trackpads (Hinweis „Strg + Mausrad zum Zoomen“); im Vollbild
@@ -514,7 +533,8 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
 - Beide Seiten: Startseiten-Look (Jost, hell, selbst gehostete Schriften), Kopf mit Bildzeichen und Navigation, Fuß mit allen Rechtsseiten,
   funktionieren auch auf dem Handy; hinter dem Wartungstor wie die Startseite, Schutz-Kopfzeilen, ETag/Kompression, `/uhren/` → 301,
   POST → 405; Service Worker: in `PAGE_PATHS` (Netz zuerst, offline die Offline-Seite).
-- Test: `node tools/test-startseite-designs.mjs` (Seiten, Label, Sets, Anfrage „uhren“, Wartung, Quelltext-Regeln für Karussell/Suche).
+- Test: `node tools/test-startseite-designs.mjs` (Seiten, Label, Sets, Anfrage „uhren“, Wartung, Quelltext-Regeln für Karussell/Suche,
+  eingeklappte Entwürfe mit DOM-Attrappe, Teilen-Symbol).
 
 ### Desktop-Startseite: Bewertungen, Siegel, Story, Aktion, Kontakt, Fuß
 
@@ -544,8 +564,11 @@ Jeder Teil erscheint nur mit echten Daten, sonst bleibt er `hidden` — es gibt 
 - **Siegel und Presse** (`#ss-siegel`): Einträge mit Name, Link (bei Siegeln Pflicht: Nachweis), optional Logo und Zusatz; öffentlich nur mit
   Häkchen **„bestätigt“**. Logos lädt der Admin in der eigenen Bild-Kategorie **`logo`** hoch (Dateiname `logo-…`, `PUT /api/admin/gallery?cat=logo`)
   — sie erscheinen nicht in der Foto-Galerie; fehlt die Datei, zeigt die Seite den Namen.
-- **„formsam bei dir zuhause“** (`#ss-zuhause`): bis zu fünf Fotos der Kategorie Galerie (Admin → Produktfotos & Galerie), Raster 2fr 1fr 1fr.
-  Überschrift nur mit Häkchen „Die Galerie-Fotos zeigen Vasen bei Kund:innen“ (`settings.startseite.zuhause.kundenfotos`) „formsam bei
+- **„formsam bei dir zuhause“** (`#ss-zuhause`): **seit 01.12.2026 ausgeblendet, bis der Inhaber es einschaltet** — Häkchen „Abschnitt auf der
+  Startseite zeigen“ in Admin → 🏠 Startseite → Fotos „bei dir zuhause“ (`settings.startseite.zuhause.zeigen`, Vorgabe `false`; gespeicherte
+  Daten ohne das Feld bleiben aus, `/api/startseite` → `zuhause.zeigen`). Julian: mit den bisherigen KI-Fotos „aktuell nicht aussagekräftig“.
+  Ohne Häkchen lädt `ss-vertrauen.js` die Fotos gar nicht erst; kein Link und kein Suchtreffer führt dorthin. Eingeschaltet: bis zu fünf
+  Fotos der Kategorie Galerie (Admin → Produktfotos & Galerie), Raster 2fr 1fr 1fr. Überschrift nur mit Häkchen „Die Galerie-Fotos zeigen Vasen bei Kund:innen“ (`settings.startseite.zuhause.kundenfotos`) „formsam bei
   dir zuhause“, sonst „Zuhause bei formsam“. KI-Bilder (Dateiname mit `ki`/`ai`) tragen „KI-Inszenierung“. „formsam auf Instagram“ (Marke
   klein, `.nm`) nur mit Link.
 - **Kontakt** (`#ss-kontakt`): E-Mail (Antwortadresse wie überall), Telefon nur mit Häkchen, Erreichbarkeits-Satz nur, wenn gepflegt — keine
@@ -578,7 +601,7 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
 - **Größenaufschlag**: Preis wächst mit dem Volumen relativ zur Normalgröße (relVol = Höhe/Normalhöhe × Breite²; %- und €-Satz im Admin einstellbar, live im Konfigurator sichtbar, Server rechnet verbindlich)
 - **Gravur**: zuschaltbares Extra (Aufpreis im Admin einstellbar, Standard 3 €), 7 Schriftarten (inkl. „Edel" Marcellus & „Kalligrafie" Great Vibes, OFL → Lizenzen in docs/LICENSES.md), Größe & Höhen-Position einstellbar; der Text folgt der Silhouette (Taille/Bauch) und wird um die Wand gebogen. Das Feld zeigt den Text genau so, wie er graviert wird (keine Versalien-Darstellung). Häkchen aus = keine Gravur in Preis, Code und Bestellung, der getippte Text bleibt aber im Feld und kommt mit dem Häkchen zurück. Farbschrift in derselben Farbe wie die Vase: nur ein Hinweis, keine Sperre. Die Gravurschriften (≈ 150 kB) lädt der Konfigurator erst, wenn jemand die Gravur ansteuert
 - **16 PLA-Farben mit Finishes**: matt (Bambu-Matte-Palette), glänzend (Glossy) und metallic/Silk (Gold, Silber, Kupfer, Perlmutt) — Finish pro Farbe im Admin einstellbar, gerendert mit MeshPhysicalMaterial (Clearcoat/Metalness) + RoomEnvironment-Reflexionen im Studio. Je Farbe eine eigene **Lieferzeit** und das Häkchen **„auf Anfrage“** (siehe [Farben: Lieferzeit, „auf Anfrage“ und Anfragen](#farben-lieferzeit-auf-anfrage-und-anfragen))
-- **Galerie & Produktfotos**: Im Admin (Produktfotos & Galerie) hochgeladene Fotos erscheinen sofort in der „Zuhause bei formsam“-Galerie; Fotos der Kategorie Vase ersetzen die Render-Bilder der Produktkarten
+- **Galerie & Produktfotos**: Im Admin (Produktfotos & Galerie) hochgeladene Fotos erscheinen sofort in der „Zuhause bei formsam“-Galerie (sofern der Abschnitt unter 🏠 Startseite eingeschaltet ist); Fotos der Kategorie Vase ersetzen die Render-Bilder der Produktkarten
 - **Entwürfe zum Nachbestellen** (Entwürfe-Galerie): freigegebene Entwürfe aus Kundenkonten und von formsam mit Herzen, Teilen-Seite und Direktbestellung — siehe [Entwürfe zum Nachbestellen](#entwürfe-zum-nachbestellen-galerie)
 - **Szenen-Vorschau**: Studio + 4 fotoreale CC0-HDRI-Szenen von Poly Haven (Esstisch mit echter Holztisch-Textur, Fensterbrett mit Ausblick, Café, Abend) — Environment-Beleuchtung, Trockengräser in der Vase
 - **📸 Foto-Shooting**: rendert das aktuelle Design in 4 Szenen als speicherbare PNGs
@@ -980,11 +1003,20 @@ sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
   (kein „formsam“, keine Web-/E-Mail-Adressen).
 - **Karten** (Desktop 4 bzw. 3/2 Spalten, Handy als Wischreihe): Bild, Titel, „von <Anzeigename>“ bzw. „formsam-Entwurf“, Form · Muster ·
   Höhe, Preis „ab …“ für ein Stück über `public/js/pricing.js` (während einer Aktion mit dem niedrigsten Preis der letzten 30 Tage),
-  „zzgl. Versand“, Herz mit Zahl, Teilen, „x-mal bestellt“, Knöpfe „In den Warenkorb“ (genau dieser Entwurf: Form, Farbe, Gravur — bei
+  „zzgl. Versand“, Herz mit Zahl, Teilen (Symbol `#ss-i-teilen` wie das Teilen-Zeichen von iOS — Kasten oben offen, Pfeil nach oben; seit
+  01.12.2026 statt „↗“, ebenso „Teilen“ im Detail, auf der Ersteller-Seite, im Konto, beim Empfehlungslink und bei den Listen;
+  `designcode.js TEILEN_ICON`, `style.css .teilen-i`; „↗ Design-Code“ bleibt), „x-mal bestellt“, Knöpfe „In den Warenkorb“ (genau dieser Entwurf: Form, Farbe, Gravur — bei
   einer Farbe „auf Anfrage“ heißt er „Farbe anfragen“, ohne verfügbare Farbe ist er gesperrt) und „Anpassen“ (öffnet den Entwurf im
   Konfigurator wie einen Design-Code). Klick aufs Bild öffnet den Entwurf groß (`#ew-modal`, mit allen Merkmalen wie im Warenkorb).
   Sortierung „Beliebt“ (hervorgehobene zuerst, untereinander nach „Reihenfolge“; dann Herzen, dann Bestellungen) und „Neu“ (Freigabe);
-  12 je Abruf, „Mehr zeigen“. Bilder der Formenwelt tragen wie überall die Marke „KI-Inszenierung“; lädt ein Bild nicht, steht das
+  12 je Abruf, „Mehr zeigen“. **Eingeklappt** (seit 01.12.2026, Julian: „nur ein paar zeigen und dann Fläche zum Ausklappen“): zuerst nur
+  eine Reihe (Desktop 4, Laptop 3), bei zwei Spalten zwei Reihen (Handy, Tablet: 4), bei einer Spalte zwei Karten — die Spaltenzahl steht
+  als `--ew-spalten` am Raster (`startseite-designs.css`). Darunter die nächste Reihe angeschnitten (150 px, am Handy 110 px) mit Verlauf in
+  den Grund (`.ew-vorschau`, `inert`) und „Alle n Entwürfe zeigen ⌄“ über die ganze Breite (`#ew-auf`, `aria-expanded`, `aria-controls`).
+  Aufklappen zeigt die geladenen Karten an Ort und Stelle, der Fokus geht auf die erste neue; danach blättert „Mehr zeigen (n)“ wie bisher.
+  Aufgeklappt bleibt es für den Besuch (auch nach „Neu“/„Beliebt“). Nicht eingeklappt: Ersteller-Seiten (`/von/…`, „Mehr von …“, „Deine
+  Entwürfe“) und wenn es nicht mehr Entwürfe gibt; `/?entwurf=<id>` öffnet den Entwurf wie bisher, auch wenn er eingeklappt nicht zu sehen
+  ist (`galerie.js klappe`/`aufklappen`). Bilder der Formenwelt tragen wie überall die Marke „KI-Inszenierung“; lädt ein Bild nicht, steht das
   formsam-Zeichen in der Farbe der Vase da.
 - **Bilder:** Jeder Eintrag zeigt entweder ein gewähltes Bild (Formenkarte, Foto der Foto-Galerie) oder sein **eigenes Bild**
   (`data/galerie-bilder/<ID>.jpg`, `GET /api/galerie/<id>/bild?v=…`). Das eigene Bild rendert der Browser beim Einreichen (640 × 640 px,
@@ -1468,8 +1500,8 @@ tools/
   test-konfigurator.mjs    Maßangabe Ø, Entwürfe in Reglerbereichen, Service Worker (nachgebaut), Startseite/CSS/Bedienhilfen (ohne Browser)
   test-startseite.mjs      Desktop-Startseite: settings.startseite, /api/startseite, Gerüst in index.html, Kontraste, Jost (eigene Instanz)
   test-startseite-bilder.mjs        Desktop-Startseite: Renders (Maße, Alpha, Konfigurationen gültig), Szenen, Hero/Kacheln/Banner/Story
-  test-startseite-konfigurator.mjs  Desktop-Startseite: Konfigurator-Markup, Stil nur body.ss, Form-Kacheln, Lieferzeit, Haken in app.js
-  test-startseite-designs.mjs       Desktop-Startseite: /uhren, /faq, Galerie-Label, Sets, Anfrage „uhren“, Karussell/Suche (eigene Instanz)
+  test-startseite-konfigurator.mjs  Desktop-Startseite: Konfigurator-Markup, Stil nur body.ss, Form-Kacheln, Lieferzeit, Haken in app.js, Zurücksetzen/Gravur-Banner am Handy
+  test-startseite-designs.mjs       Desktop-Startseite: /uhren, /faq, Galerie-Label, Sets, Anfrage „uhren“, Karussell/Suche, eingeklappte Entwürfe, Teilen-Symbol (eigene Instanz)
   test-startseite-vertrauen.mjs     Desktop-Startseite: Kundenstimmen, Siegel/Presse, Zuhause, Aktion/Code, Logo-Upload, Datenschutz (eigene Instanz)
 deploy/                    Produktivserver: systemd, nginx (+ Logformat), Sicherung, Update, journald/logrotate, Mailserver
 docs/marke.md              Markenleitfaden

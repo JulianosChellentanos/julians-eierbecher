@@ -17,7 +17,7 @@
 //     --ss-unten-h (Höhe der sichtbaren Leiste unten) und scroll-padding-bottom — Vertrag mit dem Kopf: body.ss-menue-offen,
 //     body.ss-suche-offen, body.ss-kopf-weg (js/startseite.js)
 import { buzz, activateTab } from './mobile.js';
-import { $, $$, ohneEmoji } from './startseite-daten.js';
+import { $, $$, ohneEmoji, fokusSelbst, hervorheben, nachDemScrollen } from './startseite-daten.js';
 
 const reduziert = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const offenerDialog = () => !!document.querySelector('dialog[open]');
@@ -145,9 +145,9 @@ function hinweisKapsel() {
   det.className = 'm-note ss-ka-hinweis';
   det.innerHTML = `<summary>${ICON.info}<span class="ss-ka-hinweis-text">Für Trockenblumen · i. d. R. wasserfest</span><span class="ss-ka-hinweis-mehr">Details</span></summary>`;
   det.appendChild(note);
-  // vor „Sonderwunsch?“/„Zurücksetzen“ (hängt mobile.js ans Panel-Ende) — egal, ob das vorher oder nachher geschieht (die Reihenfolge
-  // legt am Handy ohnehin order fest)
-  panel.insertBefore(det, panel.querySelector(':scope > .m-angebot, :scope > .m-reset-row'));
+  // vor „Sonderwunsch?“ (hängt mobile.js ans Panel-Ende) — egal, ob das vorher oder nachher geschieht (die Reihenfolge legt am Handy ohnehin
+  // order fest). „Zurücksetzen“ steht am Handy oben im Panel (mobile.js .m-reset-row) und zählt hier nicht
+  panel.insertBefore(det, panel.querySelector(':scope > .m-angebot'));
   // mobile.js blendet #vase-note außerhalb des Form-Reiters aus — in der Kapsel steuert allein das Aufklappen
   note.hidden = false;
   new MutationObserver(() => { if (note.hidden) note.hidden = false; }).observe(note, { attributes: true, attributeFilter: ['hidden'] });
@@ -346,8 +346,11 @@ function ankunft() {
   });
 
   // Banner „Mit persönlicher Gravur.“ (data-ss-gravur, js/ss-bilder.js bannerGravur): am Handy ein Ablauf — Reiter Gravur ohne eigenen
-  // Sprung, Landung auf der Bühne, danach Fokus ins Feld (ohne weiteres Scrollen). Erfassungsphase am Dokument: ersetzt den Sprung des
-  // Links und die Reiter-Umschaltung dort, die sonst zwei weiche Scrollbewegungen gegeneinander laufen ließen.
+  // Sprung, Landung auf der Bühne (ohne Adresse #gestalten: Neuladen und Zurück bleiben wie vorher), danach das Feld. Erfassungsphase am
+  // Dokument: ersetzt den Sprung des Links und die Reiter-Umschaltung dort, die sonst zwei weiche Scrollbewegungen gegeneinander laufen
+  // ließen. Am Touchgerät KEIN Fokus nach einer Wartezeit (iOS holte damit die Tastatur mitten in den Sprung und schob die Seite selbst
+  // zum Feld — unter die klebende Vorschau; startseite-daten.js fokusSelbst): nach der Landung hebt ein kurzer Ring das Feld hervor, ein
+  // Tipp darauf öffnet die Tastatur. Mit Tastatur (ev.detail 0) oder Maus (schmales Fenster) wie bisher der Fokus.
   document.addEventListener('click', (ev) => {
     const a = ev.target.closest?.('[data-ss-gravur]');
     if (!a) return;
@@ -356,7 +359,9 @@ function ankunft() {
     buzz(12);
     activateTab('gravur', undefined, false, { springen: false });
     window.scrollTo({ top: landeY(), behavior: reduziert() ? 'instant' : 'smooth' });
-    const fokus = () => { const f = [$('#i-text'), $('#c-gravur')].find((x) => x && x.offsetParent && !x.disabled); f?.focus({ preventScroll: true }); };
+    const feld = () => [$('#i-text'), $('#c-gravur')].find((x) => x && x.offsetParent && !x.disabled);
+    if (!fokusSelbst(ev.detail === 0)) { nachDemScrollen(() => hervorheben(feld())); return; }
+    const fokus = () => feld()?.focus({ preventScroll: true });
     if (reduziert()) fokus(); else setTimeout(fokus, 650);
   }, true);
 }

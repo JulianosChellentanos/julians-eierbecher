@@ -961,7 +961,7 @@ const rebuildTextSoon = () => rebuildBodySoon();
 // Entwurf sichern: die aktuelle Gestaltung liegt laufend im Browser (localStorage „ovju-entwurf“, nur auf diesem Gerät) und kommt beim
 // nächsten Aufruf zurück — Handys verwerfen schwere Tabs gern im Hintergrund (App-Wechsel), dazu Neuladen oder versehentliches Zurück.
 // Wiederhergestellt wird über applyDesign (dieselbe Prüfung und Klemmung wie bei Design-Codes); ein unlesbarer oder abgelaufener Stand
-// (ENTWURF_TAGE ohne Änderung) wird gelöscht, nach einer Bestellung ebenso. Dazu „Zurücksetzen“ (Panel-Kopf, im Touch-Layout am Panel-Ende).
+// (ENTWURF_TAGE ohne Änderung) wird gelöscht, nach einer Bestellung ebenso. Dazu „Zurücksetzen“ (Panel-Kopf, am Handy oben im Panel).
 // Design-Codes (Link ?d=/#d=, Code-Eingabe): Ein Code in der Adresse hat Vorrang. Solange das geladene Design unverändert ist, wird nichts
 // gesichert (ein eigener Entwurf bleibt erhalten, der Hinweis bietet ihn an); beim ersten Weitergestalten verschwindet der Code aus der
 // Adresse — sie zeigt dieses Design nicht mehr, Neuladen/Tab-Verwurf bringt den Entwurf. Der Entwurf merkt sich, aus welchem Code er

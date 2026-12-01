@@ -5712,7 +5712,8 @@ function startseiteOeffentlich() {
     kontakt: { email: anfrageAntwortAdresse() || '', telefon: s.kontakt?.telefonZeigen && tel ? tel : '', erreichbarkeit: s.kontakt?.erreichbarkeit || '' },
     aktionCode: startseiteLib.aktionCodeOeffentlich(s.aktion?.code, settings.coupons),
     bewertungen: startseiteLib.bewertungenOeffentlich(s.bewertungen),
-    // Vertrauen (Team vertrauen): Siegel/Presse nur vom Inhaber bestätigt, Bild nur, wenn die Datei noch da ist; „Zuhause“: Herkunft der Fotos
+    // Vertrauen (Team vertrauen): Siegel/Presse nur vom Inhaber bestätigt, Bild nur, wenn die Datei noch da ist; „Zuhause“: zeigen (Häkchen im
+    // Admin, Vorgabe aus) und Herkunft der Fotos
     siegel: startseiteLib.nachweiseOeffentlich(s.siegel, { bildGibts: startseiteBildGibts }),
     presse: startseiteLib.nachweiseOeffentlich(s.presse, { bildGibts: startseiteBildGibts }),
     zuhause: startseiteLib.zuhauseOeffentlich(s.zuhause),
