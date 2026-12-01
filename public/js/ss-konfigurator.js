@@ -1,18 +1,20 @@
-// formsam — Desktop-Startseite: Konfigurator (Abschnitt 5, #konfigurator / #gestalten) — Team konfigurator.
-// Lädt nur ab 701 px (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
+// formsam — Startseite: Konfigurator (Abschnitt 5, #konfigurator / #gestalten) — Team konfigurator, am Handy Team a.
+// Lädt auf allen Breiten (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
 // Es gibt EINEN Konfigurator (app.js) für Handy und Desktop — dieses Modul baut nichts nach, es ordnet nur an und ergänzt:
 //   • Form-Kacheln (01 Form): Grundformen des Shops mit den echten Höhen der formsam-Entwürfe (studio-designs.js); ein Klick übernimmt nur
 //     die Grundform (Ereignis „ovju:form“ → app.js: Form, Höhe, Breite; Oberfläche, Farbe und Gravur bleiben). Mini-Vase als SVG aus dem
 //     echten Profil (geometry.js); gerenderte Bilder von Team bilder (/img/startseite/form-*.webp), sobald #ss-k-formen data-bilder="an" trägt
 //   • Werte rechts in den Schritt-Köpfen, Zusammenfassung und Maße in der Infoleiste der Live-Vorschau, „Vorschau vereinfacht“ nur, wenn die
-//     Vorschau wirklich gröber rechnet als die Druckdatei (Tablet ≤ 980 px beim Laden: quality 0,55; Gehämmert und Voronoi: eigenes, feineres
-//     Druck-Raster — geometry.js/voronoi-shell.js exportRes)
+//     Vorschau wirklich gröber rechnet als die Druckdatei (Handy und Tablet ≤ 980 px beim Laden: quality 0,55; Gehämmert und Voronoi: eigenes,
+//     feineres Druck-Raster — geometry.js/voronoi-shell.js exportRes)
 //   • Lieferzeit am Preis („zzgl. Versand · Lieferung in 5–8 Werktagen“, je Farbe wie Warenkorb und Server: pricing.js itemLieferzeit)
-//   • „Mehr Optionen“ je Schritt (Feinregler, aria-expanded), Gravurfeld immer offen (der Haken entfällt am Desktop, er folgt dem Text)
+//   • „Mehr Optionen“ je Schritt (Feinregler, aria-expanded), Gravurfeld immer offen (der Haken entfällt, er folgt dem Text)
 //   • Preis und Kaufknopf immer im Blick: die kompakte Preisleiste #cta-mini (app.js hält Preis, Versand und Knopf aktuell) klebt unten,
-//     solange der Konfigurator zu sehen ist und „In den Warenkorb“ des Preisbereichs nicht
+//     solange der Konfigurator zu sehen ist und „In den Warenkorb“ des Preisbereichs nicht (am Handy statt dessen die Preisleiste #mobile-bar)
+//   • Handy (beim Laden bis 700 px): die Bedienung der alten Handy-Seite im neuen Design — js/ss-handy-konfigurator.js (Weiter-Knöpfe,
+//     Ankunft auf der Bühne, Dreh-Hinweis, Gestalten-Leiste …), nur dort per import() geladen
 // Stand des Designs: Ereignis „ovju:zustand“ (app.js renderPrices, dieselbe Position wie Preis und Lieferzeit); Auswahlknöpfe (aria-pressed)
-// sofort aus dem DOM. Handy (≤ 700 px) unberührt: dort lädt dieses Modul nicht, die neuen Elemente tragen .nur-desktop.
+// sofort aus dem DOM. Gestaltung: css/startseite-konfigurator.css (Handy: Block am Dateiende).
 import { STUDIO_DESIGNS } from './studio-designs.js';
 import { sampleProfile, PRODUCTS, PATTERNS } from './geometry.js';
 import { getPricing, fmtPlus, colorByRef, colorSurcharge, itemLieferzeit, itemAnfrageFarbe, preiseGeladen } from './pricing.js';
@@ -22,6 +24,8 @@ const FINISH = { glanz: 'glänzend', metall: 'metallic' };
 const VEREINFACHT_MUSTER = new Set(['gehaemmert', 'skelett']);   // Vorschau-Raster gröber als die Druckdatei (exportRes)
 // = app.js IS_SMALL beim Laden: Vorschau mit quality 0,55 (ohne Fenster — node-Test — false)
 const KLEIN = typeof matchMedia === 'function' && matchMedia('(max-width: 980px)').matches;
+// = app.js IS_PHONE beim Laden: Handy-Bedienung (Reiter, Preisleiste #mobile-bar) — dazu js/ss-handy-konfigurator.js
+const HANDY = typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches;
 // Reihenfolge und Höhen wie im Entwurf (Twist, Orbit, Flow, Drop, Column, Freiform) — Namen der Grundformen aus dem Shop (Warenkorb,
 // Rechnung und Galerie nennen dieselben), Bilder nach den festen Namen von Team bilder (form-<studioId>.webp)
 export const FORM_IDS = ['twist', 'orbit', 'flow', 'drop', 'column', 'own'];
@@ -77,6 +81,7 @@ export function init() {
   for (const el of [$('#print-badge'), $('#text-warn'), $('#price-aktion'), $('#price-aktion-hint'), $('#vase-note'), $('.ew-konfig-hinweis', sek), $('.linkbtn[data-open-code="show"]', sek), $('.stage-hint .sh-mob', sek)]) ohneEmoji(el);
   window.addEventListener('ovju:zustand', (e) => { item = e.detail?.item || null; anfrage = !!e.detail?.anfrage; planen(); });
   gravurSprung();
+  if (HANDY) import('./ss-handy-konfigurator.js').then((m) => m.init()).catch((err) => console.error('Konfigurator am Handy:', err));
   // Auswahl (aria-pressed), Maße, Höhe und Druck-Ampel ändern sich teils vor dem nächsten Preis-Stand → sofort nachziehen
   new MutationObserver(planen).observe($('.config-grid', sek), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-pressed'] });
   preiseGeladen.then(planen);
@@ -240,11 +245,12 @@ function gravurSprung() {
   document.addEventListener('click', (e) => { if (e.target.closest?.('a[href$="#gestalten-gravur"]') && location.hash === '#gestalten-gravur') fokus(); });
 }
 
-/** Ein Element, das app.js/mobile.js per hidden ausblenden (Gravur-Optionen ohne Haken, Vasen-Hinweis außerhalb des Form-Reiters), am Desktop
- *  sichtbar halten, solange bedingung(el) gilt — der Desktop zeigt alle Schritte zugleich */
+/** Ein Element, das app.js/mobile.js per hidden ausblenden (Gravur-Optionen ohne Haken, Vasen-Hinweis außerhalb des Form-Reiters), sichtbar
+ *  halten, solange bedingung(el) gilt — auf allen Breiten: am Desktop stehen alle Schritte zugleich da, am Handy ist das Gravurfeld wie dort
+ *  immer offen und der Vasen-Hinweis steht in seiner Kapsel (js/ss-handy-konfigurator.js) */
 function offenHalten(el, bedingung) {
   if (!el) return;
-  const pruefen = () => { if (el.hidden && bedingung(el) && matchMedia('(min-width: 701px)').matches) el.hidden = false; };
+  const pruefen = () => { if (el.hidden && bedingung(el)) el.hidden = false; };
   new MutationObserver(pruefen).observe(el, { attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
   pruefen();
 }
