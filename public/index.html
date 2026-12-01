@@ -497,11 +497,12 @@
 <!-- ===== Desktop-Startseite: Abschnitte nach dem Konfigurator in der festen Reihenfolge des Entwurfs. Jeder Container gehört EINEM Team
      (tmp-tests/redesign/arbeitspakete.md); was ohne echte Daten bleibt, ist hidden und wird erst mit Daten eingeblendet ===== -->
   <!-- Kategorie-Kacheln: „Vasen gestalten“ (→ #gestalten), „Beliebte Designs“ (→ /entwuerfe), „Sets“ (→ #sets, nur wenn es Sets gibt —
-       js/ss-bilder.js) — je eine Szene mit echten Vasen-Renders; Eyebrows nur, was stimmt. Team bilder -->
+       js/ss-bilder.js) — je eine Szene mit echten Vasen-Renders; Eyebrows nur, was stimmt. Am Handy eine Wischreihe (.ss-wischreihe wirkt nur
+       bis 700 px). Team bilder -->
   <section class="ss-abschnitt ss-kacheln nur-desktop" id="ss-kacheln" aria-labelledby="ss-kacheln-titel">
     <div class="ss-raster" id="ss-kacheln-inhalt">
       <h2 class="ss-unsichtbar" id="ss-kacheln-titel">Kategorien</h2>
-      <ul class="ss-b-kacheln">
+      <ul class="ss-b-kacheln ss-wischreihe">
         <li><a class="ss-b-kachel" href="#gestalten"><div class="ss-szene ss-b-kachel-gestalten" data-ss-szene="kachel-gestalten" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Dein Entwurf</span><h3 class="ss-b-kachel-titel">Vasen gestalten</h3><span class="ss-b-kachel-link">Jetzt gestalten<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
         <li><a class="ss-b-kachel" href="/entwuerfe" data-ss-alle-designs><div class="ss-szene ss-b-kachel-designs" data-ss-szene="kachel-designs" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Aus der Galerie</span><h3 class="ss-b-kachel-titel">Beliebte Designs</h3><span class="ss-b-kachel-link">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
         <li id="ss-b-kachel-sets"><a class="ss-b-kachel" href="#sets"><div class="ss-szene ss-b-kachel-sets" data-ss-szene="kachel-sets" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Zusammen bestellen</span><h3 class="ss-b-kachel-titel">Sets</h3><span class="ss-b-kachel-link">Sets ansehen<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>

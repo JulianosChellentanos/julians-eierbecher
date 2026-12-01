@@ -250,10 +250,51 @@ Team a (Plan `tmp-tests/redesign/handy-plan.md`, 4.1, 4.2, 6.2 und „Änderunge
 - Test: `node tools/test-startseite-konfigurator.mjs` (Abschnitt „Handy“: Block, Reiter, Vertrag mit dem Kopf, Ziele, Leisten, Dialoge) und
   `node tools/test-konfigurator.mjs` (die früheren Prüfungen von `mobile-home.js` gleichwertig am neuen Modul).
 
-### Startseite am Handy: Abschnitte (folgt)
+### Startseite am Handy: Abschnitte
 
-Platzhalter für Team b (Plan wie oben, Abschnitte 4 und 6.3): Kacheln, Beliebte Designs, Alle Entwürfe, Sets, Bewertungen, Siegel/Presse,
-Banner, Story, Geld verdienen, Aktion, Zuhause, Kontakt, Aktionsleiste mit Aktion/Code, Bewertungszeile im Fuß.
+Die Abschnitte nach dem Konfigurator am Handy (bis 700 px, hoch und quer): dieselben Inhalte, Texte, Bilder und Regeln wie am Desktop, in
+einer Spalte und linksbündig, Wischreihen nur in eigenen Behältern (die Seite scrollt nie waagerecht), Ziele ≥ 44 px. Jede Datei hat dafür
+einen Block `@media (max-width: 700px)` am Ende („Handy (bis 700 px) — Team b“, in `startseite-designs.css` dazu `(max-width: 359px)`); ab
+701 px gilt nichts davon — der Desktop ist pixelgleich (Abnahme gegen `main` bei 1440×900, 1280×800, 1024×768, 768×1024, 844×390).
+
+| Abschnitt | Am Handy | Wo |
+|---|---|---|
+| Kategorie-Kacheln | Wischreihe (`.ss-wischreihe` des Gerüsts am `<ul>`), Kachel 78 % breit (höchstens 300 px), 4:5, 12 px Abstand, Eyebrow, Titel Jost 300 24 px, Pfeil-Link; die nächste Kachel lugt hervor. Deko (Pampasgras, Zweige) weiter aus der gemessenen Öffnung (`dekoLage`, in % der Vasen-Box) | `startseite-szenen.css`, `index.html` |
+| Beliebte Designs | ohne Pfeil-Knöpfe — Wischen; die Tastatur blättert weiter über die fokussierbare Spur (←/→, Pos1/Ende). Spur randlos bis an den Bildschirmrand (Rand nach der letzten Karte über `::after`), Karte 72 % (≈ 252 px bei 390, mindestens 230), Bild 4:5, Herz 44 × 44, Name Jost 18 und „Versand“ mit 44-px-Treffer (Innenabstand mit negativem Rand, die Zeile bleibt), Preis mit „zzgl. Versand“, Farbpunkt +N; Platz für die Karten, solange sie laden; „Alle Designs ansehen“ über die volle Breite | `startseite-designs.css` |
+| Alle Entwürfe (`#entwuerfe`) | nur nach „Alle Designs ansehen“, `/entwuerfe`, `?entwurf=`, `?von=` (wie am Desktop); zwei Spalten (unter 360 px eine) statt der früheren Wischreihe aus `style.css` (auch `display` überstimmt), Sortierung als Chips (44 px), Herz/Teilen sichtbar wie am Desktop (36 px) mit 44-px-Treffer, „In den Warenkorb“/„Anpassen“ untereinander. `galerie.js` setzt `.ew-phone` nicht mehr (hatte keine Regeln) | `startseite-designs.css`, `galerie.js` |
+| Sets | Szene (bzw. Collage) oben 4:3, klebt nicht mit; Vorteile als Liste; Set-Zeilen: Mini 72 px links, daneben Label (nur wenn gesetzt), Name Jost 18, Beschreibung, echter Preis (`pricing.js linePrice`), „Set ansehen“ (44 px, klappt die Teile auf); „Set in den Warenkorb“ 52 px über die volle Breite, bei einer Farbe „auf Anfrage“ „Farbe anfragen“ → Anfrageformular | `startseite-designs.css` |
+| Bewertungen (nur mit Daten) | Kopf links, Karten 85 % als Wischreihe (`ss-wischreihe` am `<ul>`), lange Zitate mit „Weiterlesen“, darunter Schnitt, Anzahl, „Alle Bewertungen ansehen“ (ab fünf) und der Pflichthinweis sichtbar | `startseite-vertrauen.css`, `ss-vertrauen.js` |
+| Siegel/Presse (nur mit Daten) | je Gruppe zwei Spalten, die Kachel führt zum Nachweis (neues Fenster) | `startseite-vertrauen.css` |
+| Banner „Mit persönlicher Gravur.“ | ≈ 585 px: oben Eyebrow, Überschrift, Satz und weißer Knopf über die volle Breite; darunter die Tropfen-Vase rechts der Mitte (≈ 288 px hoch, Gravur „Für Mia“ lesbar) auf dem Tischband. Lichtstrahl nur hinter der Vase (Bühne 360 px unten, nach oben ausgeblendet), damit der weiße Text nicht auf hellem Grund steht. Der Knopf springt zum Konfigurator, öffnet den Reiter 03 Gravur und setzt den Fokus ins Feld, sobald es sichtbar ist (`ss-bilder.js bannerGravur`, bis 1,5 s) | `startseite-szenen.css`, `ss-bilder.js` |
+| Story | Bildzeichen 96 px in Terrakotta, druckt einmal bei ≥ 90 % Sichtbarkeit (bei reduzierter Bewegung steht es ruhig da); Eyebrow, Überschrift, Text, drei Fakten, Julian · Gründer, Tags, „Mehr über formsam“ (44 px); danach die Szene 4:5, höchstens 420 px hoch | `startseite-szenen.css` |
+| Geld verdienen (nur bei laufendem Programm) | eine Spalte, Schritte untereinander (überstimmt `#geld-steps` aus `style.css`), Links mit 44-px-Treffer | `startseite-designs.css` |
+| Aktionsblock (nur mit Aktion/Code) | mittig, Knopf über die volle Breite, Bedingungen darunter; Name der Aktion ohne Ausrufezeichen | `startseite-vertrauen.css`, `ss-vertrauen.js` |
+| Zuhause (nur mit Fotos) | Mosaik: erstes Foto 4:3 über die volle Breite, darunter Quadrate zu zweit, ein übrig gebliebenes 2:1; lazy, mit `srcset`/`sizes`, sobald es die Handy-Fassung gibt (siehe unten); Instagram nur mit Link | `startseite-vertrauen.css`, `ss-vertrauen.js` |
+| Kontakt | eine Spalte: formsam und E-Mail (Telefon/Erreichbarkeit nur mit Daten), „Etwas Eigenes im Sinn?“ mit „Individuelles Angebot anfragen“ über die volle Breite, Datenschutz-Satz, drei Vorteile | `startseite-vertrauen.css` |
+
+- **Aktionsleiste mit Aktion oder Code** (`ss-vertrauen.js leiste`, am Handy `leisteHandy`): Kurzform wie früher am Handy — „Black Week ·
+  −15 % auf alles · noch 2 Tage 3 Std · Details“: Name ohne Ausrufezeichen (entfällt, wenn er nur den Geltungsbereich wiederholt),
+  Kurz-Countdown (`data-kurz`, `aktion.js` frischt ihn auf), „Details“ → Aktionsblock (Treffer 44 px). Höchstens zwei Zeilen: Braucht die Leiste
+  mehr, fallen zuerst der Name, dann der Countdown weg (bei einem Code: Gültigkeit, dann Mindestbestellwert); „−15 %“ bleibt immer mit seinem
+  Geltungsbereich. Gemessen wird nach dem Laden der Schrift noch einmal. Am Desktop bleibt die lange Fassung unverändert; die Fassung wird beim
+  Laden gewählt (über 701 px hinweg lädt die Seite neu).
+- **Bewertungszeile im Fuß** (Spalte „Social“ bzw. „Bewertungen“): Sterne und „4,6 von 5 Sternen aus 5 Bewertungen“ als Link mit 44-px-Treffer.
+- **FAQ:** Die Frage der früheren Handy-Seite „Bekomme ich eine Vase oder eine Datei?“ steht jetzt in `content.json` (nach „Was ist, wenn mir
+  meine Vase nicht gefällt …“) und damit auf `/faq` und in der Suche. Der Satz zum STL-Download steht in `<span data-stl-download>`:
+  `lib/seiten.js faqHtml` lässt ihn weg, wenn der Druckdatei-Download abgeschaltet ist (`server.js` übergibt `stlDownload`), auch im
+  JSON-LD; die Suche (`ss-suche.js`) ebenso.
+- **Handy-Fassung der „Zuhause“-Fotos** (Planprüfung E11): Beim Hochladen eines Fotos der Kategorie galerie verkleinert der Admin es im Browser
+  auf 700 px Breite (WebP, Qualität 0,82) und legt es als `<Name>-700.webp` daneben (`PUT /api/admin/gallery/<name>/klein`: nur Admin, nur
+  WebP bis 2 MB, nur für ein vorhandenes galerie-Foto) — der Server kommt ohne Bildbibliothek aus. Ältere Fotos holt der Admin einmal je
+  Sitzung im Hintergrund nach. `/api/gallery` meldet sie als `klein` (nicht als eigenes Foto), Löschen nimmt sie mit. Die Startseite lädt
+  sie am Handy über `srcset`/`sizes` (≈ 50 statt ≈ 200 kB je Foto); ab 701 px sagt `sizes` 1200 px, der Desktop lädt also wie bisher das
+  Original. Ohne Handy-Fassung (Browser ohne WebP-Ausgabe) bleibt es beim Original.
+- `/faq`, `/uhren` und die Rechtsseiten bei 320 und 390 px gegen `main` geprüft: `/faq` und `/uhren` laufen nicht über (`lib/seiten.js`
+  unverändert bis auf den Platzhalter); `/datenschutz`, `/agb` und `/mitmachen` sind bei 320 px breiter als das Fenster (350/356/375 px) —
+  genauso auf `main`, nicht Teil dieser Änderung.
+- Test: `node tools/test-startseite-bilder.mjs`, `tools/test-startseite-designs.mjs`, `tools/test-startseite-vertrauen.mjs` (je Abschnitt
+  „Handy (bis 700 px)“: nur Regeln bis 700 px am Dateiende, Wischreihen, Maße, Treffer, Kurzform der Leiste, Mosaik, STL-Frage samt
+  Download-Schalter auf `/faq`, Handy-Fassung der Fotos in der Shop-Instanz).
 
 ### Desktop-Startseite: Szenen und Bilder
 

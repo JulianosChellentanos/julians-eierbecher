@@ -1,5 +1,6 @@
 // formsam — Desktop-Startseite: „Beliebte Designs“ (Karussell), Sets, Entdecken-Menü, Suche — Team designs.
-// Lädt nur ab 701 px (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
+// Lädt auf allen Breiten (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
+// Am Handy: Karussell als Wischreihe ohne Pfeile (css/startseite-designs.css, Block am Dateiende) — die Tastatur blättert weiter über die Spur.
 // kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite), preise: Promise von /api/pricing }.
 //
 // Beliebte Designs (#ss-designs, Platz „Meistgeliebte Designs“ des Entwurfs): bis zu 8 freigegebene Galerie-Entwürfe in der Reihenfolge der

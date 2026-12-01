@@ -119,6 +119,47 @@ console.log('\n— Startseite (index.html, ss-designs.js, ss-suche.js, CSS, Admi
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n— Handy (bis 700 px): Beliebte Designs, Alle Entwürfe, Sets, Geld verdienen (Team b, Block am Ende von startseite-designs.css)');
+{
+  const css = lies('public/css/startseite-designs.css'), gal = lies('public/js/galerie.js'), js = lies('public/js/ss-designs.js');
+  const i = css.lastIndexOf('/*', css.indexOf('Handy (bis 700 px) — Team b'));
+  const block = i > 0 ? css.slice(i).replace(/\/\*[\s\S]*?\*\//g, '') : '';
+  const oben = []; let tiefe = 0, start = 0;
+  for (let k = 0; k < block.length; k++) { if (block[k] === '{') { if (!tiefe) oben.push(block.slice(start, k).trim()); tiefe++; } else if (block[k] === '}' && !--tiefe) start = k + 1; }
+  check(i > 0 && oben.length >= 2 && oben.every((x) => /^@media \(max-width: (700|359)px\)$/.test(x)) && !tiefe && !/!important/.test(block),
+    'Team-b-Block am Dateiende: nur Regeln bis 700 px (bzw. 359 px), ohne !important — ab 701 px unverändert', oben);
+  check(/\.ss-d-pfeile \{ display: none; \}/.test(block) && /\.ss-d-spur \{ margin: 0 calc\(-1 \* var\(--ss-rand\)\); padding: 0 var\(--ss-rand\); scroll-padding-inline: var\(--ss-rand\); \}/.test(block)
+    && /\.ss-d-folie \{ flex: 0 0 max\(230px, 72%\); \}/.test(block) && /\.ss-d-bild \{ aspect-ratio: 4 \/ 5; \}/.test(block) && /\.ss-d-reihe::after \{ content: ''; flex: 0 0 calc\(var\(--ss-rand\) - var\(--ss-kacheln\)\); \}/.test(block)
+    && /scroll-snap-type: x mandatory/.test(css) && /tabindex="0"/.test(js) && /ArrowLeft/.test(js),
+  'Beliebte Designs am Handy: ohne Pfeile (Wischen, Tastatur über die fokussierbare Spur), Karte 72 % (mindestens 230 px), Bild 4:5, randlos mit Rand nach der letzten Karte');
+  check(/\.ss-d-name button \{ display: inline-block; min-width: var\(--ss-ziel\); padding-block: 11px; margin-block: -11px; \}/.test(block) && /\.ss-d-versand, \.ss-d-set-fuss small\) a \{ display: inline-block; padding-block: 14px; margin-block: -14px; \}/.test(block)
+    && /\.ss-d-inhalt \{ min-height: calc\(max\(230px, \.72 \* \(100vw - 2 \* var\(--ss-rand\)\)\) \* 1\.25 \+ 128px\); \}/.test(block),
+  'Karten: Name und „Versand“ mit Treffer ≥ 44 px (ohne höhere Zeilen), Platz für die Karten während des Ladens (kein Sprung)');
+  check(/#entwuerfe \.ew-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[^}]*overflow: visible; scroll-snap-type: none; \}/.test(block)
+    && /@media \(max-width: 359px\) \{\s*body\.ss #entwuerfe \.ew-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css)
+    && /#entwuerfe \.ew-sort \.pattern-btn \{ flex: 0 0 auto; min-height: var\(--ss-ziel\); \}/.test(block) && /#entwuerfe \.ew-btns \{ flex-direction: column; align-items: stretch; \}/.test(block)
+    && /#entwuerfe \.ew-herz::after \{ content: ''; position: absolute; inset: -4px; \}/.test(block) && !/ew-phone|IS_PHONE/.test(gal),
+  'Alle Entwürfe am Handy: zwei Spalten statt der Wischreihe aus style.css (unter 360 px eine), Sortierung als Chips, Herz/Teilen mit 44-px-Treffer, Knöpfe untereinander; .ew-phone entfällt');
+  check(/\.ss-d-sets\.ss-d-offen \.ss-d-sets-bild \{ position: static; \}/.test(block) && /:is\(\.ss-d-sets-szene, \.ss-d-collage\) \{ aspect-ratio: 4 \/ 3; \}/.test(block)
+    && /\.ss-d-mini \{ grid-row: 1 \/ span 3; width: 72px; height: 72px; \}/.test(block) && /\.ss-d-set-fuss \.ss-btn \{ width: 100%; \}/.test(block) && /\.ss-d-vorteile \{ grid-template-columns: minmax\(0, 1fr\);/.test(block)
+    && /set\.label \? `<p class="ss-d-set-label">/.test(js) && /openAnfrage\(a\.anfrage\)/.test(js),
+  'Sets am Handy: Szene 4:3 oben (klebt nicht), Vorteile als Liste, Mini 72 px, Label nur wenn gesetzt, „Set in den Warenkorb“ über die volle Breite, Farbe auf Anfrage → Anfrage');
+  check(/#geld-verdienen #geld-steps \{ display: grid; grid-template-columns: minmax\(0, 1fr\);[^}]*background: none; border: 0; border-radius: 0; \}/.test(block) && /#geld-verdienen \.geld-fuss a \{ display: inline-block; padding-block: 12px; margin-block: -12px; \}/.test(block),
+    'Geld verdienen am Handy: eine Spalte (überstimmt #geld-steps aus style.css), Links mit 44-px-Treffer');
+  // FAQ-Ergänzung: die STL-Frage der früheren Handy-Seite steht jetzt in content.json (für /faq und die Suche)
+  const content = JSON.parse(lies('public/content.json'));
+  const stl = content.faq.findIndex((f) => f.q === 'Bekomme ich eine Vase oder eine Datei?');
+  const werte = { lieferzeit: '5–8 Werktage', liefergebiet: 'Deutschland', kontaktMail: 'a@b.example' };
+  const an = Seiten.faqHtml(content.faq[stl]?.a, werte), aus = Seiten.faqHtml(content.faq[stl]?.a, { ...werte, stlDownload: false });
+  check(stl === 4 && /^Bekomme ich eine Vase/.test(content.faq[stl - 1 + 1].q) && /^Was ist, wenn mir meine Vase/.test(content.faq[3].q) && /<span data-stl-download> Wer selbst einen 3D-Drucker hat[^<]*<\/span>$/.test(content.faq[stl].a)
+    && an === 'Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir. Wer selbst einen 3D-Drucker hat, kann sein Design im Konfigurator zusätzlich als STL-Datei herunterladen – ohne Aufpreis.'
+    && aus === 'Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir.' && Seiten.faqText(content.faq[stl].a, { stlDownload: false }) === aus,
+  'FAQ: „Bekomme ich eine Vase oder eine Datei?“ (nach Frage 4 wie früher am Handy); der Satz zum STL-Download nur, solange er erlaubt ist', [an, aus]);
+  check(/stlDownload: settings\.shop\?\.stlDownload !== false \};/.test(lies('server.js')) && /getPricing\(\)\?\.stlDownload === false \? String\(a \?\? ''\)\.replace\(\/<span data-stl-download>/.test(lies('public/js/ss-suche.js')),
+    '/faq bekommt den Download-Schalter (server.js), die Suche lässt den Satz bei abgeschaltetem Download weg');
+}
+
+// ---------------------------------------------------------------------------
 console.log('\n— Shop-Instanz: /uhren, /faq, Anfrage „uhren“, Label, Sets');
 const listen = (srv) => new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv.address().port)));
 async function freePort() { const s = net.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; }
@@ -210,6 +251,17 @@ async function main() {
     r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), startseite: { sets: null } });
     st = (await req('GET', '/api/startseite')).json;
     check(r.status === 200 && st.sets.map((s) => s.name).join(',') === 'Trio,Duo' && st.sets.every((s) => s.label === ''), 'zurück zum Startbestand (null): Trio und Duo ohne Label');
+
+    // STL-Frage auf /faq: Satz zum Download nur, solange er erlaubt ist (Admin → System „Druckdatei-Download“)
+    r = await req('GET', '/faq');
+    const ldStl = (t) => JSON.parse(t.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] || '{}').mainEntity?.find((q) => /Vase oder eine Datei/.test(q.name))?.acceptedAnswer?.text || '';
+    check(/<h3>Bekomme ich eine Vase oder eine Datei\?<\/h3><p>Eine echte Vase: [^<]*als STL-Datei herunterladen – ohne Aufpreis\.<\/p>/.test(r.text) && /STL-Datei/.test(ldStl(r.text)) && !/data-stl-download/.test(r.text),
+      '/faq: STL-Frage mit Satz zum Download (Schalter an)');
+    r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), shop: { lieferzeit: '6–9 Werktage', liefergebiet: 'Deutschland', stlDownload: false } });
+    const ohne = (await req('GET', '/faq')).text;
+    check(r.status === 200 && /<h3>Bekomme ich eine Vase oder eine Datei\?<\/h3><p>Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir\.<\/p>/.test(ohne) && !/STL/.test(ldStl(ohne)) && ldStl(ohne),
+      '/faq: bei abgeschaltetem Download ohne den Satz (Seite und JSON-LD)', r.json);
+    await admin('POST', '/api/admin/settings', { baseRev: await rev(), shop: { lieferzeit: '6–9 Werktage', liefergebiet: 'Deutschland', stlDownload: true } });
 
     // Wartungsmodus: /uhren und /faq hinter dem Tor wie die Startseite
     r = await admin('POST', '/api/admin/settings', { wartung: { kennwort: 'pruef-kennwort-1', aktiv: true } });

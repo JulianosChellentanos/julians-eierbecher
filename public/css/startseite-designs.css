@@ -1,6 +1,7 @@
 /* formsam — Desktop-Startseite: Designs (Team designs). „Beliebte Designs“ (#ss-designs, Karussell), „Alle Entwürfe“ am Desktop
    (#entwuerfe im Platz #ss-alle-designs-platz, body.ss-alle-designs), Sets (#sets), „Mit formsam Geld verdienen“ (#geld-verdienen im Platz
-   #ss-geld-platz), Inhalt des Entdecken-Menüs (#ss-entdecken-menue), Suchergebnisse (#ss-suche-liste). Nur ab 701 px (media im <link>).
+   #ss-geld-platz), Inhalt des Entdecken-Menüs (#ss-entdecken-menue), Suchergebnisse (#ss-suche-liste). Geladen auf allen Breiten; das Handy
+   (bis 700 px) steht im Block am Dateiende.
    Eigene Klassen/Variablen mit Präfix ss-d- bzw. --ss-d-; Grundbausteine (Knöpfe, Eyebrows, Raster) aus startseite.css. */
 
 /* ---------- Beliebte Designs: Karussell (Karten 290 px, 20 px Abstand, Szene 290 × 330 auf Studio-Grund) ---------- */
@@ -185,4 +186,98 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
 @media (max-width: 820px) {
   body.ss .ss-d-vorteile { grid-template-columns: 1fr; }
   body.ss .ss-kopfzeile { flex-wrap: wrap; }
+}
+
+/* =====================================================================================================================================
+   Handy (bis 700 px) — Team b (handy-plan.md, Abschnitte 4 und 6.3): Beliebte Designs als Wischreihe, Alle Entwürfe in zwei Spalten, Sets
+   einspaltig, Geld verdienen einspaltig. Ab 701 px gilt hiervon nichts (Desktop pixelgleich). Die alten Handy-Regeln aus style.css
+   (.ew-grid als Wischreihe, .entwuerfe-band, .geld-band, #geld-steps als Karte) werden hier überstimmt — auch display.
+   ===================================================================================================================================== */
+@media (max-width: 700px) {
+  /* ---------- Beliebte Designs: Kopf ohne Pfeile (Wischen; die Tastatur blättert weiter über die fokussierbare Spur), Karte 72 % breit
+     (≈ 252 px bei 390, mindestens 230), Bild 4:5 auf Studio-Grund, Spur randlos bis an den Bildschirmrand ---------- */
+  body.ss .ss-designs .ss-kopfzeile { margin-bottom: 20px; }
+  body.ss .ss-d-pfeile { display: none; }
+  /* Platz, solange die Karten laden (kein Sprung): Bildhöhe = 1,25 × Kartenbreite, darunter Name, Herkunft, Preis und Farbe */
+  body.ss .ss-d-inhalt { min-height: calc(max(230px, .72 * (100vw - 2 * var(--ss-rand))) * 1.25 + 128px); }
+  body.ss .ss-d-spur { margin: 0 calc(-1 * var(--ss-rand)); padding: 0 var(--ss-rand); scroll-padding-inline: var(--ss-rand); }
+  body.ss .ss-d-spur:focus-visible { outline-offset: -2px; }
+  body.ss .ss-d-reihe { gap: var(--ss-kacheln); }
+  body.ss .ss-d-reihe::after { content: ''; flex: 0 0 calc(var(--ss-rand) - var(--ss-kacheln)); }   /* Rand nach der letzten Karte */
+  body.ss .ss-d-folie { flex: 0 0 max(230px, 72%); }
+  body.ss .ss-d-bild { aspect-ratio: 4 / 5; }
+  body.ss .ss-d-badge { left: 10px; top: 10px; }
+  body.ss .ss-d-name { margin: 14px 0 4px; }
+  /* Treffer ≥ 44 px ohne höhere Zeilen: Name (23 px) und „Versand“ (15 px) mit Innenabstand, den ein negativer Rand ausgleicht */
+  body.ss .ss-d-name button { display: inline-block; min-width: var(--ss-ziel); padding-block: 11px; margin-block: -11px; }
+  body.ss :is(.ss-d-versand, .ss-d-set-fuss small) a { display: inline-block; padding-block: 14px; margin-block: -14px; }
+  body.ss .ss-d-preis { margin-bottom: 6px; }
+
+  /* ---------- Alle Entwürfe (#entwuerfe, nur nach „Alle Designs ansehen“, /entwuerfe, ?entwurf=, ?von=): zwei Spalten statt der
+     Wischreihe aus style.css, Sortierung als Chips, Herz/Teilen und Knöpfe ≥ 44 px, Knöpfe untereinander ---------- */
+  body.ss #entwuerfe .section-title { margin-bottom: 12px; font-size: clamp(28px, 8.2vw, 34px); line-height: 1.12; }
+  body.ss #entwuerfe .section-title::before { margin-bottom: 12px; font-size: 11px; letter-spacing: .2em; }
+  body.ss #entwuerfe .section-sub { margin-bottom: 20px; }
+  body.ss #entwuerfe .ew-filter { margin: 0 0 16px; font-size: 14px; }
+  body.ss #entwuerfe .ew-filter .linkbtn { display: inline-block; padding-block: 12px; margin-block: -12px; }
+  body.ss #entwuerfe .ew-sort { width: auto; flex-wrap: wrap; margin-bottom: 20px; }
+  body.ss #entwuerfe .ew-sort .pattern-btn { flex: 0 0 auto; min-height: var(--ss-ziel); }
+  body.ss #entwuerfe .ew-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px var(--ss-kacheln); max-width: none;
+    margin: 0; padding: 0; overflow: visible; scroll-snap-type: none; }
+  body.ss #entwuerfe .ew-card { flex: none; scroll-snap-align: none; }
+  body.ss #entwuerfe .ew-bild { aspect-ratio: 4 / 5; }
+  body.ss #entwuerfe .ew-badge { left: 8px; top: 8px; }
+  body.ss #entwuerfe .ew-body { padding-top: 12px; }
+  body.ss #entwuerfe .ew-zeile { flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  body.ss #entwuerfe .ew-zeile h3 { flex: 1 1 6em; font-size: 17px; }
+  /* Herz und Teilen sichtbar wie am Desktop (36 px), Treffer 44 × 44 über einen unsichtbaren Rand */
+  body.ss #entwuerfe .ew-icons { gap: 8px; }
+  body.ss #entwuerfe .ew-herz { position: relative; min-height: 36px; min-width: 36px; justify-content: center; padding: 0 10px; }
+  body.ss #entwuerfe .ew-herz::after { content: ''; position: absolute; inset: -4px; }
+  body.ss #entwuerfe .ew-btns { flex-direction: column; align-items: stretch; }
+  body.ss #entwuerfe .ew-btns .btn { width: 100%; padding: 0 10px; white-space: normal; }
+  body.ss #entwuerfe .ew-mehr-von { display: inline-block; padding-block: 12px; margin-block: -6px -12px; }
+  body.ss #entwuerfe .ew-preis small a { display: inline-block; padding-block: 14px; margin-block: -14px; }
+  body.ss #entwuerfe .ew-fuss { margin-top: 32px; }
+  body.ss #entwuerfe #ew-mehr { width: 100%; padding: 0 20px; }
+  body.ss #entwuerfe .ew-hinweis { text-align: left; }
+  body.ss #entwuerfe .ew-hinweis a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+
+  /* ---------- Sets: Szene oben 4:3, Vorteile als Liste, Set-Zeilen mit 72-px-Mini, Name, Label (nur wenn gesetzt), Preis; „Set ansehen“
+     klappt die Teile auf, „Set in den Warenkorb“ (bzw. „Farbe anfragen“) über die volle Breite ---------- */
+  body.ss .ss-d-sets { gap: 28px; }
+  body.ss .ss-d-sets.ss-d-offen .ss-d-sets-bild { position: static; }   /* untereinander klebte das Bild über den Teilen */
+  body.ss :is(.ss-d-sets-szene, .ss-d-collage) { aspect-ratio: 4 / 3; }
+  body.ss .ss-d-sets-text .ss-h2 { margin-bottom: 12px; }
+  body.ss .ss-d-sets-sub { margin-bottom: 20px; }
+  body.ss .ss-d-vorteile { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px 0; }
+  /* Mini links über alle Zeilen; daneben Name, Beschreibung, Preis und „Set ansehen“ untereinander (der Text behält die ganze Breite) */
+  body.ss .ss-d-set-zeile { grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: 0 14px; padding: 16px 0 8px; }
+  body.ss .ss-d-mini { grid-row: 1 / span 3; width: 72px; height: 72px; }
+  body.ss .ss-d-mini-render { padding: 0 4px 9px; }
+  body.ss .ss-d-set-name { font-size: 18px; }
+  body.ss .ss-d-set-preis { grid-column: 2; padding-top: 6px; font-size: 17px; text-align: left; }
+  body.ss .ss-d-set-auf { grid-column: 2; justify-self: start; padding: 0; }
+  body.ss .ss-d-set-detail { padding-bottom: 20px; }
+  body.ss .ss-d-teil { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; }
+  body.ss .ss-d-teil-bild { width: 48px; height: 48px; }
+  body.ss .ss-d-teil-name { padding-block: 11px; margin-block: -11px; }
+  body.ss .ss-d-set-fuss { flex-direction: column; align-items: stretch; gap: 14px; }
+  body.ss .ss-d-set-fuss .ss-btn { width: 100%; }
+  body.ss .ss-d-summe .ss-preis { font-size: 24px; }
+
+  /* ---------- Mit formsam Geld verdienen (nur bei laufendem Programm): eine Spalte, Schritte untereinander ---------- */
+  body.ss #geld-verdienen .eyebrow { margin-bottom: 12px; font-size: 11px; letter-spacing: .2em; }
+  body.ss #geld-verdienen .section-title { margin-bottom: 12px; font-size: clamp(28px, 8.2vw, 34px); line-height: 1.12; }
+  body.ss #geld-verdienen .section-sub { margin-bottom: 24px; font-size: 15px; }
+  body.ss #geld-verdienen #geld-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ss-kacheln); padding: 0; background: none; border: 0; border-radius: 0; }
+  body.ss #geld-verdienen .step { padding: 20px; }
+  body.ss #geld-verdienen .step-num { margin-bottom: 8px; font-size: 28px; }
+  body.ss #geld-verdienen .step h3 { margin-bottom: 8px; font-size: 19px; }
+  body.ss #geld-verdienen .geld-fuss { margin-top: 20px; }
+  body.ss #geld-verdienen .geld-fuss a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+}
+/* sehr schmale Handys: Alle Entwürfe in einer Spalte */
+@media (max-width: 359px) {
+  body.ss #entwuerfe .ew-grid { grid-template-columns: minmax(0, 1fr); }
 }

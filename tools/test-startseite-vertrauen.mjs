@@ -105,11 +105,49 @@ console.log('\n— Dateien (index.html, CSS, Modul, Admin, Datenschutz)');
   check(/target="_blank" rel="noopener"/.test(js) && /sichereUrl\(e\.url\)/.test(js) && /sichereUrl\(\(daten\?\.social/.test(js), 'fremde Links nur https (sichereUrl), neues Fenster mit noopener');
   check(/body\.ss\.has-aktion \.ss-leiste \{ display: flex; \}/.test(css) && /body\.ss #aktion-bar \{ display: none !important; \}/.test(css), 'Desktop: eine Aktionsleiste (#ss-leiste), Handy-Leiste #aktion-bar ab 701 px aus');
   check(/grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat\(2, 252px\)/.test(css) && /min-height: 44px/.test(css), '„Zuhause“ 2fr 1fr 1fr, zwei Zeilen à 252 px; Ziele ≥ 44 px');
-  check(!/--ss-(?!t-)[a-z-]+\s*:/.test(css) && !/\.ss-(?!t-|leiste|btn|h2|eyebrow|link|text|klein|kopfzeile|unsichtbar|fuss|hero|aktion|bewertungen|siegel|zuhause|kontakt|raster|greige)/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')),
-    'CSS: eigene Klassen nur mit Präfix ss-t-, keine neuen gemeinsamen Variablen');
+  check(!/--ss-(?!t-|wisch-breite)[a-z-]+\s*:/.test(css) && !/\.ss-(?!t-|leiste|btn|h2|eyebrow|link|text|klein|kopfzeile|unsichtbar|fuss|hero|aktion|bewertungen|siegel|zuhause|kontakt|raster|greige|wischreihe)/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')),
+    'CSS: eigene Klassen nur mit Präfix ss-t-, keine neuen gemeinsamen Variablen (Wischreihe und --ss-wisch-breite sind Bausteine des Gerüsts)');
   check(/startseiteTeil\(\{\s*schluessel: \['bewertungen', 'siegel', 'presse', 'aktion', 'zuhause'\]/.test(adm) && /Einwilligung zur Veröffentlichung liegt vor/.test(adm) && /bestätigt:/.test(adm)
     && /cat=logo/.test(adm) && /\|Zuhause\)\\b/.test(admBasis), 'Admin: Kundenstimmen mit Einwilligung, Siegel/Presse mit Bestätigung und Logo-Upload, Code, Zuhause; Fehler springen in den Bereich');
   check(/Anzahl und Durchschnitt zählen alle Einträge/.test(adm) && /§ 5b Abs\. 3 UWG/.test(adm), 'Admin: Hinweis „alle Einträge zählen“ und Pflichthinweis erklärt');
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n— Handy (bis 700 px): Aktionsleiste in Kurzform, Bewertungen, Siegel, Aktion, Zuhause, Kontakt, Fuß (Team b)');
+{
+  const css = lies('public/css/startseite-vertrauen.css'), js = lies('public/js/ss-vertrauen.js'), adm = lies('public/js/admin/admin.js');
+  const i = css.lastIndexOf('/*', css.indexOf('Handy (bis 700 px) — Team b'));
+  const block = i > 0 ? css.slice(i).replace(/\/\*[\s\S]*?\*\//g, '') : '';
+  const oben = []; let tiefe = 0, start = 0;
+  for (let k = 0; k < block.length; k++) { if (block[k] === '{') { if (!tiefe) oben.push(block.slice(start, k).trim()); tiefe++; } else if (block[k] === '}' && !--tiefe) start = k + 1; }
+  check(i > 0 && oben.length === 1 && oben[0] === '@media (max-width: 700px)' && !tiefe && !/!important/.test(block), 'Team-b-Block am Dateiende: nur Regeln bis 700 px, ohne !important — ab 701 px unverändert', oben);
+  // Aktionsleiste am Handy: Kurzform (Name ohne Ausrufezeichen, entfällt, wenn er nur den Geltungsbereich wiederholt), Countdown kurz, höchstens zwei Zeilen
+  const a = { id: 'ak1', name: 'Black Week!!!', prozent: 15, produkte: 'alle', muster: [], start: '2026-11-01T00:00:00Z', ende: '2099-12-03T03:00:00Z' };
+  check(V.kurzName(a) === 'Black Week' && V.kurzName({ ...a, name: 'Auf alles!' }) === '' && V.kurzName({ ...a, name: '!!!' }) === '', 'Kurzname: ohne Ausrufezeichen, leer, wenn er nur den Geltungsbereich wiederholt');
+  const ta = V.leisteTeileHandy(a, null), tc = V.leisteTeileHandy(null, { code: 'HERBST10', art: 'prozent', wert: 10, mindestwert: 30, gueltigBis: '2026-12-31' });
+  check(ta.map(([, r]) => r).join() === '2,0,1' && /^<b>Black Week<\/b>$/.test(ta[0][0]) && /class="aktion-countdown" data-aktion-id="ak1" data-kurz>noch /.test(ta[2][0]) && /auf alles/.test(ta[1][0])
+    && tc.map(([h, r]) => `${r}:${h.replace(/<[^>]+>/g, '')}`).join('|').replace(/\u00a0/g, ' ') === '0:10 % mit Code HERBST10|1:ab 30,00 €|2:bis 31.12.2026',
+  'Kurzform-Teile mit Rang (Name 2, Countdown 1, Angebot 0 bleibt; Code 0, Mindestwert 1, Gültigkeit 2)', [ta, tc]);
+  check(/while \(rang > 0 && zeilen\(\) > 2\) zeichne\(--rang\)/.test(js) && /<a href="#ss-aktion">Details<\/a>/.test(js) && /document\.fonts\?\.ready/.test(js) && /matchMedia\('\(max-width: 700px\)'\)/.test(js)
+    && /\.ss-leiste\.ss-t-mit-angebot \{ padding-block: 7px; white-space: normal; line-height: 1\.35; \}/.test(block) && /\.ss-t-leiste-angebot a \{ display: inline-block; padding-block: 15px; margin-block: -15px;/.test(block),
+  'Handy-Leiste: kürzt, bis sie in zwei Zeilen passt (auch nach dem Laden der Schrift), „Details“ → Aktionsblock mit 44-px-Treffer; Desktop-Leiste unverändert');
+  check(/class="ss-t-stimmen ss-wischreihe/.test(js) && /\.ss-t-stimmen\.ss-wischreihe \{ display: flex;[^}]*--ss-wisch-breite: 85%; \}/.test(block) && /\.ss-t-hinweis \{ margin-top: 12px; text-align: left; \}/.test(block),
+    'Bewertungen am Handy: Wischreihe aus 85-%-Karten, Schnitt, Anzahl und Pflichthinweis sichtbar darunter');
+  check(/\.ss-t-logos \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/.test(block) && /\.ss-t-aktion \.ss-btn \{ width: 100%; \}/.test(block)
+    && /\.ss-t-kontakt \{ grid-template-columns: minmax\(0, 1fr\); gap: 32px; \}/.test(block) && /\.ss-t-kontakt-angebot \.ss-btn \{ width: 100%; \}/.test(block)
+    && /\.ss-fuss \.ss-t-fuss-bewertung a \{ display: block; padding-block: 12px 10px; \}/.test(block),
+  'Siegel/Presse zweispaltig, Aktionsblock und Kontakt mit Knopf über die volle Breite, Kontakt einspaltig, Bewertungszeile im Fuß mit 44-px-Treffer');
+  check(/\.ss-t-fotos > \.ss-t-foto:nth-child\(n\) \{ grid-row: auto; grid-column: auto; aspect-ratio: 1; \}/.test(block) && /\.ss-t-fotos > \.ss-t-foto:first-child \{ grid-column: 1 \/ -1; aspect-ratio: 4 \/ 3; \}/.test(block)
+    && /\.ss-t-fotos > \.ss-t-foto:nth-child\(even\):last-child \{ grid-column: 1 \/ -1; aspect-ratio: 2 \/ 1; \}/.test(block), 'Zuhause am Handy: Mosaik — erstes Foto 4:3 über die volle Breite, darunter Quadrate zu zweit, ein übriges 2:1');
+  // Handy-Fassung der Fotos (700 px): srcset/sizes nur, wenn es sie gibt; ab 701 px immer das Original (1200px)
+  const g = { file: '/img/gallery/galerie-a.jpg', klein: '/img/gallery/galerie-a-700.webp' };
+  check(V.fotoQuellen({ file: g.file }, 0, 3) === '' && V.fotoQuellen({ ...g, klein: '/x.webp' }, 0, 3) === ''
+    && V.fotoQuellen(g, 0, 3) === ' srcset="/img/gallery/galerie-a-700.webp 700w, /img/gallery/galerie-a.jpg 1200w" sizes="(max-width: 700px) calc(100vw - 40px), 1200px"'
+    && /calc\(50vw - 24px\)/.test(V.fotoQuellen(g, 1, 3)) && /calc\(100vw - 40px\)/.test(V.fotoQuellen(g, 1, 2)) && /calc\(100vw - 40px\)/.test(V.fotoQuellen(g, 3, 4)) && /calc\(50vw - 24px\)/.test(V.fotoQuellen(g, 4, 5)),
+  'Zuhause: Handy-Fassung (700w) mit sizes je Kachel, nur wenn vorhanden; ab 701 px das Original');
+  check(/async function kleineFassung\(quelle, name\)/.test(adm) && /c\.toBlob\(ok, 'image\/webp', 0\.82\)/.test(adm) && /\/api\/admin\/gallery\/\$\{encodeURIComponent\(name\)\}\/klein/.test(adm)
+    && /if \(cat === 'galerie' && j\?\.file\) await kleineFassung\(f,/.test(adm) && /kleinNachgeholt/.test(adm),
+  'Admin: Handy-Fassung beim Hochladen (700 px, WebP, im Browser verkleinert), ältere Fotos werden einmal je Sitzung nachgeholt');
 }
 
 // ---------------------------------------------------------------------------
@@ -185,6 +223,23 @@ async function main() {
     r = await admin('DELETE', `/api/admin/gallery/${logo.split('/').pop()}`);
     d = (await req('GET', '/api/startseite')).json;
     check(r.status === 200 && d.siegel.length === 1 && !('bild' in d.siegel[0]), 'gelöschtes Logo: Siegel bleibt, ohne Bild', d.siegel);
+    // Handy-Fassung eines „Zuhause“-Fotos (E11): nur WebP, nur für ein vorhandenes galerie-Foto, nur Admin; /api/gallery meldet sie als „klein“
+    // (statt als eigenes Foto), Löschen des Originals nimmt sie mit
+    r = await admin('PUT', '/api/admin/gallery?cat=galerie&name=probe-zuhause.png', PNG, { 'content-type': 'image/png' });
+    const foto = r.json?.file, fname = foto?.split('/').pop();
+    if (fname) neu.push(fname, fname.replace(/\.png$/, '-700.webp'));
+    const WEBP = Uint8Array.from(Buffer.concat([Buffer.from('RIFF'), Buffer.from([120, 0, 0, 0]), Buffer.from('WEBPVP8L'), Buffer.alloc(110)]));
+    const kleinUrl = `/api/admin/gallery/${fname}/klein`;
+    check((await req('PUT', kleinUrl, WEBP, { 'content-type': 'image/webp' })).status === 401 && (await admin('PUT', kleinUrl, PNG, { 'content-type': 'image/webp' })).status === 400
+      && (await admin('PUT', '/api/admin/gallery/galerie-gibtsnicht.jpg/klein', WEBP, { 'content-type': 'image/webp' })).status === 404
+      && (await admin('PUT', `/api/admin/gallery/${logo ? logo.split('/').pop() : 'logo-x.png'}/klein`, WEBP, { 'content-type': 'image/webp' })).status === 404,
+    'Handy-Fassung: ohne Admin 401, kein WebP 400, unbekanntes oder fremdes Foto (logo) 404');
+    r = await admin('PUT', kleinUrl, WEBP, { 'content-type': 'image/webp' });
+    let gl = (await req('GET', '/api/gallery')).json || [];
+    check(r.status === 200 && r.json?.klein === `/img/gallery/${fname.replace(/\.png$/, '-700.webp')}` && gl.find((x) => x.file === foto)?.klein === r.json.klein && !gl.some((x) => /-700\.webp$/.test(x.file)),
+      '/api/gallery: Foto mit „klein“ (Handy-Fassung), die Fassung selbst erscheint nicht als eigenes Foto', gl.find((x) => x.file === foto));
+    await admin('DELETE', `/api/admin/gallery/${fname}`);
+    check(!existsSync(path.join(GALERIE, fname.replace(/\.png$/, '-700.webp'))) && !existsSync(path.join(GALERIE, fname)), 'Foto löschen entfernt auch die Handy-Fassung');
     // Datenschutzerklärung nennt Kundenstimmen (Einwilligung, Zählung, Speicherdauer)
     const ds = (await req('GET', '/datenschutz')).text;
     check(/id="kundenstimmen"/.test(ds) && /Art\.(&nbsp;| )6 Abs\.(&nbsp;| )1 lit\.(&nbsp;| )a DSGVO \(Einwilligung\)/.test(ds) && /<dt>Kundenstimmen und Fotos auf der Startseite<\/dt>/.test(ds) && /Galerie, Kundenstimmen und Empfehlungsprogramm/.test(ds),

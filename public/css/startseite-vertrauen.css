@@ -1,7 +1,7 @@
 /* formsam — Desktop-Startseite: Vertrauen (Team vertrauen). Aktionsleiste mit Aktion/Code (#ss-leiste; die Handy-Leiste #aktion-bar ist
    ab 701 px aus), Bewertungszeile im Hero (#ss-hero-bewertung), Bewertungen (#ss-bewertungen), Siegel/Presse (#ss-siegel), Aktionsblock
    (#ss-aktion), „formsam bei dir zuhause“ bzw. „Zuhause bei formsam“ (#ss-zuhause), Kontakt (#ss-kontakt), Fuß-Feinschliff (#ss-fuss). Inhalte: js/ss-vertrauen.js.
-   Nur ab 701 px (media im link-Tag). Eigene Klassen mit Präfix ss-t-. */
+   Geladen auf allen Breiten; das Handy (bis 700 px) steht im Block am Dateiende. Eigene Klassen mit Präfix ss-t-. */
 
 body.ss :is(#ss-aktion, #ss-siegel, #ss-zuhause) { scroll-margin-top: var(--ss-kopf-oben); }
 
@@ -144,4 +144,67 @@ body.ss .ss-fuss p.ss-t-fuss-bewertung, body.ss .ss-fuss .ss-t-fuss-bewertung a 
   body.ss .ss-t-fotos { grid-template-rows: repeat(2, 170px); }
   body.ss .ss-t-logos li, body.ss .ss-t-logo { width: 132px; }
   body.ss .ss-t-logo { height: 88px; }
+}
+
+/* =====================================================================================================================================
+   Handy (bis 700 px) — Team b (handy-plan.md, Abschnitte 4 und 6.3): Aktionsleiste in Kurzform, Bewertungen als Wischreihe, Siegel/Presse
+   zweispaltig, Aktionsblock, Zuhause als Mosaik, Kontakt einspaltig, Bewertungszeile im Fuß. Alles links ausgerichtet wie die übrigen
+   Handy-Abschnitte. Ab 701 px gilt hiervon nichts (Desktop pixelgleich).
+   ===================================================================================================================================== */
+@media (max-width: 700px) {
+  /* ---------- Aktionsleiste mit Aktion/Code: Kurzform aus js/ss-vertrauen.js (Countdown kurz, Name ohne „!!!“), höchstens zwei Zeilen;
+     „Details“ springt zum Aktionsblock (Treffer 44 px über die Leiste hinaus, die Zeile bleibt) ---------- */
+  body.ss .ss-leiste.ss-t-mit-angebot { padding-block: 7px; white-space: normal; line-height: 1.35; }
+  body.ss .ss-leiste .ss-t-punkt { margin: 0 .5em; }
+  body.ss .ss-leiste .ss-t-leiste-angebot a { display: inline-block; padding-block: 15px; margin-block: -15px; text-underline-offset: 4px; }
+
+  /* ---------- Bewertungen (nur mit Kundenstimmen): Kopf links, Karten 85 % als Wischreihe, darunter Schnitt, Anzahl und Pflichthinweis ---------- */
+  body.ss .ss-t-kopf { margin-bottom: 24px; text-align: left; }
+  body.ss .ss-t-stimmen.ss-wischreihe { display: flex; margin: 0 calc(-1 * var(--ss-rand)); padding: 0 var(--ss-rand); gap: var(--ss-kacheln); --ss-wisch-breite: 85%; }
+  body.ss .ss-t-stimme figure { gap: 14px; padding: 22px 20px 20px; }
+  body.ss .ss-t-schnitt { justify-content: flex-start; gap: 4px 14px; margin-top: 24px; }
+  body.ss .ss-t-schnitt-wert { font-size: 28px; }
+  body.ss .ss-t-alle { flex-basis: 100%; text-align: left; }
+  body.ss .ss-t-hinweis { margin-top: 12px; text-align: left; }
+
+  /* ---------- Siegel und Presse (nur mit Einträgen): je Gruppe zwei Spalten, Kachel führt zum Nachweis ---------- */
+  body.ss .ss-siegel { padding-block: var(--ss-abstand); }
+  body.ss .ss-t-nachweise { flex-direction: column; align-items: stretch; gap: 32px; }
+  body.ss .ss-t-gruppe { text-align: left; }
+  body.ss .ss-t-gruppe-titel { margin-bottom: 14px; }
+  body.ss .ss-t-logos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ss-kacheln); }
+  body.ss .ss-t-logos li, body.ss .ss-t-logo { width: auto; }
+  body.ss .ss-t-logo { height: 88px; }
+
+  /* ---------- Aktionsblock (nur mit Aktion/Code): mittig, Knopf über die volle Breite, Bedingungen darunter ---------- */
+  body.ss .ss-aktion { padding-block: var(--ss-abstand); }
+  body.ss .ss-t-aktion .ss-h2 { margin-bottom: 12px; }
+  body.ss .ss-t-aktion-satz { margin-bottom: 24px; }
+  body.ss .ss-t-aktion .ss-btn { width: 100%; }
+  body.ss .ss-t-aktion-bed { margin-top: 16px; }
+
+  /* ---------- Zuhause (nur mit Fotos): Mosaik — erstes Foto über die volle Breite (4:3), darunter Quadrate zu zweit; bleibt eins übrig,
+     läuft es über beide Spalten (2:1). Instagram-Link nur mit Link ---------- */
+  body.ss .ss-zuhause .ss-kopfzeile { gap: 8px; }
+  body.ss .ss-t-fotos { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: auto; gap: 8px; }
+  /* :nth-child(n) hebt die Regeln je Anzahl (.ss-t-fotos-2/-3/-4, gleich spezifisch) auf */
+  body.ss .ss-t-fotos > .ss-t-foto:nth-child(n) { grid-row: auto; grid-column: auto; aspect-ratio: 1; }
+  body.ss .ss-t-fotos > .ss-t-foto:first-child { grid-column: 1 / -1; aspect-ratio: 4 / 3; }
+  body.ss .ss-t-fotos > .ss-t-foto:nth-child(even):last-child { grid-column: 1 / -1; aspect-ratio: 2 / 1; }
+  body.ss .ss-t-ki { left: 8px; bottom: 8px; }
+
+  /* ---------- Kontakt: eine Spalte — formsam und E-Mail, „Etwas Eigenes im Sinn?“ mit Anfrage-Knopf über die volle Breite, drei Vorteile ---------- */
+  body.ss .ss-t-kontakt { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  body.ss .ss-t-marke { margin-bottom: 8px; font-size: 24px; }
+  body.ss .ss-t-kontakt-liste a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+  body.ss .ss-t-kontakt-titel { margin-bottom: 12px; font-size: clamp(28px, 8.2vw, 34px); }
+  body.ss .ss-t-kontakt-angebot .ss-text { margin-bottom: 20px; }
+  body.ss .ss-t-kontakt-angebot .ss-btn { width: 100%; }
+  body.ss .ss-t-kontakt-fein a { display: inline-block; padding-block: 13px; margin-block: -13px; }
+  body.ss .ss-t-vorteile { display: block; padding-top: 24px; border-top: 1px solid var(--ss-rahmen); }
+  body.ss .ss-t-vorteile li { margin: 0 0 10px; font-size: 15px; }
+
+  /* ---------- Fuß: Bewertungszeile (Spalte „Social“ bzw. „Bewertungen“) ---------- */
+  body.ss .ss-fuss .ss-t-fuss-bewertung { gap: 0; }
+  body.ss .ss-fuss .ss-t-fuss-bewertung a { display: block; padding-block: 12px 10px; }   /* Treffer ≥ 44 px, Text bleibt im Fluss */
 }
