@@ -89,6 +89,8 @@
   <symbol id="ss-i-korb" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h2.3l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9.6" cy="19.3" r="1.2"/><circle cx="16.6" cy="19.3" r="1.2"/></g></symbol>
   <symbol id="ss-i-pfeil-unten" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="ss-i-pfeil" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <!-- Teilen (wie das Teilen-Zeichen von iOS: Kasten, oben offen, Pfeil nach oben) — Galerie, Konto, Empfehlungslink, Listen (class="teilen-i") -->
+  <symbol id="ss-i-teilen" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11.5"/><path d="M8.3 7.2 12 3.5l3.7 3.7"/><path d="M8.8 10H6.3v10.5h11.4V10h-2.5"/></g></symbol>
   <symbol id="ss-i-stift" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 4.8 19.2 8.8 8.6 19.4l-4.8.8.8-4.8z"/><path d="m13.4 6.6 4 4"/></g></symbol>
   <symbol id="ss-i-schild" viewBox="0 0 24 24"><path d="M12 3.6 19 6.2v5.3c0 4.3-2.9 7.5-7 9-4.1-1.5-7-4.7-7-9V6.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
   <symbol id="ss-i-menue" viewBox="0 0 24 24"><path d="M3.5 7h17M3.5 12h17M3.5 17h17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
@@ -496,15 +498,15 @@
 
 <!-- ===== Desktop-Startseite: Abschnitte nach dem Konfigurator in der festen Reihenfolge des Entwurfs. Jeder Container gehört EINEM Team
      (tmp-tests/redesign/arbeitspakete.md); was ohne echte Daten bleibt, ist hidden und wird erst mit Daten eingeblendet ===== -->
-  <!-- Kategorie-Kacheln: „Vasen gestalten“ (→ #gestalten), „Beliebte Designs“ (→ /entwuerfe), „Sets“ (→ #sets, nur wenn es Sets gibt —
-       js/ss-bilder.js) — je eine Szene mit echten Vasen-Renders; Eyebrows nur, was stimmt. Am Handy eine Wischreihe (.ss-wischreihe wirkt nur
-       bis 700 px). Team bilder -->
+  <!-- Kategorie-Kacheln: „Vasen gestalten“ (→ #gestalten), „Beliebte Designs“ (→ Karussell #ss-designs wie Kopf und Hero; ist es aus, zu allen
+       Entwürfen), „Sets“ (→ #sets, nur wenn es Sets gibt — js/ss-bilder.js) — je eine Szene mit echten Vasen-Renders; Eyebrows nur, was stimmt.
+       Am Handy eine Wischreihe (.ss-wischreihe wirkt nur bis 700 px). Team bilder -->
   <section class="ss-abschnitt ss-kacheln nur-desktop" id="ss-kacheln" aria-labelledby="ss-kacheln-titel">
     <div class="ss-raster" id="ss-kacheln-inhalt">
       <h2 class="ss-unsichtbar" id="ss-kacheln-titel">Kategorien</h2>
       <ul class="ss-b-kacheln ss-wischreihe">
         <li><a class="ss-b-kachel" href="#gestalten"><div class="ss-szene ss-b-kachel-gestalten" data-ss-szene="kachel-gestalten" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Dein Entwurf</span><h3 class="ss-b-kachel-titel">Vasen gestalten</h3><span class="ss-b-kachel-link">Jetzt gestalten<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
-        <li><a class="ss-b-kachel" href="/entwuerfe" data-ss-alle-designs><div class="ss-szene ss-b-kachel-designs" data-ss-szene="kachel-designs" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Aus der Galerie</span><h3 class="ss-b-kachel-titel">Beliebte Designs</h3><span class="ss-b-kachel-link">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
+        <li id="ss-b-kachel-designs"><a class="ss-b-kachel" href="#ss-designs"><div class="ss-szene ss-b-kachel-designs" data-ss-szene="kachel-designs" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Aus der Galerie</span><h3 class="ss-b-kachel-titel">Beliebte Designs</h3><span class="ss-b-kachel-link">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
         <li id="ss-b-kachel-sets"><a class="ss-b-kachel" href="#sets"><div class="ss-szene ss-b-kachel-sets" data-ss-szene="kachel-sets" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Zusammen bestellen</span><h3 class="ss-b-kachel-titel">Sets</h3><span class="ss-b-kachel-link">Sets ansehen<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
       </ul>
     </div>
@@ -592,7 +594,8 @@
   <section class="ss-abschnitt ss-greige-band ss-aktion nur-desktop" id="ss-aktion" aria-labelledby="ss-aktion-titel" hidden>
     <div class="ss-raster" id="ss-aktion-inhalt"></div>
   </section>
-  <!-- „formsam bei dir zuhause“ bzw. „Zuhause bei formsam“: Fotos aus Admin → Produktfotos & Galerie (/api/gallery), ohne Fotos ausgeblendet; Instagram nur mit Link — Team vertrauen -->
+  <!-- „formsam bei dir zuhause“ bzw. „Zuhause bei formsam“: Fotos aus Admin → Produktfotos & Galerie (/api/gallery), nur mit Häkchen „Abschnitt auf
+       der Startseite zeigen“ (Admin → Startseite, Vorgabe aus) und mit Fotos; Instagram nur mit Link — Team vertrauen -->
   <section class="ss-abschnitt ss-zuhause nur-desktop" id="ss-zuhause" aria-labelledby="ss-zuhause-titel" hidden>
     <div class="ss-raster" id="ss-zuhause-inhalt"></div>
   </section>
@@ -644,7 +647,8 @@
     <p class="ew-filter" id="ew-filter" role="status" hidden></p><!-- Ersteller-Seite (/?von=…): „Entwürfe von …“, Teilen, alle zeigen -->
     <div class="seg ew-sort" role="group" aria-label="Entwürfe sortieren"><button type="button" class="pattern-btn active" data-ew-sort="beliebt" aria-pressed="true">Beliebt</button><button type="button" class="pattern-btn" data-ew-sort="neu" aria-pressed="false">Neu</button></div>
     <div class="ew-grid" id="ew-grid"></div>
-    <p class="ew-fuss"><button type="button" class="btn btn-ghost" id="ew-mehr" hidden>Mehr zeigen</button></p>
+    <!-- Eingeklappt zuerst nur eine Reihe (am Handy zwei), darunter „Alle n Entwürfe zeigen“; danach blättert „Mehr zeigen (n)“ (js/galerie.js klappe) -->
+    <p class="ew-fuss"><button type="button" class="btn btn-ghost" id="ew-auf" aria-expanded="false" aria-controls="ew-grid" hidden><span class="ew-auf-text">Alle Entwürfe zeigen</span><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil-unten"/></svg></button><button type="button" class="btn btn-ghost" id="ew-mehr" hidden>Mehr zeigen</button></p>
     <p class="tiny ew-hinweis">Dein eigener Entwurf soll hier stehen? Gestalte ihn im <a href="#konfigurator">Konfigurator</a> und wähle unter „↗ Design-Code“ → „In der Galerie zeigen“.</p>
   </div>
 </section>

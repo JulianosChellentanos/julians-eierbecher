@@ -125,7 +125,7 @@ body.ss #entwuerfe .ew-sort { display: flex; gap: 8px; margin: 0 0 28px; padding
 body.ss #entwuerfe .ew-sort .pattern-btn { min-height: 40px; min-width: 0; padding: 0 18px; border: 1px solid var(--ss-rahmen); border-radius: var(--ss-radius); background: #fff; color: var(--ss-tinte);
   font: 500 12px/1 var(--ss-jost); letter-spacing: .14em; text-transform: uppercase; box-shadow: none; }
 body.ss #entwuerfe .ew-sort .pattern-btn[aria-pressed="true"] { background: var(--ss-tinte); border-color: var(--ss-tinte); color: #fff; }
-body.ss #entwuerfe .ew-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 20px; }
+body.ss #entwuerfe .ew-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 20px; --ew-spalten: 4; }
 body.ss #entwuerfe .ew-card { background: transparent; border: 0; border-radius: 0; }
 body.ss #entwuerfe .ew-bild { aspect-ratio: 290 / 330; border-radius: 0; background: linear-gradient(180deg, var(--ss-studio-oben) 0%, var(--ss-studio-unten) 100%); cursor: pointer; }
 body.ss #entwuerfe .ew-badge { left: 12px; top: 12px; padding: 6px 10px; border-radius: var(--ss-radius); background: #fff; color: var(--ss-tinte); font: 500 11px/1 var(--ss-jost); letter-spacing: .16em; text-transform: uppercase; }
@@ -144,8 +144,18 @@ body.ss #entwuerfe .ew-btns .btn-primary { background: var(--ss-tinte); border: 
 body.ss #entwuerfe .ew-btns .btn-ghost { background: transparent; border: 1px solid var(--ss-tinte); color: var(--ss-tinte); }
 body.ss #entwuerfe .ew-mehr-von { font: 400 13px/1.4 var(--ss-inter); color: var(--ss-tinte); }
 body.ss #entwuerfe .ew-fuss { margin-top: 40px; }
-body.ss #entwuerfe #ew-mehr { min-height: var(--ss-knopf); padding: 0 36px; border: 1px solid var(--ss-tinte); border-radius: var(--ss-radius); background: transparent; color: var(--ss-tinte);
+body.ss #entwuerfe :is(#ew-mehr, #ew-auf) { min-height: var(--ss-knopf); padding: 0 36px; border: 1px solid var(--ss-tinte); border-radius: var(--ss-radius); background: transparent; color: var(--ss-tinte);
   font: 500 13px/1.2 var(--ss-jost); letter-spacing: .16em; text-transform: uppercase; box-shadow: none; }
+/* Eingeklappt (js/galerie.js klappe, --ew-spalten oben): die nächste Reihe nur angeschnitten, nach unten in den Grund verlaufend (inert) —
+   „Alle n Entwürfe zeigen“ mit Pfeil direkt darunter, über die ganze Breite */
+body.ss #entwuerfe .ew-card[hidden] { display: none; }
+body.ss #entwuerfe .ew-card.ew-vorschau { position: relative; height: 150px; overflow: hidden; pointer-events: none; }
+body.ss #entwuerfe .ew-card.ew-vorschau > * { flex-shrink: 0; }   /* angeschnitten zeigt die Reihe den oberen Teil der Bilder */
+body.ss #entwuerfe .ew-card.ew-vorschau::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(246, 243, 238, 0) 0%, var(--ss-grund) 92%); }
+body.ss #entwuerfe .ew-fuss.ew-fuss-zu { margin-top: 0; }
+body.ss #entwuerfe #ew-auf { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+body.ss #entwuerfe #ew-auf[hidden] { display: none; }
+body.ss #entwuerfe #ew-auf .ss-i { width: 20px; height: 20px; }
 body.ss #entwuerfe .ew-hinweis { margin-top: 20px; font: 400 13px/1.5 var(--ss-inter); color: var(--ss-gedaempft); }
 body.ss #entwuerfe .ew-hinweis a { color: var(--ss-tinte); }
 body.ss #entwuerfe .ew-filter { font: 400 14px/1.5 var(--ss-inter); color: var(--ss-sekundaer); }
@@ -174,7 +184,7 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
   body.ss .ss-d-set-zeile { grid-template-columns: 80px minmax(0, 1fr) auto; row-gap: 4px; }
   body.ss .ss-d-mini { width: 80px; height: 80px; }
   body.ss .ss-d-set-auf { grid-column: 2 / -1; justify-self: start; padding-left: 0; }
-  body.ss #entwuerfe .ew-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body.ss #entwuerfe .ew-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); --ew-spalten: 3; }
 }
 @media (max-width: 1023px) {
   body.ss .ss-d-folie { flex-basis: 250px; }
@@ -182,6 +192,7 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
   body.ss .ss-d-sets-bild { max-width: none; }
   body.ss .ss-d-vorteile { grid-template-columns: repeat(3, 1fr); }
   body.ss #entwuerfe .ew-grid, body.ss #geld-verdienen .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.ss #entwuerfe .ew-grid { --ew-spalten: 2; }
 }
 @media (max-width: 820px) {
   body.ss .ss-d-vorteile { grid-template-columns: 1fr; }
@@ -224,7 +235,7 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
   body.ss #entwuerfe .ew-sort { width: auto; flex-wrap: wrap; margin-bottom: 20px; }
   body.ss #entwuerfe .ew-sort .pattern-btn { flex: 0 0 auto; min-height: var(--ss-ziel); }
   body.ss #entwuerfe .ew-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px var(--ss-kacheln); max-width: none;
-    margin: 0; padding: 0; overflow: visible; scroll-snap-type: none; }
+    margin: 0; padding: 0; overflow: visible; scroll-snap-type: none; --ew-spalten: 2; }
   body.ss #entwuerfe .ew-card { flex: none; scroll-snap-align: none; }
   body.ss #entwuerfe .ew-bild { aspect-ratio: 4 / 5; }
   body.ss #entwuerfe .ew-badge { left: 8px; top: 8px; }
@@ -240,7 +251,8 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
   body.ss #entwuerfe .ew-mehr-von { display: inline-block; padding-block: 12px; margin-block: -6px -12px; }
   body.ss #entwuerfe .ew-preis small a { display: inline-block; padding-block: 14px; margin-block: -14px; }
   body.ss #entwuerfe .ew-fuss { margin-top: 32px; }
-  body.ss #entwuerfe #ew-mehr { width: 100%; padding: 0 20px; }
+  body.ss #entwuerfe :is(#ew-mehr, #ew-auf) { width: 100%; padding: 0 20px; }
+  body.ss #entwuerfe .ew-card.ew-vorschau { height: 110px; }
   body.ss #entwuerfe .ew-hinweis { text-align: left; }
   body.ss #entwuerfe .ew-hinweis a { display: inline-block; padding-block: 12px; margin-block: -12px; }
 
@@ -280,5 +292,5 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
 }
 /* sehr schmale Handys: Alle Entwürfe in einer Spalte */
 @media (max-width: 359px) {
-  body.ss #entwuerfe .ew-grid { grid-template-columns: minmax(0, 1fr); }
+  body.ss #entwuerfe .ew-grid { grid-template-columns: minmax(0, 1fr); --ew-spalten: 1; }
 }

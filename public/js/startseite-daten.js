@@ -20,6 +20,36 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 /**
+ * Sprung zu einem Eingabefeld (Banner „Mit persönlicher Gravur“ → Gravurfeld, js/ss-bilder.js bzw. am Handy js/ss-handy-konfigurator.js):
+ * Fokus setzt die Seite nur mit Maus oder Tastatur (tastatur = der Klick kam von der Tastatur, ev.detail 0). Am Touchgerät (iPhone, iPad)
+ * holte ein focus() kurz nach dem Antippen die Bildschirmtastatur mitten in den weichen Sprung: iOS schob die Seite dann selbst zum Feld
+ * (unter die klebende Vorschau, an der festen Preisleiste vorbei) und zoomte bei Schrift unter 16 px hinein — die Seite stand verschoben
+ * und vergrößert da. Dort wird das Feld nach dem Sprung stattdessen kurz hervorgehoben; antippen öffnet die Tastatur wie gewohnt.
+ */
+export const fokusSelbst = (tastatur = false) => tastatur || !matchMedia('(pointer: coarse)').matches;
+/** Feld kurz hervorheben (zwei weiche Ring-Pulse, css/startseite-konfigurator.css .ss-hervor) — bei reduzierter Bewegung nichts */
+export function hervorheben(el) {
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.classList.remove('ss-hervor');
+  void el.offsetWidth;   // Animation neu starten, falls sie noch läuft
+  el.classList.add('ss-hervor');
+  clearTimeout(el.ssHervor);
+  el.ssHervor = setTimeout(() => el.classList.remove('ss-hervor'), 2000);
+}
+/** fn, sobald die Seite nicht mehr scrollt (weicher Sprung zu Ende: acht Bilder bzw. 200 ms lang dieselbe Höhe — langsame Geräte zeichnen
+ *  seltener) — spätestens nach max ms */
+export function nachDemScrollen(fn, max = 2000) {
+  const t0 = performance.now();
+  let y = scrollY, ruhig = 0, seit = t0;
+  const schau = () => {
+    const jetzt = performance.now();
+    if (scrollY === y) ruhig++; else { ruhig = 0; y = scrollY; seit = jetzt; }
+    if (ruhig >= 8 || (ruhig >= 2 && jetzt - seit >= 200) || jetzt - t0 > max) fn(); else requestAnimationFrame(schau);
+  };
+  requestAnimationFrame(schau);
+}
+
+/**
  * Führendes farbiges Emoji („✅ Druckbar …“, „⛔ Gravur …“, „🔥 Aktionspreis …“, „🛒 Warenkorb“, „⌚ Uhren: …“) im ersten Textknoten
  * entfernen — Designsystem der Desktop-Startseite: nur dünne Linien-Icons. app.js und die Dialog-Skripte schreiben diese Texte bei jeder
  * Änderung neu → beobachten. Nur der Anfang wird geändert, nur wenn dort ein Emoji steht (keine Schleife) — auf allen Breiten (eine

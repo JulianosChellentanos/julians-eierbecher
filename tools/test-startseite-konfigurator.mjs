@@ -209,10 +209,16 @@ console.log('\n— Handy: Konfigurator, Preis- und Gestalten-Leiste, Dialoge (Te
     && /return kopfHoehe\(\) \+ h \+ tabs\.offsetHeight;/.test(hk) && /c \? weiterZiel\(c\.getBoundingClientRect\(\)\.top \+ scrollY\) : null/.test(hk)
     && /const stuck = bottom < -48 \? true : bottom > -20 \? false : was;/.test(mob),
   '„Weiter“ rechnet nur dann mit den angedockten Reitern, wenn die Bühne beim Ziel auch andockt (Schwellen von mobile.js: −48/−20 px) — sonst unter Kopf + voller Bühne + Reitern (320 × 568)');
-  check(/panel\.insertBefore\(det, panel\.querySelector\(':scope > \.m-angebot, :scope > \.m-reset-row'\)\)/.test(hk) && /Für Trockenblumen · i\. d\. R\. wasserfest/.test(hk)
-    && /note\.hidden = false;/.test(hk) && /\.panel > \.ss-ka-hinweis \{ order: 1; \}/.test(block) && /\.panel > \.angebot-zeile \{ order: 2;/.test(block)
-    && /\.panel > \.m-reset-row \{ order: 3;/.test(block) && /\.panel > \.draft-note \{ order: 4; \}/.test(block),
-  'Nach den Reitern: Hinweis-Kapsel „Für Trockenblumen“ (Volltext), Sonderwunsch, Zurücksetzen, Entwurf-Hinweis — Reihenfolge unabhängig vom Ladezeitpunkt');
+  check(/panel\.insertBefore\(det, panel\.querySelector\(':scope > \.m-angebot'\)\)/.test(hk) && /Für Trockenblumen · i\. d\. R\. wasserfest/.test(hk)
+    && /note\.hidden = false;/.test(hk) && /\.panel > \.ss-ka-hinweis \{ order: 1; \}/.test(block) && /\.panel > \.angebot-zeile \{ order: 2;/.test(block),
+  'Nach dem Schritt: Hinweis-Kapsel „Für Trockenblumen“ (Volltext), Sonderwunsch — Reihenfolge unabhängig vom Ladezeitpunkt');
+  // Julian (iPhone): „Zurücksetzen“ wirkte am Panel-Ende verloren → am Handy oben rechts direkt unter den Reitern, „Rückgängig“ gleich darunter;
+  // Tablet und Desktop behalten es im Panel-Kopf (neben Inspiration und Design-Code)
+  check(/if \(reset && matchMedia\('\(max-width: 700px\)'\)\.matches\) \{/.test(mob) && /panel\.insertBefore\(row, \$\('#draft-note'\)\?\.parentElement === panel \? \$\('#draft-note'\) : panel\.firstChild\);/.test(mob)
+    && !/\.panel'\)\.appendChild\(row\)/.test(mob)
+    && /\.panel > \.m-reset-row \{ order: 0; margin: -14px 0 -22px; text-align: right; \}/.test(block) && /\.panel > \.draft-note \{ order: 0; \}/.test(block)
+    && /\.m-reset-row \.linkbtn \{ display: inline-flex; align-items: center; min-height: 44px;/.test(block) && !/m-reset-row/.test(davor),
+  'Handy: „↺ Zurücksetzen“ oben rechts unter den Reitern (Treffer 44 px), Entwurf-Hinweis mit „Rückgängig“ direkt darunter; ab 701 px im Panel-Kopf');
   check(/body\.ss #konfigurator #i-text \{ font-size: 16px; \}/.test(block) && /:is\(\.flow-btn, \.rim-btn, \.font-chip, \.style-chip\) \{ min-height: 44px; \}/.test(block)
     && /\.style-chip \.sc-ic \{ display: none; \}/.test(block) && /\.swatch::after \{[^}]*text-overflow: clip;[^}]*hyphens: auto;/.test(block)
     && /body\.ss #konfigurator :is\(\.panel-head, \.panel-cta, \.cta-mini, \.ss-k-panel-ende\) \{ display: none; \}/.test(block),
@@ -245,7 +251,27 @@ console.log('\n— Handy: Konfigurator, Preis- und Gestalten-Leiste, Dialoge (Te
   // Ankunft, Toast, Barrierefreiheit
   check(/el\.style\.scrollMarginTop = `\$\{Math\.round\(k - d\)\}px`/.test(hk) && /\[\$\('#gestalten'\), sek\]/.test(hk) && /closest\?\.\('\[data-ss-gravur\]'\)/.test(hk)
     && /activateTab\('gravur', undefined, false, \{ springen: false \}\)/.test(hk) && /focus\(\{ preventScroll: true \}\)/.test(hk) && !/m-arrive/.test(hk),
-  'Ankunft (Hero, Kacheln, Suche, Galerie, Banner) landet auf der Bühne unter dem Kopf; Banner: Reiter Gravur und Fokus ins Feld; kein Puls');
+  'Ankunft (Hero, Kacheln, Suche, Galerie, Banner) landet auf der Bühne unter dem Kopf; Banner: Reiter Gravur, dann das Feld; kein Puls');
+  // Julian (iPhone, iOS 18): Banner „Mit persönlicher Gravur“ → Seite stand danach verschoben. Am Touchgerät kein focus() nach einer Wartezeit
+  // (holte die Tastatur mitten in den Sprung) — nach der Landung ein kurzer Ring um das Feld; Tastatur (ev.detail 0) und Maus: Fokus wie bisher
+  {
+    const sd = lies('public/js/startseite-daten.js'), sb = lies('public/js/ss-bilder.js'), st = lies('public/css/style.css');
+    const banner = hk.slice(hk.indexOf("const a = ev.target.closest?.('[data-ss-gravur]');"), hk.indexOf('}, true);', hk.indexOf("const a = ev.target.closest?.('[data-ss-gravur]');")));
+    check(/if \(!fokusSelbst\(ev\.detail === 0\)\) \{ nachDemScrollen\(\(\) => hervorheben\(feld\(\)\)\); return; \}/.test(banner)
+      && banner.indexOf('nachDemScrollen') < banner.indexOf('setTimeout(fokus, 650)') && /import \{ \$, \$\$, ohneEmoji, fokusSelbst, hervorheben, nachDemScrollen \} from '\.\/startseite-daten\.js';/.test(hk),
+    'Banner am Handy: am Touchgerät kein Fokus nach der Wartezeit, sondern Hervorheben nach dem Sprung (Tastatur/Maus: Fokus)');
+    check(/export const fokusSelbst = \(tastatur = false\) => tastatur \|\| !matchMedia\('\(pointer: coarse\)'\)\.matches;/.test(sd)
+      && /if \(!el \|\| matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return;/.test(sd) && /el\.classList\.add\('ss-hervor'\)/.test(sd)
+      && /if \(ruhig >= 8 \|\| \(ruhig >= 2 && jetzt - seit >= 200\) \|\| jetzt - t0 > max\) fn\(\);/.test(sd),
+    'startseite-daten.js: fokusSelbst (Tastatur oder Feinzeiger), hervorheben (nicht bei reduzierter Bewegung), nachDemScrollen (Ende des weichen Sprungs)');
+    check(/const selbst = fokusSelbst\(ev\.detail === 0\);\s*if \(!selbst\) ev\.preventDefault\(\);/.test(sb) && /if \(selbst\) \{ ziel\.focus\(\); return; \}/.test(sb)
+      && /ziel\.scrollIntoView\(\{ block: 'center',/.test(sb) && /nachDemScrollen\(\(\) => hervorheben\(ziel\)\);/.test(sb) && /setTimeout\(versuch, selbst \? 450 : 50\);/.test(sb),
+      'Banner ab 701 px (ss-bilder.js): Maus/Tastatur Anker und Fokus wie bisher; Touchgerät (iPad, Handy quer) ein Sprung direkt zum Feld, dann Hervorheben');
+    check(/body\.ss #konfigurator \.ss-hervor \{ animation: ss-hervor 1\.8s ease-out 1; \}/.test(css) && /@media \(prefers-reduced-motion: reduce\) \{ body\.ss #konfigurator \.ss-hervor \{ animation: none; \} \}/.test(css)
+      && /@keyframes ss-hervor \{/.test(st) && /@media \(pointer: coarse\) \{ body\.ss #konfigurator #i-text \{ font-size: 16px; \} \}/.test(css)
+      && /@media \(pointer: coarse\) \{ body\.ss \.ss-suche input \{ font-size: 16px; \} \}/.test(lies('public/css/startseite.css')),
+    'Ring-Puls am Gravurfeld (ohne bei reduzierter Bewegung); Gravur- und Suchfeld am Touchgerät auch ab 701 px 16 px (kein iOS-Zoom)');
+  }
   check(/UEBERGABE = 'Dein Entwurf ist im Konfigurator bereit'/.test(hk) && /BEREIT = 'Im Konfigurator bereit'/.test(hk) && /setTimeout\(weg, 1800\)/.test(hk) && /Math\.abs\(scrollY - y0\) > 150/.test(hk)
     && /body\.ss\.has-mbar:not\(\.m-konf-out\) #toast \{ top: calc\(var\(--ss-ka-oben\) \+ var\(--stage-h\) - 98px\);/.test(block),
   'Toast: Übergabe kurz („Im Konfigurator bereit“, 1,8 s), weg nach eigenem Scrollen; im Konfigurator über den Szenen-Chips');

@@ -10,7 +10,7 @@
 // Auch später eingefügte Szenen (Karten, Sets der anderen Module) werden gefüllt (MutationObserver); fuelleSzenen(root) geht direkt.
 // Sets/Karten zeigen nur Vasen, die genau so im Set bzw. Entwurf stecken (bildFuerKonfig) — sonst bleibt die Szene leer, statt etwas
 // anderes zu zeigen. Alle Bilder lazy, nur der Hero lädt sofort (die große Vase mit fetchpriority="high").
-import { $ } from './startseite-daten.js';
+import { $, fokusSelbst, hervorheben, nachDemScrollen } from './startseite-daten.js';
 import { STUDIO_DESIGNS } from './studio-designs.js';
 import { abPreis, fmt, versandHTML, onAktionEnde, getColors } from './pricing.js';
 
@@ -205,32 +205,52 @@ function heroPreis() {
     el.hidden = false;
   } catch { el.hidden = true; }
 }
-/** Kachel „Sets“ nur, wenn es Sets gibt; ist der Abschnitt (noch) aus, führt sie zu allen Entwürfen statt ins Leere */
+/** Alle Entwürfe zeigen wie „Alle Designs ansehen“ (js/startseite.js: Link mit data-ss-alle-designs — ohne Einträge lädt er /entwuerfe) */
+function zuAllenEntwuerfen() {
+  const alle = $('a[data-ss-alle-designs]');
+  if (alle) alle.click(); else location.href = '/entwuerfe';
+}
+/**
+ * Kachel „Beliebte Designs“ springt wie Kopf und Hero zum Karussell (#ss-designs, Anker); ist es aus (keine freigegebenen Entwürfe), zu allen
+ * Entwürfen. Kachel „Sets“ nur, wenn es Sets gibt; ist der Abschnitt (noch) aus, führt sie ebenso zu allen Entwürfen statt ins Leere.
+ */
 function kacheln() {
+  $('#ss-b-kachel-designs a')?.addEventListener('click', (ev) => {
+    if ($('#ss-designs') && !$('#ss-designs').hidden) return;
+    ev.preventDefault();
+    zuAllenEntwuerfen();
+  });
   const sets = $('#ss-b-kachel-sets');
   if (!sets) return;
   daten.then((d) => { sets.hidden = !(d?.sets || []).length; });
   sets.querySelector('a')?.addEventListener('click', (ev) => {
     if ($('#sets') && !$('#sets').hidden) return;
     ev.preventDefault();
-    const alle = $('#ss-kacheln [data-ss-alle-designs]');
-    if (alle) alle.click(); else location.href = '/entwuerfe';
+    zuAllenEntwuerfen();
   });
 }
-/** Banner „Jetzt gestalten“: Schritt „Gravur“ des Konfigurators öffnen (vorhandener Reiter .mtab[data-tab="gravur"], falls es ihn gibt — am
- *  Handy der Reiter 03) und nach dem Sprung den Fokus auf die Gravur setzen — das Textfeld, wenn es sichtbar ist, sonst den Schalter
- *  „Persönliche Gravur“ (nie selbst einschalten: die Gravur kostet Aufpreis). Tastatur und Vorlesen landen so direkt dort. Ab 450 ms nach
- *  dem Antippen, dann bis 1,5 s lang, sobald das Feld sichtbar ist (der Reiterwechsel am Handy braucht einen Moment). */
+/** Banner „Jetzt gestalten“ (ab 701 px; am Handy übernimmt js/ss-handy-konfigurator.js): Schritt „Gravur“ des Konfigurators öffnen
+ *  (vorhandener Reiter .mtab[data-tab="gravur"], falls es ihn gibt) und zur Gravur führen — zum Textfeld, wenn es sichtbar ist, sonst zum
+ *  Schalter „Persönliche Gravur“ (nie selbst einschalten: die Gravur kostet Aufpreis). Mit Maus und Tastatur wie bisher: Sprung zum Anker
+ *  #gestalten, dann Fokus ins Feld (Tastatur und Vorlesen landen direkt dort; der Fokus holt das Feld ins Bild). Am Touchgerät (iPad, Handy
+ *  quer) kein Fokus — er holte dort die Tastatur mitten in den Sprung (startseite-daten.js fokusSelbst): statt des Ankers EIN weicher Sprung
+ *  direkt zum Feld, danach ein kurzer Ring darum; ein Tipp öffnet die Tastatur. Mit Maus ab 450 ms nach dem Klick, dann bis 1,5 s lang,
+ *  sobald das Feld sichtbar ist (der Reiterwechsel braucht einen Moment). */
 function bannerGravur() {
   document.addEventListener('click', (ev) => {
     if (!ev.target.closest?.('[data-ss-gravur]')) return;
+    const selbst = fokusSelbst(ev.detail === 0);
+    if (!selbst) ev.preventDefault();   // Touch: kein Anker-Sprung (und keine Adresse #gestalten), sondern gleich zum Feld
     $('.mtab[data-tab="gravur"]')?.click();
     let n = 0;
     const versuch = () => {
       const ziel = [$('#i-text'), $('#c-gravur')].find((f) => f && f.offsetParent && !f.disabled);
-      if (ziel) ziel.focus(); else if (++n < 12) setTimeout(versuch, 100);
+      if (!ziel) { if (++n < 12) setTimeout(versuch, 100); return; }
+      if (selbst) { ziel.focus(); return; }
+      ziel.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      nachDemScrollen(() => hervorheben(ziel));
     };
-    setTimeout(versuch, 450);
+    setTimeout(versuch, selbst ? 450 : 50);
   });
 }
 

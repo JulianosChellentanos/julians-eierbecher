@@ -6,11 +6,12 @@
 // (/?entwurf=, /?von=) an js/empfehlung.js — gleiche Prüfung und Speicherung wie ein ?ref-Link (ein ?ref in der Adresse geht vor).
 // Server: GET /api/galerie (?sort=beliebt|neu&von&anzahl), GET /api/galerie/<id>, POST /api/galerie/<id>/like ({ an }),
 // POST /api/galerie/einreichen, GET /api/galerie/meine, POST /api/galerie/<id>/zurueckziehen (server.js, Abschnitt „Entwürfe-Galerie“).
+// Zuerst eingeklappt: eine Reihe (am Handy zwei), darunter „Alle n Entwürfe zeigen“ (klappe/aufklappen); Teilen mit dem Symbol #ss-i-teilen.
 // Alle Texte aus Konten (Titel, Beschreibung, Anzeigename) kommen nur maskiert (esc) ins HTML.
 import { fmt, unitParts, referenzpreis, referenzText, versandHTML, itemAnfrageFarbe, colorByRef, getPricing, onAktionEnde } from './pricing.js';
 import { addToCart, itemTitle, itemSub } from './cart.js';
 import { getAuthHeaders, getUser, openLogin } from './auth.js';
-import { esc, copyText, formatCode } from './designcode.js';
+import { esc, copyText, formatCode, TEILEN_ICON } from './designcode.js';
 import { showToast, bumpCart } from './mobile.js';
 import { openAnfrage } from './anfrage.js';
 import { produktAktiv } from './produkte.js';
@@ -31,6 +32,7 @@ let quelle = null;         // im Konfigurator geöffneter Entwurf { id, sig } �
 let offen = null;          // im Detail-Dialog gezeigter Eintrag
 let einBild = null;        // Bild des Entwurfs im Einreichen-Dialog: Promise → data-URL bzw. '' (wird mit eingereicht)
 let filterVon = null;      // Ersteller-Filter { kennung, name, anzahl, eigene } (/?von=<Kennung>, „Mehr von …“) oder null = alle
+let aufgeklappt = false;   // „Alle n Entwürfe zeigen“ getippt — bleibt für den Besuch (auch nach Sortieren, Filter und zurück)
 
 // ---------------------------------------------------------------------------
 // Hilfen
@@ -105,7 +107,7 @@ function karteHTML(e) {
   return `<article class="ew-card" data-ew="${esc(e.id)}">
     <button type="button" class="ew-bild" data-ew-open="${esc(e.id)}" aria-label="${esc(`Entwurf „${e.titel}“ ansehen`)}">${bildHTML(e)}${e.hervorgehoben ? '<span class="ew-badge">Empfohlen</span>' : ''}</button>
     <div class="ew-body">
-      <div class="ew-zeile"><h3>${esc(e.titel)}</h3><span class="ew-icons">${herzKnopf(e)}<button type="button" class="ew-herz ew-share" data-ew-share="${esc(e.id)}" aria-label="${esc(`„${e.titel}“ teilen`)}" title="Teilen"><span aria-hidden="true">↗</span></button></span></div>
+      <div class="ew-zeile"><h3>${esc(e.titel)}</h3><span class="ew-icons">${herzKnopf(e)}<button type="button" class="ew-herz ew-share" data-ew-share="${esc(e.id)}" aria-label="${esc(`„${e.titel}“ teilen`)}" title="Teilen">${TEILEN_ICON}</button></span></div>
       <p class="ew-von">${esc(vonText(e))} · ${esc(kurzMerkmale(e))}</p>
       <p class="ew-preis">${preisHTML(e)}${e.bestellt > 0 ? `<span class="ew-bestellt">${e.bestellt}-mal bestellt</span>` : ''}</p>
       <div class="ew-btns">${kaufKnopf(e)}<button type="button" class="btn btn-ghost" data-ew-anpassen="${esc(e.id)}">Anpassen</button></div>
@@ -120,15 +122,60 @@ function render() {
   for (const el of $$('[data-ew-nur-mit]')) el.hidden = !liste.length;   // Hinweis im Konfigurator, Link in der Fußzeile
   $('#ew-grid').innerHTML = liste.map(karteHTML).join('');
   bildFallback($('#ew-grid'));
-  const m = $('#ew-mehr');
-  if (m) { m.hidden = !mehr; m.textContent = `Mehr zeigen (${Math.max(0, gesamt - liste.length)})`; }
+  klappe();
   $$('[data-ew-sort]').forEach((b) => { const an = b.dataset.ewSort === sortierung; b.classList.toggle('active', an); b.setAttribute('aria-pressed', String(an)); });
   const f = $('#ew-filter');
   if (f) {
     f.hidden = !filterVon;
-    f.innerHTML = filterVon ? `${filterVon.eigene ? 'Deine Entwürfe' : `Entwürfe von <b>${esc(filterVon.name)}</b>`} (${filterVon.anzahl}) · <button type="button" class="linkbtn" data-ew-share-von="${esc(filterVon.kennung)}">↗ Teilen</button> · <button type="button" class="linkbtn" data-ew-alle>Alle Entwürfe zeigen</button>` : '';
+    f.innerHTML = filterVon ? `${filterVon.eigene ? 'Deine Entwürfe' : `Entwürfe von <b>${esc(filterVon.name)}</b>`} (${filterVon.anzahl}) · <button type="button" class="linkbtn" data-ew-share-von="${esc(filterVon.kennung)}">${TEILEN_ICON}Teilen</button> · <button type="button" class="linkbtn" data-ew-alle>Alle Entwürfe zeigen</button>` : '';
   }
 }
+
+/**
+ * Eingeklappt (Wunsch: „nur ein paar zeigen und dann Fläche zum Ausklappen“): zuerst nur so viele Karten, wie das Raster in einer Reihe
+ * zeigt (am Desktop 4 bzw. 3), bei zwei Spalten zwei Reihen (Handy, Tablet: 4), bei einer Spalte zwei Karten. Die Spaltenzahl steht als
+ * --ew-spalten am Raster (css/startseite-designs.css, gilt auch, solange der Bereich verborgen ist) — ohne sie wird nicht eingeklappt.
+ * Darunter die nächste Reihe angeschnitten mit Verlauf (.ew-vorschau, inert: weder antippbar noch fokussierbar noch vorgelesen) und
+ * „Alle n Entwürfe zeigen“ (#ew-auf, aria-expanded). Aufklappen zeigt alle geladenen Karten an Ort und Stelle (Fokus auf die erste neue),
+ * danach blättert „Mehr zeigen (n)“ wie bisher weiter. Nicht eingeklappt: Ersteller-Seiten (/von/…, „Mehr von …“, „Deine Entwürfe“ — dort
+ * will man genau diese Entwürfe sehen) und wenn ohnehin nicht mehr Karten da sind.
+ */
+function spalten() {
+  const n = parseInt(getComputedStyle($('#ew-grid')).getPropertyValue('--ew-spalten'), 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+const ersteZahl = (sp) => (sp >= 3 ? sp : sp * 2);
+let klappeSpalten = 0;
+function klappe() {
+  const grid = $('#ew-grid'), auf = $('#ew-auf'), m = $('#ew-mehr');
+  if (!grid) return;
+  const sp = spalten(), erst = ersteZahl(sp);
+  klappeSpalten = sp;
+  const zu = !!sp && !aufgeklappt && !filterVon && liste.length > erst;
+  $$('.ew-card', grid).forEach((k, i) => {
+    const vorschau = zu && i >= erst && i < erst + sp;
+    k.hidden = zu && i >= erst + sp;
+    k.classList.toggle('ew-vorschau', vorschau);
+    k.inert = vorschau;
+    if (vorschau) k.setAttribute('aria-hidden', 'true'); else k.removeAttribute('aria-hidden');
+  });
+  grid.classList.toggle('ew-zu', zu);
+  grid.closest('#entwuerfe')?.querySelector('.ew-fuss')?.classList.toggle('ew-fuss-zu', zu);
+  if (auf) {
+    auf.hidden = !zu;
+    auf.setAttribute('aria-expanded', String(!zu));
+    $('.ew-auf-text', auf).textContent = `Alle ${Math.max(gesamt, liste.length)} Entwürfe zeigen`;
+  }
+  if (m) { m.hidden = zu || !mehr; m.textContent = `Mehr zeigen (${Math.max(0, gesamt - liste.length)})`; }
+}
+/** „Alle n Entwürfe zeigen“: an Ort und Stelle aufklappen, Fokus auf die erste bisher verborgene Karte (Tastatur und Vorlesen lesen dort weiter) */
+function aufklappen() {
+  const erst = ersteZahl(spalten());
+  aufgeklappt = true;
+  klappe();
+  $$('#ew-grid .ew-card')[erst]?.querySelector('.ew-bild')?.focus({ preventScroll: true });
+}
+
 async function laden({ neu = false } = {}) {
   if (laedt) return;
   laedt = true;
@@ -179,7 +226,7 @@ async function herz(id) {
     openLogin('Melde dich an, um Entwürfen ein Herz zu geben – so siehst du auch, was dir gefallen hat.', () => neuLaden());
     return;
   }
-  if (e.eigener) { meldung('Deinem eigenen Entwurf kannst du kein Herz geben – aber teilen! ↗'); return; }
+  if (e.eigener) { meldung('Deinem eigenen Entwurf kannst du kein Herz geben – aber teilen!'); return; }
   const an = !e.geliked;
   if (an && !getUser().emailVerified) { meldung('Bitte bestätige zuerst deine E-Mail-Adresse (Link aus der Willkommensmail, im Konto „Link erneut senden“) – dann kannst du Herzen vergeben.'); return; }
   herzLaeuft.add(id);
@@ -227,8 +274,16 @@ async function teilen(id, btn) {
     try { await navigator.share({ title: `${e.titel} – Vase bei formsam`, text: `Schau mal: die Vase „${e.titel}“ bei formsam – so bestellen oder selbst anpassen.`, url }); return; } catch (err) { if (err?.name === 'AbortError') return; }
   }
   const ok = await copyText(url);
-  if (btn) { const alt = btn.textContent; btn.textContent = ok ? '✓' : '!'; setTimeout(() => { btn.textContent = alt; }, 1600); }
+  knopfQuittung(btn, ok ? '✓' : '!');
   meldung(ok ? '🔗 Link kopiert – teil ihn, wo du magst.' : `Link: ${url}`);
+}
+/** Kurz „✓“ bzw. „✓ kopiert“ im Knopf, danach wieder sein Inhalt samt Teilen-Symbol (innerHTML — textContent verlöre das Symbol) */
+function knopfQuittung(btn, text) {
+  if (!btn) return;
+  if (!btn.dataset.ewAlt) btn.dataset.ewAlt = btn.innerHTML;   // zweimal schnell getippt: den ursprünglichen Inhalt behalten
+  btn.textContent = text;
+  clearTimeout(btn.ewQuittung);
+  btn.ewQuittung = setTimeout(() => { btn.innerHTML = btn.dataset.ewAlt; delete btn.dataset.ewAlt; }, 1600);
 }
 /** Ersteller-Seite teilen (/von/<Kennung> — Vorschau für soziale Netzwerke, gibt ggf. den Empfehlungscode weiter) */
 async function teilenVon(kennung, name, btn) {
@@ -237,7 +292,7 @@ async function teilenVon(kennung, name, btn) {
     try { await navigator.share({ title: `Entwürfe von ${name || 'formsam'} – formsam`, text: `Schau mal: Vasen von ${name || 'formsam'} bei formsam – so bestellen oder selbst anpassen.`, url }); return; } catch (err) { if (err?.name === 'AbortError') return; }
   }
   const ok = await copyText(url);
-  if (btn) { const alt = btn.textContent; btn.textContent = ok ? '✓ kopiert' : '!'; setTimeout(() => { btn.textContent = alt; }, 1600); }
+  knopfQuittung(btn, ok ? '✓ kopiert' : '!');
   meldung(ok ? '🔗 Link kopiert – teil ihn, wo du magst.' : `Link: ${url}`);
 }
 /** ?von aus der Adresse nehmen (Filter aufgehoben) */
@@ -305,7 +360,7 @@ function detailRender() {
       <p class="ew-m-merkmale"><b>${esc(itemTitle(it))}</b><br><small>${esc(itemSub(it))}</small></p>
       <p class="ew-preis">${preisHTML(e)}</p>
       <div class="ew-btns">${kaufKnopf(e)}<button type="button" class="btn btn-ghost" data-ew-anpassen="${esc(e.id)}">Anpassen</button></div>
-      <div class="ew-m-sozial">${herzKnopf(e)}<button type="button" class="btn btn-ghost ew-share-lang" data-ew-share="${esc(e.id)}">↗ Teilen</button>
+      <div class="ew-m-sozial">${herzKnopf(e)}<button type="button" class="btn btn-ghost ew-share-lang" data-ew-share="${esc(e.id)}">${TEILEN_ICON}Teilen</button>
         <span class="tiny">Design-Code ${esc(formatCode(e.code))}</span></div>
       <p class="tiny warn-msg" id="ew-m-msg" role="status" hidden></p>
     </div>`;
@@ -407,14 +462,14 @@ async function kontoRender() {
   box.hidden = false;
   // eigene Seite mit allen freigegebenen Entwürfen (/von/<Kennung>) — mit Teilnahme am Empfehlungsprogramm zählt sie wie der eigene Link
   const seite = r.seite?.url ? `<p class="tiny ew-acc-seite" style="text-align:left">🔗 Deine Seite mit allen freigegebenen Entwürfen: <a href="${esc(r.seite.url)}" data-ew-acc-seite>${esc(location.host + r.seite.url)}</a>
-      · <button type="button" class="linkbtn" data-ew-share-von="${esc(r.seite.url.split('/').pop())}" data-name="${esc(r.seite.name || '')}">↗ Teilen</button>${r.empfehlung ? '<br>Teilst du sie oder einen Entwurf, zählt der Link wie dein Empfehlungslink („Empfehlen &amp; verdienen“ unten).' : ''}</p>` : '';
+      · <button type="button" class="linkbtn" data-ew-share-von="${esc(r.seite.url.split('/').pop())}" data-name="${esc(r.seite.name || '')}">${TEILEN_ICON}Teilen</button>${r.empfehlung ? '<br>Teilst du sie oder einen Entwurf, zählt der Link wie dein Empfehlungslink („Empfehlen &amp; verdienen“ unten).' : ''}</p>` : '';
   box.innerHTML = `<h3>🖼️ Meine Entwürfe in der Galerie</h3>${seite}` + (eig.length ? eig.map((e) => `
     <div class="acc-order ew-acc" data-ew-acc="${esc(e.id)}">
       ${e.bild ? `<img src="${esc(e.bild)}" alt="" width="48" height="48" loading="lazy" data-ew-img>` : platzhalterHTML(null)}
       <div class="ew-acc-main"><b>${esc(e.titel)}</b><br><small>${STATUS_ICON[e.status] || ''} ${esc(e.statusText)} · ♥ ${e.likes} · ${e.bestellt}-mal bestellt · als „${esc(e.alias || '')}“</small>
         ${e.status === 'abgelehnt' && e.ablehnGrund ? `<br><small class="warn-msg">Grund: ${esc(e.ablehnGrund)}</small>` : ''}</div>
       <div class="ew-acc-btns">
-        ${e.teilenUrl ? `<button type="button" class="linkbtn" data-ew-acc-share="${esc(e.id)}">↗ Teilen</button> <button type="button" class="linkbtn" data-ew-acc-open="${esc(e.id)}">Ansehen</button>` : ''}
+        ${e.teilenUrl ? `<button type="button" class="linkbtn" data-ew-acc-share="${esc(e.id)}">${TEILEN_ICON}Teilen</button> <button type="button" class="linkbtn" data-ew-acc-open="${esc(e.id)}">Ansehen</button>` : ''}
         <button type="button" class="linkbtn" data-ew-acc-weg="${esc(e.id)}" data-titel="${esc(e.titel)}">Zurückziehen</button>
       </div>
     </div>`).join('') : '<p class="tiny" style="text-align:left">Noch keine Entwürfe. Gefällt dir eine Vase, die du gestaltet hast? Im Konfigurator unter „↗ Design-Code“ → „In der Galerie zeigen“ – andere können sie dann liken und direkt bestellen.</p>') +
@@ -486,6 +541,9 @@ export function initGalerie(opts = {}) {
     }
   });
   $('#ew-mehr')?.addEventListener('click', () => laden());
+  $('#ew-auf')?.addEventListener('click', aufklappen);
+  // Spaltenzahl ändert sich (Fenster gezogen, Tablet gedreht): eingeklappt die erste Reihe neu bemessen
+  addEventListener('resize', () => { if (!aufgeklappt && liste.length && spalten() !== klappeSpalten) klappe(); }, { passive: true });
   $('#ew-m-close')?.addEventListener('click', detailSchliessen);
   $('#ew-modal')?.addEventListener('close', () => {
     offen = null;

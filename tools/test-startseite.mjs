@@ -243,10 +243,12 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   // Zusammenführung der vier Bereiche
   // (Handy: die Kapsel „Für Trockenblumen“ setzt seit der Handy-Fassung js/ss-handy-konfigurator.js — geprüft in test-startseite-konfigurator)
   const hk = lies('public/js/ss-handy-konfigurator.js'), sk = lies('public/js/ss-konfigurator.js'), srv = lies('server.js');
-  check(/panel\.insertBefore\(det, panel\.querySelector\(':scope > \.m-angebot, :scope > \.m-reset-row'\)\)/.test(hk) && !/panel\.appendChild\(det\)/.test(hk),
-    'Handy: „Für Trockenblumen“ steht vor „Sonderwunsch?“/„Zurücksetzen“, egal ob es vor oder nach initMobileShell läuft (ss-handy-konfigurator.js)');
-  check(/id="ss-k-formen" data-bilder="an"/.test(html) && /<a class="ss-b-kachel" href="\/entwuerfe" data-ss-alle-designs>/.test(html) && /<a class="ss-btn ss-btn-umriss" href="#ss-designs">Beliebte Designs<\/a>/.test(html),
-    'Form-Kacheln mit gerenderten Mini-Vasen; Kachel „Beliebte Designs“ → alle Entwürfe, Hero-Knopf → Karussell');
+  check(/panel\.insertBefore\(det, panel\.querySelector\(':scope > \.m-angebot'\)\)/.test(hk) && !/panel\.appendChild\(det\)/.test(hk),
+    'Handy: „Für Trockenblumen“ steht vor „Sonderwunsch?“, egal ob es vor oder nach initMobileShell läuft (ss-handy-konfigurator.js; „Zurücksetzen“ steht oben)');
+  // Julian: die Kachel „Beliebte Designs“ führte zur Community-Galerie statt zum Karussell wie Kopf und Hero
+  check(/id="ss-k-formen" data-bilder="an"/.test(html) && /<li id="ss-b-kachel-designs"><a class="ss-b-kachel" href="#ss-designs">/.test(html) && /<a class="ss-btn ss-btn-umriss" href="#ss-designs">Beliebte Designs<\/a>/.test(html)
+    && /<nav class="ss-nav"[^>]*>\s*<a href="#gestalten">Vasen gestalten<\/a>\s*<a href="#ss-designs">Beliebte Designs<\/a>/.test(html),
+    'Form-Kacheln mit gerenderten Mini-Vasen; Kachel „Beliebte Designs“, Hero-Knopf und Kopf → Karussell #ss-designs');
   check(/export function ohneEmoji\(el\)/.test(lies('public/js/startseite-daten.js')) && /ohneEmoji \} from '\.\/startseite-daten\.js'/.test(sk) && /\$\('#print-badge'\)/.test(sk)
     && /stage-print::before \{[^}]*background: var\(--ss-k-ampel\)/.test(lies('public/css/startseite-konfigurator.css')) && /stage-print \{ color: var\(--ss-tinte\)/.test(lies('public/css/startseite-konfigurator.css')),
     'Konfigurator am Desktop ohne farbige Emoji (Druck-Ampel: Text in Tinte, Stand im Statuspunkt)');

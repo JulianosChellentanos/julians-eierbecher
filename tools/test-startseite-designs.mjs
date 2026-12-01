@@ -137,8 +137,8 @@ console.log('\n— Handy (bis 700 px): Beliebte Designs, Alle Entwürfe, Sets, G
   'Karten: Name (über der Zeile „formsam-Entwurf“) und „Versand“ mit Treffer ≥ 44 px (ohne höhere Zeilen), Platz für die Karten während des Ladens (kein Sprung)');
   check(/const setLuecke = \(\) => \(matchMedia\('\(max-width: 700px\)'\)\.matches \? '\\u00a0' : ' '\);/.test(js) && /\$\{n\}\$\{setLuecke\(\)\}Vasen/.test(js) && /join\(`\$\{setLuecke\(\)\}·\$\{setLuecke\(\)\}`\)/.test(js),
     'Set-Zeile am Handy: „passen. · 2 Vasen“ mit geschützten Leerzeichen (kein „·“ am Zeilenrand, kein „2 | Vasen“), ab 701 px unverändert');
-  check(/#entwuerfe \.ew-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[^}]*overflow: visible; scroll-snap-type: none; \}/.test(block)
-    && /@media \(max-width: 359px\) \{\s*body\.ss #entwuerfe \.ew-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css)
+  check(/#entwuerfe \.ew-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[^}]*overflow: visible; scroll-snap-type: none; --ew-spalten: 2; \}/.test(block)
+    && /@media \(max-width: 359px\) \{\s*body\.ss #entwuerfe \.ew-grid \{ grid-template-columns: minmax\(0, 1fr\); --ew-spalten: 1; \}/.test(css)
     && /#entwuerfe \.ew-sort \.pattern-btn \{ flex: 0 0 auto; min-height: var\(--ss-ziel\); \}/.test(block) && /#entwuerfe \.ew-btns \{ flex-direction: column; align-items: stretch; \}/.test(block)
     && /#entwuerfe \.ew-herz::after \{ content: ''; position: absolute; inset: -4px; \}/.test(block) && !/ew-phone|IS_PHONE/.test(gal),
   'Alle Entwürfe am Handy: zwei Spalten statt der Wischreihe aus style.css (unter 360 px eine), Sortierung als Chips, Herz/Teilen mit 44-px-Treffer, Knöpfe untereinander; .ew-phone entfällt');
@@ -162,6 +162,80 @@ console.log('\n— Handy (bis 700 px): Beliebte Designs, Alle Entwürfe, Sets, G
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n— Entwürfe zum Nachbestellen eingeklappt (Julian: „nur ein paar zeigen und dann Fläche zum Ausklappen“), Teilen-Symbol');
+{
+  const html = lies('public/index.html'), gal = lies('public/js/galerie.js'), css = lies('public/css/startseite-designs.css');
+  check(/<p class="ew-fuss"><button type="button" class="btn btn-ghost" id="ew-auf" aria-expanded="false" aria-controls="ew-grid" hidden><span class="ew-auf-text">Alle Entwürfe zeigen<\/span><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil-unten"\/><\/svg><\/button><button type="button" class="btn btn-ghost" id="ew-mehr" hidden>Mehr zeigen<\/button><\/p>/.test(html),
+    'Markup: „Alle n Entwürfe zeigen“ (#ew-auf, aria-expanded/-controls, Pfeil) vor „Mehr zeigen“');
+  check(/body\.ss #entwuerfe \.ew-grid \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); gap: 32px 20px; --ew-spalten: 4; \}/.test(css) && /\.ew-grid \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); --ew-spalten: 3; \}/.test(css)
+    && /body\.ss #entwuerfe \.ew-grid \{ --ew-spalten: 2; \}/.test(css) && /\.ew-card\.ew-vorschau \{ position: relative; height: 150px; overflow: hidden; pointer-events: none; \}/.test(css)
+    && /\.ew-card\.ew-vorschau::after \{ content: ''; position: absolute; inset: 0; background: linear-gradient\(/.test(css) && /\.ew-card\.ew-vorschau > \* \{ flex-shrink: 0; \}/.test(css)
+    && /#entwuerfe #ew-auf \{ display: flex;[^}]*width: 100%; \}/.test(css) && /#entwuerfe :is\(#ew-mehr, #ew-auf\) \{ width: 100%;/.test(css),
+    'CSS: Spaltenzahl je Breite als --ew-spalten (4/3/2/1), angeschnittene Reihe mit Verlauf, Knopf über die ganze Breite');
+  check(/\$\('#ew-auf'\)\?\.addEventListener\('click', aufklappen\);/.test(gal) && /const zu = !!sp && !aufgeklappt && !filterVon && liste\.length > erst;/.test(gal)
+    && /klappe\(\);\n\s*\$\$\('\[data-ew-sort\]'\)/.test(gal) && !/m\.textContent = `Mehr zeigen/.test(gal.slice(gal.indexOf('function render()'), gal.indexOf('function spalten()'))),
+    'galerie.js: render() klappt ein (nicht auf Ersteller-Seiten), „Mehr zeigen“ nur aufgeklappt');
+
+  // Logik von klappe()/aufklappen() mit einer kleinen DOM-Attrappe
+  const quelle = gal.slice(gal.indexOf('function spalten()'), gal.indexOf('async function laden('));
+  const vm = await import('node:vm');
+  const el = (name) => { const cls = new Set(); const e = { name, hidden: false, inert: false, attrs: {}, textContent: '', classList: { toggle: (c, an) => (an ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) },
+    setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; }, removeAttribute(k) { delete this.attrs[k]; } }; return e; };
+  const lauf = ({ spalten, n, gesamt, mehr = true, filter = null }) => {
+    const grid = el('grid'), auf = el('auf'), text = el('text'), m = el('mehr'), fuss = el('fuss'), sek = { querySelector: () => fuss };
+    const karten = Array.from({ length: n }, (_, i) => { const k = el(`k${i}`); const bild = { focus: () => { ctx.fokus = i; } }; k.querySelector = () => bild; return k; });
+    grid.closest = () => sek;
+    auf.hidden = true; m.hidden = true;
+    const $ = (s, r) => (s === '#ew-grid' ? grid : s === '#ew-auf' ? auf : s === '#ew-mehr' ? m : s === '.ew-auf-text' && r === auf ? text : null);
+    const $$ = (s, r) => ((s === '.ew-card' && r === grid) || s === '#ew-grid .ew-card' ? karten : []);
+    const ctx = { $, $$, liste: karten.map((_, i) => ({ id: `E${i}` })), gesamt, mehr, filterVon: filter, aufgeklappt: false, fokus: null,
+      getComputedStyle: () => ({ getPropertyValue: (k) => (k === '--ew-spalten' && spalten ? ` ${spalten}` : '') }) };
+    vm.createContext(ctx);
+    vm.runInContext(`${quelle}; this.klappe = klappe; this.aufklappen = aufklappen;`, ctx);
+    ctx.klappe();
+    const stand = () => ({ ganz: karten.filter((k) => !k.hidden && !k.inert).length, vorschau: karten.filter((k) => k.inert && !k.hidden && k.classList.contains('ew-vorschau') && k.attrs['aria-hidden'] === 'true').length,
+      versteckt: karten.filter((k) => k.hidden).length, auf: auf.hidden ? null : text.textContent, exp: auf.attrs['aria-expanded'], mehr: m.hidden ? null : m.textContent, zu: grid.classList.contains('ew-zu'), fuss: fuss.classList.contains('ew-fuss-zu'), fokus: ctx.fokus });
+    const vorher = stand();
+    ctx.aufklappen();
+    return { vorher, nachher: stand() };
+  };
+  let r = lauf({ spalten: 2, n: 12, gesamt: 23 });
+  check(r.vorher.ganz === 4 && r.vorher.vorschau === 2 && r.vorher.versteckt === 6 && r.vorher.auf === 'Alle 23 Entwürfe zeigen' && r.vorher.exp === 'false' && r.vorher.mehr === null && r.vorher.zu && r.vorher.fuss,
+    'Handy (2 Spalten, 23 Entwürfe): 4 Karten ganz, 2 angeschnitten (inert, aria-hidden), Rest verborgen, „Alle 23 Entwürfe zeigen“', r.vorher);
+  check(r.nachher.ganz === 12 && !r.nachher.vorschau && !r.nachher.versteckt && r.nachher.auf === null && r.nachher.exp === 'true' && r.nachher.mehr === 'Mehr zeigen (11)' && !r.nachher.zu && r.nachher.fokus === 4,
+    'aufgeklappt: alle 12 geladenen Karten, Fokus auf die erste neue (5.), danach „Mehr zeigen (11)“', r.nachher);
+  r = lauf({ spalten: 4, n: 9, gesamt: 9, mehr: false });
+  check(r.vorher.ganz === 4 && r.vorher.vorschau === 4 && r.vorher.versteckt === 1 && r.vorher.auf === 'Alle 9 Entwürfe zeigen' && r.nachher.ganz === 9 && r.nachher.mehr === null,
+    'Desktop (4 Spalten, 9 Entwürfe): eine Reihe ganz, eine angeschnitten; aufgeklappt alle 9, ohne „Mehr zeigen“', r);
+  r = lauf({ spalten: 3, n: 12, gesamt: 12, mehr: false });
+  check(r.vorher.ganz === 3 && r.vorher.vorschau === 3, 'Laptop (3 Spalten): eine Reihe (3) ganz', r.vorher);
+  r = lauf({ spalten: 1, n: 12, gesamt: 12, mehr: false });
+  check(r.vorher.ganz === 2 && r.vorher.vorschau === 1, 'unter 360 px (1 Spalte): zwei Karten ganz', r.vorher);
+  r = lauf({ spalten: 2, n: 4, gesamt: 4, mehr: false });
+  check(r.vorher.ganz === 4 && !r.vorher.vorschau && r.vorher.auf === null && !r.vorher.zu, 'nicht mehr Entwürfe als die erste Reihe: kein Ausklappen', r.vorher);
+  r = lauf({ spalten: 2, n: 12, gesamt: 15, filter: { kennung: 'ABCDEFGH' } });
+  check(r.vorher.ganz === 12 && r.vorher.auf === null && r.vorher.mehr === 'Mehr zeigen (3)', 'Ersteller-Seite (/von/…, „Mehr von …“): alle Entwürfe der Person, wie bisher mit „Mehr zeigen“', r.vorher);
+  r = lauf({ spalten: 0, n: 12, gesamt: 23 });
+  check(r.vorher.ganz === 12 && r.vorher.auf === null && r.vorher.mehr === 'Mehr zeigen (11)', 'ohne --ew-spalten (fremde Gestaltung): nichts eingeklappt', r.vorher);
+
+  // Teilen-Symbol statt „↗“ (Julian: anderes Symbol; iOS-Teilen-Zeichen, die meisten kommen mit dem iPhone)
+  const dc = lies('public/js/designcode.js'), em = lies('public/js/empfehlung.js'), ls = lies('public/js/lists.js'), st = lies('public/css/style.css');
+  const sym = html.match(/<symbol id="ss-i-teilen" viewBox="0 0 24 24">([\s\S]*?)<\/symbol>/)?.[1] || '';
+  check(/stroke="currentColor" stroke-width="1\.5" stroke-linecap="round" stroke-linejoin="round"/.test(sym) && /M12 3\.5v11\.5/.test(sym) && /M8\.3 7\.2 12 3\.5l3\.7 3\.7/.test(sym),
+    'index.html: Symbol #ss-i-teilen (24 × 24, Strich 1,5, runde Enden — Kasten oben offen, Pfeil nach oben)');
+  const ICON = `'<svg class="teilen-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ss-i-teilen"/></svg>'`;
+  check(dc.includes(`export const TEILEN_ICON = ${ICON};`) && em.includes(`const TEILEN_ICON = ${ICON};`) && /import \{ esc, copyText, formatCode, TEILEN_ICON \} from '\.\/designcode\.js';/.test(gal)
+    && /TEILEN_ICON \} from '\.\/designcode\.js';/.test(ls) && /id="ls-sharebtn">\$\{TEILEN_ICON\}Teilen<\/button>/.test(ls) && /id="empf-share">\$\{TEILEN_ICON\}Teilen<\/button>/.test(em) && !/📤/.test(ls),
+    'Teilen-Symbol einmal definiert (designcode.js; empfehlung.js ohne Import gleich) — Galerie, Listen, Empfehlungslink');
+  check(!/↗ Teilen|<span aria-hidden="true">↗<\/span>|teilen! ↗/.test(gal) && (gal.match(/\$\{TEILEN_ICON\}/g) || []).length === 5 && /„↗ Design-Code“/.test(gal)
+    && /class="ew-herz ew-share" data-ew-share="\$\{esc\(e\.id\)\}" aria-label="\$\{esc\(`„\$\{e\.titel\}“ teilen`\)\}" title="Teilen">\$\{TEILEN_ICON\}<\/button>/.test(gal),
+    'galerie.js: Karte (Name „… teilen“), Detail, Ersteller-Seite, Konto ×2 mit dem Symbol; „↗ Design-Code“ bleibt');
+  check(/function knopfQuittung\(btn, text\) \{[\s\S]*?btn\.dataset\.ewAlt = btn\.innerHTML;[\s\S]*?btn\.innerHTML = btn\.dataset\.ewAlt;/.test(gal) && (gal.match(/knopfQuittung\(btn, ok \?/g) || []).length === 2 && !/const alt = btn\.textContent; btn\.textContent = ok/.test(gal),
+    'Kopieren-Quittung („✓“) stellt den Knopf samt Symbol wieder her (innerHTML statt textContent)');
+  check(/\.teilen-i \{ width: 1\.15em; height: 1\.15em; flex: none;/.test(st) && /\.ew-share \.teilen-i \{ width: 18px; height: 18px; margin: 0; vertical-align: 0; \}/.test(st),
+    'style.css: Symbol in Textknöpfen 1,15 em vor dem Wort, im runden Knopf 18 px wie das Herz');
+}
+
 console.log('\n— Shop-Instanz: /uhren, /faq, Anfrage „uhren“, Label, Sets');
 const listen = (srv) => new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv.address().port)));
 async function freePort() { const s = net.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; }

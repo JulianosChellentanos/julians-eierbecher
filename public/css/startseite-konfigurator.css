@@ -244,6 +244,13 @@ body.ss #konfigurator #i-text {
 }
 body.ss #konfigurator #i-text::placeholder { color: var(--ss-gedaempft); opacity: 1; }
 body.ss #konfigurator #i-text:focus { border-color: var(--ss-tinte); }
+/* Touchgerät ab 701 px (iPad, Handy quer): Schrift 16 px — iOS zoomt beim Antippen in jedes Feld mit kleinerer Schrift (bis 700 px gilt das
+   schon im Handy-Block unten) */
+@media (pointer: coarse) { body.ss #konfigurator #i-text { font-size: 16px; } }
+/* Sprung vom Banner „Mit persönlicher Gravur“ am Touchgerät (js/startseite-daten.js hervorheben, statt Fokus): das Feld zweimal weich
+   umrandet — ein Tipp darauf öffnet die Tastatur; bei reduzierter Bewegung nicht (startseite.css kürzt Animationen dann ohnehin) */
+body.ss #konfigurator .ss-hervor { animation: ss-hervor 1.8s ease-out 1; }   /* Keyframes: style.css */
+@media (prefers-reduced-motion: reduce) { body.ss #konfigurator .ss-hervor { animation: none; } }
 body.ss #konfigurator .text-meta { min-height: 0; margin: 8px 0 0; }
 body.ss #konfigurator .text-meta .tiny { font: 400 12px/1.4 var(--ss-inter); color: var(--ss-gedaempft); }
 body.ss #konfigurator #text-count:not(.over) { position: absolute; top: 0; right: 16px; height: var(--ss-knopf); display: flex; align-items: center; font: 400 13px/1 var(--ss-inter); color: var(--ss-gedaempft); pointer-events: none; }
@@ -331,9 +338,7 @@ body.ss #konfigurator .panel-cta .linkbtn:hover { color: var(--ss-tinte); }
 body.ss #konfigurator .angebot-kurz { display: none; }
 body.ss #konfigurator .angebot-zeile, body.ss #konfigurator .panel-cta .angebot-zeile { display: block; grid-row: 10; margin: 4px 0 0; font: 400 12px/1.6 var(--ss-inter); color: var(--ss-gedaempft); }
 body.ss #konfigurator .angebot-zeile .linkbtn { font: inherit; color: var(--ss-sekundaer); text-decoration: underline; text-underline-offset: 3px; }
-/* Tablet: mobile.js hängt „Zurücksetzen“ und den Sonderwunsch ans Panel-Ende */
-body.ss #konfigurator .m-reset-row { order: 1; margin: -20px 0 0; text-align: left; }
-body.ss #konfigurator .m-reset-row .linkbtn { min-height: 36px; padding: 0; font: 400 13px/1.2 var(--ss-inter); color: var(--ss-gedaempft); }
+/* Tablet: mobile.js hängt den Sonderwunsch ans Panel-Ende („Zurücksetzen“ bleibt hier wie am Desktop im Panel-Kopf) */
 body.ss #konfigurator .panel > .angebot-zeile { order: 1; margin-top: -20px; text-align: left; }
 
 /* Fokus per Tastatur nicht unter dem Kopf bzw. der Preisleiste (eine Spalte: auch nicht unter der klebenden Vorschau, siehe unten) */
@@ -596,7 +601,7 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
     body.ss #konfigurator .config-grid > .mtabs .mtab { flex-direction: row; gap: 8px; min-height: 44px; padding-block: 4px; }
   }
 
-  /* ---------- Panel: nur der aktive Schritt (Hereingleiten wie bisher), danach Hinweis-Kapsel, Sonderwunsch, Zurücksetzen, Entwurf ---------- */
+  /* ---------- Panel: oben Zurücksetzen und Entwurf-Hinweis, dann nur der aktive Schritt (Hereingleiten wie bisher), Hinweis-Kapsel, Sonderwunsch ---------- */
   body.ss #konfigurator .panel {
     gap: 20px; margin: 0; padding: 20px max(var(--ss-rand), env(safe-area-inset-right, 0px)) 32px max(var(--ss-rand), env(safe-area-inset-left, 0px));
     transition: margin-top .38s cubic-bezier(.22, 1, .36, 1);
@@ -608,11 +613,13 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   body.ss #konfigurator .panel .ctrl.active.from-right { animation: tabInR .32s cubic-bezier(.22, 1, .36, 1) !important; }
   body.ss #konfigurator .panel .ctrl.active.from-left { animation: tabInL .32s cubic-bezier(.22, 1, .36, 1) !important; }
   body.ss #konfigurator .panel .ctrl > h3 { margin-bottom: 14px; font-size: 20px; }
-  /* Reihenfolge nach den Schritten: Hinweis-Kapsel, Sonderwunsch, Zurücksetzen, Entwurf-Hinweis („Rückgängig“ direkt beim Zurücksetzen) */
+  /* Vor dem Schritt (Reihenfolge im DOM, mobile.js): „↺ Zurücksetzen“ rechtsbündig direkt unter den Reitern — Treffer 44 px, die Zeile nimmt
+     sichtbar nur ≈ 20 px (negative Ränder gegen den Abstand des Panels) —, darunter der Entwurf-Hinweis („Rückgängig“ direkt beim
+     Zurücksetzen). Nach dem Schritt: Hinweis-Kapsel, Sonderwunsch */
+  body.ss #konfigurator .panel > .m-reset-row { order: 0; margin: -14px 0 -22px; text-align: right; }
+  body.ss #konfigurator .panel > .draft-note { order: 0; }
   body.ss #konfigurator .panel > .ss-ka-hinweis { order: 1; }
   body.ss #konfigurator .panel > .angebot-zeile { order: 2; margin: 0; font: 400 13px/1.6 var(--ss-inter); color: var(--ss-gedaempft); }
-  body.ss #konfigurator .panel > .m-reset-row { order: 3; margin: -12px 0 0; }
-  body.ss #konfigurator .panel > .draft-note { order: 4; }
   body.ss #konfigurator .panel > .angebot-zeile .linkbtn { padding-block: 12px; margin-block: -12px; }   /* Treffer 44 px, Zeile bleibt */
   body.ss #konfigurator .m-reset-row .linkbtn { display: inline-flex; align-items: center; min-height: 44px; padding: 0; font: 400 13px/1.2 var(--ss-inter); color: var(--ss-sekundaer); text-decoration: underline; text-underline-offset: 3px; }
   body.ss #konfigurator .panel .draft-note .linkbtn { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; }

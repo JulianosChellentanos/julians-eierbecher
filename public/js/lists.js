@@ -6,7 +6,7 @@ import { itemAnfrageFarbe } from './pricing.js';
 import { openAnfrage } from './anfrage.js';
 import { produktAktiv, zeilenProdukt, EIERBECHER_HINWEIS } from './produkte.js';
 import { showToast, IS_MOBILE } from './mobile.js';
-import { copyText, formatCode, normalizeCode, esc, stripURLParam, linkFehler, linkUnbrauchbar, apiFehler } from './designcode.js';
+import { copyText, formatCode, normalizeCode, esc, stripURLParam, linkFehler, linkUnbrauchbar, apiFehler, TEILEN_ICON } from './designcode.js';
 
 const $ = (s) => document.querySelector(s);
 /** Farbwert für style-Attribute: nur #rgb/#rrggbb (Farben kommen aus den Einstellungen), sonst Grau */
@@ -153,7 +153,7 @@ function renderList(list) {
         <div class="ls-share-btns">
           <button class="btn btn-ghost" id="ls-copycode">Code kopieren</button>
           <button class="btn btn-ghost" id="ls-copylink">🔗 Link</button>
-          ${navigator.share ? '<button class="btn btn-ghost" id="ls-sharebtn">📤 Teilen</button>' : ''}
+          ${navigator.share ? `<button class="btn btn-ghost" id="ls-sharebtn">${TEILEN_ICON}Teilen</button>` : ''}
         </div>
       </div>
     </div>

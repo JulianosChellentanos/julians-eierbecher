@@ -181,6 +181,8 @@ body.ss .ss-suche .ss-i { width: 18px; height: 18px; }
 body.ss .ss-suche input { flex: 1; min-width: 0; height: 40px; border: 0; background: transparent; color: var(--ss-tinte); font: 400 13px/1 var(--ss-inter); }
 body.ss .ss-suche input::placeholder { color: var(--ss-gedaempft); opacity: 1; }
 body.ss .ss-suche input:focus-visible { outline-offset: 6px; }
+/* Touchgerät ab 701 px (iPad, Handy quer): 16 px — iOS zoomt beim Antippen in Felder mit kleinerer Schrift (am Handy gilt 16 px ohnehin) */
+@media (pointer: coarse) { body.ss .ss-suche input { font-size: 16px; } }
 /* Fokus um das ganze Suchfeld (Lupe + Feld + Unterstrich) statt nur um das Eingabefeld — nur wo :has() geht, sonst bleibt der Ring am Feld */
 @supports selector(:has(*)) {
   body.ss .ss-suche:has(input:focus-visible) { outline: 2px solid var(--ss-tinte); outline-offset: 4px; }
