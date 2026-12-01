@@ -151,8 +151,15 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
   body.ss dialog .dc-enter-row .btn, body.ss dialog .coupon-row .btn { min-height: 48px; padding-inline: 18px; }
   /* Textknöpfe und Links, die allein stehen: Treffer 44 px; Links im Fließtext bekommen die Fläche nach oben und unten, die Zeile bleibt */
   body.ss dialog .auth-forgot-link { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; padding: 0; }
-  body.ss dialog .tiny :is(a, .linkbtn), body.ss dialog .co-legal a, body.ss dialog label.co-check a { padding-block: 15px; margin-block: -15px; }
-  body.ss dialog label.co-check { min-height: 44px; align-items: center; font: 400 13px/1.5 var(--ss-inter); color: var(--ss-tinte); }
+  /* Links im Fließtext: Zeilen 1,8 hoch, die Trefferfläche wächst nur innerhalb der eigenen Zeile (3 px) — größer würde sie die Zeile
+     darüber überdecken, und ein Tipp auf einen Link löste den darunter aus (Warenkorb, Kasse) */
+  body.ss dialog :is(.tiny, .co-legal) { line-height: 1.8; }
+  body.ss dialog .tiny :is(a, .linkbtn), body.ss dialog .co-legal a, body.ss dialog label.co-check a { padding-block: 3px; margin-block: -3px; }
+  body.ss dialog label.co-check { min-height: 44px; align-items: center; font: 400 13px/1.8 var(--ss-inter); color: var(--ss-tinte); }
+  /* Warenkorb: die beiden Textknöpfe unter „Zur Kasse“ je eine eigene 44-px-Zeile statt Links im Satz */
+  body.ss #cart-modal .korb-links { display: flex; flex-direction: column; align-items: flex-start; }
+  body.ss #cart-modal .korb-links .korb-trenner { display: none; }
+  body.ss #cart-modal .korb-links .linkbtn { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; margin-block: 0; }
   body.ss dialog label.co-check input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; }
   body.ss dialog .pay-row { min-height: 56px; }
   /* Warenkorb: „Zur Kasse“ klebt unten im Blatt, solange der Inhalt darüber scrollt (320 × 568: sonst erst nach Scrollen sichtbar) — mit

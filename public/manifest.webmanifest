@@ -9,8 +9,8 @@
   "orientation": "portrait",
   "lang": "de",
   "dir": "ltr",
-  "background_color": "#f4efe7",
-  "theme_color": "#f4efe7",
+  "background_color": "#f6f3ee",
+  "theme_color": "#ffffff",
   "categories": ["shopping", "lifestyle"],
   "icons": [
     { "src": "/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
