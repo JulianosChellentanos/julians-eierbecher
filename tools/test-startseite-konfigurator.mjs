@@ -242,6 +242,10 @@ console.log('\n— Handy: Konfigurator, Preis- und Gestalten-Leiste, Dialoge (Te
     && /body\.ss\.has-mbar:not\(\.m-konf-out\) #toast \{ top: calc\(var\(--ss-ka-oben\) \+ var\(--stage-h\) - 98px\);/.test(block),
   'Toast: Übergabe kurz („Im Konfigurator bereit“, 1,8 s), weg nach eigenem Scrollen; im Konfigurator über den Szenen-Chips');
   check(/matchMedia\('\(pointer: coarse\)'\)/.test(hk) && /mit einem Finger drehen, mit zwei Fingern zoomen/.test(hk), '3D-Fläche benannt je Eingabeart (Finger/Maus)');
+  check(/\.mobile-bar \.mb-price small \{ max-width: none; overflow: visible; text-overflow: clip;/.test(block) && /\.mb-price small \{ overflow: hidden; text-overflow: ellipsis; max-width: min\(220px, calc\(100vw - 260px\)\); \}/.test(lies('public/css/style.css')),
+    'Preisleiste: „pro Stück“/„zzgl. Versand“ ohne Kürzung (überstimmt die alte Begrenzung samt „…“ aus style.css)');
+  check(/zu\.id = 'foto-x-close'/.test(hk) && /fertig \? fertig\.click\(\) : d\.close\(\)/.test(hk) && /kopf\.className = 'cart-head ss-ka-kopf'/.test(hk),
+    'Szenenbilder am Handy mit Kopf und Schließen (löst „Fertig“ aus)');
   // Dialoge als Bottom-Sheets
   const dstart = dl.indexOf('@media (max-width: 700px) {'), dblock = ohneKommentar(dl.slice(dstart));
   check(dstart > 0 && /body\.ss dialog:not\(#ss-menue-blatt\):not\(\.scene-lightbox\) \{\s*width: 100%; max-width: none; max-height: 92dvh; margin: auto 0 0;[^}]*border-radius: var\(--ss-radius\) var\(--ss-radius\) 0 0;/.test(dblock)

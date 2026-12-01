@@ -681,8 +681,8 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   body.ss .mobile-bar::before { content: none; }
   body.ss .mobile-bar { container: ss-ka-preisleiste / inline-size; }
   /* breite Leiste (Handy quer): Preis, „/ Stück“ und „zzgl. Versand“ in einer Zeile — die Leiste wird flacher */
-  @container ss-ka-preisleiste (min-width: 540px) {
-    body.ss .mobile-bar .mb-price { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+  @container ss-ka-preisleiste (min-width: 500px) {
+    body.ss #mobile-bar .mb-price { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
   }
   body.ss .mobile-bar [hidden] { display: none !important; }
   body.ss .mobile-bar > * { flex: none; }
@@ -692,7 +692,7 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   body.ss .mobile-bar .mb-price b { min-height: 0; font: 400 22px/1.1 var(--ss-jost); letter-spacing: -.01em; color: var(--ss-tinte); white-space: nowrap; font-variant-numeric: tabular-nums; }
   body.ss .mobile-bar .mb-price b.aktion { color: #8f2f16; }
   body.ss .mobile-bar .mb-price .uvp { font: 400 13px/1.1 var(--ss-jost); color: var(--ss-gedaempft); white-space: nowrap; }
-  body.ss .mobile-bar .mb-price small { font: 400 12px/1.3 var(--ss-inter); color: var(--ss-gedaempft); white-space: normal; }
+  body.ss .mobile-bar .mb-price small { max-width: none; overflow: visible; text-overflow: clip; font: 400 12px/1.3 var(--ss-inter); color: var(--ss-gedaempft); white-space: normal; }
   body.ss .mobile-bar .mb-price .mb-ship { white-space: nowrap; }
   body.ss .mobile-bar .mb-price small .aktion-badge { display: inline-block; padding: 1px 5px; border-radius: var(--ss-radius); background: var(--ss-tinte); color: #fff; font: 500 11px/1.4 var(--ss-inter); }
   body.ss .mobile-bar .mb-price small .mb-aktion-hint { padding: 12px 0; margin: -12px 0; border: 0; background: none; color: #8f2f16; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -714,6 +714,7 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   }
   body.ss .mobile-bar .mb-cart:active { transform: none; background: var(--ss-sekundaer); }
   @media (max-width: 389px) { body.ss .mobile-bar .mb-cart { padding-inline: 12px; letter-spacing: .07em; } }
+  @media (max-width: 359px) { body.ss .mobile-bar .mb-cart { padding-inline: 10px; font-size: 11px; letter-spacing: .05em; } }
 
   /* ---------- Gestalten-Leiste (Nachfolger der Pille): unten fest, weiß, Linie oben; „Vasen ab … zzgl. Versand“ und „Jetzt gestalten ↓/↑“ ---------- */
   body.ss .ss-ka-leiste {

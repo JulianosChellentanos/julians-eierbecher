@@ -143,12 +143,12 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
   body.ss dialog :is(.modal-btns .btn, .auth-wrap form .btn, #cart-checkout, .confirm > .btn, .dc-actions .btn, .dc-tolist, #foto-close, .ls-new .btn) { width: 100%; }
   body.ss dialog .modal-btns { flex-direction: column-reverse; gap: 10px; }
   body.ss dialog .modal-btns > span { display: flex; flex-direction: column-reverse; gap: 8px; width: 100%; }
-  body.ss dialog .dc-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  body.ss dialog .dc-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-self: stretch; width: 100%; }
   body.ss dialog .dc-codebox { padding: 16px; }
   body.ss dialog .dc-enter-row .btn, body.ss dialog .coupon-row .btn { min-height: 48px; padding-inline: 18px; }
   /* Textknöpfe und Links, die allein stehen: Treffer 44 px; Links im Fließtext bekommen die Fläche nach oben und unten, die Zeile bleibt */
   body.ss dialog .auth-forgot-link { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; padding: 0; }
-  body.ss dialog .tiny :is(a, .linkbtn), body.ss dialog .co-legal a, body.ss dialog label.co-check a { padding-block: 12px; margin-block: -12px; }
+  body.ss dialog .tiny :is(a, .linkbtn), body.ss dialog .co-legal a, body.ss dialog label.co-check a { padding-block: 15px; margin-block: -15px; }
   body.ss dialog label.co-check { min-height: 44px; align-items: center; font: 400 13px/1.5 var(--ss-inter); color: var(--ss-tinte); }
   body.ss dialog label.co-check input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; }
   body.ss dialog .pay-row { min-height: 56px; }

@@ -35,7 +35,8 @@ export function init() {
   sek = $('#konfigurator'); stage = $('#konfigurator .stage'); grid = $('#konfigurator .config-grid'); tabs = $('#mtabs'); panel = $('#konfigurator .panel');
   if (!sek || !stage || !grid || !tabs || !panel) return;
   document.body.classList.add('ss-ka');
-  const teile = { reiterHoehe, weiterKnoepfe, hinweisKapsel, farbeZeilen, ohneZeichen, leisteIcons, buehne, drehHinweis, toast, ankunft, leisten };
+  for (const ev of ['ss:kopf', 'resize']) addEventListener(ev, () => { kopfGemerkt = 0; });   // gemerkte Kopfhöhe verwerfen
+  const teile = { reiterHoehe, weiterKnoepfe, hinweisKapsel, farbeZeilen, ohneZeichen, leisteIcons, buehne, drehHinweis, toast, ankunft, leisten, fotoKopf };
   for (const [name, f] of Object.entries(teile)) {
     try { f(); } catch (err) { console.error(`Konfigurator am Handy (${name}):`, err); }
   }
@@ -255,11 +256,14 @@ function toast() {
 // ---------------------------------------------------------------------------
 // Ankunft auf der Bühne
 // ---------------------------------------------------------------------------
-/** Höhe des Kopfs (gemessen, js/startseite.js --ss-kopf-ist; 57 px + Safe-Area) — dort beginnt die Bühne, solange der Kopf steht */
+/** Höhe des Kopfs (gemessen, js/startseite.js --ss-kopf-ist; 57 px + Safe-Area) — dort beginnt die Bühne, solange der Kopf steht. Gemerkt
+ *  bis zur nächsten Meldung „ss:kopf“ bzw. Größenänderung (die Leisten fragen im Scroll-Takt danach) */
+let kopfGemerkt = 0;
 function kopfHoehe() {
+  if (kopfGemerkt) return kopfGemerkt;
   const v = parseFloat(getComputedStyle(document.body).getPropertyValue('--ss-kopf-ist'));
-  if (Number.isFinite(v) && v > 0) return v;
-  return $('.ss-kopf')?.getBoundingClientRect().height || 57;
+  kopfGemerkt = Number.isFinite(v) && v > 0 ? v : $('.ss-kopf')?.getBoundingClientRect().height || 57;
+  return kopfGemerkt;
 }
 /** Lage des Rasters (= Oberkante der Bühne im Fluss) im Dokument — der Wächter von mobile.js sitzt absolut oben im Raster, klebt also nie */
 const rasterOben = () => ($('.stage-sentinel', grid) || grid).getBoundingClientRect().top + scrollY;
@@ -404,4 +408,19 @@ function preisSpiegeln() {
   };
   new MutationObserver(spiegeln).observe(quelle, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
   spiegeln();
+}
+
+/** Szenenbilder (#foto-modal) haben nur unten „Fertig“ — am Handy bekommt das Blatt wie alle anderen einen Kopf mit Titel und Schließen
+ *  (44 × 44, löst „Fertig“ aus: dieselbe Aufräumarbeit in app.js) */
+function fotoKopf() {
+  const d = $('#foto-modal'), titel = $('#foto-title'), fertig = $('#foto-close');
+  if (!d || !titel || $('.cart-head', d)) return;
+  const kopf = document.createElement('div');
+  kopf.className = 'cart-head ss-ka-kopf';
+  titel.before(kopf);
+  kopf.appendChild(titel);
+  const zu = document.createElement('button');
+  zu.type = 'button'; zu.className = 'btn btn-ghost'; zu.id = 'foto-x-close'; zu.setAttribute('aria-label', 'Schließen'); zu.textContent = '✕';
+  zu.addEventListener('click', () => (fertig ? fertig.click() : d.close()));
+  kopf.appendChild(zu);
 }

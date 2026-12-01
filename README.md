@@ -238,10 +238,15 @@ Team a (Plan `tmp-tests/redesign/handy-plan.md`, 4.1, 4.2, 6.2 und „Änderunge
   beim Scrollen oben, der Inhalt scrollt —, Hauptknöpfe 52 px über die ganze Breite (Knopfzeilen untereinander, Hauptknopf oben), Felder
   48 px mit 16 px Schrift, Beschriftungen Inter 13/500, Ziele ≥ 44 px (Mengen-Stepper, Papierkorb, Code-Pille, Anlass-Chips, Textlinks).
   Die Kasse bleibt eine Seite im Blatt: Zusammenfassung und „Zahlungspflichtig bestellen“ stehen unmittelbar untereinander am Ende.
+  Szenenbilder hatten oben kein Schließen (nur „Fertig“ unten) — am Handy setzt das Modul den Kopf wie bei den anderen Blättern
+  (`fotoKopf`, löst „Fertig“ aus).
   Texte ohne Emoji und Ausrufezeichen (`startseite.js dialoge()`), Toast eckig in Tinte (im Konfigurator über den Szenen-Chips, sonst
   über der Leiste unten). Funktionen unverändert.
 - **Leistung:** keine zweite WebGL-Szene, keine Messung im Scroll-Takt außer den vorhandenen (rAF-gebündelt), Icons als Masken bzw. Inline-SVG
-  (kein Bildabruf); das Modul lädt nur am Handy.
+  (kein Bildabruf), keine `backdrop-filter` mehr auf der Bühne; das Modul lädt nur am Handy. Gemessen gegen `main` (alte Handy-Seite, 390 × 844,
+  Chrome mit Software-Grafik): Live-Bühne mit Auto-Drehung 4–5 statt 1,5–1,8 Bilder/s (die 3D-Fläche ist randlos größer: 780 × 786 statt
+  656 × 708 Pixel), Rechenzeit bis zum fertigen Modell bei Form-, Oberflächen-, Farb- und Gravurwechsel gleich (Worker), „Weiter“ ×3 gleich,
+  Landung auf der Bühne mit einem Sprung wie bisher. Belege `tmp-tests/fix/hp-a/`.
 - Test: `node tools/test-startseite-konfigurator.mjs` (Abschnitt „Handy“: Block, Reiter, Vertrag mit dem Kopf, Ziele, Leisten, Dialoge) und
   `node tools/test-konfigurator.mjs` (die früheren Prüfungen von `mobile-home.js` gleichwertig am neuen Modul).
 
