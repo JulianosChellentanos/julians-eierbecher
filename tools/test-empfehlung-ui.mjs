@@ -103,20 +103,26 @@ check(['Empfehlungslink für alle Teilnehmer', 'Person freischalten', '#dlg-part
 console.log('\n— empfehlung.js im Node-Prozess (Attrappen für Browser und Importe)');
 const speicher = new Map();
 const fenster = { listener: {}, gesendet: [], addEventListener(t, f) { (this.listener[t] ||= []).push(f); }, dispatchEvent(e) { this.gesendet.push(e.type); (this.listener[e.type] || []).forEach((f) => f(e)); return true; } };
-const el = () => ({ hidden: true, innerHTML: '' });
-const elemente = { '#cart-empfehlung': el(), '#co-empfehlung': el() };
+const el = () => ({ hidden: true, innerHTML: '', open: false, querySelector: () => null, querySelectorAll: () => [] });
+const elemente = { '#cart-empfehlung': el(), '#co-empfehlung': el(), '#acc-empfehlung': el() };
 const klicks = [];
 const abrufe = [];
 let antwort = null;   // nächste Antwort der Prüfroute
 const toasts = [];
+// Dialoge (Warenkorb, Kasse, Konto) mit MutationObserver: öffnen(id) setzt open und ruft die Beobachter wie der Browser
+const dialoge = { 'cart-modal': el(), 'checkout-modal': el(), 'account-modal': el() };
+const beobachter = new Map();
+const oeffnen = (id) => { dialoge[id].open = true; for (const f of beobachter.get(dialoge[id]) || []) f([]); };
+let angemeldet = null;
 const fetchEcht = globalThis.fetch;   // die Instanz unten braucht das echte fetch wieder
 Object.assign(globalThis, {
   localStorage: { getItem: (k) => (speicher.has(k) ? speicher.get(k) : null), setItem: (k, v) => speicher.set(k, String(v)), removeItem: (k) => speicher.delete(k) },
   window: fenster, location: { search: '', href: 'https://shop.example.test/' }, history: { state: null, replaceState() {} },
-  document: { querySelector: (s) => elemente[s] || null, querySelectorAll: () => [], getElementById: () => null, addEventListener: (t, f) => { if (t === 'click') klicks.push(f); }, body: {} },
+  document: { querySelector: (s) => elemente[s] || null, querySelectorAll: () => [], getElementById: (id) => dialoge[id] || null, addEventListener: (t, f) => { if (t === 'click') klicks.push(f); }, body: {} },
+  MutationObserver: class { constructor(f) { this.f = f; } observe(ziel) { if (!beobachter.has(ziel)) beobachter.set(ziel, []); beobachter.get(ziel).push(this.f); } disconnect() {} },
   fetch: async (url) => { abrufe.push(String(url)); return { ok: true, json: async () => antwort }; },
   __stub: {
-    getAuthHeaders: () => ({}), getUser: () => null, showToast: (t) => toasts.push(t),
+    getAuthHeaders: () => ({}), getUser: () => angemeldet, showToast: (t) => toasts.push(t),
     getPricing: () => ({ empfehlung: true, empfehlungSaetze: { galerie: 10, link: 10, linkFuerAlle: false } }),
   },
 });
@@ -169,7 +175,176 @@ check(eintrag() === null && fenster.gesendet.includes('ovju:empfehlung-weg') && 
 M.empfehlungAusCode({ code: 'LEA2026', alias: 'Lea', rabatt: 15, mitAktion: true });
 M.empfehlungVergessen('lea2026');
 check(eintrag() === null, 'empfehlungVergessen (eigener Code)');
+
+console.log('\n— empfehlung.js: Herkunft, Nachprüfung beim Öffnen, Aktion im Warenkorb, ohne Anzeigename (Gegenprüfung)');
+// getippter Code (quelle 'code'), den die Kasse später von selbst wieder einsetzt (quelle 'link' beim Auto-Einsetzen) → bleibt 'code'
+M.empfehlungAusCode({ code: 'MIA10', alias: 'Mia', rabatt: 10, mitAktion: false, quelle: 'code' });
+M.empfehlungAusCode({ code: 'MIA10', alias: 'Mia', rabatt: 10, mitAktion: false, quelle: 'link' });
+check(eintrag()?.quelle === 'code', 'derselbe Code von selbst wieder eingesetzt: getippte Herkunft bleibt „code“', eintrag());
+M.rabattEntfernt('MIA10');
+check(eintrag() === null, '… und „entfernen“ nimmt die getippte Empfehlung damit mit');
+// Nachprüfung beim Öffnen von Warenkorb/Kasse: geprüft vor 1 h → fällig (Code inzwischen geändert → ungültig → vergessen, kein Rabattversprechen)
+const vorStunde = new Date(Date.now() - 36e5).toISOString();
+speicher.set(LS, JSON.stringify({ code: 'PAUL15', alias: 'Paul', at: vorStunde, geprueft: vorStunde, rabatt: 15, mitAktion: false, quelle: 'link' }));
+antwort = { ok: true, gueltig: false };
+abrufe.length = 0;
+oeffnen('cart-modal');
+for (let i = 0; i < 100 && eintrag(); i++) await sleep(10);
+check(abrufe.includes('/api/empfehlung/PAUL15') && eintrag() === null && elemente['#cart-empfehlung'].hidden === true && !/15 %/.test(elemente['#cart-empfehlung'].innerHTML),
+  'Warenkorb geöffnet, letzte Prüfung vor 1 h: Code nachgeprüft, ungültig → vergessen, kein Rabatt-Hinweis mehr', { abrufe, html: elemente['#cart-empfehlung'].innerHTML });
+// frisch geprüft (vor 2 min): keine zweite Anfrage beim Öffnen
+const vorZwei = new Date(Date.now() - 12e4).toISOString();
+speicher.set(LS, JSON.stringify({ code: 'PAUL20', alias: 'Paul', at: vorZwei, geprueft: vorZwei, rabatt: 20, mitAktion: false, quelle: 'link' }));
+abrufe.length = 0;
+dialoge['checkout-modal'].open = false; oeffnen('checkout-modal');
+await sleep(30);
+check(!abrufe.length && eintrag()?.code === 'PAUL20', 'geprüft vor 2 Minuten: beim Öffnen keine Anfrage (höchstens alle 10 Minuten)', abrufe);
+// gültig mit neuem Rabatt: übernommen
+speicher.set(LS, JSON.stringify({ code: 'PAUL20', alias: 'Paul', at: vorStunde, geprueft: vorStunde, rabatt: 20, mitAktion: false, quelle: 'link' }));
+antwort = { ok: true, gueltig: true, code: 'PAUL20', alias: 'Paul', rabatt: 5, mitAktion: false };
+dialoge['cart-modal'].open = false; oeffnen('cart-modal');
+for (let i = 0; i < 100 && eintrag()?.rabatt !== 5; i++) await sleep(10);
+check(eintrag()?.rabatt === 5 && /5\s% Rabatt/.test(elemente['#cart-empfehlung'].innerHTML) && eintrag()?.quelle === 'link', 'Nachprüfung gültig: neuer Rabatt (5 %) im Hinweis, Herkunft bleibt', eintrag());
+// laufende Aktion spart im Warenkorb etwas, Code nicht kombinierbar → kein Rabattversprechen
+M.empfehlungAktionImKorb(true);
+check(/den Rabatt über den Code <b>PAUL20<\/b> gibt es nicht zusammen mit der laufenden Aktion, die deinen Warenkorb schon günstiger macht\./.test(elemente['#cart-empfehlung'].innerHTML)
+  && !/bekommst du in der Kasse/.test(elemente['#cart-empfehlung'].innerHTML), 'Aktion spart im Warenkorb, Code nicht kombinierbar: „gibt es nicht zusammen mit der laufenden Aktion“', elemente['#cart-empfehlung'].innerHTML);
+M.empfehlungAusCode({ code: 'PAUL20', alias: 'Paul', rabatt: 5, mitAktion: true, quelle: 'link' });
+check(/bekommst du in der Kasse 5\s% Rabatt auf deine Vasen\./.test(elemente['#cart-empfehlung'].innerHTML), 'kombinierbarer Code während der Aktion: Rabatt wird genannt');
+M.empfehlungAktionImKorb(false);
+// ohne Anzeigenamen (Person hat noch nicht zugestimmt): nur der Code, kein „einem Kunden“
+M.empfehlungVergessen();
+M.empfehlungAusCode({ code: 'MIA10', alias: '', rabatt: 10, mitAktion: false, quelle: 'link' });
+check(/🤝 Empfohlen über den Code <b>MIA10<\/b> – damit bekommst du in der Kasse 10\s% Rabatt auf deine Vasen \(nicht zusammen mit einer Aktion\)\./.test(elemente['#cart-empfehlung'].innerHTML)
+  && !/einem Kunden/.test(elemente['#cart-empfehlung'].innerHTML), 'ohne Anzeigename: „Empfohlen über den Code MIA10 – damit bekommst du …“', elemente['#cart-empfehlung'].innerHTML);
+fenster.dispatchEvent({ type: 'ovju:gutschein', detail: { code: 'MIA10', partner: true } });
+check(/🤝 Empfohlen über den Code <b>MIA10<\/b>\. /.test(elemente['#co-empfehlung'].innerHTML) && !/\(Code/.test(elemente['#co-empfehlung'].innerHTML), 'Kasse mit eingelöstem Code ohne Anzeigename: Code nicht doppelt', elemente['#co-empfehlung'].innerHTML);
+fenster.dispatchEvent({ type: 'ovju:gutschein', detail: { code: null, partner: false } });
+M.empfehlungVergessen();
+// Ankunft über ?ref ohne Anzeigename: Toast mit dem Code
+toasts.length = 0;
+antwort = { ok: true, gueltig: true, code: '7DY6VTW', alias: '', rabatt: 0, mitAktion: false };
+await M.empfehlungAusLink('7DY6VTW');
+for (let i = 0; i < 300 && !toasts.length; i++) await sleep(10);
+check(toasts.at(-1) === '🤝 Empfehlungscode 7DY-6VTW', 'Ankunft ohne Anzeigename: Toast nennt den Code (lesbar)', toasts);
+M.empfehlungVergessen();
+
+console.log('\n— empfehlung.js: Konto – Zustimmungs-Kasten');
+angemeldet = { name: 'Klara Klein', email: 'klara@example.test' };
+const kontoStand = (teil, summen = {}) => ({ ok: true, programm: { aktiv: true, prozent: 10, prozentGalerie: 10, halteTage: 30, mindestAuszahlung: 25, bedingungen: '/mitmachen', linkFuerAlle: false },
+  emailBestaetigt: true, vorschlagAlias: 'Klara', teilnahme: { aktiv: true, gesperrt: false, alias: 'Klara', linkOk: true, code: 'KLARA8', codeAnzeige: 'KLARA8', link: 'https://shop.example.test/?ref=KLARA8',
+    partner: { seit: heute, rabatt: 8, mitAktion: false }, zustimmung: { offen: true, at: null, fassung: '', aktuell: '2026-12-01' }, satz: 10, satzGalerie: 10, kennung: 'KLARA8', ...teil },
+  summen: { bestellungen: 0, vorgemerkt: 0, wartet: 0, auszahlbar: 0, verfuegbar: 0, angefordert: 0, ausgezahlt: 0, entfaellt: 0, ...summen }, auszahlung: { moeglich: false, offen: false, zustimmungFehlt: true }, auszahlungen: [] });
+const kontoZeigenMit = async (r) => { antwort = r; dialoge['account-modal'].open = false; oeffnen('account-modal'); for (let i = 0; i < 100 && !elemente['#acc-empfehlung'].innerHTML.includes('Empfehlen'); i++) await sleep(10); await sleep(20); return elemente['#acc-empfehlung'].innerHTML; };
+let kh = await kontoZeigenMit(kontoStand({}));
+check(/id="empf-zustimmung"/.test(kh) && /bitte bestätigen/.test(kh) && /Bis dahin sehen Bestellende statt deines Anzeigenamens „Klara“ nur deinen Code\./.test(kh), 'aktiv, Zustimmung offen: Kasten oben, Kopf „bitte bestätigen“, Hinweis „nur dein Code“', kh.slice(0, 500));
+check(/Reichst du Entwürfe in der Galerie ein, tragen auch ihr Teilen-Link und deine Seite unter „Meine Entwürfe“ deinen Code\./.test(kh), 'Teilen-Link-Satz ohne Annahme eigener Entwürfe');
+elemente['#acc-empfehlung'].innerHTML = '';
+kh = await kontoZeigenMit(kontoStand({ aktiv: false, linkOk: false, code: null, codeAnzeige: null, link: null, partner: null, beendetAt: heute }));
+check(!/id="empf-zustimmung"/.test(kh) && !/bitte bestätigen/.test(kh) && /Wieder mitmachen\?/.test(kh) && !/sobald du oben den Teilnahmebedingungen zugestimmt hast/.test(kh),
+  'selbst beendet, nichts offen (0 €): kein Zustimmungs-Kasten, kein „bitte bestätigen“, kein Verweis „oben zustimmen“ – nur „Wieder mitmachen?“', kh.slice(0, 900));
+elemente['#acc-empfehlung'].innerHTML = '';
+kh = await kontoZeigenMit(kontoStand({ aktiv: false, linkOk: false, code: null, codeAnzeige: null, link: null, partner: null, beendetAt: heute }, { wartet: 2.4 }));
+check(/id="empf-zustimmung"/.test(kh) && /bitte bestätigen/.test(kh) && !/Bis dahin sehen Bestellende/.test(kh) && /sobald du oben den Teilnahmebedingungen zugestimmt hast/.test(kh),
+  'beendet mit offener Provision: Kasten bleibt (Auszahlung braucht die Zustimmung)', kh.slice(0, 600));
+angemeldet = null;
+elemente['#acc-empfehlung'].innerHTML = '';
 globalThis.fetch = fetchEcht;
+
+// ---------------------------------------------------------------------------
+// 2b. Gutscheinfeld der Kasse (public/js/cart.js) in einer VM: applyCoupon, Eingabe, „✕ entfernen“, Öffnen der Kasse — mit dem echten
+//     empfehlung.js von oben (gemerkter Code im Attrappen-Speicher) und einer Attrappe für /api/quote
+// ---------------------------------------------------------------------------
+console.log('\n— cart.js (VM): Partner-Code überschreiben, entfernen, wieder einsetzen');
+/** Quelltext einer Funktion auf oberster Ebene (endet mit „}“ am Zeilenanfang) bzw. einer einzeiligen Konstante */
+const fnQuelle = (src, name) => {
+  const m = new RegExp(`\\n(?:async )?function ${name}\\(`).exec(src);
+  if (!m) throw new Error(`cart.js: Funktion ${name} fehlt`);
+  const ende = src.indexOf('\n}\n', m.index + 1);
+  return src.slice(m.index + 1, ende + 2);
+};
+const zeileQuelle = (src, anfang) => {
+  const i = src.indexOf(`\n${anfang}`);
+  if (i < 0) throw new Error(`cart.js: ${anfang} fehlt`);
+  return src.slice(i + 1, src.indexOf('\n', i + 1));
+};
+const feld = { value: '', focus() {} }, meldung = { textContent: '', innerHTML: '', className: '' };
+const quoteAntwort = {};   // Code (groß) → Antwort von /api/quote
+const quoteAbrufe = [];
+const ctxK = {
+  cart: [], $: (sel) => ({ '#co-coupon': feld, '#co-coupon-msg': meldung }[sel] || null), getAuthHeaders: () => ({}), cartPayload: () => [], renderCheckoutSummary() {}, kassenMeldung() {},
+  esc: ctx0Esc(), fmt: (v) => `${(+v).toFixed(2).replace('.', ',')} €`, KEINE_VERBINDUNG: 'Keine Verbindung',
+  kassenAnfrage: async (url, o) => { const c = String(JSON.parse(o.body).couponCode || '').toUpperCase().replace(/[\s-]+/g, ''); quoteAbrufe.push(c); return quoteAntwort[c] || { ok: true, coupon: null, couponError: null, empfehlung: null }; },
+  empfehlungRabattCode: M.empfehlungRabattCode, empfehlungAusCode: M.empfehlungAusCode, rabattEntfernt: M.rabattEntfernt, empfehlungVergessen: M.empfehlungVergessen,
+  window: fenster, CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } }, JSON, String, Number, Promise, RegExp,
+};
+function ctx0Esc() { return (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+vm.createContext(ctxK);
+vm.runInContext([
+  'let coupon = null;', 'let partnerUeberschrieben = null;',
+  zeileQuelle(cj, 'const cartSig = '), zeileQuelle(cj, 'const gueltigerCoupon = '), zeileQuelle(cj, 'const gutscheinMelden = '), zeileQuelle(cj, 'const codeGleich = '),
+  ...['gutscheinWeg', 'applyCoupon', 'gutscheinBeimOeffnen', 'gutscheinEingabe', 'gutscheinEntfernen'].map((n) => fnQuelle(cj, n)),
+  'function __zustand() { return { coupon, partnerUeberschrieben }; }', 'function __neu() { coupon = null; partnerUeberschrieben = null; }',
+].join('\n'), ctxK, { filename: 'cart.js (Auszug)' });
+const MIA = { ok: true, coupon: { code: 'MIA10', type: 'percent', value: 10, off: 2.49, empfehlung: true }, couponError: null, empfehlung: { code: 'MIA10', alias: 'Mia', rabatt: 10, mitAktion: false } };
+quoteAntwort.MIA10 = MIA;
+quoteAntwort.ZEHN = { ok: true, coupon: { code: 'ZEHN', type: 'percent', value: 10, off: 2.49 }, couponError: null, empfehlung: null };
+const tippe = (v) => { feld.value = v; ctxK.gutscheinEingabe(); };
+const neu = () => { ctxK.__neu(); feld.value = ''; meldung.textContent = ''; meldung.innerHTML = ''; M.empfehlungVergessen(); };
+// 1. getippt, mit einem Gutschein überschrieben → Empfehlung weg, kommt nicht als „Link“ zurück (Befund der Gegenprüfung)
+neu();
+tippe('mia10');
+check(await ctxK.applyCoupon() === true && eintrag()?.code === 'MIA10' && eintrag().quelle === 'code' && feld.value === 'MIA10', 'Partner-Code getippt: eingelöst, gemerkt (Herkunft „code“), Feld in der Form des Servers', eintrag());
+tippe('ZEHN');
+check(ctxK.__zustand().coupon === null && ctxK.__zustand().partnerUeberschrieben === 'MIA10' && eintrag()?.code === 'MIA10', 'überschrieben: Gutschein verworfen, Partner-Code vorgemerkt (noch nicht entfernt)');
+check(await ctxK.applyCoupon() === true && eintrag() === null && ctxK.__zustand().partnerUeberschrieben === null, 'anderen Gutschein eingelöst: getippte Empfehlung ist weg (keine Link-Provision für Mia)', eintrag());
+tippe('');
+await ctxK.gutscheinBeimOeffnen();
+check(feld.value === '' && eintrag() === null, 'Feld geleert, Kasse neu geöffnet: MIA10 kommt nicht von selbst zurück');
+// 2. über den Link gekommen (Rabatt-Code von selbst im Feld), mit einem Gutschein überschrieben → Zuordnung bleibt, Code nicht wieder einsetzen
+neu();
+M.empfehlungAusCode({ code: 'MIA10', alias: 'Mia', rabatt: 10, mitAktion: false, quelle: 'link' });
+await ctxK.gutscheinBeimOeffnen();
+check(feld.value === 'MIA10' && ctxK.__zustand().coupon?.partner && ctxK.__zustand().coupon.auto === true && eintrag()?.quelle === 'link', 'über den Link: Kasse setzt MIA10 von selbst ein', ctxK.__zustand().coupon);
+tippe('ZEHN');
+await ctxK.applyCoupon();
+check(eintrag()?.code === 'MIA10' && eintrag().rabattWeg === true && M.empfehlungFuerKasse() === 'MIA10' && M.empfehlungRabattCode() === null, 'über den Link, durch ZEHN ersetzt: Zuordnung bleibt, Rabatt-Code nicht wieder einsetzen', eintrag());
+tippe('');
+await ctxK.gutscheinBeimOeffnen();
+check(feld.value === '', '… auch nach dem Leeren und erneuten Öffnen nicht');
+// 3. getippt und später von selbst wieder eingesetzt (neue Seite, leeres Feld): Herkunft bleibt „code“, „✕ entfernen“ nimmt die Empfehlung mit
+neu();
+M.empfehlungAusCode({ code: 'MIA10', alias: 'Mia', rabatt: 10, mitAktion: false, quelle: 'code' });
+await ctxK.gutscheinBeimOeffnen();
+check(feld.value === 'MIA10' && eintrag()?.quelle === 'code', 'getippter Code von selbst wieder eingesetzt: Herkunft bleibt „code“ (wird nicht zu „link“)', eintrag());
+ctxK.gutscheinEntfernen();
+check(eintrag() === null && feld.value === '', '„✕ entfernen“: getippte Empfehlung mit weg');
+// 4. überschrieben mit einem ungültigen Code, dann geleert → entfernt; derselbe Code wieder getippt → nichts entfernt
+neu();
+tippe('MIA10'); await ctxK.applyCoupon();
+tippe('FALSCH'); await ctxK.applyCoupon();
+check(eintrag()?.code === 'MIA10' && /❌/.test(meldung.textContent), 'mit ungültigem Code überschrieben: Fehler am Feld, MIA10 bleibt vorgemerkt', meldung.textContent);
+tippe('');
+check(eintrag() === null, '… Feld geleert: MIA10 gilt als entfernt (getippt → Empfehlung weg)');
+neu();
+tippe('MIA10'); await ctxK.applyCoupon();
+tippe('MIA1'); tippe('mia-10');
+check(ctxK.__zustand().partnerUeberschrieben === null && eintrag()?.code === 'MIA10', 'Code verschrieben und wieder hergestellt: nichts entfernt');
+await ctxK.applyCoupon();
+check(eintrag()?.code === 'MIA10' && ctxK.__zustand().coupon?.partner, '… und wieder eingelöst');
+// 5. von selbst eingesetzter Code gilt nicht mehr (geändert, beendet, gesperrt): Feld leer, Empfehlung vergessen, kurze Meldung
+neu();
+M.empfehlungAusCode({ code: 'PAUL15', alias: 'Paul', rabatt: 15, mitAktion: false, quelle: 'link' });
+await ctxK.gutscheinBeimOeffnen();
+check(feld.value === '' && eintrag() === null && meldung.textContent === 'ℹ️ Der Code „PAUL15“ gilt nicht mehr.', 'gemerkter Code gilt nicht mehr: Feld leer, Empfehlung weg, „Der Code „PAUL15“ gilt nicht mehr.“', meldung.textContent);
+// keine Antwort (Netz): still heraus, bleibt gemerkt
+neu();
+M.empfehlungAusCode({ code: 'MIA10', alias: 'Mia', rabatt: 10, mitAktion: false, quelle: 'link' });
+quoteAntwort.MIA10 = { ok: false, netz: true };
+await ctxK.gutscheinBeimOeffnen();
+check(feld.value === '' && eintrag()?.code === 'MIA10' && meldung.textContent === '', 'ohne Antwort: still heraus, Code bleibt gemerkt', meldung.textContent);
+quoteAntwort.MIA10 = MIA;
+neu();
 
 // ---------------------------------------------------------------------------
 // 3. Admin-Ansichten in einer VM
@@ -204,6 +379,33 @@ check(/Link von vor dem 01\.12\.2026/.test(zeile(html, 'Anna Alt')) && /nur Zuor
 check(/Link für alle/.test(ctx.empfTeilnehmerHTML(T, { ...E0, linkFuerAlle: true }).split('<tr').find((z) => z.includes('Nora Nolte'))), 'mit „Link für alle“: Status „Link für alle“');
 ctx.empfEndeFrage('u-anna');
 check(true, 'Rückfrage Beenden (Zustand gesetzt)');
+html = ctx.empfTeilnehmerHTML(T, E0);
+check(/Sag der Person Bescheid \(\/mitmachen § 9\)/.test(html) && /<input type="checkbox" id="empf-ende-mail" checked> Mail an die Person senden/.test(html) && /\/mitmachen § 10/.test(html),
+  'Rückfrage Beenden: „Sag der Person Bescheid (§ 9)“, Haken „Mail an die Person senden“ (Vorgabe an), beim Bestand § 10', html.match(/empf-frage[\s\S]{0,900}/)?.[0]);
+ctx.DATA.settings.mail.enabled = false;
+check(/id="empf-ende-mail" disabled> Mail an die Person senden <small class="muted">\(E-Mail-Versand ist aus – sag ihr selbst Bescheid\)/.test(ctx.empfTeilnehmerHTML(T, E0)), 'Versand aus: Haken gesperrt, Hinweis „selbst Bescheid sagen“');
+ctx.DATA.settings.mail.enabled = true;
+ctx.empfEndeFrage('');
+// Karte „Person freischalten“: Stand aus der frischen Übersicht (EMPF) vor der Kundenliste (USERS) — nach dem Freischalten sofort richtig
+vm.runInContext('EMPF_SUCHE = "le"; EMPF = { teilnehmer: [], einstellungen: {} };', ctx);
+ctx.USERS[0].empfehlung = { aktiv: true, gesperrt: false, partner: false };
+ctx.USERS[0].emailVerifiedAt = heute;
+check(/nimmt teil/.test(ctx.empfTrefferHTML()) && /🤝 Freischalten …/.test(ctx.empfTrefferHTML()), 'Suche (vor dem Freischalten): „nimmt teil · Freischalten …“');
+vm.runInContext('EMPF.teilnehmer = TT;', Object.assign(ctx, { TT: [T[0]] }));
+check(/freigeschaltet/.test(ctx.empfTrefferHTML()) && /Ändern …/.test(ctx.empfTrefferHTML()) && !/Freischalten …/.test(ctx.empfTrefferHTML()), 'Suche nach dem Freischalten (EMPF frisch, USERS noch alt): „freigeschaltet · Ändern …“', ctx.empfTrefferHTML());
+vm.runInContext('EMPF.teilnehmer = TT;', Object.assign(ctx, { TT: [{ ...T[0], gesperrt: true }] }));
+check(/badge wr-nicht">gesperrt/.test(ctx.empfTrefferHTML()) && /freigeschaltet \(ruht\)/.test(ctx.empfTrefferHTML()) && /erst entsperren/.test(ctx.empfTrefferHTML()) && !/Ändern …/.test(ctx.empfTrefferHTML()),
+  'gesperrte Partnerin in der Suche: „gesperrt · freigeschaltet (ruht) · erst entsperren“ (Sperre vor Freischaltung)', ctx.empfTrefferHTML());
+vm.runInContext('EMPF = null; EMPF_SUCHE = "";', ctx);
+delete ctx.USERS[0].empfehlung;
+// Admin → Kunden (admin.js kundeEmpfHTML): Sperre vor „Partner“
+const ctxKu = { esc: ctx.esc, istInhaber: () => true, empfPartnerOeffnen() {} };
+vm.createContext(ctxKu);
+vm.runInContext(fnQuelle(aj, 'kundeEmpfHTML'), ctxKu);
+const kuGesperrt = ctxKu.kundeEmpfHTML({ id: 'u-g', verified: true, empf: { aktiv: true, gesperrt: true, partner: true } });
+check(/🤝 gesperrt/.test(kuGesperrt) && !/🤝 Partner/.test(kuGesperrt) && !/data-empf-frei/.test(kuGesperrt) && /Link und Code gelten bis zum Entsperren nicht/.test(kuGesperrt),
+  'Kunden: gesperrte Partnerin → „🤝 gesperrt“ (kein „Partner“, kein Knopf)', kuGesperrt);
+check(/🤝 Partner/.test(ctxKu.kundeEmpfHTML({ id: 'u-p', verified: true, empf: { aktiv: true, gesperrt: false, partner: true } })), 'Kunden: freigeschaltet → „🤝 Partner“ mit „Ändern“');
 ctx.ICH.rolle = 'admin';
 html = ctx.empfTeilnehmerHTML(T, E0);
 const verboten = html.match(/>Ändern …<|>Freischaltung beenden<|>✉️ Mail senden<|Freischalten …<|>Sperren</g) || [];
@@ -272,11 +474,11 @@ const VASE = { product: 'vase', preset: 'flasche', height: 150, width: 1, patter
 const ITEM = { product: 'vase', qty: 1, saucer: false, config: VASE, color: 'elfenbein', colorName: 'Elfenbein', code: null };
 const SETTINGS = (smtpPort) => ({
   adminKey: ADMIN, wartung: { aktiv: false }, company: FIRMA, shop: { lieferzeit: '5–8 Werktage', liefergebiet: 'Deutschland' },
-  colors: [{ id: 'elfenbein', name: 'Elfenbein', hex: '#efe9dc', finish: 'matt', active: true, aufpreis: 0 }],
+  colors: [{ id: 'elfenbein', name: 'Elfenbein', hex: '#efe9dc', finish: 'matt', active: true, aufpreis: 0 }, { id: 'salbei', name: 'Salbei', hex: '#a7b39a', finish: 'matt', active: true, aufpreis: 0.2 }],
   legal: { hoster: 'Probe-Hosting GmbH, Serverweg 1, 10115 Berlin', serverOrt: 'Berlin (Deutschland)', avVertrag: true, mailVersand: 'eigen' },
   pricing: { currency: 'EUR', vase: { single: 24.9, discounts: [{ qty: 2, off: 10 }] }, eierbecher: { single: 9.9, untersetzer: 4.9, discounts: [] }, shipping: { flat: 4.9, freeFrom: 60 },
     gravur: 3, muster: {}, farbschrift: 2, volumen: { prozent: 60, euro: 0 } },
-  coupons: [{ code: 'ZEHN', type: 'percent', value: 10, minOrder: 0, active: true, mitAktion: true }],
+  coupons: [{ code: 'ZEHN', type: 'percent', value: 10, minOrder: 0, active: true, mitAktion: true }, { code: 'FUENF', type: 'percent', value: 5, minOrder: 0, active: true, mitAktion: true }],
   paypal: { enabled: false, sandbox: true, clientId: '', secret: '' },
   empfehlung: { aktiv: true, prozent: 10, prozentGalerie: 15, halteTage: 30, mindestAuszahlung: 25 },
   mail: { enabled: true, host: '127.0.0.1', port: smtpPort, secure: 'none', user: 'shop', pass: 'pw', from: 'shop@formsam.example', fromName: 'formsam',
@@ -332,6 +534,10 @@ async function instanz() {
   check((await req('GET', '/api/pricing')).json?.empfehlungSaetze?.linkFuerAlle === false, '/api/pricing: linkFuerAlle false (geldAbschnitt bleibt bei der Entwürfe-Fassung)');
   r = await req('GET', '/admin');
   check(r.status === 200 && r.text.includes('id="dlg-partner"'), '/admin enthält den Dialog #dlg-partner');
+  // Prozent-Rabatt kaufmännisch auf den Cent (computeTotals prozentAbzug): 25,10 € × 5 % = 1,255 € → 1,26 € (früher 1,25 € durch den Gleitkomma-Rest)
+  const SALBEI = { ...ITEM, config: { ...VASE, color: 'salbei' }, color: 'salbei', colorName: 'Salbei' };
+  r = await req('POST', '/api/quote', { items: [SALBEI], couponCode: 'FUENF' });
+  check(r.json?.subtotal === 25.1 && r.json.coupon?.off === 1.26 && r.json.total === 28.74, '5-%-Gutschein auf 25,10 €: −1,26 € (kaufmännisch gerundet, nicht 1,25 €), Gesamt 28,74 €', { subtotal: r.json?.subtotal, coupon: r.json?.coupon, total: r.json?.total });
 
   console.log('\n— Instanz: Konten, Kundenliste, Konto ohne Link');
   const mia = await konto('Mia Muster', 'mia@kunden.example');
@@ -354,10 +560,11 @@ async function instanz() {
   check(tMia?.partner?.rabatt === 10 && tMia.partner.mitAktion === false && tMia.zustimmungAt === null && tMia.linkGueltig === true && tMia.link && tMia.codeAnzeige === 'MIA10' && tMia.codeEigen === true,
     'Übersicht: partner, Zustimmung offen, Link gültig, codeAnzeige', tMia);
   r = await req('GET', '/api/empfehlung/mia-10');
-  check(r.json?.gueltig === true && r.json.code === 'MIA10' && r.json.alias === 'Mia' && r.json.rabatt === 10 && r.json.mitAktion === false && !('userId' in r.json), 'Prüfroute: code, alias, rabatt, mitAktion (für den gemerkten Eintrag)', r.json);
+  check(r.json?.gueltig === true && r.json.code === 'MIA10' && r.json.alias === '' && r.json.rabatt === 10 && r.json.mitAktion === false && !('userId' in r.json),
+    'Prüfroute: code, rabatt, mitAktion (für den gemerkten Eintrag) — Anzeigename erst nach der Zustimmung (Shop zeigt dann „Empfohlen über den Code …“)', r.json);
   r = await req('POST', '/api/quote', { items: [ITEM], couponCode: 'mia-10' });
-  check(r.json?.coupon?.code === 'MIA10' && r.json.coupon.empfehlung === true && r.json.coupon.value === 10 && r.json.empfehlung?.alias === 'Mia' && !('userId' in (r.json.empfehlung || {})),
-    'quote: Code in Normalform (Feld wird darauf gesetzt), coupon.empfehlung, empfehlung ohne userId', r.json?.coupon);
+  check(r.json?.coupon?.code === 'MIA10' && r.json.coupon.empfehlung === true && r.json.coupon.value === 10 && r.json.empfehlung?.alias === '' && !('userId' in (r.json.empfehlung || {})),
+    'quote: Code in Normalform (Feld wird darauf gesetzt), coupon.empfehlung, empfehlung ohne userId und (vor der Zustimmung) ohne Anzeigename', r.json?.coupon);
   r = await req('POST', '/api/quote', { items: [ITEM], couponCode: 'MIA10' }, { 'x-auth': mia.token });
   check(r.json?.coupon === null && /eigener Empfehlungscode/.test(r.json?.couponError || '') && !r.json.empfehlung, 'quote mit Konto: eigener Code → Meldung „eigener Empfehlungscode“ (cart.js erkennt sie daran)', r.json?.couponError);
 
@@ -389,13 +596,25 @@ async function instanz() {
   check(r.status === 409 && r.json?.code === 'zustimmung', 'Auszahlung ohne Zustimmung → 409 zustimmung (Konto lädt neu)');
   r = await als(mia)('POST', '/api/auth/empfehlung/zustimmen', { bedingungen: true });
   check(r.json?.teilnahme?.zustimmung?.offen === false && r.json.auszahlung?.zustimmungFehlt === false, 'zustimmen → Kasten weg');
+  check((await req('GET', '/api/empfehlung/MIA10')).json?.alias === 'Mia', 'nach der Zustimmung: Prüfroute nennt den Anzeigenamen');
 
   console.log('\n— Instanz: Ändern, Beenden, „Link für alle“');
   r = await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: mia.id, code: 'mia-12', rabatt: 12.5, mitAktion: true, mail: true, prozent: null });
   check(r.status === 200 && r.json.partner?.code === 'MIA12' && MAIL_OK.includes(r.json.mail?.status), 'Ändern mit neuem Code: partner (für die Ergebnis-Ansicht) und Mailstatus', r.json?.partner);
-  r = await admin('POST', '/api/admin/empfehlung/freischaltung-ende', { userId: nora.id });
+  let mAend = null;
+  await warte(() => { mAend = smtp.got.find((m) => m.rcpts.includes(mia.email) && /MIA12/.test(m.text)); return !!mAend; });
+  check(/Dein bisheriger Code „MIA10“ und Links damit gelten nicht mehr – bitte ersetze sie überall, wo du sie geteilt hast\./.test(mAend?.text || ''), 'Mail beim Code-Wechsel: der bisherige Code gilt nicht mehr', mAend?.text?.slice(0, 700));
+  r = await admin('POST', '/api/admin/empfehlung/freischaltung-ende', { userId: nora.id, mail: true });
   const tN = r.json?.teilnehmer?.find((t) => t.userId === nora.id);
-  check(r.status === 200 && tN?.partner === null && !!tN.partnerBeendet?.at && tN.link === null && tN.linkGueltig === false, 'Beenden: Freischaltung weg, partnerBeendet, kein Link (Tabelle zeigt die Kennung)', tN);
+  check(r.status === 200 && tN?.partner === null && !!tN.partnerBeendet?.at && tN.link === null && tN.linkGueltig === false && MAIL_OK.includes(r.json.mail?.status) && !r.json.hinweis,
+    'Beenden mit Mail: Freischaltung weg, partnerBeendet, kein Link (Tabelle zeigt die Kennung), Mail unterwegs, kein Hinweis', { tN, mail: r.json?.mail, hinweis: r.json?.hinweis });
+  let mEnde = null;
+  await warte(() => { mEnde = smtp.got.find((m) => m.rcpts.includes(nora.email) && /gilt nicht mehr|gelten ab sofort nicht mehr/.test(m.text)); return !!mEnde; });
+  check(/dein Code „NORA7“ gelten ab sofort nicht mehr/.test(mEnde?.text || '') && /Provisionen, die du schon verdient hast, bleiben dir erhalten/.test(mEnde?.text || '') && /\/mitmachen/.test(mEnde?.text || '')
+    && !/neuen Link ohne Rabatt/.test(mEnde?.text || ''), 'Mail „Dein Empfehlungslink gilt nicht mehr“: Code, verdiente Provisionen bleiben, /mitmachen', mEnde?.text?.slice(0, 900));
+  r = await admin('POST', '/api/admin/empfehlung/freischaltung-ende', { userId: mia.id, mail: false });
+  check(r.status === 200 && r.json.mail === null && /Sag der Person bitte selbst Bescheid, dass ihr Link und Code MIA12 nicht mehr gelten \(\/mitmachen § 9\)/.test(r.json.hinweis || ''), 'Beenden ohne Mail: Hinweis „selbst Bescheid sagen“ (§ 9)', r.json?.hinweis);
+  check((await admin('POST', '/api/admin/empfehlung/freischaltung-ende', { userId: mia.id, mail: 'ja' })).status === 409, 'zweites Beenden → 409 (nicht freigeschaltet)');
   check((await req('GET', '/api/empfehlung/NORA7')).json?.gueltig === false, 'beendeter Code gilt nicht mehr');
   const est = (await admin('GET', '/api/admin/empfehlung')).json.einstellungen;
   r = await admin('POST', '/api/admin/empfehlung/einstellungen', { einstellungen: { ...est, linkFuerAlle: true } });

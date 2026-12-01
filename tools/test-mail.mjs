@@ -231,6 +231,18 @@ function vorlagen() {
     && /sobald die Bestellung bezahlt und versendet ist/.test(f0) && !/Bevor ich dir etwas auszahlen kann/.test(f0), 'Rabatt 0: nur Zuordnung; Haltefrist 0: „sobald … bezahlt und versendet“; Zustimmung erledigt → kein Satz', f0.slice(0, 500));
   check(!/nicht zusammen mit einer laufenden Aktion/.test(nb(fs({ mitAktion: true }).text)) && /1 Tag nach dem Versand/.test(nb(fs({ halteTage: 1 }).text)), 'mit Aktion kombinierbar: kein Aktions-Satz; 1 Tag (Einzahl)');
   const fg = fs({ geaendert: true, code: 'MIA20', codeAnzeige: 'MIA20', link: `${BASE}/?ref=MIA20` });
+  // Anzeigename erst nach der Zustimmung (Prüfroute und Kasse nennen ihn vorher nicht); Code-Wechsel: der bisherige gilt nicht mehr
+  check(/Sobald du zugestimmt hast, sehen Bestellende in Warenkorb und Kasse „Empfohlen von Mia <i>“ – bis dahin nur deinen Code\./.test(t1)
+    && /Bestellende sehen in Warenkorb und Kasse „Empfohlen von Mia <i>“\./.test(f0) && !/bis dahin nur deinen Code/.test(f0), 'Anzeigename: vor der Zustimmung „bis dahin nur deinen Code“, danach ohne Einschränkung');
+  const fa = fs({ geaendert: true, code: 'MIA20', codeAnzeige: 'MIA20', link: `${BASE}/?ref=MIA20`, alterCode: 'MIA10' });
+  check(/Dein bisheriger Code „MIA10“ und Links damit gelten nicht mehr – bitte ersetze sie überall, wo du sie geteilt hast\./.test(nb(fa.text)) && fa.html.includes('Dein bisheriger Code „MIA10“')
+    && !/bisheriger Code/.test(nb(fg.text)) && !/bisheriger Code/.test(nb(fs({ geaendert: true, alterCode: 'MIA10' }).text)), 'Code-Wechsel: „Dein bisheriger Code … gilt nicht mehr“ (nur bei anderem Code)', nb(fa.text).slice(0, 600));
+  const fe = (o = {}) => T.empfehlungFreischaltungBeendet({ user: { name: 'Dr. Mia <b>Muster</b>', email: 'mia@example.com' }, codeAnzeige: 'MIA10', settings: SET, baseUrl: BASE, ...o });
+  const e1 = fe(), te = nb(e1.text);
+  check(e1.subject === 'Dein Empfehlungslink bei formsam gilt nicht mehr' && te.startsWith('Hallo Mia,') && /ich habe deine Freischaltung für „Empfehlen & verdienen“ beendet: Dein persönlicher Link und dein Code „MIA10“ gelten ab sofort nicht mehr/.test(te)
+    && /Provisionen, die du schon verdient hast, bleiben dir erhalten/.test(te) && /Deine Teilnahme mit Galerie-Entwürfen bleibt bestehen/.test(te) && te.includes(`${BASE}/mitmachen`) && te.includes(`Zu meinem Konto: ${BASE}/?konto`)
+    && !/neuen Link/.test(te) && !/undefined|NaN|null/.test(e1.text + e1.html) && !e1.html.includes('<b>Muster'), 'Freischaltung beendet: Code, verdiente Provisionen bleiben, Galerie bleibt, /mitmachen, Konto, maskiert', te.slice(0, 700));
+  check(/hast du einen neuen Link ohne Rabatt für Bestellende: https:\/\/[^ ]+\?ref=ABC2345/.test(nb(fe({ neuerLink: `${BASE}/?ref=ABC2345` }).text)), 'Freischaltung beendet mit „Link für alle“: nennt den neuen Link ohne Rabatt');
   // Galerie-Freigabe: Provision über den Teilen-Link nur mit persönlichem Empfehlungslink (Partner-Links, zwei Stufen)
   const ge = (mitLink) => T.galerieEntscheidung({ eintrag: { id: 'ABCDEFGH', titel: 'Wiese', alias: 'Anna' }, user: { name: 'Anna' }, ergebnis: 'frei', settings: SET, baseUrl: BASE, teilenLink: `${BASE}/e/ABCDEFGH`, mitLink }).text;
   check(/über deinen Teilen-Link auch für alles andere/.test(ge(true)) && !/Teilen-Link auch für alles andere/.test(ge(false)) && /bekommst du für Bestellungen deines Entwurfs eine Provision\./.test(ge(false)),

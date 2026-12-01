@@ -28,7 +28,7 @@ import * as empf from './lib/empfehlung.js';
 import * as startseiteLib from './lib/startseite.js';
 // Desktop-Startseite, Team designs: eigene Seiten /uhren („Coming soon“) und /faq im Startseiten-Look (Abschnitt „Seiten Uhren und FAQ“)
 import * as seitenLib from './lib/seiten.js';
-import { adminEmpfehlungAuszahlung, empfehlungGuthaben, empfehlungFreigeschaltet } from './lib/mail-templates.js';
+import { adminEmpfehlungAuszahlung, empfehlungGuthaben, empfehlungFreigeschaltet, empfehlungFreischaltungBeendet } from './lib/mail-templates.js';
 import { AsyncLocalStorage } from 'node:async_hooks';   // je Anfrage: angemeldeter Admin-Benutzer (Historie „wer“)
 import { registrierungPruefen, anmeldungPruefen, registrierungsOptionen, anmeldeOptionen, WebAuthnFehler } from './lib/webauthn.js';
 
@@ -2696,6 +2696,8 @@ function priceItem(item, aktionen = aktiveAktionen()) {
   const color = col?.id || (typeof item.color === 'string' ? item.color.slice(0, 40) : null);
   return { qty, unit, off, lineFull: Math.round(lineFull * 100) / 100, line, parts, color, uvp, aktionProzent, aktionBetrag, aktionName: aktion ? aktion.name : null, aktionId: aktion ? aktion.id : null };
 }
+/** Prozent-Rabatt in ganzen Cent, kaufmännisch gerundet (Betrag und Satz je auf zwei Nachkommastellen) → Euro */
+const prozentAbzug = (betrag, prozent) => Math.round(Math.round(betrag * 100) * Math.round(prozent * 100) / 10000) / 100;
 /**
  * Summen einer Bestellung: Zeilen (priceItem), Zwischensumme, Gutschein, Versand, Gesamt.
  * aktionen = [{ id, name, prozent, ersparnis, produkte, muster }] für jede Aktion, die mindestens eine Zeile günstiger gemacht hat
@@ -2783,8 +2785,9 @@ function computeTotals(items, couponCode, { email = null, accountId = null, selb
       } else {
         const wert = euro(c.value);
         // Guthaben: bis zum Rest, höchstens Warenwert + Versand (Zahlungsmittel); Rabatt: höchstens der Warenwert, Prozent ≤ 100
+        // Prozent kaufmännisch auf den Cent (in ganzen Cent gerechnet: 20,10 € × 5 % = 1,005 → 1,01 €, nicht 1,00 € durch den Gleitkomma-Rest)
         const off = rest !== null ? Math.min(rest, wert, Math.round((subtotal + shipping) * 100) / 100)
-          : c.type === 'fixed' ? Math.min(wert, subtotal) : subtotal * Math.min(100, wert) / 100;
+          : c.type === 'fixed' ? Math.min(wert, subtotal) : prozentAbzug(subtotal, Math.min(100, wert));
         // guthaben: Anrechnung eines Guthabens (Gutschrift) — die Rechnung weist das Entgelt dann ohne diesen Abzug aus (USt!)
         coupon = { code: c.code, type: c.type, value: c.value, off: Math.round(off * 100) / 100, ...(isGuthaben(c) ? { guthaben: true } : {}), ...(c.empfehlung ? { empfehlung: true } : {}) };
       }
@@ -5264,28 +5267,32 @@ function newAuszahlungId() {
   }
 }
 const empfehlungAktiv = () => settings.empfehlung?.aktiv === true;
+/** Teilnahme eines Kontos (user.empfehlung) als einfaches Objekt oder null — ein Array/Text (beschädigte users.json) ist keine Teilnahme */
+const teilnahmeVon = (u) => (u && u.empfehlung && typeof u.empfehlung === 'object' && !Array.isArray(u.empfehlung) ? u.empfehlung : null);
 /**
  * Teilnehmer, an den Provision gehen kann (auch für den Galerie-Teil): Programm an, Teilnahme aktiv, nicht gesperrt, E-Mail-Adresse
  * bestätigt → { userId, code, alias, prozent (eigener Satz | null), satzLink, satzGalerie, link (persönlicher Link/Code gilt),
  * partner (freigeschaltet), rabatt (für Bestellende, nur freigeschaltet), mitAktion } — sonst null. link: true → nur, wenn der
  * persönliche Link gilt (empf.linkErlaubt: freigeschaltet oder „Link für alle“). Liefert nie Kontodaten.
+ * alias ist der öffentliche Anzeigename für Bestellende („Empfohlen von …“) — erst, wenn die Person den Teilnahmebedingungen zugestimmt
+ * hat (zustimmungAt); nach einer Freischaltung ohne Teilnahme bis dahin '' (Prüfroute und Kasse zeigen dann nur den Code).
  */
 function empfehlerVon(userId, { link = false } = {}) {
   if (!empfehlungAktiv() || !userId) return null;
   const u = users.find((x) => x.id === userId);
-  const e = u?.empfehlung;
-  if (!u || !e || typeof e !== 'object' || e.aktiv !== true || e.gesperrt === true || !u.emailVerifiedAt || !empf.codeNorm(e.code)) return null;
+  const e = teilnahmeVon(u);
+  if (!u || !e || e.aktiv !== true || e.gesperrt === true || !u.emailVerifiedAt || !empf.codeNorm(e.code)) return null;
   const linkOk = empf.linkErlaubt(e, settings.empfehlung);
   if (link && !linkOk) return null;
   const prozent = empf.eigenerSatz(e.prozent);
   const partner = linkOk && !!e.partner;
-  return { userId: u.id, code: e.code, alias: String(e.alias || ''), prozent, satzLink: prozent ?? settings.empfehlung.prozent, satzGalerie: prozent ?? settings.empfehlung.prozentGalerie,
+  return { userId: u.id, code: e.code, alias: e.zustimmungAt ? String(e.alias || '') : '', prozent, satzLink: prozent ?? settings.empfehlung.prozent, satzGalerie: prozent ?? settings.empfehlung.prozentGalerie,
     link: linkOk, partner, rabatt: partner ? empf.kaeuferRabatt(e) : 0, mitAktion: partner ? e.partner.mitAktion === true : false };
 }
 /** Konto zu einem (aktuellen) Empfehlungscode oder null — Groß-/Kleinschreibung, Leerzeichen und Bindestriche zählen nicht */
 function teilnehmerMitCode(roh) {
   const c = empf.codeNorm(roh);
-  return c ? users.find((u) => u.empfehlung && typeof u.empfehlung === 'object' && u.empfehlung.code === c) || null : null;
+  return c ? users.find((u) => teilnahmeVon(u)?.code === c) || null : null;
 }
 /**
  * Ist ein Code schon vergeben? → 'gutschein' | 'person' | 'geloescht' | null. Verglichen in der Schlüsselform (groß, ohne Leerzeichen,
@@ -5406,7 +5413,7 @@ const empfLinkGilt = (u) => !!u?.emailVerifiedAt && empf.linkErlaubt(u.empfehlun
  */
 async function kontoEmpfehlung(u) {
   const s = settings.empfehlung;
-  const e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
+  const e = teilnahmeVon(u);
   if (!s.aktiv && !e) return { ok: true, programm: { aktiv: false } };
   const programm = s.aktiv
     ? { aktiv: true, prozent: s.prozent, prozentGalerie: s.prozentGalerie, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung, bedingungen: '/mitmachen', fassung: empf.BEDINGUNGEN_FASSUNG, linkFuerAlle: s.linkFuerAlle === true }
@@ -5440,7 +5447,7 @@ const partnerFuerAdmin = (e) => (e && e.partner && typeof e.partner === 'object'
 async function adminEmpfehlung({ inhaber = true } = {}) {
   const orders = await listOrders();
   const opts = provisionOpts();
-  const teilnehmer = users.filter((u) => u.empfehlung && typeof u.empfehlung === 'object').map((u) => {
+  const teilnehmer = users.filter((u) => teilnahmeVon(u)).map((u) => {
     const e = u.empfehlung, linkGueltig = empfLinkGilt(u);
     return {
       userId: u.id, name: u.name, email: u.email, emailVerified: !!u.emailVerifiedAt, code: e.code || '', codeEigen: e.codeEigen === true, codeAnzeige: empfCodeAnzeige(e),
@@ -5494,23 +5501,40 @@ async function adminEmpfehlung({ inhaber = true } = {}) {
 /**
  * Mail „Dein persönlicher Empfehlungslink“ an eine freigeschaltete Person (Freischalten, Code geändert, „Mail senden“) → { status, error }
  * wie die Einladungsmail: 'deaktiviert' (Versand aus), 'wartet'/'gesendet' (unterwegs) oder 'fehler'. Setzt partner.mailAt, wenn sie
- * unterwegs ist. Zahlen nur aus Einstellungen und Freischaltung.
+ * unterwegs ist. Zahlen nur aus Einstellungen und Freischaltung. alterCode (lesbar): beim Code-Wechsel — die Mail sagt, dass er nicht mehr gilt.
  */
-async function partnerMailSenden(u, { geaendert = false } = {}) {
-  const e = u?.empfehlung;
-  if (!e || !e.partner) return { status: 'fehler', error: 'Nicht freigeschaltet.' };
+async function partnerMailSenden(u, { geaendert = false, alterCode = '' } = {}) {
+  const e = teilnahmeVon(u);
+  const p = e ? empf.partnerNorm(e.partner) : null;
+  if (!p) return { status: 'fehler', error: 'Nicht freigeschaltet.' };
   try {
-    const s = settings.empfehlung, prozent = empf.eigenerSatz(e.prozent), p = empf.partnerNorm(e.partner);
+    const s = settings.empfehlung, prozent = empf.eigenerSatz(e.prozent);
     const name = kontoMailName(u.name);
     const m = empfehlungFreigeschaltet({ user: { name, email: u.email }, alias: String(e.alias || ''), code: e.code, codeAnzeige: empfCodeAnzeige(e), link: empfLink(e.code),
       rabatt: p.rabatt, mitAktion: p.mitAktion, satzLink: prozent ?? s.prozent, satzGalerie: prozent ?? s.prozentGalerie, halteTage: s.halteTage, mindestAuszahlung: s.mindestAuszahlung,
-      zustimmungOffen: !e.zustimmungAt, geaendert, settings, baseUrl: baseUrlFor(settings) });
+      zustimmungOffen: !e.zustimmungAt, geaendert, alterCode, settings, baseUrl: baseUrlFor(settings) });
     const r = await mailer.queue({ to: { name, email: u.email }, subject: m.subject, text: m.text, html: m.html, kind: 'empfehlung-partner', ref: u.id });
     const status = r?.status || 'wartet';
     if (status !== 'deaktiviert' && status !== 'fehler' && u.empfehlung?.partner) { u.empfehlung.partner.mailAt = new Date().toISOString(); await saveUsers(); }
     return { status, error: r?.error || '' };
   } catch (err) {
     console.error('Mail an die freigeschaltete Person fehlgeschlagen:', err?.message || err);
+    return { status: 'fehler', error: 'Die Mail ließ sich nicht verschicken.' };
+  }
+}
+/**
+ * Mail „Dein Empfehlungslink gilt nicht mehr“ nach „Freischaltung beenden“ (Haken im Admin, /mitmachen § 9 „ich sage dir Bescheid“) →
+ * { status, error } wie partnerMailSenden. altAnzeige = beendeter Code (lesbar); mit „Link für alle“ nennt sie den neuen Link ohne Rabatt.
+ */
+async function partnerEndeMailSenden(u, altAnzeige) {
+  try {
+    const name = kontoMailName(u.name);
+    const m = empfehlungFreischaltungBeendet({ user: { name, email: u.email }, codeAnzeige: altAnzeige, neuerLink: empfLinkGilt(u) ? empfLink(u.empfehlung.code) : '',
+      settings, baseUrl: baseUrlFor(settings) });
+    const r = await mailer.queue({ to: { name, email: u.email }, subject: m.subject, text: m.text, html: m.html, kind: 'empfehlung-partner-ende', ref: u.id });
+    return { status: r?.status || 'wartet', error: r?.error || '' };
+  } catch (err) {
+    console.error('Mail „Freischaltung beendet“ fehlgeschlagen:', err?.message || err);
     return { status: 'fehler', error: 'Die Mail ließ sich nicht verschicken.' };
   }
 }
@@ -5524,7 +5548,14 @@ function empfehlungBestandPruefen() {
   let geaendert = 0, uebernommen = 0;
   const ueberlauf = [];
   for (const u of users) {
-    if (!u || typeof u.empfehlung !== 'object' || u.empfehlung === null || Array.isArray(u.empfehlung)) continue;
+    if (!u || u.empfehlung === undefined || u.empfehlung === null) continue;
+    if (!teilnahmeVon(u)) {
+      // beschädigt (Liste, Text, Zahl …): keine Teilnahme — sonst zählte das Konto im Admin als Teilnehmer, und eine Freischaltung darauf
+      // ginge beim Speichern verloren (JSON verwirft Eigenschaften einer Liste); frühere Codes lassen sich daraus nicht lesen
+      console.warn(`⚠️  Empfehlungsprogramm: Konto ${u.id}: Teilnahme unlesbar (${Array.isArray(u.empfehlung) ? 'Liste' : typeof u.empfehlung}) – entfernt`);
+      u.empfehlung = null; geaendert++;
+      continue;
+    }
     const r = empf.teilnahmeLaden(u.empfehlung, { jetzt });
     for (const w of r.warnungen) console.warn(`⚠️  Empfehlungsprogramm: Konto ${u.id}: ${w}`);
     ueberlauf.push(...r.ueberlauf);
@@ -6998,8 +7029,9 @@ async function anfrageBearbeiten(req, res) {
     }
 
     // --- Empfehlungsprogramm „Empfehlen & verdienen“ (Abschnitt „Empfehlungsprogramm“ oben, lib/empfehlung.js)
-    // Öffentlich: Code-Prüfung für ?ref — liefert NUR gültig + Anzeigename, Rabatt für Bestellende und ob er mit Aktionen gilt (eigener
-    // Code des angemeldeten Kontos: ungültig, eigener). Gültig nur Codes mit persönlichem Link (freigeschaltet oder „Link für alle“).
+    // Öffentlich: Code-Prüfung für ?ref — liefert NUR gültig + Anzeigename (erst nach der Zustimmung der Person, sonst ''), Rabatt für
+    // Bestellende und ob er mit Aktionen gilt (eigener Code des angemeldeten Kontos: ungültig, eigener). Gültig nur Codes mit
+    // persönlichem Link (freigeschaltet oder „Link für alle“).
     // Ungültige zählen in der Bremse gegen Code-Raten (EMPF_FEHL_*, dann 429).
     const mEmpfCode = p.match(/^\/api\/empfehlung\/([A-Za-z0-9-]{1,40})$/);
     if (req.method === 'GET' && mEmpfCode) {
@@ -7021,7 +7053,7 @@ async function anfrageBearbeiten(req, res) {
         const body = await readJson(req, 16 * 1024);
         // Pausiert: keine neue Teilnahme — beenden, zustimmen und verdiente Provisionen auszahlen lassen geht weiter (/mitmachen § 5)
         if (!empfehlungAktiv() && aktion === 'start') return send(res, 409, { ok: false, code: 'aus', error: 'Das Empfehlungsprogramm ist gerade pausiert.' });
-        const e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
+        const e = teilnahmeVon(u);
         if (e?.gesperrt && aktion !== 'ende') return send(res, 403, { ok: false, code: 'gesperrt', error: 'Deine Teilnahme am Empfehlungsprogramm ist gesperrt – schreib mir bitte; Provisionen, die nicht auf dem Verstoß beruhen, zahle ich dir nach Klärung aus.' });
         const ip = clientIp(req), jetzt = new Date().toISOString();
         if (aktion === 'start' || aktion === 'ende' || aktion === 'zustimmen') {
@@ -7133,7 +7165,7 @@ async function anfrageBearbeiten(req, res) {
         }
         // „Link für alle“ aus: nicht freigeschaltete Teilnehmende verlieren ihren Link — vorher Bescheid sagen (/mitmachen § 10)
         const betroffen = vorher.linkFuerAlle === true && neu.linkFuerAlle !== true
-          ? users.filter((u) => u.empfehlung && typeof u.empfehlung === 'object' && u.empfehlung.aktiv === true && !u.empfehlung.partner).length : 0;
+          ? users.filter((u) => teilnahmeVon(u)?.aktiv === true && !u.empfehlung.partner).length : 0;
         return send(res, 200, { ok: true, einstellungen: settings.empfehlung, rev: settings.rev,
           ...(betroffen ? { hinweis: `${betroffen} Teilnehmende ohne Freischaltung haben jetzt keinen persönlichen Link mehr – sag ihnen per Mail Bescheid (/mitmachen § 10).` } : {}) });
       }
@@ -7181,7 +7213,7 @@ async function anfrageBearbeiten(req, res) {
         const u = teilnehmerAus(body);
         if (!u) return send(res, 404, { ok: false, error: 'Kundenkonto unbekannt' });
         if (!u.emailVerifiedAt) return send(res, 409, { ok: false, code: 'email', error: 'Die E-Mail-Adresse dieses Kontos ist noch nicht bestätigt – freischalten kann ich erst danach (Bestätigungslink in der Willkommensmail bzw. „Link erneut senden“ im Konto).' });
-        let e = u.empfehlung && typeof u.empfehlung === 'object' ? u.empfehlung : null;
+        let e = teilnahmeVon(u);
         if (e?.gesperrt) return send(res, 409, { ok: false, code: 'gesperrt', error: 'Die Teilnahme ist gesperrt – bitte erst entsperren.' });
         if (e?.aktiv === true && e.partner) return send(res, 409, { ok: false, code: 'schon', error: 'Schon freigeschaltet – Code, Rabatt und Satz änderst du über „Ändern“.' });
         const ein = partnerEingaben(body, u);
@@ -7232,27 +7264,33 @@ async function anfrageBearbeiten(req, res) {
       }
       // Freischaltung beenden (nur Inhaber): Link und Code gelten sofort nicht mehr — der Code kommt zu den alten (nie neu vergeben), die
       // Teilnahme bekommt eine neue zufällige Kennung (mit „Link für alle“ wirkt nur diese, ohne Rabatt). Galerie-Teil, Provisionen und
-      // Auszahlungen bleiben.
+      // Auszahlungen bleiben. mail: true → Mail „Dein Empfehlungslink gilt nicht mehr“ an die Person (/mitmachen § 9 „ich sage dir
+      // Bescheid“); ging keine hinaus (aus, Versand aus, Fehler), erinnert der Hinweis daran, selbst Bescheid zu sagen.
       if (req.method === 'POST' && p === '/api/admin/empfehlung/freischaltung-ende') {
         const body = await readJson(req, 16 * 1024);
         const u = teilnehmerAus(body);
-        if (!u || !u.empfehlung || typeof u.empfehlung !== 'object') return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
+        if (!teilnahmeVon(u)) return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
         const e = u.empfehlung;
         if (!e.partner) return send(res, 409, { ok: false, code: 'nicht', error: 'Nicht freigeschaltet.' });
-        const bestand = e.partner.bestand === true, alt = e.code, jetzt = new Date().toISOString();
+        if (body.mail !== undefined && typeof body.mail !== 'boolean') return send(res, 400, { ok: false, feld: 'mail', error: 'Mail an die Person senden: an oder aus (true/false)' });
+        const bestand = e.partner.bestand === true, alt = e.code, altAnzeige = empfCodeAnzeige(e), jetzt = new Date().toISOString();
         alteCodeDazu(e, alt);
         e.code = neuerEmpfCode(); delete e.codeEigen;
         e.partner = null; e.partnerBeendet = { at: jetzt, von: adminVon(req)?.name || '' };
         await saveUsers();
-        console.log(`🤝 Empfehlungsprogramm: Freischaltung von Konto ${u.id} von ${wer} beendet (Code ${alt} ungültig)`);
-        return send(res, 200, { ...(await uebersicht()),
-          ...(bestand ? { hinweis: 'Dieser Link stammte von vor dem 01.12.2026 – sag der Person bitte per Mail Bescheid (/mitmachen § 10).' } : {}) });
+        const mail = body.mail === true ? await partnerEndeMailSenden(u, altAnzeige) : null;
+        console.log(`🤝 Empfehlungsprogramm: Freischaltung von Konto ${u.id} von ${wer} beendet (Code ${alt} ungültig, Mail ${mail ? mail.status : 'aus'})`);
+        const unterwegs = !!mail && mail.status !== 'deaktiviert' && mail.status !== 'fehler';
+        const hinweis = unterwegs ? '' : bestand
+          ? 'Dieser Link stammte von vor dem 01.12.2026 – sag der Person bitte per Mail Bescheid (/mitmachen § 10).'
+          : `Sag der Person bitte selbst Bescheid, dass ihr Link und Code ${altAnzeige} nicht mehr gelten (/mitmachen § 9)${mail ? ` – die Mail ging nicht hinaus (${mail.status === 'deaktiviert' ? 'Versand ist aus' : mail.error || mail.status})` : ''}.`;
+        return send(res, 200, { ...(await uebersicht()), mail, ...(hinweis ? { hinweis } : {}) });
       }
       // Mail mit Link, Code und Bedingungen (noch einmal) an eine freigeschaltete Person (nur Inhaber)
       if (req.method === 'POST' && p === '/api/admin/empfehlung/partner-mail') {
         const body = await readJson(req, 16 * 1024);
         const u = teilnehmerAus(body);
-        if (!u || !u.empfehlung || typeof u.empfehlung !== 'object') return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
+        if (!teilnahmeVon(u)) return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
         const e = u.empfehlung;
         if (!e.partner || e.aktiv !== true) return send(res, 409, { ok: false, code: 'nicht', error: 'Nicht freigeschaltet.' });
         if (e.gesperrt) return send(res, 409, { ok: false, code: 'gesperrt', error: 'Die Teilnahme ist gesperrt – Link und Code gelten gerade nicht.' });
@@ -7264,7 +7302,7 @@ async function anfrageBearbeiten(req, res) {
       if (req.method === 'POST' && p === '/api/admin/empfehlung/teilnehmer') {
         const body = await readJson(req, 16 * 1024);
         const u = teilnehmerAus(body);
-        if (!u || !u.empfehlung || typeof u.empfehlung !== 'object') return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
+        if (!teilnahmeVon(u)) return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
         const e = u.empfehlung;
         // Eigener Satz, Sperre und die Freischaltung (Code, Rabatt, Aktion, Mail) sind Geld → nur der Inhaber; den Anzeigenamen ändern
         // (Moderation) darf auch ein Admin
@@ -7298,12 +7336,13 @@ async function anfrageBearbeiten(req, res) {
           if (body.gesperrt) e.gesperrtAt = new Date().toISOString(); else delete e.gesperrtAt;
           console.log(`🤝 Empfehlungsprogramm: Teilnehmer ${u.id} von ${wer} ${body.gesperrt ? 'gesperrt' : 'entsperrt'}`);
         }
-        let codeNeu = false;
+        let codeNeu = false, alterCodeAnzeige = '';
         if (partnerFeld) {
           const p0 = empf.partnerNorm(e.partner);
           const aenderung = [];
           if (w.code && w.code !== e.code) {
             const alt = e.code;
+            alterCodeAnzeige = empfCodeAnzeige(e);
             alteCodeDazu(e, alt);
             e.code = w.code; e.codeEigen = true; codeNeu = true;
             if (Array.isArray(e.alteCodes)) { e.alteCodes = e.alteCodes.filter((c) => c !== e.code); if (!e.alteCodes.length) delete e.alteCodes; }
@@ -7319,8 +7358,12 @@ async function anfrageBearbeiten(req, res) {
         await saveUsers();
         let mail = null, hinweis = '';
         if (body.mail === true) {
-          if (empfehlungAktiv() && e.aktiv === true && !e.gesperrt) mail = await partnerMailSenden(u, { geaendert: true });
+          if (empfehlungAktiv() && e.aktiv === true && !e.gesperrt) mail = await partnerMailSenden(u, { geaendert: true, alterCode: alterCodeAnzeige });
           else hinweis = empfehlungAktiv() ? 'Keine Mail verschickt – die Teilnahme ist beendet oder gesperrt.' : PROGRAMM_AUS_HINWEIS;
+        }
+        // neuer Code ohne Mail, die hinausging: der alte gilt schon nicht mehr — selbst Bescheid sagen (/mitmachen § 9)
+        if (codeNeu && !(mail && mail.status !== 'deaktiviert' && mail.status !== 'fehler')) {
+          hinweis = `${hinweis ? `${hinweis} ` : ''}Der bisherige Code ${alterCodeAnzeige} gilt nicht mehr – gib der Person den neuen selbst weiter (/mitmachen § 9).`;
         }
         return send(res, 200, { ...(await uebersicht()), ...(mail ? { mail } : {}), ...(hinweis ? { hinweis } : {}), ...(codeNeu ? { partner: { userId: u.id, code: e.code, codeAnzeige: empfCodeAnzeige(e), link: empfLink(e.code), rabatt: e.partner.rabatt, mitAktion: e.partner.mitAktion, linkGueltig: empfLinkGilt(u) } } : {}) });
       }

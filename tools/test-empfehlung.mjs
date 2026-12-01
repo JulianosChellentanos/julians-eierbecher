@@ -140,15 +140,34 @@ console.log('\n— Zwei Stufen: Freischaltung, Bestand, Link-Provision (lib/empf
   check(r.e.zustimmungAt === null, 'ohne gespeicherte Fassung → keine Zustimmung');
   const schon = { ...bestand, partner: { seit: JETZT, von: 'Inhaber', rabatt: 10, mitAktion: true, mailAt: null }, zustimmungAt: null };
   check(!E.teilnahmeLaden(schon).geaendert && !E.teilnahmeLaden({ ...bestand, partner: null, zustimmungAt: null }).geaendert, 'vorhandene Freischaltung bzw. partner null bleibt unverändert');
-  r = E.teilnahmeLaden({ ...bestand, partner: { seit: 'x', von: 'A'.repeat(200), rabatt: 99, mitAktion: 'ja', mailAt: 5, bestand: 'ja' }, alteCodes: ['abc-2345', 'x', 'ABC2345', 7], codeEigen: 1, partnerBeendet: { at: 'nie' } });
-  check(r.e.partner.seit === null && r.e.partner.von.length === 80 && r.e.partner.rabatt === 50 && r.e.partner.mitAktion === false && r.e.partner.mailAt === null && !('bestand' in r.e.partner)
-    && JSON.stringify(r.e.alteCodes) === '["ABC2345"]' && !('codeEigen' in r.e) && !('partnerBeendet' in r.e) && !E.teilnahmeLaden(r.e).geaendert, 'kaputte Felder normalisiert (Rabatt ≤ 50, Zeiten, alte Codes, Flags), danach stabil', r.e);
+  r = E.teilnahmeLaden({ ...bestand, partner: { seit: JETZT, von: 'A'.repeat(200), rabatt: 99, mitAktion: 'ja', mailAt: 5, bestand: 'ja' }, alteCodes: ['abc-2345', 'x', 'ABC2345', 7], codeEigen: 1, partnerBeendet: { at: 'nie' } });
+  check(r.e.partner.seit === JETZT && r.e.partner.von.length === 80 && r.e.partner.rabatt === 0 && r.e.partner.mitAktion === false && r.e.partner.mailAt === null && !('bestand' in r.e.partner)
+    && JSON.stringify(r.e.alteCodes) === '["ABC2345"]' && !('codeEigen' in r.e) && !('partnerBeendet' in r.e) && !E.teilnahmeLaden(r.e).geaendert,
+  'kaputte Felder normalisiert (Rabatt außerhalb 0–50 → 0 %, nie der Höchstwert; Zeiten, alte Codes, Flags), danach stabil', r.e);
+  check(r.warnungen.some((w) => /Rabatt der Freischaltung unlesbar \(99\)/.test(w)), 'Rabatt 99 → Warnung im Protokoll', r.warnungen);
+  for (const [roh, wort] of [[1e9, '1e9'], [-5, '−5'], ['10', 'Text „10“'], [NaN, 'NaN'], [null, 'null']]) {
+    const x = E.teilnahmeLaden({ ...bestand, partner: { seit: JETZT, rabatt: roh } });
+    check(x.e.partner?.rabatt === 0 && x.warnungen.length === 1 && E.kaeuferRabatt(x.e) === 0, `Rabatt ${wort} → 0 % mit Warnung (kein Käufer-Rabatt)`, x);
+  }
+  check(E.teilnahmeLaden({ ...bestand, partner: { seit: JETZT, rabatt: 12.5 } }).warnungen.length === 0 && E.teilnahmeLaden({ ...bestand, partner: { seit: JETZT, rabatt: 0 } }).warnungen.length === 0
+    && E.teilnahmeLaden({ ...bestand, partner: { seit: JETZT } }).warnungen.length === 0, 'gültiger Rabatt (12,5 / 0 / ohne Feld): keine Warnung');
   r = E.teilnahmeLaden({ ...bestand, partner: 'kaputt' });
   check(r.e.partner === null && r.warnungen.length === 1, 'unlesbare Freischaltung → null mit Warnung');
+  r = E.teilnahmeLaden({ ...bestand, partner: {} });
+  check(r.e.partner === null && r.warnungen.length === 1 && !E.linkErlaubt(r.e, { aktiv: true }), 'partner {} (ohne Zeitpunkt) → null mit Warnung, kein Link', r.e);
+  r = E.teilnahmeLaden({ ...bestand, partner: { seit: 'nie', rabatt: 10 } });
+  check(r.e.partner === null && r.warnungen.length === 1, 'partner ohne gültiges seit und ohne bestand → null mit Warnung');
+  r = E.teilnahmeLaden({ ...bestand, partner: { seit: null, bestand: true, rabatt: 0 } });
+  check(r.e.partner?.bestand === true && r.warnungen.length === 0, 'Bestand ohne seit bleibt (Migration von vor den Partner-Links)', r.e);
+  check(E.partnerNorm({}) === null && E.partnerNorm([]) === null && E.partnerNorm({ seit: JETZT })?.rabatt === 0, 'partnerNorm: {} und [] sind keine Freischaltung');
+  r = E.teilnahmeLaden({ ...bestand, code: null }, { jetzt: JETZT });
+  check(r.e.partner === null && r.uebernommen === 0, 'aktive Teilnahme ohne gültigen Code (hatte nie einen Link) → kein Bestand', r.e);
+  r = E.teilnahmeLaden({ ...bestand, code: 'x' }, { jetzt: JETZT });
+  check(r.e.partner === null && r.uebernommen === 0, 'aktive Teilnahme mit ungültigem Code → kein Bestand');
   r = E.teilnahmeLaden({ ...bestand, alteCodes: Array.from({ length: 53 }, (_, i) => `CODE${String(i).padStart(3, '0')}`) });
   check(r.e.alteCodes.length === 50 && r.ueberlauf.join() === 'CODE000,CODE001,CODE002' && r.e.alteCodes[0] === 'CODE003', 'mehr als 50 alte Codes: die ältesten als Überlauf (Prüfsumme im Server)', r.ueberlauf);
   check(E.teilnahmeLaden(null).e === null && E.teilnahmeLaden('x').geaendert === false, 'kein Objekt → unverändert');
-  const s = { aktiv: true, linkFuerAlle: false }, p = { ...bestand, partner: { rabatt: 10 } };
+  const s = { aktiv: true, linkFuerAlle: false }, p = { ...bestand, partner: { seit: JETZT, rabatt: 10 } };
   check(E.linkErlaubt(p, s) && !E.linkErlaubt({ ...p, partner: null }, s) && E.linkErlaubt({ ...p, partner: null }, { ...s, linkFuerAlle: true }) && !E.linkErlaubt(p, { ...s, aktiv: false })
     && !E.linkErlaubt({ ...p, gesperrt: true }, s) && !E.linkErlaubt({ ...p, aktiv: false }, s) && !E.linkErlaubt({ ...p, code: 'x' }, s), 'linkErlaubt: freigeschaltet oder „Link für alle“; nie bei Programm aus, gesperrt, beendet, ohne gültigen Code');
   check(E.kaeuferRabatt(p) === 10 && E.kaeuferRabatt({ ...p, partner: null }) === 0 && E.kaeuferRabatt({ partner: { rabatt: '10' } }) === 0 && E.kaeuferRabatt(null) === 0, 'kaeuferRabatt: nur Freigeschaltete');
@@ -226,26 +245,40 @@ console.log('\n— Mail-Vorlagen und Rechtstexte');
   const flach = (t) => t.replace(/<[^>]+>/g, '').replace(/&nbsp;|\u00a0/g, ' ');
   const mmF = flach(mm), mmA = flach(L.renderLegalPage('mitmachen', { settings: { ...S2, empfehlung: { ...S2.empfehlung, linkFuerAlle: true } }, baseUrl: '' }));
   check(/Einen persönlichen Link und einen Code für deine Empfehlungen bekommst du, wenn ich dich als Partnerin oder Partner freischalte/.test(mmF)
-    && /Persönliche Links und Codes vergebe ich an Personen, die ich als Partnerin oder Partner auswähle; einen Anspruch darauf gibt es nicht/.test(mmF)
+    && /Persönliche Links und Codes, gegebenenfalls mit einem Rabatt für Bestellende \(§ 3\), vergebe ich an Personen, die ich als Partnerin oder Partner auswähle – nach Absprache mit ihnen; einen Anspruch darauf gibt es nicht/.test(mmF)
+    && /sie stehen mit den Angaben dazu in deinem Konto, und in der Regel schicke ich sie dir auch per E-Mail/.test(mmF) && /Bis dahin sehen Bestellende statt deines Anzeigenamens nur deinen Code/.test(mmF)
     && /Bevor ich dir etwas auszahle, bestätigst du in deinem Konto einmal/.test(mmF) && /Voraussetzung ist, dass du diesen Bedingungen in deinem Konto zugestimmt hast/.test(mmF)
     && /Rabatt für Bestellende:/.test(mmF) && /setzt die Kasse deinen Code ins Gutscheinfeld; die Person kann ihn entfernen/.test(mmF) && /je Bestellung ein Code \(kein weiterer Gutschein und kein Guthaben dazu\)/.test(mmF)
     && /Ohne Rabatt ordnet der Code die Bestellung nur dir zu/.test(mmF) && /Dein eigener Code gilt nicht für deine eigenen Bestellungen/.test(mmF)
-    && /auf der Rechnung wie ein Gutschein – dein Name steht dort nicht/.test(mmF) && /auch des Rabatts über deinen Code/.test(mmF)
+    && /auf der Rechnung wie ein Gutschein; weitere Angaben zu dir stehen dort nicht\. Enthält der Code deinen Vornamen, ist er dort also zu lesen/.test(mmF) && /auch des Rabatts über deinen Code/.test(mmF)
+    && /nenn mir dafür deinen Code bzw\. die Kennung aus deinem Konto/.test(mmF) && /Ich sage dir dann Bescheid, in der Regel per E-Mail/.test(mmF) && !/Derzeit gebe ich persönliche Links für alle/.test(mmF)
     && /Hast du einen persönlichen Link und kommt jemand über den Teilen-Link/.test(mmF) && /Ohne persönlichen Link bekommst du nur die Provision für deinen Entwurf/.test(mmF)
     && /Nenne einen Rabatt nur so, wie er in deinem Konto steht/.test(mmF) && /Gutschein-, Rabatt- oder Cashback/.test(mmF) && /„Anzeige“/.test(mmF)
     && /Ich kann eine Freischaltung jederzeit für die Zukunft beenden oder deinen Code ändern/.test(mmF) && /er gilt dann für beides/.test(mmF),
   '/mitmachen (Vorgabe): Link/Code nur nach Freischaltung, Zustimmung vor Auszahlung, Rabatt wie Gutschein, eigener Code, Rechnung ohne Namen, § 4-Beispiel nur mit Link, § 6, § 9', mmF.slice(0, 400));
-  check(/Mit der Teilnahme bekommst du außerdem einen persönlichen Link und einen Code/.test(mmA) && /Einen eigenen Code und einen Rabatt für Bestellende \(§ 3\) vergebe ich an Personen/.test(mmA)
-    && !/bekommst du, wenn ich dich als Partnerin oder Partner freischalte/.test(mmA), '/mitmachen mit „Link für alle“: Link mit der Teilnahme, Rabatt nur für Partner');
+  // Eine Textfassung für beide Stellungen von „Link für alle“ (die gespeicherte Fassung sagt, welchem Text jemand zugestimmt hat) — der
+  // Schalter ändert nur den Hinweis zum aktuellen Stand in § 1
+  const STAND_ALLE = 'Derzeit gebe ich persönliche Links für alle Teilnehmenden frei: Mit der Teilnahme bekommst du einen Link und einen Code, ohne Rabatt für Bestellende (§ 3).';
+  const mmRohF = L.renderLegalPage('mitmachen', { settings: S2, baseUrl: '' });
+  const mmRohA = L.renderLegalPage('mitmachen', { settings: { ...S2, empfehlung: { ...S2.empfehlung, linkFuerAlle: true } }, baseUrl: '' });
+  check(mmA.includes(STAND_ALLE.replace(/&nbsp;|\u00a0/g, ' ')) && mmRohA.replace(/<li>Derzeit gebe ich persönliche Links für alle Teilnehmenden frei:[^<]*<\/li>/, '') === mmRohF && /oder ohne Freischaltung, solange ich persönliche Links für alle Teilnehmenden freigebe/.test(mmF)
+    && /bekommst du auch ohne Freischaltung einen Link und einen zufälligen Code – ohne Rabatt für Bestellende/.test(mmF),
+  '/mitmachen: eine Textfassung für beide Stellungen von „Link für alle“ – nur der Hinweis in § 1 wechselt');
   const dsF = flach(L.renderLegalPage('datenschutz', { settings: S2, baseUrl: '' }));
-  check(/Einen persönlichen Link und Code bekommen sie, wenn ich sie als Partnerin oder Partner freischalte/.test(dsF) && /Freischaltung: Schalte ich dich frei, speichere ich zusätzlich Zeitpunkt, deinen Code, den Rabatt für Bestellende/.test(dsF)
-    && /ab der Freischaltung für Bestellende sichtbar, auch bevor du den Bedingungen zugestimmt hast/.test(dsF) && /nur eine Prüfsumme auf – mit einem geheimen Schlüssel gebildet/.test(dsF)
+  const dsA = flach(L.renderLegalPage('datenschutz', { settings: { ...S2, empfehlung: { ...S2.empfehlung, linkFuerAlle: true } }, baseUrl: '' }));
+  check(/Einen persönlichen Link und Code bekommen sie, wenn ich sie als Partnerin oder Partner freischalte oder solange ich persönliche Links für alle Teilnehmenden freigebe/.test(dsF) && dsA === dsF
+    && /Freischaltung: Ich schalte nur nach Absprache mit dir frei\. Dann speichere ich zusätzlich Zeitpunkt, deinen Code, den Rabatt für Bestellende/.test(dsF)
+    && /Bis du den Teilnahmebedingungen in deinem Konto zugestimmt hast, sehen Bestellende statt deines Anzeigenamens nur deinen Code/.test(dsF) && !/auch bevor du den Bedingungen zugestimmt hast/.test(dsF)
+    && /Nach einer Freischaltung, bevor du zugestimmt hast: Art\. 6 Abs\. 1 lit\. b DSGVO, weil die Freischaltung auf unsere Absprache hin erfolgt \(Maßnahme vor dem Vertrag\), hilfsweise Art\. 6 Abs\. 1 lit\. f DSGVO/.test(dsF)
+    && /Du kannst jederzeit widersprechen – mit „Teilnahme beenden“ in deinem Konto oder einer kurzen Nachricht/.test(dsF) && /dem Anzeigenamen \(sobald die Person den Teilnahmebedingungen zugestimmt hat\)/.test(dsF)
+    && /Öffnest du später Warenkorb oder Kasse, fragt dein Browser erneut nach, ob der Code noch gilt/.test(dsF) && /wenn ich die Freischaltung beende, eine kurze Nachricht darüber/.test(dsF)
+    && /nur eine Prüfsumme auf – mit einem geheimen Schlüssel gebildet/.test(dsF)
     && /Wenn du über einen Empfehlungslink kommst oder einen Code eingibst/.test(dsF) && /Einen Code kannst du auch selbst in der Kasse ins Feld „Gutscheincode“ eingeben/.test(dsF)
     && /wie ein Gutschein mit dem Code – den Namen der empfehlenden Person erwähnen sie nicht/.test(dsF) && /Art\. 6 Abs\. 1 lit\. b DSGVO \(er ist Teil deiner Bestellung\)/.test(dsF)
     && /eine Mail mit deinem Link, deinem Code und den Bedingungen/.test(dsF) && /Hast du im Empfehlungsprogramm einen persönlichen Empfehlungslink, geben die Teilen-Seite/.test(dsF)
     && /ob du ihn in der Kasse entfernt hast/.test(dsF) && /Prüfsumme der Codes gelöschter Konten \(ohne Namen und E-Mail-Adresse\), solange der Shop Empfehlungscodes vergibt/.test(dsF)
     && /ungültige Empfehlungs- und Gutscheincodes/.test(dsF) && L.LEGAL_STAND === '2026-12-01',
-  'Datenschutz: zwei Stufen, Freischaltung samt Mail, Anzeigename vor der Zustimmung, Prüfsumme (lit. f, Dauer), Code in der Kasse, Rechnung ohne Namen, Browser-Speicher, Bremse; Stand 01.12.2026');
+  'Datenschutz: zwei Stufen (eine Fassung), Freischaltung nach Absprache, Anzeigename erst nach der Zustimmung, Rechtsgrundlage davor, Prüfsumme (lit. f, Dauer), Code in der Kasse, Rechnung ohne Namen, Browser-Speicher, Bremse; Stand 01.12.2026');
   const agbF = flach(L.renderLegalPage('agb', { settings: S2, baseUrl: '' }));
   check(agbF.includes('Gutscheine und Aktionen') && !/Partnerin|Empfehlungscode|freischalt/i.test(agbF), 'AGB unverändert ohne Partner-Codes (AGB § 14 als offener Punkt in docs/rechtstexte.md)');
   const ds = L.renderLegalPage('datenschutz', { settings: SET, baseUrl: '' });

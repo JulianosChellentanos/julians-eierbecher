@@ -757,15 +757,18 @@ allgemeine Lieferzeit und sind normal bestellbar — es ist nichts nachzutragen.
    Galerie-Entwürfe**, die andere unverändert bestellen — aber **keinen** persönlichen Link und keinen Code.
 2. **Freigeschaltet** durch den Inhaber (Admin → Kunden bzw. Admin → Empfehlungen): zusätzlich ein persönlicher Link `/?ref=CODE` und
    **derselbe Code für das Gutscheinfeld der Kasse** — wie ein Influencer-Code („MIA10“), mit einem **Rabatt für Bestellende** je Person
-   (0–50 %, Vorgabe 0 = nur Zuordnung). Link und Code gelten sofort; den Teilnahmebedingungen stimmt die Person im Konto zu, bevor sie sich
-   etwas auszahlen lassen kann.
+   (0–50 %, Vorgabe 0 = nur Zuordnung). Nur **nach Absprache** mit der Person freischalten. Link und Code gelten sofort; den
+   Teilnahmebedingungen stimmt die Person im Konto zu, bevor sie sich etwas auszahlen lassen kann — **bis dahin sehen Bestellende statt
+   ihres Anzeigenamens nur den Code** („Empfohlen über den Code MIA10“; `server.js empfehlerVon` gibt den Anzeigenamen erst mit
+   `zustimmungAt` heraus).
 
 Schalter **„Empfehlungslink für alle Teilnehmer“** (`settings.empfehlung.linkFuerAlle`, Vorgabe **aus**): an = jede Teilnahme bekommt
 wieder einen Link wie früher (ohne Rabatt, sofern nicht freigeschaltet). Der Hauptschalter „Empfehlungsprogramm anbieten“ gilt für alles.
 Regeln ohne Server-Zustand in `lib/empfehlung.js`, Server-Teil im Abschnitt „Empfehlungsprogramm“ von `server.js`, Shop
 `public/js/empfehlung.js` (+ Kasse `public/js/cart.js`), Admin `public/js/admin/empfehlung.js` (+ Kunden in `admin.js`, Dialog `#dlg-partner`
 in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlung.mjs`, `node tools/test-mitmachen.mjs` (Galerie, Rollen),
-`node tools/test-partner.mjs` (Freischaltung, Kasse, Migration, Bremse), `node tools/test-empfehlung-ui.mjs` (Oberfläche).
+`node tools/test-partner.mjs` (Freischaltung, Kasse, Migration auch mit beschädigten Daten, Bremse), `node tools/test-empfehlung-ui.mjs`
+(Oberfläche, Gutscheinfeld der Kasse in einer VM).
 
 - **Schalter und Sätze** (Admin → 🤝 Empfehlungen → Einstellungen, eigener Speichern-Knopf): `aktiv` (Vorgabe **aus**), `prozent`
   (Link/Code, Vorgabe 10), `prozentGalerie` (Galerie-Entwürfe, Vorgabe 10), `halteTage` (Vorgabe 30), `mindestAuszahlung` (Vorgabe 25 €),
@@ -784,20 +787,26 @@ in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlu
   „Teilnahme beenden“ beendet alles, auch eine Freischaltung (`partnerBeendet.von = 'selbst'`); wer wieder mitmacht, hat nur den Galerie-Teil.
 - **Freischalten** (nur **Inhaber**): Admin → Kunden (Knopf „🤝 Freischalten“ bzw. Badge „🤝 Partner“ + „Ändern“ je Konto, Klick vor dem
   Zeilenklick; Rolle Admin sieht nur das Badge) oder Admin → Empfehlungen, Karte **„Person freischalten“** (Suche nach Name/E-Mail ab
-  2 Zeichen, lädt die Kundenliste einmal frisch, höchstens 8 Treffer mit „✓ bestätigt“/„nimmt teil“/„freigeschaltet“). Nur Konten mit
-  bestätigter E-Mail-Adresse (sonst Knopf gesperrt bzw. 409 mit Grund), gesperrte erst entsperren. Dialog **`#dlg-partner`**: Konto-Zeile
+  2 Zeichen, lädt die Kundenliste einmal frisch, höchstens 8 Treffer mit „✓ bestätigt“/„nimmt teil“/„freigeschaltet“; der Stand kommt aus
+  der frischen Übersicht, nach dem Speichern also sofort „freigeschaltet · Ändern …“). Nur Konten mit bestätigter E-Mail-Adresse (sonst
+  Knopf gesperrt bzw. 409 mit Grund), gesperrte erst entsperren (Kunden und Suche zeigen die Sperre vor der Freischaltung: „🤝 gesperrt“
+  bzw. „gesperrt · freigeschaltet (ruht) · erst entsperren“). Dialog **`#dlg-partner`**: Konto-Zeile
   (E-Mail, Teilnahme, Zustimmung), Warnungen (unbestätigt, gesperrt, Wiederaufnahme nach eigenem Ende — „frag sie vorher“, frühere
   Freischaltung, Programm aus), **Code** (leer = zufällig bzw. der bisherige bleibt; Hinweis „4–20 Buchstaben/Ziffern … Kein voller Name:
   Der Code steht auf der Rechnung der Bestellenden“), **Anzeigename** (Vorgabe Alias bzw. Vorname), **Provision %** (leer = Standard, gilt
   für beides), **Rabatt für Besteller %** (0–50, Vorgabe 0; „Rabatt und Provision gehen beide von deinem Erlös ab“), **„mit Aktion
   kombinierbar“** (nur bei Rabatt > 0, Vorgabe aus), **„Mail an die Person senden“** (Vorgabe an; beim Ändern aus, bei neuem Code von selbst
   an). Fehler mit `feld` markieren das Feld. Danach zeigt der Dialog das **Ergebnis**: Link und Code zum Kopieren, Mailstatus („Mail an …
-  ist unterwegs“ bzw. „E-Mail nicht verschickt (Versand ist aus) – gib Link und Code selbst weiter“), ggf. „Programm ist aus“. Ohne
-  Teilnahme legt die Freischaltung sie an (Zustimmung offen); eine beendete lebt mit neuem Code wieder auf (Zustimmung neu).
-  **Ändern** (Code, Rabatt, Satz, Aktion, Anzeigename; alter Code → `alteCodes`, gilt sofort nicht mehr), **„Freischaltung beenden“**
-  (Rückfrage in der Zeile: „Link und Code gelten dann sofort nicht mehr … Galerie-Provisionen bleiben“; bei einem Link von vor dem 01.12.2026
-  zusätzlich „vorher per Mail Bescheid sagen (§ 10)“ — der Code kommt zu den alten, die Teilnahme bekommt eine neue Kennung), **„✉️ Mail
-  senden“** (noch einmal), Sperren. Protokollzeilen nennen den Admin-Benutzer, `partner.von`/`geaendertVon` und `partnerBeendet.von` ebenso.
+  ist unterwegs“ bzw. „E-Mail nicht verschickt (Versand ist aus) – gib Link und Code selbst weiter“), ggf. „Programm ist aus“ und ohne
+  Zustimmung „Bestellende sehen statt „Mia“ nur den Code“. Ohne Teilnahme legt die Freischaltung sie an (Zustimmung offen); eine beendete
+  lebt mit neuem Code wieder auf (Zustimmung neu).
+  **Ändern** (Code, Rabatt, Satz, Aktion, Anzeigename; alter Code → `alteCodes`, gilt sofort nicht mehr — die Mail sagt das, ohne Mail
+  erinnert der Hinweis „Der bisherige Code … gilt nicht mehr – gib der Person den neuen selbst weiter (§ 9)“), **„Freischaltung beenden“**
+  (Rückfrage in der Zeile: „Link und Code gelten dann sofort nicht mehr … Galerie-Provisionen bleiben. Sag der Person Bescheid (§ 9)“ mit
+  Haken **„Mail an die Person senden“** — Vorgabe an, bei Versand aus gesperrt; bei einem Link von vor dem 01.12.2026 zusätzlich „vorher per
+  Mail Bescheid sagen (§ 10)“ — der Code kommt zu den alten, die Teilnahme bekommt eine neue Kennung; ging keine Mail hinaus, meldet der
+  Admin „Sag der Person bitte selbst Bescheid …“), **„✉️ Mail senden“** (noch einmal), Sperren. Nach jeder dieser Aktionen lädt der Admin
+  die Kundenliste neu (Badge in Admin → Kunden). Protokollzeilen nennen den Admin-Benutzer, `partner.von`/`geaendertVon` und `partnerBeendet.von` ebenso.
   Programm aus: Freischalten geht (vorbereiten), Mail erst über „Mail senden“, wenn es läuft.
 - **Codes:** Normalform A–Z/0–9, Groß-/Kleinschreibung, Leerzeichen und Bindestriche zählen nie (`mia-10` = `MIA10`). Eigene Codes 4–20
   Zeichen, mindestens ein Buchstabe, nicht „GH…“/„GS…“ (Guthaben, Gutschriften), andere Zeichen → Fehler. Eindeutig über aktuelle und alte
@@ -812,11 +821,16 @@ in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlu
   angemeldeten Kontos zählt nicht) → localStorage `ovju-empfehlung` = `{ code, alias, at, geprueft, rabatt, mitAktion, quelle: 'link'|'code',
   rabattWeg? }` neben dem Warenkorb, höchstens 30 Tage; ein später geöffneter anderer Code ersetzt ihn, `?ref` verschwindet aus der Adresse.
   Antwortet die Prüfroute nicht (Bremse, Netz), merkt sich der Browser den Code **vorläufig** (ohne Rabatt) und prüft beim nächsten Aufruf
-  nach; einen geprüften höchstens **einmal am Tag** — einen Eintrag von vor den Partner-Codes (ohne `rabatt`) einmal sofort. Beim Ankommen
-  kurz „🤝 Empfohlen von <Anzeigename>“ (ohne Rabattversprechen; liegt ein Dialog darüber, erst nach dem Schließen). Teilen-Links der
+  nach; einen geprüften beim Laden höchstens **einmal am Tag** — einen Eintrag von vor den Partner-Codes (ohne `rabatt`) einmal sofort — und
+  beim **Öffnen von Warenkorb oder Kasse**, wenn die letzte Prüfung **länger als 10 Minuten** her ist (Code geändert, Freischaltung beendet,
+  gesperrt → vergessen, kein Rabattversprechen mehr). Beim Ankommen kurz „🤝 Empfohlen von <Anzeigename>“ bzw. ohne Anzeigenamen
+  „🤝 Empfehlungscode MIA10“ (ohne Rabattversprechen; liegt ein Dialog darüber, erst nach dem Schließen). Teilen-Links der
   Galerie (`/e/<id>`, `/von/<Kennung>`, Galerie-API `ref`) tragen den Code **nur mit gültigem persönlichem Link** (Abschnitt Galerie).
   Warenkorb: mit Rabatt „🤝 Empfohlen von **Mia** – mit dem Code **MIA10** bekommst du in der Kasse 10 % Rabatt auf deine Vasen (nicht
-  zusammen mit einer Aktion). entfernen“, sonst „– am Preis ändert das nichts. entfernen“.
+  zusammen mit einer Aktion). entfernen“, sonst „– am Preis ändert das nichts. entfernen“. Spart eine laufende Aktion im Warenkorb etwas
+  und ist der Code nicht kombinierbar (`cart.js renderCart` → `empfehlungAktionImKorb`): „… den Rabatt über den Code **MIA10** gibt es nicht
+  zusammen mit der laufenden Aktion, die deinen Warenkorb schon günstiger macht.“ Ohne Anzeigenamen (Zustimmung offen) „🤝 Empfohlen über
+  den Code **MIA10** – damit bekommst du …“.
 - **Kasse** (Server = einzige Preisquelle: `computeTotals`, `/api/quote`, `/api/checkout`, PayPal-Kasse, `kasseHash`/`expectedTotal`): Ein
   Code im Gutscheinfeld, der kein Gutschein ist, wird als Partner-Code gesucht (Gutscheine gehen vor). **Rabatt > 0** → wie ein
   %-Gutschein durch denselben Zweig (gleiche Rundung, kein Mindestwert, Versandfreigrenze vor dem Gutschein, **ein Code je Bestellung** —
@@ -828,8 +842,10 @@ in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlu
   die Mailbox (`mailKern`) mit neutraler Meldung (zählt in der Bremse). Die Kasse schickt `x-auth` an `/api/quote` und `/api/paypal/create`
   und setzt das Feld **immer auf den Code in der Form des Servers** (sonst hielte sie „mia-10“ für nicht eingelöst). Über den Link einer
   Person mit Rabatt gekommen → die Kasse setzt deren Code beim Öffnen **ins leere Feld** (nur ohne eingelösten Gutschein und nicht, wenn
-  die Person ihn entfernt hat: `rabattWeg`); gilt er nicht mehr, verschwindet er still. „✕ entfernen“ am Code bzw. das Feld leeren: kein
-  Wiedereinsetzen; über den Link gemerkt bleibt die Zuordnung, nur getippt ist sie mit weg. „entfernen“ an „Empfohlen von …“ nimmt einen
+  die Person ihn entfernt hat: `rabattWeg`); gilt er nicht mehr, nimmt die Kasse ihn heraus („ℹ️ Der Code „PAUL15“ gilt nicht mehr.“,
+  Empfehlung vergessen; ohne Antwort des Shops still, er bleibt gemerkt). „✕ entfernen“ am Code, das Feld leeren oder den Code mit einem
+  anderen **überschreiben** und diesen einlösen (`cart.js partnerUeberschrieben`): kein Wiedereinsetzen; über den Link gemerkt bleibt die
+  Zuordnung, nur getippt ist sie mit weg. Setzt die Kasse einen getippten Code später von selbst wieder ein, bleibt seine Herkunft „code“. „entfernen“ an „Empfohlen von …“ nimmt einen
   eingelösten Partner-Code mit heraus (Ereignisse `ovju:gutschein`/`ovju:empfehlung-weg` zwischen `cart.js` und `empfehlung.js`). Vorrang
   der Zuordnung: Partner-Code im Feld vor gemerktem `?ref`; `order.empfehlung = { code, userId, quelle: 'code'|'link' }` (`empfehlungQuelle:
   'code'`, wenn ein Rabatt-0-Code getippt war). **Abschluss** prüft die Freischaltung nach (beendet, gesperrt, Programm aus — auch mit
@@ -840,7 +856,8 @@ in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlu
   `order.provisionen = [{ zeile, userId, code, art: 'link'|'galerie', prozent, basis, betrag, halteTage }]` (`code` = Code bzw. Kennung der
   Empfängerin beim Abschluss — Nachweis). Grundlage je Position: `line.line` (nach Aktion und Mengenrabatt) minus anteiliger **Rabatt**-Gutschein
   — auch der Rabatt eines Partner-Codes — (Rest des Rundens auf der letzten Position), **ohne Versand, vor Guthaben**; bei Regelbesteuerung
-  netto. Je Position höchstens eine Provision: `lines[].galerie.ownerUserId` eines aktiven Teilnehmers → „galerie“ (für **alle**
+  netto. Prozent-Rabatte (Gutscheine wie Partner-Codes) rechnet `computeTotals` in ganzen Cent und rundet kaufmännisch
+  (`prozentAbzug`: 20,10 € × 5 % = 1,01 €, früher durch den Gleitkomma-Rest 1,00 €). Je Position höchstens eine Provision: `lines[].galerie.ownerUserId` eines aktiven Teilnehmers → „galerie“ (für **alle**
   Teilnehmenden), sonst „link“ an `order.empfehlung` — **nur bei gültigem persönlichem Link** beim Abschluss. Nie an den Besteller selbst.
   Beträge auf Cent, nie negativ, 0 € entfällt. Nie abgeschlossene Kassen bekommen keine Provision.
 - **Status** (nie gespeichert, aus der Bestellung abgeleitet): **vorgemerkt** (abgeschlossen, noch nicht bezahlt oder nicht versendet) →
@@ -854,7 +871,8 @@ in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlu
   nichts“, beide Sätze, Werbe-Hinweis). Fehlt die **Zustimmung** (Freischaltung durch den Inhaber), steht oben ein Kasten „Ich habe dich als
   Partnerin bzw. Partner freigeschaltet – dein Link und dein Code gelten schon …“ mit Häkchen „Teilnahmebedingungen gelesen, mindestens 18“
   und „Zustimmen“ (`POST /api/auth/empfehlung/zustimmen`), im Kopf „· bitte bestätigen“; **„Auszahlung anfordern“ erst danach** (Server: 409
-  `code: 'zustimmung'`). Beträge je Status (nie Daten der Besteller), Auszahlungen (mit Guthaben-Code). „Auszahlung anfordern“ ab
+  `code: 'zustimmung'`). Der Kasten nennt bei gültigem Link „Bis dahin sehen Bestellende statt deines Anzeigenamens „Mia“ nur deinen
+  Code.“; nach dem Ende der Teilnahme steht er nur noch, solange Provision offen ist (sonst nur „Wieder mitmachen?“). Beträge je Status (nie Daten der Besteller), Auszahlungen (mit Guthaben-Code). „Auszahlung anfordern“ ab
   `mindestAuszahlung`, immer der ganze verfügbare Betrag, höchstens eine offene Anforderung: als **Guthaben-Code** oder per **Überweisung**
   (IBAN mit Prüfziffer + Kontoinhaber) bzw. **PayPal** (E-Mail); die Art nur gegen eigene Schlüssel (`empf.auszahlungsArt`). Das Konto zeigt
   IBAN/PayPal-Adresse nur maskiert. Ist noch Provision offen, weist „Konto löschen“ darauf hin (mit „deinem Code“ bzw. ohne Link „deiner
@@ -862,7 +880,11 @@ in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlu
 - **Mail bei Freischaltung** (`lib/mail-templates.js empfehlungFreigeschaltet`, Kind `empfehlung-partner`, Betreff „Dein persönlicher
   Empfehlungslink bei formsam“, beim Ändern „Deine Empfehlungsangaben bei formsam haben sich geändert“): Link, Code, Rabatt für Kunden (ggf.
   nicht mit Aktion), beide Sätze, Haltefrist, Mindestbetrag, Zustimmung im Konto (nur wenn offen), `/mitmachen`, Werbekennzeichnung, Knopf
-  „Zu meinem Konto“. Versand aus oder gescheitert → der Admin meldet es und zeigt Link und Code zum Weitergeben.
+  „Zu meinem Konto“; vor der Zustimmung „Sobald du zugestimmt hast, sehen Bestellende … „Empfohlen von Mia“ – bis dahin nur deinen Code.“,
+  beim Code-Wechsel „Dein bisheriger Code „MIA10“ und Links damit gelten nicht mehr – bitte ersetze sie …“. Versand aus oder gescheitert →
+  der Admin meldet es und zeigt Link und Code zum Weitergeben. **Mail beim Beenden** (`empfehlungFreischaltungBeendet`, Kind
+  `empfehlung-partner-ende`, Betreff „Dein Empfehlungslink bei formsam gilt nicht mehr“): bisheriger Code, verdiente Provisionen und
+  Galerie-Teil bleiben, mit „Link für alle“ der neue Link ohne Rabatt.
 - **Auszahlungen** in `data/auszahlungen.json` (atomar, nacheinander; unlesbar → Startabbruch wie `users.json`): `[{ id 'AZ-JJMMTT-XXXX',
   userId, code, at, betrag, art, ziel?, zielMaskiert, kontoinhaber?, status: offen|ausgezahlt|abgelehnt, ausgezahltAt, ausgezahltArt, notiz,
   guthabenCode?, zielGeloeschtAt? }]`. Admin: „🎟️ Guthaben-Code erzeugen & senden“, „Ausgezahlt …“ (Überweisung/PayPal, Datum, Notiz),
@@ -885,8 +907,11 @@ in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlu
   Anzeigenamen ändern.
 - **Bestand und Migration** (Start, `empfehlungBestandPruefen` → `lib/empfehlung.js teilnahmeLaden`): Teilnahmen von vor den Partner-Links
   (Feld `partner` fehlt) mit **aktivem Link behalten ihn** — sie gelten als freigeschaltet mit Rabatt 0 (`partner.bestand: true`) und als
-  zugestimmt (Zeitpunkt der Teilnahme); beendete bekommen `partner: null`. Kaputte Felder werden normalisiert, der Überlauf alter Codes geht
-  als Prüfsumme in die Datei; idempotent (neue Teilnahmen schreiben `partner: null` ausdrücklich). Protokoll „🤝 Empfehlungsprogramm: N
+  zugestimmt (Zeitpunkt der Teilnahme); beendete und aktive **ohne gültigen Code** (hatten nie einen Link) bekommen `partner: null`.
+  Kaputte Felder werden normalisiert: `partner` ohne gültiges `seit` und ohne `bestand` (etwa `{}`) → `null`, ein **Rabatt außerhalb
+  0–50 → 0 %** (nie der Höchstwert), je mit Warnung im Protokoll; eine Teilnahme, die kein einfaches Objekt ist (Liste, Text), wird mit
+  Warnung `null` (`server.js teilnahmeVon` schließt sie überall aus — sonst ginge eine Freischaltung darauf beim Speichern verloren); der
+  Überlauf alter Codes geht als Prüfsumme in die Datei; idempotent (neue Teilnahmen schreiben `partner: null` ausdrücklich). Protokoll „🤝 Empfehlungsprogramm: N
   Teilnahme(n) von vor den Partner-Links übernommen – ihr Link bleibt (freigeschaltet, Rabatt 0 %)“. Ältere Bestellungen ohne `quelle` gelten
   als „Link“; ältere Kassen-Tabs schicken kein `x-auth` an `/api/quote` (der Checkout prüft trotzdem); ein alter Shop-Tab merkt sich kurze
   Codes wie „MIA10“ erst nach dem Neuladen.
@@ -904,10 +929,16 @@ in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlu
   Werbung“, `/mitmachen`, „Zum Konto“). Mit „Link für alle“ setzt `empfehlung.js geldAbschnitt` vor dem Einblenden die Link-Fassung ein (beide
   Sätze, „Entwurf einreichen oder Link teilen“, Fuß ohne Preis-Satz). Sichtbar nur bei laufendem Programm (sonst `hidden`, nichts verschiebt
   sich — Desktop und Handy ohne Programm pixelgleich zu vorher).
-- **Recht:** `/mitmachen` (Teilnahmebedingungen Fassung 2026-12-01, zwei Varianten nach „Link für alle“: Galerie für alle, Link/Code nur nach
-  Freischaltung, Rabatt für Bestellende, Zustimmung im Konto, Werbekennzeichnung, Portale-Verbot), Datenschutzerklärung `#empfehlung`
-  (Code in der Kasse, Rabatt im Browser, Mail bei Freischaltung, Prüfsumme, Rechtsgrundlagen) und `#galerie`, Stand 01.12.2026. AGB
-  unverändert. Offene Punkte (AGB § 14 und Partner-Codes, § 10 bei Bestand-Freischaltungen, Rabatt-Werbung): [docs/rechtstexte.md](docs/rechtstexte.md).
+- **Recht:** `/mitmachen` (Teilnahmebedingungen Fassung 2026-12-01, **eine Textfassung für beide Stellungen von „Link für alle“** — der
+  Schalter ändert nur den Hinweis zum aktuellen Stand in § 1: Galerie für alle, Link/Code nach Freischaltung „nach Absprache“ oder ohne
+  Rabatt, solange Links für alle gelten, Link und Code im Konto und „in der Regel“ per E-Mail, Anzeigename erst nach der Zustimmung, Rabatt für
+  Bestellende, Code auf der Rechnung (enthält er den Vornamen, ist er dort zu lesen — auf Wunsch ein anderer), Zustimmung im Konto,
+  Werbekennzeichnung, Portale-Verbot, § 5 „Code bzw. Kennung“, § 9 „ich sage dir Bescheid, in der Regel per E-Mail“),
+  Datenschutzerklärung `#empfehlung` (Freischaltung nur nach Absprache, Anzeigename erst nach der Zustimmung, Rechtsgrundlage davor lit. b
+  vorvertraglich, hilfsweise lit. f mit Widerspruch, Code in der Kasse, erneute Prüfung beim Öffnen von Warenkorb/Kasse, Rabatt im Browser,
+  Mail bei Freischaltung und Nachricht beim Beenden, Prüfsumme, Rechtsgrundlagen) und `#galerie`, Stand 01.12.2026. AGB unverändert.
+  Offene Punkte (AGB § 14 und Partner-Codes, § 10 bei Bestand-Freischaltungen, Rabatt-Werbung, Freischaltung vor der Zustimmung, eine
+  Textfassung, „Bescheid sagen“): [docs/rechtstexte.md](docs/rechtstexte.md).
 
 ### Druckdatei-Download abschaltbar
 
@@ -1208,7 +1239,7 @@ aus einer IP teilen sich die laufende Prüfung (kein zusätzlicher Versuch, kein
 | PayPal-Einzug | nur bei aktivem PayPal und nur für Zahlungen, die der Shop in den letzten 3 Stunden selbst angelegt hat (`/api/paypal/create`, zählt bei der Kasse); Zugriffstoken bis zum Ablauf wiederverwendet, jeder Aufruf mit 30 s Zeitlimit | 400 (aus) bzw. 404 ohne Aufruf bei PayPal |
 | Vorschaubilder / Listen | 600 je IP/Stunde · 30 neue Listen, 600 Änderungen je IP/Stunde | 429 |
 | Anfrageformular | 5 je IP/Stunde · 10 je IPv6-/48 · 50 insgesamt/Stunde (nur gültige Anfragen zählen; gefülltes Fallen-Feld → 200 ohne Mail, ohne Eintrag) | 429 mit Hinweis auf die Kontaktadresse |
-| Empfehlungscode prüfen (`?ref`) | 300 je IP/Stunde (viele Handys teilen sich eine Mobilfunk-IP; der Browser prüft einen gemerkten Code höchstens einmal am Tag nach) | 429 (der Browser behält einen gemerkten Code bzw. merkt einen neuen vorläufig — die Kasse prüft ihn ohnehin) |
+| Empfehlungscode prüfen (`?ref`) | 300 je IP/Stunde (viele Handys teilen sich eine Mobilfunk-IP; der Browser prüft einen gemerkten Code beim Laden höchstens einmal am Tag nach, beim Öffnen von Warenkorb/Kasse höchstens alle 10 Minuten) | 429 (der Browser behält einen gemerkten Code bzw. merkt einen neuen vorläufig — die Kasse prüft ihn ohnehin) |
 | Ungültige Empfehlungs-/Kassen-Codes (Code-Raten: Prüfroute, `?ref` an `/e/` und `/von/`, `/api/quote`, Checkout, PayPal-create; nur bei laufendem Programm) | 60 je IP/Stunde · 120 je IPv6-/48 · über 3000 insgesamt/Stunde Warnung im Protokoll, dann 10 je IP. Gültige Codes zählen nie. 60 je IPv4 kann hinter einer Mobilfunk-NAT eng werden — es zählen aber nur **ungültige** Codes | Prüfroute 429; Kasse „Zu viele ungültige Codes …“ (normale Gutscheine wirken weiter, eine bezahlte PayPal-Kasse wird nie gebremst); `?ref` an Teilen-Seiten wird nicht mehr geprüft |
 | Empfehlungsprogramm: Teilnahme starten/beenden, zustimmen | 10 je IP/Stunde | 429 |
 | Auszahlung anfordern | 3 je Konto/Tag, 10 je IP/Stunde (gezählt werden Anforderungen mit gültigen Angaben) | 429 |
@@ -1423,7 +1454,7 @@ tools/
   test-galerie.mjs         Entwürfe-Galerie: Startbestand, Einreichen, eigene Bilder, ein Design nur einmal, Moderation, Mails, Herzen, Teilen-Seite, line.galerie, „bestellt“ (eigene Instanz + Fake-SMTP)
   test-mitmachen.mjs       Zusammenspiel Galerie + Empfehlungsprogramm + Admin-Rollen: Teilen-Link mit Code, Ersteller-Seiten, Provision X/Y, Rollen, Sitemap, Service Worker (eigene Instanz + Fake-SMTP)
   test-partner.mjs         Partner-Links und -Codes: Migration, Freischalten, Codes eindeutig, Kasse (Rabatt, Rabatt 0, Aktion, eigener Code), Abschluss, Bremse, Konto, Mail (eigene Instanz + Fake-SMTP)
-  test-empfehlung-ui.mjs   Oberfläche dazu: Startseite, empfehlung.js (Logik mit Attrappen), cart.js, Admin (VM), Felder der Server-Antworten (eigene Instanz + Fake-SMTP)
+  test-empfehlung-ui.mjs   Oberfläche dazu: Startseite, empfehlung.js (Logik mit Attrappen: Nachprüfung beim Öffnen, Aktion, ohne Anzeigename, Konto-Kasten), Gutscheinfeld von cart.js (VM: überschreiben, entfernen, wieder einsetzen), Admin (VM), Felder der Server-Antworten und Mails (eigene Instanz + Fake-SMTP)
   test-pdf.mjs, test-html-pdf.mjs, test-legal-pdf.mjs   PDF-Kern, PDF-Satz, Druckfassung der Rechtstexte
   test-pdf-einbau.mjs      PDF-Belege/-Rechtstexte im Shop: Mail-Anhänge, Route, Erneut, Rückfälle (eigene Instanz + Fake-SMTP)
   test-konfigurator.mjs    Maßangabe Ø, Entwürfe in Reglerbereichen, Service Worker (nachgebaut), Startseite/CSS/Bedienhilfen (ohne Browser)

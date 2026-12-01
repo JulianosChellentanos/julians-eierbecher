@@ -138,7 +138,7 @@ function empfStatusHTML(t, e) {
   b.push(t.gesperrt ? '<span class="badge wr-nicht">gesperrt</span>' : t.aktiv ? '<span class="badge wr-erledigt">aktiv</span>' : `<span class="badge">beendet${t.beendetAt ? ` ${fmtDate(t.beendetAt)}` : ''}</span>`);
   if (t.partner) b.push(t.partner.bestand ? '<span class="badge ga-frei" title="Hatte schon vor dem 01.12.2026 einen aktiven Link – übernommen mit 0 % Rabatt">freigeschaltet (Link von vor dem 01.12.2026)</span>' : '<span class="badge ga-frei">freigeschaltet</span>');
   else if (t.aktiv && !t.gesperrt) b.push(e.linkFuerAlle ? '<span class="badge">Link für alle</span>' : '<span class="badge">nur Galerie</span>');
-  if (t.aktiv && !t.gesperrt && !t.zustimmungAt) b.push('<span class="badge bn-offen" title="Link und Code gelten schon; auszahlen erst nach der Zustimmung im Konto">Zustimmung offen</span>');
+  if (t.aktiv && !t.gesperrt && !t.zustimmungAt) b.push('<span class="badge bn-offen" title="Link und Code gelten schon; Bestellende sehen bis zur Zustimmung statt des Anzeigenamens nur den Code; auszahlen erst nach der Zustimmung im Konto">Zustimmung offen</span>');
   if (t.partner && !t.partner.mailAt) b.push('<span class="badge bn-offen" title="Link und Code gibst du selbst weiter oder schickst sie über „✉️ Mail senden“">✉️ Mail noch nicht verschickt</span>');
   if (!t.partner && t.partnerBeendet?.at) b.push(`<span class="badge bn-aus">Freischaltung beendet am ${fmtDate(t.partnerBeendet.at)}${t.partnerBeendet.von === 'selbst' ? ' (selbst)' : ''}</span>`);
   if (t.partner && !t.linkGueltig && !t.gesperrt && t.aktiv) b.push(`<span class="badge bn-aus" title="${e.aktiv ? 'E-Mail-Adresse nicht bestätigt' : 'Programm ist aus'}">Link gilt gerade nicht</span>`);
@@ -189,7 +189,10 @@ function empfTeilnehmerHTML(liste, e) {
       <td class="num" data-l="Provisionen"><small>vorgemerkt ${money(s.vorgemerkt)}<br>Haltefrist ${money(s.wartet)}<br><b>auszahlbar ${money(s.verfuegbar)}</b><br>ausgezahlt ${money(s.ausgezahlt)}${s.angefordert ? `<br>angefordert ${money(s.angefordert)}` : ''}${s.entfaellt ? `<br>entfallen ${money(s.entfaellt)}` : ''}</small></td>
       <td class="empf-aktion">${kn ? `<div class="row" style="gap:6px">${kn}</div>` : ''}</td></tr>`;
     if (EMPF_ENDE_FRAGE === t.userId && t.partner && empfInhaber()) {
-      html += `<tr class="empf-frage"><td colspan="7"><div class="hint"><b>Freischaltung von ${esc(t.name || t.alias)} beenden?</b> Link und Code ${esc(t.codeAnzeige || t.code)} gelten dann sofort nicht mehr – auch für Bestellungen, die gerade in der Kasse sind. Galerie-Provisionen und schon verdiente Provisionen bleiben.${t.partner.bestand ? ' <b>Dieser Link stammt von vor dem 01.12.2026 – sag der Person bitte vorher per Mail Bescheid (/mitmachen § 10).</b>' : ''}
+      // Bescheid sagen (/mitmachen § 9; beim Bestand § 10 vorher) — Mail „Dein Empfehlungslink gilt nicht mehr“ als Vorgabe, wenn der Versand an ist
+      const mailAn = !!DATA?.settings?.mail?.enabled;
+      html += `<tr class="empf-frage"><td colspan="7"><div class="hint"><b>Freischaltung von ${esc(t.name || t.alias)} beenden?</b> Link und Code ${esc(t.codeAnzeige || t.code)} gelten dann sofort nicht mehr – auch für Bestellungen, die gerade in der Kasse sind. Galerie-Provisionen und schon verdiente Provisionen bleiben. Sag der Person Bescheid (/mitmachen § 9).${t.partner.bestand ? ' <b>Dieser Link stammt von vor dem 01.12.2026 – sag der Person bitte vorher per Mail Bescheid (/mitmachen § 10).</b>' : ''}
+        <label class="inline" style="margin-top:8px"><input type="checkbox" id="empf-ende-mail"${mailAn ? ' checked' : ' disabled'}> Mail an die Person senden${mailAn ? '' : ' <small class="muted">(E-Mail-Versand ist aus – sag ihr selbst Bescheid)</small>'}</label>
         <div class="row" style="margin-top:8px"><button class="mini danger" onclick="empfEnde('${id}')">Ja, beenden</button><button class="mini ghost" onclick="empfEndeFrage('')">Nein</button></div></div></td></tr>`;
     }
     if (EMPF_ANLEGEN_FORM === t.userId && empfInhaber()) {
@@ -216,7 +219,7 @@ function empfTeilnehmerHTML(liste, e) {
 function empfFreischaltenHTML() {
   if (!empfInhaber()) return '<div class="card"><h2>🤝 Person freischalten</h2><p class="muted">🔒 Freischalten kann nur der Inhaber.</p></div>';
   return `<div class="card"><h2>🤝 Person freischalten</h2>
-    <p class="muted" style="margin:0 0 10px">Persönlicher Link und Code (z. B. MIA10) für ausgewählte Kundenkonten – mit Rabatt für Bestellende nach deiner Wahl. Gilt sofort; die Person stimmt den Teilnahmebedingungen im Konto zu, bevor du ihr etwas auszahlst.</p>
+    <p class="muted" style="margin:0 0 10px">Persönlicher Link und Code (z. B. MIA10) für ausgewählte Kundenkonten – mit Rabatt für Bestellende nach deiner Wahl. Schalte nur nach Absprache mit der Person frei. Link und Code gelten sofort; die Person stimmt den Teilnahmebedingungen im Konto zu, bevor du ihr etwas auszahlst – bis dahin sehen Bestellende statt ihres Anzeigenamens nur den Code.</p>
     <input type="search" id="empf-suche" placeholder="Kundenkonto suchen: Name oder E-Mail" value="${esc(EMPF_SUCHE)}" autocomplete="off" aria-label="Kundenkonto suchen" style="width:100%;max-width:420px">
     <div id="empf-treffer">${empfTrefferHTML()}</div></div>`;
 }
@@ -226,12 +229,16 @@ function empfTrefferHTML() {
   const liste = (typeof USERS !== 'undefined' ? USERS : []).filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(q)).slice(0, 8);
   if (!liste.length) return '<p class="empty" style="margin-top:8px">Kein Kundenkonto gefunden.</p>';
   return `<div class="empf-treffer">${liste.map((u) => {
-    const em = u.empfehlung || null;
+    // Stand der Teilnahme aus der Übersicht (nach jedem Freischalten, Beenden, Sperren frisch) — sonst aus der Kundenliste
+    const t = (EMPF?.teilnehmer || []).find((x) => x.userId === u.id && !x.geloescht) || null;
+    const em = t ? { aktiv: t.aktiv, gesperrt: t.gesperrt, partner: t.aktiv && !!t.partner } : u.empfehlung || null;
     const id = esc(u.id);
-    const bestaetigt = !!u.emailVerifiedAt;
-    const st = em?.partner ? '<span class="badge ga-frei">freigeschaltet</span>' : em?.gesperrt ? '<span class="badge wr-nicht">gesperrt</span>' : em?.aktiv ? '<span class="badge">nimmt teil</span>' : em ? '<span class="badge bn-aus">Teilnahme beendet</span>' : '';
-    const knopf = em?.partner ? `<button class="mini" onclick="empfPartnerOeffnen('${id}')">Ändern …</button>`
-      : em?.gesperrt ? '<small class="muted">erst entsperren</small>'
+    const bestaetigt = t ? !!t.emailVerified : !!u.emailVerifiedAt;
+    // gesperrt zuerst: eine gesperrte Freischaltung gilt nicht (Link und Code ungültig, bis du entsperrst)
+    const st = em?.gesperrt ? `<span class="badge wr-nicht">gesperrt</span>${em.partner ? ' <span class="badge bn-aus" title="Link und Code gelten während der Sperre nicht">freigeschaltet (ruht)</span>' : ''}`
+      : em?.partner ? '<span class="badge ga-frei">freigeschaltet</span>' : em?.aktiv ? '<span class="badge">nimmt teil</span>' : em ? '<span class="badge bn-aus">Teilnahme beendet</span>' : '';
+    const knopf = em?.gesperrt ? '<small class="muted">erst entsperren</small>'
+      : em?.partner ? `<button class="mini" onclick="empfPartnerOeffnen('${id}')">Ändern …</button>`
         : `<button class="mini" onclick="empfPartnerOeffnen('${id}')"${bestaetigt ? '' : ' disabled title="E-Mail-Adresse nicht bestätigt – freischalten erst danach"'}>🤝 Freischalten …</button>`;
     return `<div class="empf-treffer-zeile"><span><b>${esc(u.name)}</b> <small class="muted">${esc(u.email)}</small> ${bestaetigt ? '<small class="empf-ok">✓ bestätigt</small>' : '<small class="muted">E-Mail nicht bestätigt</small>'} ${st}</span>${knopf}</div>`;
   }).join('')}</div>`;
@@ -280,7 +287,7 @@ async function empfSatz(userId) {
 }
 async function empfSperre(userId, gesperrt) {
   const r = await api('/api/admin/empfehlung/teilnehmer', { method: 'POST', body: JSON.stringify({ userId, gesperrt }) });
-  empfUebernehmen(r, gesperrt ? 'Teilnehmer gesperrt – sein Link gilt nicht mehr' : 'Teilnehmer entsperrt');
+  if (empfUebernehmen(r, gesperrt ? 'Teilnehmer gesperrt – sein Link gilt nicht mehr' : 'Teilnehmer entsperrt')) empfKundenAuffrischen();
 }
 function empfAusForm(wert) { EMPF_AUS_FORM = wert; empfZeigen(); }
 function empfAliasForm(userId) { EMPF_ALIAS_FORM = userId; empfZeigen(); if (userId) $('#empf-alias-neu')?.focus(); }
@@ -428,9 +435,22 @@ async function empfPartnerSpeichern() {
   if (!r.ok) return empfPaFehler(r);
   if (r.teilnehmer) { EMPF = r; EMPF_ERR = ''; EMPF_FUER = empfWer(); }
   empfZeigen();
-  // Kundenliste (Badge „Partner“ in Admin → Kunden) auffrischen
-  api('/api/admin/users').then((x) => { if (Array.isArray(x?.users)) { USERS = x.users; if (typeof PANE !== 'undefined' && PANE === 'customers' && typeof renderCustomers === 'function') renderCustomers(); } }).catch(() => {});
+  empfKundenAuffrischen();
   empfPaErgebnis(r, d);
+}
+/**
+ * Nach Freischalten, Ändern, Beenden, Sperren: Kundenliste neu laden (Badge „🤝 Partner“ in Admin → Kunden) und die Treffer der Karte
+ * „Person freischalten“ neu zeichnen (ihr Stand kommt aus EMPF, der schon frisch ist — nach dem Laden auch neue Konten)
+ */
+function empfKundenAuffrischen() {
+  const treffer = () => { const box = $('#empf-treffer'); if (box) box.innerHTML = empfTrefferHTML(); };
+  treffer();
+  api('/api/admin/users').then((x) => {
+    if (!Array.isArray(x?.users)) return;
+    USERS = x.users;
+    if (typeof PANE !== 'undefined' && PANE === 'customers' && typeof renderCustomers === 'function') renderCustomers();
+    treffer();
+  }).catch(() => {});
 }
 function empfPaFehler(r) {
   const id = EMPF_PA_FELD[r.feld];
@@ -449,6 +469,7 @@ function empfPaErgebnis(r, d) {
     zeilen.push(`<p class="muted">Rabatt für Bestellende ${esc(empfPct(p.rabatt))}${p.rabatt > 0 ? ` (${p.mitAktion ? 'mit Aktion kombinierbar' : 'nicht mit Aktion'})` : ' – nur Zuordnung'} · Satz ${t?.prozent === null || t?.prozent === undefined ? 'Standard' : esc(empfPct(t.prozent))}${p.linkGueltig === false ? ' · <b>Link gilt gerade nicht</b> (Programm aus)' : ''}</p>`);
     if (p.link) zeilen.push(`<label>Link<div class="bn-link"><input readonly value="${esc(p.link)}" aria-label="Link"><button class="ghost mini" data-copy="${esc(p.link)}">Link kopieren</button></div></label>`);
     zeilen.push(`<label style="margin-top:10px">Code<div class="bn-link"><input readonly value="${esc(p.codeAnzeige || p.code)}" aria-label="Code"><button class="ghost mini" data-copy="${esc(p.codeAnzeige || p.code)}">Code kopieren</button></div></label>`);
+    if (t && !t.zustimmungAt) zeilen.push(`<p class="muted" style="margin-top:8px">Bis ${esc(d.name)} im Konto den Teilnahmebedingungen zustimmt, sehen Bestellende statt „${esc(t.alias)}“ nur den Code; auszahlen kannst du erst danach.</p>`);
   }
   const m = r.mail;
   if (m) {
@@ -470,10 +491,13 @@ function empfPaErgebnis(r, d) {
 }
 function empfEndeFrage(userId) { EMPF_ENDE_FRAGE = userId; empfZeigen(); }
 async function empfEnde(userId) {
-  const r = await api('/api/admin/empfehlung/freischaltung-ende', { method: 'POST', body: JSON.stringify({ userId }) });
-  if (empfUebernehmen(r, 'Freischaltung beendet – Link und Code gelten nicht mehr')) {
+  const mail = !!$('#empf-ende-mail')?.checked;
+  const r = await api('/api/admin/empfehlung/freischaltung-ende', { method: 'POST', body: JSON.stringify({ userId, mail }) });
+  const unterwegs = !!r.mail && EMPF_MAIL_OK.includes(r.mail.status);
+  if (empfUebernehmen(r, `Freischaltung beendet – Link und Code gelten nicht mehr${unterwegs ? '; die Mail an die Person ist unterwegs' : ''}`)) {
     EMPF_ENDE_FRAGE = '';
     empfZeigen();
+    empfKundenAuffrischen();
     if (r.hinweis) toast(`ℹ️ ${r.hinweis}`, 'info', 9000);
   }
 }

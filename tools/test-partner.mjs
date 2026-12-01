@@ -200,6 +200,14 @@ const BESTAND = [
   altKonto('u-kaputt', 'Kai Kaputt', 'kai@example.test', { code: 'KPTTQR2', aktiv: true, prozent: null, beigetretenAt: ALT, bedingungenFassung: '', alias: 'Kai', gesperrt: false,
     partner: 'kaputt', alteCodes: ['x', 'ABCDEFG', 'abcdefg', 123], zustimmungAt: 'irgendwann', codeEigen: 'ja' }),
   altKonto('u-ueberlauf', 'Uwe Überlauf', 'uwe@example.test', { code: 'UEBRQR2', aktiv: false, prozent: null, beigetretenAt: ALT, bedingungenFassung: '2026-11-29', alias: 'Uwe', gesperrt: false, beendetAt: ALT, alteCodes: UEBERLAUF }),
+  // beschädigte Freischaltungen und Teilnahmen (Gegenprüfung 01.12.2026): Rabatt außerhalb 0–50, partner {}, Liste/Text statt Objekt,
+  // aktiv ohne Code
+  altKonto('u-j-rabatt', 'Jana Rabatt', 'jana@example.test', { code: 'JFNFQR2', aktiv: true, prozent: null, beigetretenAt: ALT, bedingungenFassung: '2026-11-29', zustimmungAt: ALT, alias: 'Jana', gesperrt: false,
+    partner: { seit: ALT, von: 'Inhaber', rabatt: 1e9, mitAktion: true, mailAt: null } }),
+  altKonto('u-j-leer', 'Jo Leer', 'jo@example.test', { code: 'JVIERQ2', aktiv: true, prozent: null, beigetretenAt: ALT, bedingungenFassung: '2026-11-29', zustimmungAt: ALT, alias: 'Jo', gesperrt: false, partner: {} }),
+  altKonto('u-j-liste', 'Jens Liste', 'jens@example.test', []),
+  altKonto('u-j-text', 'Jule Text', 'jule@example.test', 'kaputt'),
+  altKonto('u-j-ohne', 'Jakob Ohnecode', 'jakob@example.test', { code: null, aktiv: true, prozent: null, beigetretenAt: ALT, bedingungenFassung: '2026-11-29', alias: 'Jakob', gesperrt: false }),
 ];
 const SESSIONS = { 'tok-alma': { userId: 'u-alt-aktiv', createdAt: Date.now() }, 'tok-kai': { userId: 'u-kaputt', createdAt: Date.now() } };
 const ALMA = { token: 'tok-alma', id: 'u-alt-aktiv', email: 'alma@example.test' }, KAI = { token: 'tok-kai', id: 'u-kaputt', email: 'kai@example.test' };
@@ -227,6 +235,20 @@ async function main() {
     'mehr als 50 alte Codes: die ältesten 5 als Prüfsumme (HMAC, kein Klartext) gesperrt', { n: uwe?.alteCodes?.length, h: altHashes?.hashes?.length });
   check((await pruef('AKTVQR2')).json?.gueltig === true && (await pruef('akt-vqr2')).json?.gueltig === true && (await pruef('SPRRQR2')).json?.gueltig === false && (await pruef('ENDEQR2')).json?.gueltig === false,
     'Prüfroute: Bestand-Link gilt weiter (auch klein mit Strich), gesperrt/beendet nicht');
+  // Beschädigte Daten: nie der Höchstrabatt, {} ist keine Freischaltung, Liste/Text ist keine Teilnahme, ohne Code kein Bestand
+  const jana = empfVon('u-j-rabatt'), jo = empfVon('u-j-leer');
+  const pJana = (await pruef('JFNFQR2')).json, qJana = (await quote([item(1)], 'JFNFQR2')).json;
+  check(jana?.partner?.rabatt === 0 && jana.partner.seit === ALT && /Konto u-j-rabatt: Rabatt der Freischaltung unlesbar \(1000000000\) – auf 0 % gesetzt/.test(logText)
+    && pJana?.gueltig === true && pJana.rabatt === 0 && qJana?.coupon === null && qJana.empfehlung?.code === 'JFNFQR2' && qJana.empfehlung.rabatt === 0,
+  'Rabatt 1e9 → 0 % mit Warnung (Kasse: nur Zuordnung, kein Abzug — nie 50 %)', { jana: jana?.partner, pJana, coupon: qJana?.coupon });
+  check(jo?.partner === null && /Konto u-j-leer: Freischaltung unlesbar/.test(logText) && (await pruef('JVIERQ2')).json?.gueltig === false, 'partner {} → keine Freischaltung (Warnung), Code ungültig', jo);
+  check(empfVon('u-j-liste') === null && empfVon('u-j-text') === null && /Konto u-j-liste: Teilnahme unlesbar \(Liste\) – entfernt/.test(logText) && /Konto u-j-text: Teilnahme unlesbar \(string\) – entfernt/.test(logText),
+    'empfehlung als Liste bzw. Text → null mit Warnung (keine Teilnahme)');
+  const ueb = (await admin('GET', '/api/admin/empfehlung')).json;
+  check(!ueb.teilnehmer.some((t) => ['u-j-liste', 'u-j-text'].includes(t.userId)), 'Admin: Liste/Text erscheinen nicht als Teilnehmer');
+  check(empfVon('u-j-ohne')?.partner === null && (await pruef('JAKOB')).json?.gueltig === false, 'aktiv ohne Code → kein Bestand (hatte nie einen Link)', empfVon('u-j-ohne'));
+  let rj = await freischalten({ userId: 'u-j-liste', code: 'janzwei', mail: false });
+  check(rj.status === 200 && empfVon('u-j-liste')?.code === 'JANZWEI' && empfVon('u-j-liste')?.partner?.seit && (await pruef('JANZWEI')).json?.gueltig === true, 'Freischalten auf einem Konto mit beschädigter Teilnahme: wird ein Objekt und gespeichert', rj.json?.partner);
   let k = (await als(ALMA)('GET', '/api/auth/empfehlung')).json;
   check(k?.teilnahme?.linkOk === true && k.teilnahme.code === 'AKTVQR2' && k.teilnahme.codeAnzeige === 'AKT-VQR2' && k.teilnahme.partner?.rabatt === 0 && k.teilnahme.zustimmung?.offen === false && k.programm.linkFuerAlle === false,
     'Konto Bestand: Link und Code wie bisher (AKT-VQR2), Rabatt 0, Zustimmung erledigt', k?.teilnahme);
@@ -242,6 +264,8 @@ async function main() {
   check(!/von vor den Partner-Links übernommen/.test(logText) && !/beim Start vervollständigt/.test(logText) && JSON.stringify(lies('users.json').users.map((u) => u.empfehlung || null)) === vorher,
     'Neustart: Migration idempotent — nichts geändert, keine Protokollzeile');
   check((await als(nora)('GET', '/api/auth/empfehlung')).json?.teilnahme?.linkOk === false, 'neue Teilnahme bleibt nach dem Neustart ohne Link (wird nie „Bestand“)');
+  check((await pruef('JANZWEI')).json?.gueltig === true && !/Teilnahme unlesbar|Freischaltung unlesbar|Rabatt der Freischaltung unlesbar/.test(logText),
+    'nach dem Neustart: Freischaltung des vorher beschädigten Kontos gilt weiter, keine neuen Warnungen');
 
   console.log('\n— Freischalten: Fehler');
   const mia = await konto('Mia Muster', 'mia.muster@gmail.com');
@@ -292,7 +316,9 @@ async function main() {
     && /30 Tage|sobald die Bestellung bezahlt und versendet ist/.test(mm.text) && mm.text.includes('1,00') && !/undefined|NaN/.test(mm.text + mm.html), 'Mail im Fake-SMTP: Link, Code, Rabatt, Aktion, Zustimmung, Haltefrist, Mindestbetrag, /mitmachen, Werbung', mm?.text?.slice(0, 900));
   check(!!empfVon(mia.id).partner.mailAt, 'partner.mailAt gesetzt');
   r = await pruef('mia-10');
-  check(r.json?.gueltig === true && r.json.code === 'MIA10' && r.json.alias === 'Mia Partnerin' && r.json.rabatt === 10 && r.json.mitAktion === false, 'Prüfroute: MIA10 gültig mit Rabatt (sofort aktiv, ohne Zustimmung)', r.json);
+  check(r.json?.gueltig === true && r.json.code === 'MIA10' && r.json.alias === '' && r.json.rabatt === 10 && r.json.mitAktion === false,
+    'Prüfroute: MIA10 gültig mit Rabatt (sofort aktiv, ohne Zustimmung) — Anzeigename erst nach der Zustimmung (bis dahin nur der Code)', r.json);
+  check(/Sobald du zugestimmt hast, sehen Bestellende in Warenkorb und Kasse „Empfohlen von Mia Partnerin“ – bis dahin nur deinen Code\./.test(mm?.text || ''), 'Mail: Anzeigename erst nach der Zustimmung', mm?.text?.slice(0, 1200));
   // Paul (nimmt teil, nur Galerie) — leer = behält seine Kennung als Code, Rabatt 0
   r = await freischalten({ userId: paul.id, mail: false });
   check(r.status === 200 && r.json.partner.code === paulKennung && r.json.mail === null && empfVon(paul.id).zustimmungAt && empfVon(paul.id).partner.rabatt === 0 && !empfVon(paul.id).codeEigen,
@@ -333,8 +359,8 @@ async function main() {
   const ip0 = neueIp();
   const q1 = await quote([item(1)], 'mia-10', { 'x-forwarded-for': ip0 });
   check(q1.json?.coupon?.code === 'MIA10' && q1.json.coupon.type === 'percent' && q1.json.coupon.value === 10 && q1.json.coupon.empfehlung === true && q1.json.coupon.off === 2.49 && q1.json.couponValid === true
-    && q1.json.couponError === null && q1.json.empfehlung?.alias === 'Mia Partnerin' && q1.json.empfehlung.rabatt === 10 && !q1.text.includes(mia.id) && !('userId' in (q1.json.empfehlung || {})),
-  'quote: Code „mia-10“ → Gutschein MIA10 −10 % (2,49 €), Zuordnung mit Anzeigename, nie die Konto-ID', q1.json);
+    && q1.json.couponError === null && q1.json.empfehlung?.alias === '' && q1.json.empfehlung.rabatt === 10 && !q1.text.includes(mia.id) && !q1.text.includes('Mia Partnerin') && !('userId' in (q1.json.empfehlung || {})),
+  'quote: Code „mia-10“ → Gutschein MIA10 −10 % (2,49 €), Zuordnung ohne Anzeigename (Zustimmung offen), nie die Konto-ID', q1.json);
   // Rundung wie ein normaler %-Gutschein (derselbe Zweig): 10 % und 12,5 % auf verschiedene Warenkörbe
   await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: lena.id, rabatt: 12.5 });
   const koerbe = [[item(1)], [item(2)], [item(3)], [item(1), item(2, { pattern: 'wellen' })], [item(1, { height: 210 })], [item(5, { pattern: 'lamellen' })], [item(1, { text: 'Hallo' }), item(3, { height: 120 })]];
@@ -467,6 +493,9 @@ async function main() {
   check(r.status === 400 && r.json?.feld === 'bedingungen', 'Zustimmen ohne Häkchen → 400', r.json);
   r = await als(mia)('POST', '/api/auth/empfehlung/zustimmen', { bedingungen: true });
   check(r.status === 200 && r.json.teilnahme.zustimmung.offen === false && empfVon(mia.id).bedingungenFassung === E.BEDINGUNGEN_FASSUNG && r.json.auszahlung.moeglich === true, 'Zustimmen: gespeichert mit Fassung, Auszahlung jetzt möglich', r.json?.auszahlung);
+  r = await pruef('MIA10');
+  const qz = await quote([item(1)], 'MIA10', { 'x-forwarded-for': neueIp() });
+  check(r.json?.alias === 'Mia Partnerin' && qz.json?.empfehlung?.alias === 'Mia Partnerin', 'nach der Zustimmung: Prüfroute und Kasse nennen den Anzeigenamen („Empfohlen von Mia Partnerin“)', { pruef: r.json, quote: qz.json?.empfehlung });
   r = await als(mia)('POST', '/api/auth/empfehlung/auszahlung', { art: 'guthaben' });
   check(r.status === 200 && r.json.auszahlung.offen === true, 'Auszahlung angefordert');
   check((await als(ute)('POST', '/api/auth/empfehlung/zustimmen', { bedingungen: true })).status === 409, 'Zustimmen ohne Teilnahme → 409');

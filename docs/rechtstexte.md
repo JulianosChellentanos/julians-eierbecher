@@ -260,6 +260,21 @@ Stand: 26.11.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
     - **Bremse gegen Code-Raten:** 60 ungültige Codes je IP/Stunde (dazu je IPv6-/48 und insgesamt). Hinter einem Mobilfunk-NAT teilen
       sich viele Handys eine IP – gültige Codes zählen nie, Gutscheine wirken weiter; bei Beschwerden Grenze in `server.js`
       (`EMPF_FEHL_IP_MAX`) anheben.
+    - **Freischaltung vor der Zustimmung:** Link und Code gelten ab der Freischaltung, die Person stimmt den Bedingungen erst im Konto
+      zu. Bis dahin gibt es keinen Vertrag nach den Teilnahmebedingungen. Darum: Schalte nur nach Absprache mit der Person frei
+      (so steht es in Datenschutz `#empfehlung`, /mitmachen § 2 und im Admin). Der Shop zeigt Bestellenden ihren Anzeigenamen erst
+      nach der Zustimmung („Empfohlen über den Code MIA10“ statt „Empfohlen von Mia“); Bestellungen über den Code ordnet er ihr
+      schon vorher zu (Provision vorgemerkt, Auszahlung erst nach der Zustimmung). Die Erklärung nennt dafür Art. 6 Abs. 1 lit. b DSGVO
+      (Maßnahme vor dem Vertrag, auf Absprache hin), hilfsweise lit. f, mit Widerspruch über „Teilnahme beenden“. Ob das so trägt –
+      besonders, wenn eine Person nie zustimmt (Provision verfällt nicht, wird aber nie ausgezahlt) –, bitte prüfen lassen. Vorsichtigere
+      Variante: Code erst nach der Zustimmung gelten lassen (Änderung in `server.js` `empfehlerVon`).
+    - **Eine Textfassung für beide Stellungen von „Empfehlungslink für alle“:** /mitmachen beschreibt beide Fälle in derselben Fassung
+      („… oder ohne Freischaltung, solange ich persönliche Links für alle Teilnehmenden freigebe“); der Schalter ändert nur den Hinweis
+      zum aktuellen Stand in § 1. So bleibt mit der gespeicherten Fassung klar, welchem Text jemand zugestimmt hat. Schaltest du
+      „Link für alle“ aus, verlieren Teilnehmende ohne Freischaltung ihren Link – nach § 10 vorher per Mail Bescheid sagen.
+    - **„Ich sage dir Bescheid“ (§ 9):** Beim Beenden einer Freischaltung schickt der Admin auf Wunsch (Haken, Vorgabe an) die Mail
+      „Dein Empfehlungslink gilt nicht mehr“, beim Code-Wechsel die Mail mit dem neuen Code und dem Satz, dass der alte nicht mehr
+      gilt. Ist der Versand aus (wie derzeit produktiv) oder der Haken weg, erinnert der Admin daran, selbst Bescheid zu sagen.
 - **Datenschutz – Empfehlungsprogramm und Galerie** (Abschnitte `#empfehlung`, `#galerie`, dazu „Speicherung in deinem Browser“,
   Speicherdauer, Empfänger): Teilnahmedaten am Konto (solange das Konto besteht), Zuordnung und Provision an der Bestellung (so lange
   wie die Bestellung; nach dem Löschen des Kontos nur mit interner Kennung und Code, ggf. mit Sperrvermerk; Kontoinhaber und

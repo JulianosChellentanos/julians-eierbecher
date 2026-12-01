@@ -1765,8 +1765,9 @@ function renderCustomers() {
  */
 function kundeEmpfHTML(c) {
   const e = c.empf;
-  const badge = e?.partner ? ' <span class="badge ga-frei" title="Persönlicher Link und Code (Admin → Empfehlungen)">🤝 Partner</span>'
-    : e?.gesperrt ? ' <span class="badge wr-nicht" title="Empfehlungsprogramm: gesperrt">🤝 gesperrt</span>'
+  // gesperrt zuerst: eine gesperrte Partnerin hat keinen gültigen Link/Code (erst entsperren, Admin → Empfehlungen)
+  const badge = e?.gesperrt ? ` <span class="badge wr-nicht" title="Empfehlungsprogramm: gesperrt${e.partner ? ' – freigeschaltet, Link und Code gelten bis zum Entsperren nicht' : ''}">🤝 gesperrt</span>`
+    : e?.partner ? ' <span class="badge ga-frei" title="Persönlicher Link und Code (Admin → Empfehlungen)">🤝 Partner</span>'
       : e?.aktiv ? ' <span class="badge" title="Empfehlungsprogramm: Provision auf eigene Galerie-Entwürfe, kein persönlicher Link">🤝 nimmt teil</span>' : '';
   if (!istInhaber() || typeof empfPartnerOeffnen !== 'function' || e?.gesperrt) return badge;
   if (e?.partner) return `${badge} <button class="ghost mini" data-empf-frei="${esc(c.id)}" title="Code, Rabatt, Satz ändern">Ändern</button>`;

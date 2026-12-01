@@ -7,12 +7,16 @@
 //     ovju-empfehlung = { code, alias, at, geprueft?, vorlaeufig?, rabatt?, mitAktion?, quelle?: 'link'|'code', rabattWeg? }, höchstens
 //     30 Tage; ein später geöffneter anderer Code ersetzt ihn), danach verschwindet ?ref aus der Adresse (history.replaceState).
 //     Antwortet der Server nicht (Bremse, Netz), wird der Code vorläufig gemerkt — die Kasse prüft ihn ohnehin. Einen gemerkten Code prüft
-//     der Browser höchstens einmal am Tag nach — einen Eintrag von vor den Partner-Codes (ohne rabatt) einmal sofort. Keine Klickzählung.
+//     der Browser beim Laden höchstens einmal am Tag nach — einen Eintrag von vor den Partner-Codes (ohne rabatt) einmal sofort — und
+//     beim Öffnen von Warenkorb bzw. Kasse, wenn die letzte Prüfung länger als 10 Minuten her ist (kein Rabattversprechen für einen
+//     Code, der inzwischen geändert, beendet oder gesperrt ist). Keine Klickzählung.
 //   • Kasse (js/cart.js): empfehlungRabattCode() → Code mit Rabatt, den die Kasse ins leere Gutscheinfeld setzt (nicht, wenn ihn die
 //     Person entfernt hat: rabattEntfernt); ein im Gutscheinfeld getippter Partner-Code wird über empfehlungAusCode() gemerkt (quelle
 //     'code', ersetzt einen anderen gemerkten Code). cart.js meldet Gutschein-Wechsel per Ereignis ovju:gutschein { code, partner };
 //     „entfernen“ an „Empfohlen von …“ meldet ovju:empfehlung-weg (die Kasse nimmt einen Partner-Gutschein dann mit heraus).
-//   • „Empfohlen von <Anzeigename>“ mit „entfernen“ in Warenkorb (#cart-empfehlung) und Kasse (#co-empfehlung) — je nach Rabatt
+//   • „Empfohlen von <Anzeigename>“ mit „entfernen“ in Warenkorb (#cart-empfehlung) und Kasse (#co-empfehlung) — je nach Rabatt und
+//     danach, ob eine laufende Aktion den Warenkorb schon günstiger macht (cart.js meldet das über empfehlungAktionImKorb). Ohne
+//     Anzeigenamen (die Person hat den Teilnahmebedingungen noch nicht zugestimmt — der Server nennt ihn dann nicht) steht nur der Code.
 //   • empfehlungFuerKasse() → Code für /api/checkout (cart.js kassenDaten → empfehlung), empfehlungQuelleFuerKasse() → 'code', wenn er
 //     getippt war; der Server prüft ihn erneut
 //   • Abschnitt „Mit formsam Geld verdienen“ auf der Startseite (#geld-verdienen, nur bei laufendem Programm, Sätze aus /api/pricing;
@@ -31,7 +35,8 @@ import { showToast } from './mobile.js';
 
 const LS_KEY = 'ovju-empfehlung';
 const REF_TAGE = 30;
-const NACHPRUEFEN_MS = 864e5;   // gemerkten Code höchstens einmal am Tag beim Server nachprüfen (Bremse der Prüfroute schonen)
+const NACHPRUEFEN_MS = 864e5;   // gemerkten Code beim Laden höchstens einmal am Tag beim Server nachprüfen (Bremse der Prüfroute schonen)
+const NACHPRUEFEN_KORB_MS = 10 * 6e4;   // … beim Öffnen von Warenkorb/Kasse, wenn die letzte Prüfung länger als 10 Minuten her ist
 // Codes wie lib/empfehlung.js codeNorm: 4–20 Zeichen A–Z/0–9 (eigene Codes des Inhabers wie „MIA10“ und die zufälligen „7DY6VTW“)
 const CODE_RE = /^[A-Z0-9]{4,20}$/;
 const ZUFALL_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{7}$/;   // Zufallscode (lib/empfehlung.js CODE_ZEICHEN, 7 Zeichen)
@@ -84,8 +89,9 @@ export function empfehlungRabattCode() {
 }
 /**
  * Partner-Code aus dem Gutscheinfeld der Kasse merken (vom Server bestätigt: /api/quote → empfehlung) — ersetzt einen anderen gemerkten
- * Code (zuletzt bewusst eingegeben). Derselbe Code wie der gemerkte behält dessen Herkunft (über den Link gekommen → 'link').
- * Getippt hebt ein früheres „entfernt“ auf.
+ * Code (zuletzt bewusst eingegeben). Derselbe Code wie der gemerkte behält dessen Herkunft: über den Link gekommen bleibt 'link', getippt
+ * bleibt 'code' — auch wenn die Kasse ihn später von selbst wieder einsetzt (quelle 'link' beim Auto-Einsetzen ändert das nicht; sonst
+ * nähme „entfernen“ die getippte Empfehlung nicht mehr mit). Getippt hebt ein früheres „entfernt“ auf.
  */
 export function empfehlungAusCode({ code, alias, rabatt, mitAktion, quelle = 'code' } = {}) {
   const c = codeNorm(code);
@@ -94,7 +100,7 @@ export function empfehlungAusCode({ code, alias, rabatt, mitAktion, quelle = 'co
   const jetzt = new Date().toISOString();
   const gleich = g && g.code === c;
   merken({ code: c, alias: String(alias || '').slice(0, 60), at: gleich ? g.at : jetzt, geprueft: jetzt, rabatt: rabattVon(rabatt), mitAktion: mitAktion === true,
-    quelle: gleich && g.quelle === 'link' ? 'link' : (quelle === 'link' ? 'link' : 'code') });
+    quelle: gleich ? (g.quelle === 'code' ? 'code' : 'link') : (quelle === 'link' ? 'link' : 'code') });
 }
 /**
  * Die Person hat den Rabatt-Code in der Kasse entfernt („✕ entfernen“, Feld geleert, anderen Gutschein eingelöst): nicht wieder von selbst
@@ -170,7 +176,7 @@ async function codeUebernehmen(roh) {
     merken({ ...w, at: jetzt, geprueft: jetzt, quelle: 'link' });
     erfolg = true;
     // kurz (auf dem Handy ist der Hinweis einzeilig) — „entfernen“ und ein Rabatt stehen in Warenkorb und Kasse
-    ankunftHinweis(`🤝 Empfohlen von ${w.alias || 'einem Kunden'}`);
+    ankunftHinweis(w.alias ? `🤝 Empfohlen von ${w.alias}` : `🤝 Empfehlungscode ${codeLesbar(w.code)}`);
   } else if (!j) {
     // keine Antwort (Bremse hinter einer gemeinsamen Mobilfunk-IP, Netz weg): vorläufig merken — der nächste Seitenaufruf prüft
     // nach, und die Kasse prüft den Code beim Bestellen ohnehin selbst
@@ -205,17 +211,32 @@ async function start() {
     refAusAdresse();
     return codeUebernehmen(roh);
   }
-  const r = gemerkt();
-  if (!r) return;
-  const faellig = r.vorlaeufig || typeof r.rabatt !== 'number' || !(Date.now() - Date.parse(r.geprueft || '') < NACHPRUEFEN_MS);
-  if (!faellig) return;
-  const j = await pruefen(r.code);
-  if (!j) return;   // keine Antwort: bleibt wie gemerkt, nächster Versuch beim nächsten Aufruf
-  if (!j.gueltig) { merken(null); return; }
-  const { vorlaeufig, ...rest } = r;
-  const w = ausPruefung(j, r.code);
-  // höherer Rabatt als beim Merken: ein früheres „entfernt“ gilt für den alten Betrag — trotzdem nicht wieder von selbst einsetzen
-  merken({ ...rest, ...w, code: r.code, quelle: r.quelle === 'code' ? 'code' : 'link', geprueft: new Date().toISOString() });
+  return nachpruefen(NACHPRUEFEN_MS);
+}
+/**
+ * Gemerkten Code beim Server nachprüfen, wenn die letzte Prüfung länger als abstandMs her ist (vorläufig gemerkt bzw. ohne rabatt: immer)
+ * — ungültig (geändert, Freischaltung beendet, gesperrt, Programm aus) → vergessen; gültig → Anzeigename, Rabatt und Aktion aktualisiert.
+ * Keine Antwort: bleibt wie gemerkt. Läuft höchstens einmal gleichzeitig.
+ */
+let pruefLauf = null;
+function nachpruefen(abstandMs) {
+  if (pruefLauf) return pruefLauf;
+  const r = programmAn() ? gemerkt() : null;
+  if (!r) return Promise.resolve();
+  const faellig = r.vorlaeufig || typeof r.rabatt !== 'number' || !(Date.now() - Date.parse(r.geprueft || '') < abstandMs);
+  if (!faellig) return Promise.resolve();
+  pruefLauf = (async () => {
+    const j = await pruefen(r.code);
+    if (!j) return;   // keine Antwort: bleibt wie gemerkt, nächster Versuch beim nächsten Aufruf
+    const jetzt = gemerkt();
+    if (!jetzt || jetzt.code !== r.code) return;   // inzwischen ein anderer Code (Link geöffnet, in der Kasse getippt)
+    if (!j.gueltig) { merken(null); return; }
+    const { vorlaeufig, ...rest } = jetzt;
+    const w = ausPruefung(j, r.code);
+    // höherer Rabatt als beim Merken: ein früheres „entfernt“ gilt für den alten Betrag — trotzdem nicht wieder von selbst einsetzen
+    merken({ ...rest, ...w, code: r.code, quelle: jetzt.quelle === 'code' ? 'code' : 'link', geprueft: new Date().toISOString() });
+  })().finally(() => { pruefLauf = null; });
+  return pruefLauf;
 }
 
 // ---------------------------------------------------------------------------
@@ -226,10 +247,24 @@ window.addEventListener('ovju:gutschein', (e) => {
   partnerImFeld = e.detail?.partner && e.detail.code ? String(e.detail.code) : null;
   hinweiseZeigen();
 });
+let aktionImKorb = false;   // spart eine laufende Aktion im Warenkorb gerade etwas? (cart.js renderCart → empfehlungAktionImKorb)
+/**
+ * cart.js meldet nach jedem Zeichnen des Warenkorbs, ob eine laufende Aktion darin etwas spart — dann gibt es den Rabatt eines nicht
+ * kombinierbaren Partner-Codes nicht (wie der Server: computeTotals), und der Warenkorb sagt das gleich, statt ihn zu versprechen
+ */
+export function empfehlungAktionImKorb(spart) {
+  const neu = spart === true;
+  if (neu === aktionImKorb) return;
+  aktionImKorb = neu;
+  hinweiseZeigen();
+}
 function hinweiseZeigen() {
   const r = programmAn() ? gemerkt() : null;
   const weg = '<button type="button" class="linkbtn" data-empf-weg title="Empfehlung entfernen">entfernen</button>';
-  const wer = r?.vorlaeufig ? '🤝 Empfehlungslink gemerkt' : `🤝 Empfohlen von <b>${esc(r?.alias || 'einem Kunden')}</b>`;
+  // Ohne Anzeigenamen (Person hat noch nicht zugestimmt bzw. ältere Antwort) nur der Code — der steht dann schon vorn
+  const codeB = r ? `<b>${esc(codeLesbar(r.code))}</b>` : '';
+  const wer = r?.vorlaeufig ? '🤝 Empfehlungslink gemerkt' : r?.alias ? `🤝 Empfohlen von <b>${esc(r.alias)}</b>` : `🤝 Empfohlen über den Code ${codeB}`;
+  const mitCode = !!r && !r.vorlaeufig && !r.alias;   // Code steht schon in „wer“
   const rabatt = r && !r.vorlaeufig ? rabattVon(r.rabatt) : 0;
   const imFeld = !!r && !!partnerImFeld && partnerImFeld === r.code;
   for (const [el, kasse] of [[$('#cart-empfehlung'), false], [$('#co-empfehlung'), true]]) {
@@ -237,9 +272,12 @@ function hinweiseZeigen() {
     el.hidden = !r;
     if (!r) { el.innerHTML = ''; continue; }
     let text;
-    if (imFeld) text = `${wer} (Code <b>${esc(r.code)}</b>).`;   // der Code steht als Gutschein in der Kasse — der Preis ändert sich (Abzug oben)
+    if (imFeld) text = mitCode ? `${wer}.` : `${wer} (Code ${codeB}).`;   // der Code steht als Gutschein in der Kasse — der Preis ändert sich (Abzug oben)
     else if (rabatt > 0 && !r.rabattWeg && !kasse) {
-      text = `${wer} – mit dem Code <b>${esc(r.code)}</b> bekommst du in der Kasse ${esc(prozent(rabatt))} Rabatt auf deine Vasen${r.mitAktion ? '' : ' (nicht zusammen mit einer Aktion)'}.`;
+      const code = mitCode ? 'damit' : `mit dem Code ${codeB}`;
+      text = aktionImKorb && !r.mitAktion
+        ? `${wer} – den Rabatt ${mitCode ? 'über diesen Code' : `über den Code ${codeB}`} gibt es nicht zusammen mit der laufenden Aktion, die deinen Warenkorb schon günstiger macht.`
+        : `${wer} – ${code} bekommst du in der Kasse ${esc(prozent(rabatt))} Rabatt auf deine Vasen${r.mitAktion ? '' : ' (nicht zusammen mit einer Aktion)'}.`;
     } else text = `${wer} – am Preis ändert das nichts.`;
     el.innerHTML = `${text} ${weg}`;
   }
@@ -252,13 +290,16 @@ document.addEventListener('click', (e) => {
   if (mitCode) window.dispatchEvent(new CustomEvent('ovju:empfehlung-weg'));
   showToast(mitCode ? 'Empfehlung entfernt – der Code ist damit auch weg.' : 'Empfehlung entfernt.');
 });
-// Warenkorb und Kasse öffnen sich per showModal → beim Öffnen frisch zeigen (Programm und Ablauf können sich geändert haben)
+// Warenkorb und Kasse öffnen sich per showModal → beim Öffnen frisch zeigen (Programm und Ablauf können sich geändert haben) und den
+// gemerkten Code nachprüfen, wenn die letzte Prüfung länger als 10 Minuten her ist (geändert, beendet, gesperrt → kein Rabattversprechen)
 for (const id of ['cart-modal', 'checkout-modal', 'account-modal']) {
   const d = document.getElementById(id);
   if (!d) continue;
   new MutationObserver(() => {
     if (!d.open) return;
-    if (id === 'account-modal') kontoLaden(); else hinweiseZeigen();
+    if (id === 'account-modal') return kontoLaden();
+    hinweiseZeigen();
+    nachpruefen(NACHPRUEFEN_KORB_MS).catch(() => {});
   }).observe(d, { attributes: true, attributeFilter: ['open'] });
 }
 
@@ -279,7 +320,7 @@ async function kontoApi(pfad, body) {
   } catch { return { ok: false, error: 'Keine Verbindung zum Shop – bitte Internetverbindung prüfen.' }; }
 }
 /** Pausiertes Programm: den Abschnitt sieht nur, wer noch Provision hat oder Auszahlungen (verdiente Provisionen bleiben auszahlbar) */
-const hatGeld = (r) => !!r?.teilnahme && (r.auszahlungen?.length > 0 || ['vorgemerkt', 'wartet', 'verfuegbar', 'angefordert'].some((k) => Number(r.summen?.[k]) > 0));
+const hatGeld = (r) => !!r?.teilnahme && (r.auszahlungen?.length > 0 || geldOffen(r.summen));
 async function kontoLaden() {
   const box = $('#acc-empfehlung');
   if (!box) return;
@@ -340,26 +381,34 @@ function startHTML(r) {
       <button class="btn btn-primary" type="submit">Mitmachen</button>
     </form>`;
 }
+/** Provision offen (vorgemerkt, in der Haltefrist, auszahlbar oder angefordert)? */
+const geldOffen = (s) => ['vorgemerkt', 'wartet', 'verfuegbar', 'angefordert'].some((k) => Number(s?.[k]) > 0);
+/**
+ * Zustimmung nötig? Fehlt sie (Freischaltung durch den Inhaber), steht der Kasten oben — bei laufender Teilnahme immer, nach dem Ende
+ * nur, solange noch Provision offen ist (sonst gibt es nichts auszuzahlen; „Wieder mitmachen?“ fragt die Bedingungen ohnehin ab)
+ */
+const zustimmungNoetig = (r) => !!r?.teilnahme?.zustimmung?.offen && !r.teilnahme.gesperrt && (r.teilnahme.aktiv || geldOffen(r.summen));
 /**
  * Zustimmung zu den Teilnahmebedingungen (Häkchen „gelesen, mindestens 18“) — fehlt sie (Freischaltung durch den Inhaber), steht der
- * Kasten oben; auszahlen kann ich erst danach (der Server prüft das auch)
+ * Kasten oben; auszahlen kann ich erst danach (der Server prüft das auch). Bis dahin sehen Bestellende statt des Anzeigenamens nur den Code.
  */
 function zustimmungHTML(r) {
   const t = r.teilnahme, pr = r.programm;
-  if (!t?.zustimmung?.offen || t.gesperrt) return '';
+  if (!zustimmungNoetig(r)) return '';
   const einleitung = t.aktiv && t.linkOk && t.partner
     ? 'Ich habe dich als Partnerin bzw. Partner freigeschaltet – dein Link und dein Code gelten schon. Bevor ich dir etwas auszahlen kann, bestätige bitte einmal:'
     : 'Bevor ich dir etwas auszahlen kann, bestätige bitte einmal:';
+  const nurCode = t.aktiv && t.linkOk ? `<p class="tiny left">Bis dahin sehen Bestellende statt deines Anzeigenamens „${esc(t.alias)}“ nur deinen Code.</p>` : '';
   return `<form id="empf-zustimmung" class="empf-zustimmung" novalidate>
       <p class="tiny left"><b>${esc(einleitung)}</b></p>
       <label class="co-check"><input type="checkbox" id="empf-zu-bed" required><span>Ich habe die ${bedingungenLink(pr)} gelesen und bin mindestens 18 Jahre alt.</span></label>
-      <button class="btn btn-primary" type="submit">Zustimmen</button>
+      ${nurCode}<button class="btn btn-primary" type="submit">Zustimmen</button>
     </form>`;
 }
 function auszahlungHTML(r) {
   const s = r.summen, pr = r.programm, a = r.auszahlung || {};
   if (a.offen) return '<p class="tiny left">📨 Deine Auszahlung ist angefordert – ich melde mich, sobald sie erledigt ist.</p>';
-  if (a.zustimmungFehlt) {
+  if (a.zustimmungFehlt && zustimmungNoetig(r)) {   // der Kasten steht oben (nach dem Ende ohne offene Provision nicht: nichts auszuzahlen)
     const zuWenig = !(Number(s.verfuegbar) > 0) || Number(s.verfuegbar) + 0.005 < Number(pr.mindestAuszahlung);
     return `<p class="tiny left">Auszahlen kann ich, sobald du oben den Teilnahmebedingungen zugestimmt hast${zuWenig ? ` – ab ${euro(pr.mindestAuszahlung)} auszahlbarem Betrag` : ''}.</p>`;
   }
@@ -392,7 +441,7 @@ function kontoZeigen() {
   if (!box || !r) return;
   const pr = r.programm, t = r.teilnahme, s = r.summen;
   const auf = box.open;
-  const bestaetigen = t?.zustimmung?.offen && !t.gesperrt;
+  const bestaetigen = zustimmungNoetig(r);
   const kopf = `<summary>🤝 Empfehlen &amp; verdienen${bestaetigen ? ' <span class="empf-sum">· bitte bestätigen</span>' : s && s.verfuegbar > 0 ? ` <span class="empf-sum">· ${euro(s.verfuegbar)} auszahlbar</span>` : ''}</summary>`;
   let inhalt;
   if (!t) {
@@ -427,7 +476,7 @@ function kontoZeigen() {
       <div class="coupon-row empf-link"><input type="text" id="empf-link" readonly value="${esc(t.link)}" aria-label="Dein Empfehlungslink"><button type="button" class="btn btn-ghost" id="empf-copy">Kopieren</button><button type="button" class="btn btn-ghost" id="empf-share">Teilen</button></div>
       ${codeZeile}
       <p class="tiny left">${rabattText}</p>
-      <p class="tiny left">Du bekommst <b>${esc(prozent(t.satz))}</b> vom Preis der Vasen jeder Bestellung über deinen Link oder Code${rabatt > 0 ? ' (nach dem Rabatt)' : ''} und <b>${esc(prozent(t.satzGalerie))}</b> für jede bestellte Vase deiner Galerie-Entwürfe – jeweils ohne Versand. Der Teilen-Link deiner Entwürfe und deine Seite unter „Meine Entwürfe“ tragen deinen Code. Weil du für Empfehlungen Geld bekommst, ist das Werbung: Kennzeichne Beiträge bitte deutlich, zum Beispiel mit „Anzeige“ – mehr in den ${bedingungenLink(pr)}.</p>
+      <p class="tiny left">Du bekommst <b>${esc(prozent(t.satz))}</b> vom Preis der Vasen jeder Bestellung über deinen Link oder Code${rabatt > 0 ? ' (nach dem Rabatt)' : ''} und <b>${esc(prozent(t.satzGalerie))}</b> für jede bestellte Vase deiner Galerie-Entwürfe – jeweils ohne Versand. Reichst du Entwürfe in der Galerie ein, tragen auch ihr Teilen-Link und deine Seite unter „Meine Entwürfe“ deinen Code. Weil du für Empfehlungen Geld bekommst, ist das Werbung: Kennzeichne Beiträge bitte deutlich, zum Beispiel mit „Anzeige“ – mehr in den ${bedingungenLink(pr)}.</p>
       ${zahlenHTML(s, { link: true })}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}
       ${endeHTML(`Dein Link und dein Code gelten dann sofort nicht mehr${p ? ' – auch die Freischaltung endet' : ''}.`)}`;
   }
