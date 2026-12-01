@@ -124,13 +124,26 @@ export function setPreisRegel(p) {
   if (art === 'fest' && Number.isFinite(w) && w > 0 && Math.abs(w * 100 - Math.round(w * 100)) < 1e-6) return { art, wert: r2(w) };
   return { art: 'summe' };
 }
-/** Abzug für EIN Stück eines Sets: summe = Σ der berechneten Stückpreise seiner Vasen → € (≥ 0, ganze Cent) */
+/** Abzug für EIN Stück eines Sets: summe = Σ der berechneten Stückpreise seiner Vasen → € (≥ 0, ganze Cent). Ein fester Setpreis spart nie mehr
+ *  als ein Set-Rabatt von SET_PROZENT_MAX % (Tippfehler-Bremse wie bei Prozent: „4,00“ statt „40,00“ verkauft das Set nicht für 4 €) */
 export function setAbzug(regel, summe) {
   const r = setPreisRegel(regel), s = r2(Number(summe) || 0);
   if (!(s > 0)) return 0;
   if (r.art === 'prozent') return prozentAbzug(s, r.wert);
-  if (r.art === 'fest') return Math.max(0, r2(s - r.wert));
+  if (r.art === 'fest') return Math.min(Math.max(0, r2(s - r.wert)), prozentAbzug(s, SET_PROZENT_MAX));
   return 0;
+}
+/** Wird ein fester Setpreis durch die Obergrenze von SET_PROZENT_MAX % gebremst (Admin-Vorschau: „prüf den Festpreis“)? */
+export const setFestGedeckelt = (regel, summe) => {
+  const r = setPreisRegel(regel), s = r2(Number(summe) || 0);
+  return r.art === 'fest' && s > 0 && r2(s - r.wert) > prozentAbzug(s, SET_PROZENT_MAX);
+};
+/** Alle Reihenfolgen der Zahlen 0 … n−1, die gegebene (0, 1, 2, …) zuerst — höchstens SETS_MAX = 6 Sets, also ≤ 720 */
+function reihenfolgen(n) {
+  const out = [];
+  const lauf = (rest, weg) => { if (!rest.length) { out.push(weg); return; } rest.forEach((x, i) => lauf([...rest.slice(0, i), ...rest.slice(i + 1)], [...weg, x])); };
+  lauf(Array.from({ length: n }, (_, i) => i), []);
+  return out;
 }
 /**
  * Set-Rabatte eines Warenkorbs (auch, wenn die Vasen einzeln hineingelegt wurden).
@@ -139,43 +152,79 @@ export function setAbzug(regel, summe) {
  *   zeilen = [{ gid, qty, line }] je Warenkorb-Zeile — gid = Galerie-ID nur, wenn die Zeile unverändert dem Entwurf entspricht (gleiche
  *            Konfiguration samt Farbe, public/js/galerie-regel.js galerieSig), sonst null; line = Zeilenpreis nach Aktion und Mengenrabatt
  * Je Set: so viele Stück, wie vollständig im Warenkorb liegen — je Eintrag ein Stück aus einer Zeile mit dieser Galerie-ID (steht derselbe
- * Entwurf zweimal im Set, braucht ein Stück zwei davon). Ein Stück zählt nur für ein Set (in der Reihenfolge der Sets). Abzug je Stück:
- * setAbzug auf Σ der Stückpreise (line ÷ qty); er wird für Provision und Erstattung anteilig nach Stückpreis auf die Zeilen verteilt.
- * → { sets: [{ id, name, anzahl, off }], anteile: [€ je Zeile], namen: [[Set-Namen] je Zeile], summe }
+ * Entwurf zweimal im Set, braucht ein Stück zwei davon). Ein Stück zählt nur für ein Set. Teilen sich Sets Entwürfe (etwa ein Duo als Teil
+ * des Trios), gilt die Aufteilung, die insgesamt am meisten spart: jede Reihenfolge der betroffenen Sets wird durchgerechnet (höchstens
+ * 6 Sets → ≤ 720 kleine Läufe), bei Gleichstand die Reihenfolge des Admins — so ist der Warenkorb nie teurer als der Setpreis, den der
+ * Abschnitt „Sets“ für ein einzeln hineingelegtes Set nennt (setPreisVon). Stückpreise in ganzen Cent: line ÷ qty, der Rest der Cent auf
+ * die ersten Stücke (zusammen genau der Zeilenpreis — n feste Setpreise ergeben so genau n × Festpreis). Abzug je Stück: setAbzug auf Σ
+ * der Stückpreise; er wird für Provision und Erstattung anteilig nach Stückpreis auf die Zeilen verteilt.
+ * → { sets: [{ id, name, anzahl, off }] (Reihenfolge des Admins), anteile: [€ je Zeile], namen: [[Set-Namen] je Zeile], summe }
  */
 export function setRabatte(sets, zeilen) {
   const z = Array.isArray(zeilen) ? zeilen : [];
   const qty = z.map((x) => Math.max(0, Math.floor(Number(x?.qty) || 0)));
-  const rest = z.map((x, i) => (x?.gid ? qty[i] : 0));
-  const stueck = z.map((x, i) => (qty[i] > 0 ? Math.max(0, Number(x?.line) || 0) / qty[i] : 0));
-  const anteile = z.map(() => 0), namen = z.map(() => []);
-  const out = [];
-  for (const s of Array.isArray(sets) ? sets : []) {
-    const regel = setPreisRegel(s?.preis), ids = Array.isArray(s?.eintraege) ? s.eintraege : [];
-    if (regel.art === 'summe' || ids.length < 2) continue;
-    let anzahl = 0, off = 0;
-    for (let runde = 0; runde < 1000; runde++) {
-      const probe = [...rest], wahl = [];
-      for (const id of ids) {
-        const i = z.findIndex((x, k) => x?.gid === id && probe[k] > 0);
-        if (i < 0) break;
-        probe[i]--; wahl.push(i);
+  // Stückpreise je Zeile in Cent: Basis line·100 ÷ qty (abgerundet), der Rest je 1 Cent auf die ersten Stücke
+  const cent = z.map((x, i) => {
+    const c = Math.round(Math.max(0, Number(x?.line) || 0) * 100), q = qty[i];
+    if (!q) return [];
+    const basis = Math.floor(c / q), uebrig = c - basis * q;
+    return Array.from({ length: q }, (_, k) => basis + (k < uebrig ? 1 : 0));
+  });
+  // Zeilen je Galerie-ID (nur unveränderte Zeilen haben eine gid)
+  const zeilenVon = new Map();
+  z.forEach((x, i) => { if (x?.gid && qty[i] > 0) zeilenVon.set(x.gid, [...(zeilenVon.get(x.gid) || []), i]); });
+  const vorrat = (gid) => (zeilenVon.get(gid) || []).reduce((t, i) => t + qty[i], 0);
+  // Sets, die mindestens einmal vollständig im Warenkorb liegen und eine wirksame Regel haben (Admin-Reihenfolge, nr = Platz im Admin)
+  const kandidaten = (Array.isArray(sets) ? sets : []).map((s, nr) => ({ s, nr, regel: setPreisRegel(s?.preis), ids: Array.isArray(s?.eintraege) ? s.eintraege : [] }))
+    .filter(({ regel, ids }) => {
+      if (regel.art === 'summe' || ids.length < 2) return false;
+      const braucht = new Map();
+      for (const id of ids) braucht.set(id, (braucht.get(id) || 0) + 1);
+      return [...braucht].every(([id, n]) => vorrat(id) >= n);
+    });
+  /** Sets in der Reihenfolge reihe verteilen → { sets, anteile, namen, cent } */
+  const verteilen = (reihe) => {
+    const rest = [...qty], anteile = z.map(() => 0), namen = z.map(() => []), out = [];
+    let gesamt = 0;
+    for (const k of reihe) {
+      const { s, nr, regel, ids } = kandidaten[k];
+      let anzahl = 0, off = 0;
+      for (;;) {
+        const wahl = [];   // [Zeile, Stückpreis in Cent]
+        for (const id of ids) {
+          const i = (zeilenVon.get(id) || []).find((j) => rest[j] > 0);
+          if (i === undefined) break;
+          wahl.push([i, cent[i][qty[i] - rest[i]]]); rest[i]--;
+        }
+        const summeCent = wahl.reduce((t, [, c]) => t + c, 0);
+        const abzug = wahl.length === ids.length ? setAbzug(regel, summeCent / 100) : 0;
+        if (!(abzug > 0)) { for (const [i] of wahl) rest[i]++; break; }   // unvollständig bzw. wirkt nicht (Festpreis ≥ Summe): Vasen bleiben frei
+        const summe = summeCent / 100;
+        let verteilt = 0;
+        wahl.forEach(([i, c], j) => {
+          const a = j === wahl.length - 1 ? r2(abzug - verteilt) : r2(abzug * (c / 100) / summe);
+          verteilt = r2(verteilt + a); anteile[i] = r2(anteile[i] + a);
+          if (!namen[i].some((x) => x.nr === nr)) namen[i].push({ nr, name: s.name });
+        });
+        anzahl++; off = r2(off + abzug);
       }
-      if (wahl.length !== ids.length) break;
-      const summe = r2(wahl.reduce((t, i) => t + stueck[i], 0)), abzug = setAbzug(regel, summe);
-      if (!(abzug > 0)) break;   // wirkt nicht (Festpreis ≥ Summe): die Vasen bleiben frei für ein anderes Set
-      rest.splice(0, rest.length, ...probe);
-      let verteilt = 0;
-      wahl.forEach((i, j) => {
-        const a = j === wahl.length - 1 ? r2(abzug - verteilt) : r2(abzug * stueck[i] / summe);
-        verteilt = r2(verteilt + a); anteile[i] = r2(anteile[i] + a);
-        if (!namen[i].includes(s.name)) namen[i].push(s.name);
-      });
-      anzahl++; off = r2(off + abzug);
+      if (anzahl) { out.push({ nr, set: { id: s.id, name: s.name, anzahl, off } }); gesamt += Math.round(off * 100); }
     }
-    if (anzahl) out.push({ id: s.id, name: s.name, anzahl, off });
+    return { out, anteile, namen, gesamt };
+  };
+  // Teilen sich Sets keine Entwürfe, ist die Reihenfolge egal (ein Lauf); sonst alle Reihenfolgen, die günstigste gewinnt (bei Gleichstand die erste)
+  const ueberlapp = kandidaten.some((a, x) => kandidaten.some((b, y) => y > x && a.ids.some((id) => b.ids.includes(id))));
+  let best = null;
+  for (const reihe of ueberlapp ? reihenfolgen(kandidaten.length) : [kandidaten.map((_, k) => k)]) {
+    const v = verteilen(reihe);
+    if (!best || v.gesamt > best.gesamt) best = v;
   }
-  return { sets: out, anteile, namen, summe: r2(out.reduce((t, s) => t + s.off, 0)) };
+  const out = (best?.out || []).sort((a, b) => a.nr - b.nr).map((x) => x.set);
+  return {
+    sets: out, anteile: best ? best.anteile : z.map(() => 0),
+    namen: best ? best.namen.map((l) => l.sort((a, b) => a.nr - b.nr).map((x) => x.name)) : z.map(() => []),
+    summe: r2(out.reduce((t, s) => t + s.off, 0)),
+  };
 }
 /** Bezeichnung einer Set-Rabatt-Zeile (Warenkorb, Kasse, Rechnung, Mails, Admin): „Set-Rabatt „Trio““, ab zwei Stück „… (2×)“ */
 export const setRabattText = (s) => `Set-Rabatt „${String(s?.name || '').trim()}“${Number(s?.anzahl) > 1 ? ` (${Number(s.anzahl)}×)` : ''}`;

@@ -142,10 +142,14 @@ console.log('\n— Handy (bis 700 px): Beliebte Designs, Alle Entwürfe, Sets, G
     && /#entwuerfe \.ew-sort \.pattern-btn \{ flex: 0 0 auto; min-height: var\(--ss-ziel\); \}/.test(block) && /#entwuerfe \.ew-btns \{ flex-direction: column; align-items: stretch; \}/.test(block)
     && /#entwuerfe \.ew-herz::after \{ content: ''; position: absolute; inset: -4px; \}/.test(block) && !/ew-phone|IS_PHONE/.test(gal),
   'Alle Entwürfe am Handy: zwei Spalten statt der Wischreihe aus style.css (unter 360 px eine), Sortierung als Chips, Herz/Teilen mit 44-px-Treffer, Knöpfe untereinander; .ew-phone entfällt');
-  check(/\.ss-d-sets\.ss-d-offen \.ss-d-sets-bild \{ position: static; \}/.test(block) && /:is\(\.ss-d-sets-szene, \.ss-d-collage\) \{ aspect-ratio: 4 \/ 3; \}/.test(block)
+  // klebende Szene aus erst unter 1024 px (einspaltig, auch iPad hochkant) — nicht nur am Handy
+  const tablet = css.slice(css.indexOf('@media (max-width: 1023px) {'), css.indexOf('\n}\n', css.indexOf('@media (max-width: 1023px) {')));
+  check(/\.ss-d-sets\.ss-d-offen \.ss-d-sets-bild \{ position: static; \}/.test(tablet) && !/ss-d-offen \.ss-d-sets-bild \{ position: static/.test(block),
+    'Sets ab 1023 px einspaltig: aufgeklapptes Set ohne klebende Szene (verdeckte am iPad Setpreis und Knopf)', tablet);
+  check(/:is\(\.ss-d-sets-szene, \.ss-d-collage\) \{ aspect-ratio: 4 \/ 3; \}/.test(block)
     && /\.ss-d-mini \{ grid-row: 1 \/ span 3; width: 72px; height: 72px; \}/.test(block) && /\.ss-d-set-fuss \.ss-btn \{ width: 100%; \}/.test(block) && /\.ss-d-vorteile \{ grid-template-columns: minmax\(0, 1fr\);/.test(block)
     && /set\.label \? `<p class="ss-d-set-label">/.test(js) && /openAnfrage\(a\.anfrage\)/.test(js),
-  'Sets am Handy: Szene 4:3 oben (klebt nicht), Vorteile als Liste, Mini 72 px, Label nur wenn gesetzt, „Set in den Warenkorb“ über die volle Breite, Farbe auf Anfrage → Anfrage');
+  'Sets am Handy: Szene 4:3 oben, Vorteile als Liste, Mini 72 px, Label nur wenn gesetzt, „Set in den Warenkorb“ über die volle Breite, Farbe auf Anfrage → Anfrage');
   check(/#geld-verdienen #geld-steps \{ display: grid; grid-template-columns: minmax\(0, 1fr\);[^}]*background: none; border: 0; border-radius: 0; \}/.test(block) && /#geld-verdienen \.geld-fuss a \{ display: inline-block; padding-block: 12px; margin-block: -12px; \}/.test(block),
     'Geld verdienen am Handy: eine Spalte (überstimmt #geld-steps aus style.css), Links mit 44-px-Treffer');
   // FAQ-Ergänzung: die STL-Frage der früheren Handy-Seite steht jetzt in content.json (für /faq und die Suche)
@@ -181,41 +185,62 @@ console.log('\n— Entwürfe zum Nachbestellen eingeklappt (Julian: „nur ein p
   const vm = await import('node:vm');
   const el = (name) => { const cls = new Set(); const e = { name, hidden: false, inert: false, attrs: {}, textContent: '', classList: { toggle: (c, an) => (an ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) },
     setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; }, removeAttribute(k) { delete this.attrs[k]; } }; return e; };
-  const lauf = ({ spalten, n, gesamt, mehr = true, filter = null }) => {
+  // laden() wie in galerie.js: hängt die nächste Seite an (anzahl je Abruf) und zeichnet neu; netz: false → Abruf scheitert (nichts kommt dazu)
+  const lauf = async ({ spalten, n, gesamt, mehr = gesamt > n, filter = null, netz = true }) => {
     const grid = el('grid'), auf = el('auf'), text = el('text'), m = el('mehr'), fuss = el('fuss'), sek = { querySelector: () => fuss };
-    const karten = Array.from({ length: n }, (_, i) => { const k = el(`k${i}`); const bild = { focus: () => { ctx.fokus = i; } }; k.querySelector = () => bild; return k; });
+    const karte = (i) => { const k = el(`k${i}`); const bild = { focus: () => { ctx.fokus = i; } }; k.querySelector = () => bild; return k; };
+    const karten = Array.from({ length: n }, (_, i) => karte(i));
+    const abrufe = [];
     grid.closest = () => sek;
     auf.hidden = true; m.hidden = true;
     const $ = (s, r) => (s === '#ew-grid' ? grid : s === '#ew-auf' ? auf : s === '#ew-mehr' ? m : s === '.ew-auf-text' && r === auf ? text : null);
     const $$ = (s, r) => ((s === '.ew-card' && r === grid) || s === '#ew-grid .ew-card' ? karten : []);
     const ctx = { $, $$, liste: karten.map((_, i) => ({ id: `E${i}` })), gesamt, mehr, filterVon: filter, aufgeklappt: false, fokus: null,
-      getComputedStyle: () => ({ getPropertyValue: (k) => (k === '--ew-spalten' && spalten ? ` ${spalten}` : '') }) };
+      getComputedStyle: () => ({ getPropertyValue: (k) => (k === '--ew-spalten' && spalten ? ` ${spalten}` : '') }),
+      laden: async ({ anzahl = 12 } = {}) => {
+        abrufe.push(anzahl);
+        if (!netz) return;
+        const neu = Math.min(anzahl, ctx.gesamt - karten.length);
+        for (let i = 0; i < neu; i++) karten.push(karte(karten.length));
+        ctx.liste = karten.map((_, i) => ({ id: `E${i}` })); ctx.mehr = karten.length < ctx.gesamt;
+        ctx.klappe();
+      } };
     vm.createContext(ctx);
     vm.runInContext(`${quelle}; this.klappe = klappe; this.aufklappen = aufklappen;`, ctx);
     ctx.klappe();
     const stand = () => ({ ganz: karten.filter((k) => !k.hidden && !k.inert).length, vorschau: karten.filter((k) => k.inert && !k.hidden && k.classList.contains('ew-vorschau') && k.attrs['aria-hidden'] === 'true').length,
       versteckt: karten.filter((k) => k.hidden).length, auf: auf.hidden ? null : text.textContent, exp: auf.attrs['aria-expanded'], mehr: m.hidden ? null : m.textContent, zu: grid.classList.contains('ew-zu'), fuss: fuss.classList.contains('ew-fuss-zu'), fokus: ctx.fokus });
     const vorher = stand();
-    ctx.aufklappen();
-    return { vorher, nachher: stand() };
+    await ctx.aufklappen();
+    return { vorher, nachher: stand(), abrufe, disabled: auf.disabled, busy: auf.attrs['aria-busy'] };
   };
-  let r = lauf({ spalten: 2, n: 12, gesamt: 23 });
+  // „Alle 23 Entwürfe zeigen“ zeigt alle 23 (vorher nur die geladene Seite mit 12 und darunter „Mehr zeigen (11)“)
+  let r = await lauf({ spalten: 2, n: 12, gesamt: 23 });
   check(r.vorher.ganz === 4 && r.vorher.vorschau === 2 && r.vorher.versteckt === 6 && r.vorher.auf === 'Alle 23 Entwürfe zeigen' && r.vorher.exp === 'false' && r.vorher.mehr === null && r.vorher.zu && r.vorher.fuss,
     'Handy (2 Spalten, 23 Entwürfe): 4 Karten ganz, 2 angeschnitten (inert, aria-hidden), Rest verborgen, „Alle 23 Entwürfe zeigen“', r.vorher);
-  check(r.nachher.ganz === 12 && !r.nachher.vorschau && !r.nachher.versteckt && r.nachher.auf === null && r.nachher.exp === 'true' && r.nachher.mehr === 'Mehr zeigen (11)' && !r.nachher.zu && r.nachher.fokus === 4,
-    'aufgeklappt: alle 12 geladenen Karten, Fokus auf die erste neue (5.), danach „Mehr zeigen (11)“', r.nachher);
-  r = lauf({ spalten: 4, n: 9, gesamt: 9, mehr: false });
+  check(r.nachher.ganz === 23 && !r.nachher.vorschau && !r.nachher.versteckt && r.nachher.auf === null && r.nachher.exp === 'true' && r.nachher.mehr === null && !r.nachher.zu && r.nachher.fokus === 4
+    && r.abrufe.join() === '24' && r.disabled === false && r.busy === undefined,
+  'aufgeklappt: fehlende Seite nachgeladen (24 je Abruf), alle 23 Karten, Fokus auf die erste neue (5.), kein „Mehr zeigen“; Knopf wieder frei', r);
+  r = await lauf({ spalten: 2, n: 12, gesamt: 23, netz: false });
+  check(r.nachher.ganz === 12 && r.nachher.mehr === 'Mehr zeigen (11)' && r.abrufe.length === 1, 'Nachladen scheitert (Netz): aufgeklappt mit dem, was da ist, darunter „Mehr zeigen (11)“', r);
+  r = await lauf({ spalten: 4, n: 12, gesamt: 150 });
+  check(r.vorher.auf === 'Weitere Entwürfe zeigen' && r.nachher.ganz === 96 && r.nachher.mehr === 'Mehr zeigen (54)' && r.abrufe.length === 4,
+    'sehr große Galerie (150): „Weitere Entwürfe zeigen“, lädt bis 96 nach, danach „Mehr zeigen (54)“', r);
+  check(/if \(t\.hasAttribute\('data-ew-alle'\)\) \{ aufgeklappt = true; return filterSetzen\(null\); \}/.test(gal)
+    && /aufgeklappt = true;\n\s*klappe\(\);\n\s*detailOeffnen\(e\);/.test(gal.slice(gal.indexOf('async function ausAdresse()'))),
+  '„Alle Entwürfe zeigen“ (Ersteller-Seite) und ein geteilter Entwurf (/?entwurf=) klappen auf — die Karte steht nach dem Schließen im Raster');
+  r = await lauf({ spalten: 4, n: 9, gesamt: 9, mehr: false });
   check(r.vorher.ganz === 4 && r.vorher.vorschau === 4 && r.vorher.versteckt === 1 && r.vorher.auf === 'Alle 9 Entwürfe zeigen' && r.nachher.ganz === 9 && r.nachher.mehr === null,
     'Desktop (4 Spalten, 9 Entwürfe): eine Reihe ganz, eine angeschnitten; aufgeklappt alle 9, ohne „Mehr zeigen“', r);
-  r = lauf({ spalten: 3, n: 12, gesamt: 12, mehr: false });
+  r = await lauf({ spalten: 3, n: 12, gesamt: 12, mehr: false });
   check(r.vorher.ganz === 3 && r.vorher.vorschau === 3, 'Laptop (3 Spalten): eine Reihe (3) ganz', r.vorher);
-  r = lauf({ spalten: 1, n: 12, gesamt: 12, mehr: false });
+  r = await lauf({ spalten: 1, n: 12, gesamt: 12, mehr: false });
   check(r.vorher.ganz === 2 && r.vorher.vorschau === 1, 'unter 360 px (1 Spalte): zwei Karten ganz', r.vorher);
-  r = lauf({ spalten: 2, n: 4, gesamt: 4, mehr: false });
+  r = await lauf({ spalten: 2, n: 4, gesamt: 4, mehr: false });
   check(r.vorher.ganz === 4 && !r.vorher.vorschau && r.vorher.auf === null && !r.vorher.zu, 'nicht mehr Entwürfe als die erste Reihe: kein Ausklappen', r.vorher);
-  r = lauf({ spalten: 2, n: 12, gesamt: 15, filter: { kennung: 'ABCDEFGH' } });
+  r = await lauf({ spalten: 2, n: 12, gesamt: 15, filter: { kennung: 'ABCDEFGH' } });
   check(r.vorher.ganz === 12 && r.vorher.auf === null && r.vorher.mehr === 'Mehr zeigen (3)', 'Ersteller-Seite (/von/…, „Mehr von …“): alle Entwürfe der Person, wie bisher mit „Mehr zeigen“', r.vorher);
-  r = lauf({ spalten: 0, n: 12, gesamt: 23 });
+  r = await lauf({ spalten: 0, n: 12, gesamt: 23 });
   check(r.vorher.ganz === 12 && r.vorher.auf === null && r.vorher.mehr === 'Mehr zeigen (11)', 'ohne --ew-spalten (fremde Gestaltung): nichts eingeklappt', r.vorher);
 
   // Teilen-Symbol statt „↗“ (Julian: anderes Symbol; iOS-Teilen-Zeichen, die meisten kommen mit dem iPhone)

@@ -6,10 +6,12 @@
 //                                eine eigene, frische Shop-Instanz (DATA_DIR/ORDERS_DIR unter tmp-tests/, freier Port, Mail und PayPal aus)
 //                                — räumt danach auf. Exit 0 = alles bestanden.
 //
-// Geprüft: Preisregel (streng; ältere Daten → Summe; unlesbar beim Start → Summe statt aller Sets), Set-Rabatt nur für vollständige,
-// unveränderte Sets (auch einzeln hineingelegt), zwei Stück, derselbe Entwurf zweimal im Set, ein Stück zählt für ein Set, geänderte
-// Farbe/Form, ohne Galerie-ID, Entwurf nicht mehr freigegeben, fester Setpreis ≥ Summe (wirkt nicht), kaufmännische Rundung, Set +
-// %-Gutschein (am Warenwert nach Set-Rabatt), Set + fester Gutschein (Mindestbestellwert nach Set-Rabatt), Set + Aktion (vom Aktionspreis),
+// Geprüft: Preisregel (streng; ältere Daten → Summe; unlesbar beim Start → Summe statt aller Sets; „1.000“ abgelehnt; alter Admin-Tab ohne
+// preis behält die Regel), Set-Rabatt nur für vollständige, unveränderte Sets (auch einzeln hineingelegt), zwei Stück, derselbe Entwurf
+// zweimal im Set, ein Stück zählt für ein Set, überlappende Sets (die günstigste Aufteilung), Stückpreise in ganzen Cent (n × Festpreis
+// genau), Festpreis höchstens 50 % Rabatt, geänderte Farbe/Form, ohne Galerie-ID, Entwurf nicht mehr freigegeben, fester Setpreis ≥ Summe
+// (wirkt nicht), kaufmännische Rundung, Set + %-Gutschein (am Warenwert nach Set-Rabatt), Set + fester Gutschein (Mindestbestellwert vor dem
+// Set-Rabatt), Kassen-Tab von vor den Set-Preisen (kasseStand 2 → neu laden), Liste aus dem Warenkorb (galerieId bleibt), Set + Aktion (vom Aktionspreis),
 // Versandfreigrenze vor dem Set-Rabatt, Browser = Server (pricing.js mit /api/pricing ⇔ /api/quote; Warenkorb aus cart.js in einer VM;
 // Setpreis im Abschnitt „Sets“), Bestellung (sets, setRabatt, setOff je Zeile), Rechnung (HTML und PDF-Text), Bestätigungsmail, CSV,
 // Provision (Grundlage nach Set-Rabatt), Admin-Vorschau (/api/admin/set-vorschau), öffentliche Daten (/api/pricing, /api/startseite).
@@ -51,19 +53,28 @@ console.log('1) Preisregel prüfen (lib/startseite.js setsAus)');
   check(S.setsAus([basis])[0].preis.art === 'summe' && preis(null).art === 'summe', 'ältere Daten ohne preis → Summe der Entwürfe');
   check(JSON.stringify(preis({ art: 'summe', wert: 12 })) === '{"art":"summe"}', 'Summe: ein mitgeschickter Wert fällt weg');
   check(JSON.stringify(preis({ art: 'prozent', wert: 10 })) === '{"art":"prozent","wert":10}' && preis({ art: 'prozent', wert: '15' }).wert === 15, 'Set-Rabatt 10 % (auch als Text „15“)');
-  check(JSON.stringify(preis({ art: 'fest', wert: '79,00' })) === '{"art":"fest","wert":79}' && preis({ art: 'fest', wert: 49.9 }).wert === 49.9, 'fester Setpreis „79,00“ → 79, 49.9 → 49,90');
+  check(JSON.stringify(preis({ art: 'fest', wert: '79,00' })) === '{"art":"fest","wert":79}' && preis({ art: 'fest', wert: 49.9 }).wert === 49.9
+    && preis({ art: 'fest', wert: '1000,00 €' }).wert === 1000 && preis({ art: 'fest', wert: '12.50' }).wert === 12.5, 'fester Setpreis „79,00“ → 79, 49.9 → 49,90, „1000,00 €“, „12.50“ (Punkt vor den Cent)');
   const meld = (p) => fehlerVon(() => S.setsAus([{ ...basis, preis: p }]));
   for (const [p, muster] of [
     [{ art: 'prozent', wert: 0 }, /^Set 1 – Preis: Set-Rabatt als ganze Zahl von 1 bis 50 %\.$/],
     [{ art: 'prozent', wert: 51 }, /1 bis 50 %/], [{ art: 'prozent', wert: 7.5 }, /ganze Zahl/], [{ art: 'prozent' }, /ganze Zahl/],
     [{ art: 'fest', wert: 0 }, /größer als 0 €/], [{ art: 'fest', wert: -5 }, /größer als 0 €/], [{ art: 'fest', wert: 'abc' }, /größer als 0 €/],
     [{ art: 'fest', wert: 79.001 }, /ganzen Cent/], [{ art: 'fest', wert: 20000 }, /höchstens 10\.000 €/],
+    [{ art: 'fest', wert: '1.000' }, /^Set 1 – Preis: fester Setpreis ohne Tausenderpunkt \(z\. B\. 1000,00\)\.$/], [{ art: 'fest', wert: '1.000,00' }, /ohne Tausenderpunkt/],
+    [{ art: 'fest', wert: '79,001' }, /ganzen Cent/],
     [{ art: 'rabatt', wert: 10 }, /^Set 1 – Preis: Preis wählen \(Summe der Entwürfe, Set-Rabatt in %, Fester Setpreis in €\)\.$/], ['prozent', /Preis wählen/],
   ]) check(muster.test(meld(p)), `${JSON.stringify(p)} → „${meld(p)}“`);
   const warn = [];
   const st = S.startseiteLaden({ sets: [{ ...basis, preis: { art: 'prozent', wert: 99 } }, { ...basis, id: 'set002', name: 'Duo', preis: { art: 'fest', wert: 50 } }] }, (m) => warn.push(m));
   check(st.sets?.length === 2 && st.sets[0].preis.art === 'summe' && st.sets[1].preis.wert === 50 && warn.some((m) => /Set 1 – Preis: .*Summe der Entwürfe eingesetzt/.test(m)),
     'Start mit unlesbarer Preisregel: dieses Set → Summe (mit Meldung), die übrigen Sets bleiben', { sets: st.sets, warn });
+  // Admin-Tab von vor den Set-Preisen (sein Skript kennt preis nicht): gespeicherte Regel derselben Set-ID bleibt; ausdrücklich „summe“ setzt zurück
+  const vorher = S.startseiteAus({ sets: [{ ...basis, preis: { art: 'prozent', wert: 10 } }] }, S.startseiteVorgabe());
+  const alterTab = S.startseiteAus({ sets: [{ ...basis, name: 'Trio neu' }, { ...basis, id: 'set009', name: 'Neu' }] }, vorher);
+  check(alterTab.sets[0].preis.wert === 10 && alterTab.sets[0].name === 'Trio neu' && alterTab.sets[1].preis.art === 'summe'
+    && S.startseiteAus({ sets: [{ ...basis, preis: { art: 'summe' } }] }, vorher).sets[0].preis.art === 'summe',
+  'Speichern ohne Feld preis (alter Admin-Tab): Regel der Set-ID bleibt, neues Set → Summe, ausdrücklich „Summe“ setzt zurück', alterTab.sets);
   const daten = (id) => ({ id, titel: id });
   const sets = [{ ...basis, aktiv: true, preis: { art: 'prozent', wert: 10 } }, { ...basis, id: 'set002', name: 'Duo', aktiv: true, eintraege: ['AB34F6BB', 'ZAZ4D599', 'QQQQ2222'], preis: { art: 'fest', wert: 40 } }];
   const oe = S.setsOeffentlich(sets, { eintragVon: (id) => (id === 'QQQQ2222' ? null : daten(id)) });
@@ -96,12 +107,36 @@ console.log('2) Set-Rabatt rechnen (public/js/pricing.js setRabatte)');
     && P.setRabatte(trio({ art: 'fest', wert: 88.87 }), [Z('A', 1, 29.88), Z('B', 1, 26.11), Z('C', 1, 32.88)]).summe === 0
     && P.setRabatte(trio({ art: 'fest', wert: 79 }), [Z('A', 1, 29.88), Z('B', 1, 26.11), Z('C', 1, 32.88)]).summe === 9.87, 'fester Setpreis: 79 € → 9,87 € Rabatt; ≥ Summe (88,87/90 €) wirkt nicht');
   check(P.setRabatte([{ id: 'r', name: 'R', preis: { art: 'prozent', wert: 5 }, eintraege: ['A', 'B'] }], [Z('A', 1, 12.55), Z('B', 1, 12.55)]).summe === 1.26
-    && P.setRabatte([{ id: 'r', name: 'R', preis: { art: 'prozent', wert: 10 }, eintraege: ['A', 'B'] }], [Z('A', 2, 53.91), Z('B', 1, 10)]).summe === P.prozentAbzug(r2(26.955 + 10), 10),
-  'Rundung: 5 % von 25,10 € = 1,26 € (in ganzen Cent); Stückpreis mit halbem Cent (53,91 € ÷ 2) erst als Summe gerundet');
+    && P.setRabatte([{ id: 'r', name: 'R', preis: { art: 'prozent', wert: 10 }, eintraege: ['A', 'B'] }], [Z('A', 2, 53.91), Z('B', 1, 10)]).summe === P.prozentAbzug(26.96 + 10, 10),
+  'Rundung: 5 % von 25,10 € = 1,26 € (in ganzen Cent); Stückpreise in ganzen Cent (53,91 € ÷ 2 = 26,96 + 26,95 — das erste Stück trägt den Rest)');
+  // Stückpreise cent-genau: n feste Setpreise ergeben genau n × Festpreis (vorher ab dem 4. Set 1 Cent zu viel, line ÷ qty je Set gerundet)
+  const duo40 = [{ id: 'd', name: 'Duo', preis: { art: 'fest', wert: 40 }, eintraege: ['D', 'C'] }];
+  for (const [n, d, c] of [[4, 101.62, 79.0], [8, 203.25, 158.0], [7, 177.83, 138.25]]) {
+    const r = P.setRabatte(duo40, [Z('D', n, d), Z('C', n, c)]);
+    check(r.sets[0]?.anzahl === n && near(r2(d + c - r.summe), 40 * n) && near(r.anteile[0] + r.anteile[1], r.summe), `Duo fest 40 € × ${n} (Zeilen ${d} € + ${c} €): Vasen genau ${40 * n},00 €`, r);
+  }
+  // Fester Setpreis spart höchstens 50 % (Tippfehler-Bremse wie beim Set-Rabatt in %)
+  check(P.setAbzug({ art: 'fest', wert: 4 }, 53.12) === 26.56 && P.setAbzug({ art: 'fest', wert: 30 }, 53.12) === 23.12 && P.setFestGedeckelt({ art: 'fest', wert: 4 }, 53.12)
+    && !P.setFestGedeckelt({ art: 'fest', wert: 30 }, 53.12) && !P.setFestGedeckelt({ art: 'prozent', wert: 50 }, 53.12),
+  'fester Setpreis 4,00 € bei 53,12 € Summe → nur 50 % Rabatt (26,56 €), 30 € wirkt voll; setFestGedeckelt meldet die Bremse');
   const ueber = [{ id: 's1', name: 'Eins', preis: zehn, eintraege: ['A', 'B'] }, { id: 's2', name: 'Zwei', preis: zehn, eintraege: ['A', 'C'] }];
   r = P.setRabatte(ueber, [Z('A', 1, 20), Z('B', 1, 20), Z('C', 1, 20)]);
   const rb = P.setRabatte(ueber, [Z('A', 2, 40), Z('B', 1, 20), Z('C', 1, 20)]);
-  check(r.sets.map((x) => x.id).join() === 's1' && r.summe === 4 && rb.sets.map((x) => x.id).join() === 's1,s2' && rb.summe === 8, 'eine Vase zählt nur für ein Set (Reihenfolge der Sets); zwei Stück → beide Sets', [r.sets, rb.sets]);
+  check(r.sets.map((x) => x.id).join() === 's1' && r.summe === 4 && rb.sets.map((x) => x.id).join() === 's1,s2' && rb.summe === 8, 'eine Vase zählt nur für ein Set (bei Gleichstand die Reihenfolge im Admin); zwei Stück → beide Sets', [r.sets, rb.sets]);
+  // Überlappende Sets: die Aufteilung, die insgesamt am meisten spart — nicht das erste Set im Admin (Prüfer: Duo vor Paar, Column dazu → Duo statt Paar)
+  const geld1 = [{ id: 'duo', name: 'Duo', preis: { art: 'fest', wert: 40 }, eintraege: ['DROP', 'COL'] }, { id: 'paar', name: 'Paar', preis: { art: 'prozent', wert: 30 }, eintraege: ['TW', 'DROP'] }];
+  r = P.setRabatte(geld1, [Z('COL', 1, 24.9), Z('TW', 1, 29.88), Z('DROP', 1, 28.22)]);
+  check(r.sets.map((x) => x.id).join() === 'paar' && r.summe === 17.43 && r.namen[0].length === 0 && r.namen[2][0] === 'Paar', 'Column + Paar: Paar-Rabatt 17,43 € (nicht Duo 13,12 €), Column bleibt ohne Set', r);
+  const teil = [{ id: 'duo', name: 'Duo', preis: { art: 'fest', wert: 55 }, eintraege: ['A', 'B'] }, { id: 'trio', name: 'Trio', preis: zehn, eintraege: ['A', 'B', 'C'] }];
+  r = P.setRabatte(teil, [Z('A', 1, 29.88), Z('B', 1, 26.11), Z('C', 1, 32.88)]);
+  const pvT = P.setPreisVon({ id: 'trio', name: 'Trio', preis: zehn, eintraege: ['A', 'B', 'C'] }, [Z('A', 1, 29.88), Z('B', 1, 26.11), Z('C', 1, 32.88)]);
+  check(r.sets.map((x) => x.id).join() === 'trio' && r.summe === 8.89 && r2(88.87 - r.summe) <= pvT.setpreis, 'Duo (fest 55 €) vor Trio (10 %), Trio im Warenkorb: Trio-Rabatt 8,89 € — nie teurer als der beworbene Setpreis', r.sets);
+  r = P.setRabatte(teil, [Z('A', 2, 59.76), Z('B', 2, 52.22), Z('C', 1, 32.88)]);
+  check(r.sets.map((x) => `${x.id}:${x.anzahl}`).join() === 'duo:1,trio:1' && r.summe === r2(8.89 + 0.99), 'zwei A, zwei B und ein C: Duo und Trio je einmal (Ausgabe in Admin-Reihenfolge)', r.sets);
+  const sechs = Array.from({ length: 6 }, (_, k) => ({ id: `s${k}`, name: `S${k}`, preis: { art: 'prozent', wert: 10 + k }, eintraege: ['A', 'B', 'C', 'D'].slice(0, 2 + (k % 3)) }));
+  const t0 = Date.now();
+  r = P.setRabatte(sechs, ['A', 'B', 'C', 'D'].flatMap((g) => Array.from({ length: 5 }, () => Z(g, 50, 1000))));
+  check(r.summe > 0 && Date.now() - t0 < 2000, `schlimmster Fall (6 überlappende Sets, 20 Zeilen × 50 Stück): ${Date.now() - t0} ms`);
   r = P.setRabatte([{ id: 's1', name: 'Eins', preis: { art: 'fest', wert: 100 }, eintraege: ['A', 'B'] }, ueber[1]], [Z('A', 1, 20), Z('B', 1, 20), Z('C', 1, 20)]);
   check(r.sets.map((x) => x.id).join() === 's2', 'ein Set, dessen Festpreis nicht wirkt, belegt keine Vasen (das nächste Set gilt)', r.sets);
   check(P.setRabatte([{ id: 'x', name: 'X', preis: { art: 'summe' }, eintraege: ['A', 'B'] }], [Z('A', 1, 20), Z('B', 1, 20)]).summe === 0 && P.setAbzug({ art: 'fest', wert: 'x' }, 50) === 0
@@ -138,7 +173,8 @@ console.log('3) Provision und Erstattung nach Set-Rabatt (lib/empfehlung.js)');
 console.log('4) Quelltexte: Anzeige, Warenkorb, Admin, PayPal');
 {
   const sd = lies('public/js/ss-designs.js'), cj = lies('public/js/cart.js'), ad = lies('public/js/admin/startseite-sets.js'), sv = lies('server.js');
-  check(/\['Einzeln für dich gedruckt', 'Jedes Stück ein Unikat\.'\]/.test(sd) && !/Erst, wenn du bestellst/.test(sd), 'Sets-Vorteil: „Einzeln für dich gedruckt – Jedes Stück ein Unikat.“ statt „Erst, wenn du bestellst.“');
+  check(/\['Einzeln für dich gedruckt', 'Auf Bestellung, Schicht für Schicht\.'\]/.test(sd) && !/Erst, wenn du bestellst/.test(sd) && !/Unikat/.test(sd),
+    'Sets-Vorteil: „Einzeln für dich gedruckt – Auf Bestellung, Schicht für Schicht.“ (kein „Unikat“: Sets aus Galerie-Entwürfen sind baugleich)');
   const anzeige = sd.slice(sd.indexOf('function setZeilenPreisHTML'), sd.indexOf('function setZeileHTML'));
   check(/einzeln zusammen \$\{fmt\(preis\.einzeln\)\}/.test(anzeige) && /Du sparst \$\{fmt\(preis\.ersparnis\)\}/.test(anzeige) && /<span>Setpreis<\/span>/.test(anzeige)
     && !/<s\b|statt|%|reduziert/i.test(anzeige) && /setPreisVon\(set, zeilen\)/.test(sd),
@@ -178,7 +214,7 @@ const text = (html) => html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^
 const euroText = (v) => v.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 async function bestelle(items, couponCode = null) {
   const q = await quote(items, couponCode);
-  const co = await req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'vorkasse', couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 2, expectedTotal: q.total });
+  const co = await req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'vorkasse', couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: q.total });
   if (!co.json?.ok) return { fehler: co, quote: q };
   const { orderId, accessKey } = co.json;
   for (let i = 0; i < items.length; i++) await req('PUT', `/api/order/${orderId}/stl/${i}`, stl(), { 'x-order-key': accessKey });
@@ -255,8 +291,10 @@ try {
   check((await quote([I(A), I(B), I(C, 1, {}, true)])).setRabatt === 0, 'eine Vase ohne Galerie-ID (aus dem Konfigurator) → kein Set-Rabatt (wie Galerie-Provision)');
   check((await quote([I(A), I(B), { ...I(C), galerieId: D.id }])).setRabatt === 0, 'falsche Galerie-ID an einer Vase → kein Set-Rabatt');
   q = await quote([I(A, 2), I(B, 2), I(C, 2)]);
-  const off2 = r2(2 * P.prozentAbzug(r2(q.lines.reduce((s, l) => s + l.line / l.qty, 0)), 10));
-  check(q.sets?.[0]?.anzahl === 2 && near(q.setRabatt, off2) && q.lines.every((l) => l.off > 0), `zwei Sets (mit Mengenrabatt je Zeile): 2 × 10 % der Stückpreise = ${off2}`, q.sets);
+  // Stückpreise in ganzen Cent: erstes Stück je Zeile mit dem Rest-Cent, zweites ohne
+  const stueck = (l, k) => { const c = Math.round(l.line * 100), b = Math.floor(c / l.qty); return b + (k < c - b * l.qty ? 1 : 0); };
+  const off2 = r2([0, 1].reduce((t, k) => t + P.prozentAbzug(q.lines.reduce((s, l) => s + stueck(l, k), 0) / 100, 10), 0));
+  check(q.sets?.[0]?.anzahl === 2 && near(q.setRabatt, off2) && q.lines.every((l) => l.off > 0), `zwei Sets (mit Mengenrabatt je Zeile): je Set 10 % der Stückpreise (in ganzen Cent) = ${off2}`, q.sets);
   q = await quote([I(A, 3), I(B, 2), I(C, 2)]);
   check(q.sets?.[0]?.anzahl === 2, 'drei A, je zwei B und C → zwei Sets');
   q = await quote([I(F)]);
@@ -277,14 +315,65 @@ try {
   check(q.coupon?.off === P.prozentAbzug(r2(sub - off3), 10) && near(q.total, r2(sub - off3 - q.coupon.off + 4.9)), 'Set + 10-%-Gutschein: Gutschein am Warenwert nach Set-Rabatt (kombinierbar)', q);
   await setze({ coupons: [{ code: 'P10', type: 'percent', value: 10, minOrder: 0, active: true, mitAktion: false }, { code: 'G10', type: 'percent', value: 10, minOrder: 0, active: true, mitAktion: true },
     { code: 'F5', type: 'fixed', value: 5, minOrder: r2(sub - 1), active: true, mitAktion: false }] });
+  // Mindestbestellwert wie die Versandfreigrenze VOR dem Set-Rabatt (AGB § 14): Zwischensumme ≥ Mindestwert, Warenwert nach Set darunter → gilt
   q = await quote(trio, 'F5');
-  check(!q.coupon && q.couponError === `Gutschein „F5“ gilt erst ab einem Bestellwert von ${euroText(r2(sub - 1))} € (nach Set-Rabatt).`, 'fester Gutschein mit Mindestbestellwert: gemessen am Warenwert nach Set-Rabatt (mit Hinweis)', q.couponError);
+  check(q.coupon?.off === 5 && !q.couponError && q.setRabatt === off3 && near(q.total, r2(sub - off3 - 5 + 4.9)) && r2(sub - off3) < r2(sub - 1),
+    'fester Gutschein mit Mindestbestellwert zwischen Setpreis und Summe: gilt (gemessen an der Zwischensumme vor dem Set-Rabatt — ein Set verdrängt keinen Gutschein)', q);
+  await setze({ coupons: [{ code: 'P10', type: 'percent', value: 10, minOrder: 0, active: true, mitAktion: false }, { code: 'G10', type: 'percent', value: 10, minOrder: 0, active: true, mitAktion: true },
+    { code: 'F5', type: 'fixed', value: 5, minOrder: r2(sub + 1), active: true, mitAktion: false }] });
+  q = await quote(trio, 'F5');
+  check(!q.coupon && q.couponError === `Gutschein „F5“ gilt erst ab einem Bestellwert von ${euroText(r2(sub + 1))} €.`, 'Zwischensumme unter dem Mindestbestellwert → Meldung (ohne „nach Set-Rabatt“)', q.couponError);
   q = await quote([...trio, I(D)], 'F5');
   check(q.coupon?.off === 5 && q.setRabatt === off3, 'mit einer weiteren Vase über dem Mindestbestellwert: Set-Rabatt und 5 € Gutschein');
   await setze({ pricing: { ...pricing0, shipping: { flat: 4.9, freeFrom: r2(sub - 1) } } });
   q = await quote(trio);
   check(q.shipping === 0 && near(q.total, r2(sub - off3)), 'Versandfreigrenze vor dem Set-Rabatt: Zwischensumme ≥ Grenze → versandfrei, auch wenn der Setpreis darunter liegt', q);
   await setze({ pricing: pricing0 });
+
+  console.log('7b) Alter Kassen-Tab, Liste aus dem Warenkorb, Festpreis-Bremse, überlappende Sets');
+  // Kassen-Tab von vor den Set-Preisen (cart.js mit kasseStand 2) rechnet ohne Set-Rabatt → Bitte ums Neuladen statt einer 409-Schleife
+  const ohneSet = r2(sub + 4.9);
+  for (const [stand, muster] of [[2, /^Die Kasse ist nicht mehr aktuell – bitte lade die Seite neu/], [3, /^Der Preis hat sich gerade geändert: Gesamt jetzt/]]) {
+    const co = await req('POST', '/api/checkout', { customer: KUNDE, items: trio, payment: 'vorkasse', couponCode: null, beschaffenheit: true, mitSchluessel: true, kasseStand: stand, expectedTotal: ohneSet });
+    check(co.status === 409 && co.json?.code === 'preis' && muster.test(co.json.error || ''), `kasseStand ${stand}, Betrag ohne Set-Rabatt (${ohneSet}) → 409 „${(co.json?.error || '').slice(0, 50)}…“`, co.json);
+  }
+  // „Warenkorb als Liste speichern“ → „Alle in den Warenkorb“: Galerie-ID bleibt (nur für einen freigegebenen Entwurf mit demselben Code)
+  const li = await req('POST', '/api/list', { name: 'Trio-Liste', occasion: 'sonstiges', items: [...trio.map((it) => ({ code: it.code, qty: 1, galerieId: it.galerieId })), { code: D.code, qty: 1, galerieId: A.id }] });
+  const lItems = li.json?.list?.items || [];
+  check(li.status === 200 && lItems.length === 4 && lItems.slice(0, 3).every((it, i) => it.galerieId === trio[i].galerieId) && !('galerieId' in lItems[3]),
+    'Liste aus dem Warenkorb: galerieId je Position gespeichert (fremde Galerie-ID zu anderem Code fällt weg)', lItems.map((it) => [it.code, it.galerieId]));
+  const geladen = (await req('GET', `/api/list/${li.json?.code}`)).json?.list?.items || [];
+  const ausListe = geladen.slice(0, 3).map((it) => ({ product: it.config.product || 'vase', qty: it.qty, saucer: false, config: it.config, color: it.config.color, colorName: farbName(it.config.color), code: it.code, ...(it.galerieId ? { galerieId: it.galerieId } : {}) }));
+  q = await quote(ausListe);
+  check(q.setRabatt === off3 && q.sets?.[0]?.name === 'Trio', 'aus der Liste zurück in den Warenkorb (lists.js toCart mit galerieId): Set-Rabatt bleibt', q.sets);
+  const lj = lies('public/js/lists.js');
+  check(/const listenPosten = \(it\) => \(\{ code: it\.code, qty: it\.qty \|\| 1, \.\.\.\(it\.galerieId \? \{ galerieId: it\.galerieId \} : \{\}\) \}\);/.test(lj)
+    && /cartItems\.filter\(\(it\) => it\.code\)\.map\(listenPosten\)/.test(lj) && /\.\.\.\(it\.galerieId \? \{ galerieId: it\.galerieId \} : \{\}\),\s+\/\/ aus der Galerie gespeichert/.test(lj)
+    && (lj.match(/\.map\(listenPosten\)/g) || []).length === 4, 'lists.js: Galerie-ID beim Speichern, Ändern, Kopieren und zurück in den Warenkorb');
+  // Festpreis-Bremse am Server: „4,00“ statt „40,00“ → höchstens 50 % Set-Rabatt (Vorschau rot)
+  const duoSub = (await quote([I(D), I(Ee)])).subtotal;
+  check((await setze({ startseite: { sets: [SETS[0], { ...SETS[1], preis: { art: 'fest', wert: '4,00' } }, SETS[2]] } })).status === 200, 'fester Setpreis „4,00“ speichern (Tippfehler)');
+  q = await quote([I(D), I(Ee)]);
+  check(q.setRabatt === P.prozentAbzug(duoSub, 50) && near(q.total, r2(duoSub - q.setRabatt + 4.9)), `Duo fest 4,00 € bei ${duoSub} €: nur 50 % Set-Rabatt (${q.setRabatt})`, q);
+  r = await admin('POST', '/api/admin/set-vorschau', { eintraege: [D.id, Ee.id], preis: { art: 'fest', wert: '4,00' } });
+  check(r.json?.gedeckelt === 50 && r.json.ersparnis === q.setRabatt, 'Vorschau meldet die Bremse (gedeckelt: 50)', r.json);
+  r = await admin('POST', '/api/admin/set-vorschau', { eintraege: [D.id, Ee.id], preis: { art: 'fest', wert: r2(duoSub - 1) } });
+  check(r.json?.ok && !('gedeckelt' in r.json), 'Vorschau ohne Bremse bei einem üblichen Festpreis', r.json);
+  r = await setze({ startseite: { sets: [SETS[0], { ...SETS[1], preis: { art: 'fest', wert: '1.000' } }, SETS[2]] } });
+  check(r.status === 400 && r.json?.error === 'Set 2 – Preis: fester Setpreis ohne Tausenderpunkt (z. B. 1000,00).', 'fester Setpreis „1.000“ → 400 statt 1,00 €', r.json);
+  // Überlappende Sets am Server: Duo (fest) vor Trio mit denselben zwei Entwürfen — der Trio-Warenkorb bekommt den Trio-Rabatt
+  const abSumme = (await quote([I(A), I(B)])).subtotal;
+  check((await setze({ startseite: { sets: [{ ...SETS[1], eintraege: [A.id, B.id], preis: { art: 'fest', wert: r2(abSumme - 1) } }, SETS[0], SETS[2]] } })).status === 200, 'Duo (A+B, fest Summe − 1 €) vor Trio speichern');
+  q = await quote(trio);
+  check(q.sets?.map((s) => s.name).join() === 'Trio' && q.setRabatt === off3 && near(q.total, r2(sub - off3 + 4.9)),
+    'Duo (A+B) vor Trio (A+B+C, 10 %): Trio-Warenkorb → „Set-Rabatt „Trio““ wie beworben, nicht Duo', q.sets);
+  const qBeide = await quote([I(A), I(A), I(B), I(B), I(C)]);   // getrennte Zeilen: ohne Mengenrabatt (der senkte die Summe unter den Festpreis)
+  check(qBeide.sets?.map((s) => `${s.name}:${s.anzahl}`).join() === 'Duo:1,Trio:1', 'zwei A, zwei B, ein C: Duo und Trio je einmal (Admin-Reihenfolge)', qBeide.sets);
+  P.setPricing((await req('GET', '/api/pricing')).json);
+  const pr2 = P.getPricing(), lp2 = trio.map((it) => P.linePrice(it).line);
+  check(near(P.setRabatte(pr2.sets, trio.map((it, i) => ({ gid: it.galerieId, qty: 1, line: lp2[i] }))).summe, q.setRabatt), 'Browser (pricing.js mit /api/pricing) rechnet dieselbe Aufteilung');
+  await setze({ startseite: { sets: SETS } });
+  await setze({ startseite: { sets: [SETS[0], { ...SETS[1], preis: { art: 'fest', wert: r2(duoSumme - 7.5) } }, SETS[2]] } });
 
   console.log('8) Browser = Server (pricing.js, cart.js in einer VM, Abschnitt „Sets“)');
   P.setPricing((await req('GET', '/api/pricing')).json); P.setColors(farben);

@@ -973,14 +973,21 @@ function newListCode() {
   }
 }
 const LIST_OCCASIONS = ['hochzeit', 'geburtstag', 'taufe', 'weihnachten', 'firma', 'sonstiges'];
+/**
+ * Positionen einer Liste: { code, qty } je Design-Code (gleiche zusammengefasst), dazu galerieId, wenn die Position aus der Entwürfe-Galerie
+ * kam (Warenkorb als Liste gespeichert) — nur für einen freigegebenen Eintrag mit genau diesem Design-Code. Zurück im Warenkorb zählt sie so
+ * wieder für Set-Rabatt und Galerie-Provision (beim Bestellen prüft galerieZeile sie ohnehin noch einmal).
+ */
 function cleanListItems(items) {
   const out = [];
   for (const it of Array.isArray(items) ? items.slice(0, 60) : []) {
     const code = normalizeCode(it?.code);
     if (!designs[code]) continue;
     const qty = Math.max(1, Math.min(50, Math.round(+it.qty || 1)));
+    const gid = galerieIdAus(it?.galerieId);
+    const g = gid ? galerie.find((e) => e.id === gid && e.code === code && galerieSichtbar(e)) : null;
     const ex = out.find((o) => o.code === code);
-    if (ex) ex.qty = Math.min(50, ex.qty + qty); else out.push({ code, qty });
+    if (ex) { ex.qty = Math.min(50, ex.qty + qty); if (g && !ex.galerieId) ex.galerieId = g.id; } else out.push({ code, qty, ...(g ? { galerieId: g.id } : {}) });
   }
   return out;
 }
@@ -1221,10 +1228,10 @@ function erstellerKennungenNachholen() {
 }
 const galerieFuerAlle = (e, u = null, { mitRef = false } = {}) => galerieLib.galerieOeffentlich(e, { config: designs[e.code]?.config || null, viewerId: u?.id || null,
   geliked: !!u && (galerieLikes[e.id] || []).includes(u.id), ersteller: erstellerKennung(e.ownerUserId), ref: mitRef ? erstellerRef(e.ownerUserId) : null });
-/** Eintrag aus Sicht der Einreicherin (Konto): mit Status und Ablehnungsgrund, Teilen-Adresse nur freigegeben (relativ, der Browser setzt seine Adresse davor) */
+/** Eintrag aus Sicht der Einreicherin (Konto): mit Status und Grund (abgelehnt bzw. ausgeblendet), Teilen-Adresse nur freigegeben (relativ, der Browser setzt seine Adresse davor) */
 const galerieMein = (e) => ({
   id: e.id, code: e.code, titel: e.titel, beschreibung: e.beschreibung, alias: e.alias, status: e.status, statusText: galerieLib.STATUS_LABEL[e.status] || e.status,
-  ablehnGrund: e.status === 'abgelehnt' ? e.ablehnGrund : '', likes: e.likes, bestellt: e.bestellt, bild: galerieLib.galerieBild(e), createdAt: e.createdAt,
+  ablehnGrund: e.status === 'abgelehnt' || e.status === 'versteckt' ? e.ablehnGrund : '', likes: e.likes, bestellt: e.bestellt, bild: galerieLib.galerieBild(e), createdAt: e.createdAt,
   freigegebenAt: e.freigegebenAt, teilenUrl: e.status === 'frei' ? `/e/${e.id}` : null,
 });
 /** Bilder, die der Admin für einen Eintrag wählen kann: Formenkarten/Kampagnenbilder (700-px-Fassungen) und Fotos der Foto-Galerie */
@@ -1333,7 +1340,7 @@ async function galerieMailAdmin(e, u) {
   const m = adminGalerieEintrag({ eintrag: e, konto: { name: u.name, email: u.email }, settings, baseUrl: baseUrlFor(settings), gravur: gravurSichtbar(designs[e.code]?.config?.text).trim() });
   await mailer.queue({ to: admins, replyTo: antwortAn(u.email), subject: m.subject, text: m.text, html: m.html, kind: 'admin-galerie', ref: e.id });
 }
-/** Freigabe/Ablehnung → kurze Mail an die Konto-Adresse der Einreicherin (gelöschtes Konto: keine) */
+/** Freigabe bzw. Einschränkung (abgelehnt | versteckt | entfernt, mit Grund — Art. 17 DSA) → Mail an die Konto-Adresse der Einreicherin (gelöschtes Konto: keine) */
 async function galerieMailEntscheidung(e, ergebnis) {
   const u = e.ownerUserId && users.find((x) => x.id === e.ownerUserId);
   if (!u || !isEmail(u.email)) return;
@@ -1546,7 +1553,16 @@ async function galerieRoute(req, res, p, url) {
         e.status = 'abgelehnt'; e.ablehnGrund = g.text; e.hervorgehoben = false;
         break;
       }
-      case 'verstecken': e.status = 'versteckt'; break;
+      case 'verstecken': {
+        // Kunden-Entwurf ausblenden: nur mit Grund — er geht per Mail an die Einreicherin (/mitmachen § 7, Art. 17 DSA) und steht im Konto
+        if (e.ownerUserId) {
+          const g = galerieLib.grundAus(b.grund, 'fürs Ausblenden');
+          if (g.error) return send(res, 400, { ok: false, feld: 'grund', error: g.error });
+          if (vorher !== 'versteckt') e.ablehnGrund = g.text;
+        }
+        e.status = 'versteckt';
+        break;
+      }
       case 'bearbeiten': {
         const w = await galerieAdminWerte(b, { mitAlias: !!e.ownerUserId });
         if (w.error) return send(res, 400, { ok: false, error: w.error });
@@ -1558,7 +1574,20 @@ async function galerieRoute(req, res, p, url) {
         if (e.label === '') delete e.label;
         break;
       }
-      case 'loeschen': galerieEntfernen(e.id); console.log(`🖼️  Galerie: Eintrag ${e.id} von ${adminName(req)} gelöscht`); return send(res, 200, { ok: true, geloescht: true });
+      case 'loeschen': {
+        // Kunden-Entwurf löschen: nur mit Grund, er geht per Mail an die Einreicherin (/mitmachen § 7, Art. 17 DSA) — eine noch wartende
+        // Einreichung bekommt die Ablehnungs-Mail, eine schon abgelehnte keine zweite Begründung (sie hat ihre schon)
+        let g = null;
+        if (e.ownerUserId && vorher !== 'abgelehnt') {
+          g = galerieLib.grundAus(b.grund, 'fürs Entfernen');
+          if (g.error) return send(res, 400, { ok: false, feld: 'grund', error: g.error });
+        }
+        galerieEntfernen(e.id);
+        console.log(`🖼️  Galerie: Eintrag ${e.id} von ${adminName(req)} gelöscht`);
+        send(res, 200, { ok: true, geloescht: true });
+        if (g) await galerieMailEntscheidung({ ...e, ablehnGrund: g.text }, vorher === 'wartet' ? 'abgelehnt' : 'entfernt').catch((err) => console.error(`Galerie-Mail ${e.id}:`, err?.message || err));
+        return;
+      }
       default: return send(res, 400, { ok: false, error: 'Unbekannte Aktion (freigeben | ablehnen | verstecken | bearbeiten | loeschen)' });
     }
     await saveGalerie();
@@ -1572,6 +1601,9 @@ async function galerieRoute(req, res, p, url) {
       await galerieMailEntscheidung(e, 'frei').catch((err) => console.error(`Galerie-Mail ${e.id}:`, err?.message || err));
     }
     if (b.aktion === 'ablehnen' && vorher !== 'abgelehnt') await galerieMailEntscheidung(e, 'abgelehnt').catch((err) => console.error(`Galerie-Mail ${e.id}:`, err?.message || err));
+    // Ausblenden eines freigegebenen Kunden-Entwurfs: Begründung per Mail (Art. 17 DSA) — nur beim Wechsel von „frei“ (eine wartende
+    // Einreichung, die nie öffentlich war, versteckt der Admin ohne Mail; sie erscheint im Konto als „versteckt“ mit Grund)
+    if (b.aktion === 'verstecken' && vorher === 'frei' && e.ownerUserId) await galerieMailEntscheidung(e, 'versteckt').catch((err) => console.error(`Galerie-Mail ${e.id}:`, err?.message || err));
     return;
   }
   if (p === '/api/admin/galerie-neu') {
@@ -2716,8 +2748,9 @@ const setsFuerPreise = () => startseiteLib.setsMitPreis(settings.startseite?.set
  * einem freigegebenen Entwurf entsprechen (galerieZeile), auch wenn die Vasen einzeln hineingelegt wurden; Abzug je Stück vom Stückpreis
  * nach Aktion und Mengenrabatt (pricing.js setRabatte — dieselbe Rechnung wie Warenkorb und Abschnitt „Sets“). sets = [{ id, name, anzahl,
  * off }], setRabatt = Σ, lines[].setOff = Anteil der Zeile (Grundlage für Provision und Erstattung). Kein Gutschein: gilt immer zusätzlich.
- * Reihenfolge: Zwischensumme (subtotal) → Set-Rabatte → Warenwert (subtotal − setRabatt) → Gutschein (Mindestbestellwert, Prozent und
- * Höchstbetrag am Warenwert) → Versand → Gesamt. setListe (nur Admin-Vorschau) ersetzt die Sets aus den Einstellungen.
+ * Reihenfolge: Zwischensumme (subtotal) → Set-Rabatte → Warenwert (subtotal − setRabatt) → Gutschein (Prozent und Höchstbetrag am
+ * Warenwert; der Mindestbestellwert wie die Versandfreigrenze an der Zwischensumme vor dem Set-Rabatt) → Versand → Gesamt. setListe (nur
+ * Admin-Vorschau) ersetzt die Sets aus den Einstellungen.
  * Versand (AGB § 6): frei, wenn der Warenwert nach Aktion und Mengenrabatt (subtotal) die Freigrenze erreicht — gemessen VOR
  * Set-Rabatt, Gutschein und Guthaben, damit ein Set oder Gutschein eine Bestellung nie teurer macht. Ein Rabatt-Gutschein mindert nur den
  * Warenwert (off ≤ Warenwert); ein Guthaben ist ein Zahlungsmittel und deckt auch den Versand (off ≤ Warenwert + shipping).
@@ -2790,7 +2823,8 @@ function computeTotals(items, couponCode, { email = null, accountId = null, selb
     // den Code fest eingelöst oder gerade in der Kasse einer anderen Kundin reserviert haben — couponEinloesungen; email = Kasse)
     if (c && !isGuthaben(c) && c.gueltigBis && heuteBerlin() > c.gueltigBis) couponError = `Gutschein „${c.code}“ ist abgelaufen (gültig bis ${dateDE(`${c.gueltigBis}T12:00:00Z`)}).`;
     else if (c && !isGuthaben(c) && c.maxEinloesungen > 0 && couponEinloesungen(c, { email }) >= c.maxEinloesungen) couponError = `Gutschein „${c.code}“ ist bereits vergeben – er war ${c.maxEinloesungen === 1 ? 'nur einmal' : `nur ${c.maxEinloesungen}-mal`} einlösbar.`;
-    else if (c && !isGuthaben(c) && warenwert < (c.minOrder || 0)) couponError = `Gutschein „${c.code}“ gilt erst ab einem Bestellwert von ${money(c.minOrder)}${setRabatt > 0 ? ' (nach Set-Rabatt)' : ''}.`;
+    // Mindestbestellwert wie die Versandfreigrenze an der Zwischensumme VOR dem Set-Rabatt (AGB § 14): ein Set verdrängt nie einen Gutschein
+    else if (c && !isGuthaben(c) && subtotal < (c.minOrder || 0)) couponError = `Gutschein „${c.code}“ gilt erst ab einem Bestellwert von ${money(c.minOrder)}.`;
     else if (c) {
       // Guthaben-Gutschein (Gutschrift): höchstens der noch offene Restwert
       const rest = isGuthaben(c) ? couponRest(c, { email }) : null;
@@ -4863,9 +4897,9 @@ function pruefeKasse(data, { garantie = null, accountId = null, bremseIp = null 
     return { status: 409, code: 'preis', total: totals.total, customer, error: 'Die Kasse ist nicht mehr aktuell – bitte lade die Seite neu und prüf den Betrag.' };
   }
   if (Math.abs(exp - totals.total) > 0.005) {
-    // Kassen-Tab von vor der Versandregel „Freigrenze vor Gutschein/Guthaben“ (cart.js ohne kasseStand 2) rechnet den Versand anders
-    // und käme mit „Preise neu laden“ nicht weiter — er muss die Seite neu laden
-    const veraltet = !(Number(data.kasseStand) >= 2);
+    // Kassen-Tab von vor der Versandregel „Freigrenze vor Gutschein/Guthaben“ (cart.js ohne kasseStand 2) bzw. von vor den Set-Preisen
+    // (ohne kasseStand 3: rechnet ohne Set-Rabatt) rechnet anders und käme mit „Preise neu laden“ nicht weiter — er muss die Seite neu laden
+    const veraltet = !(Number(data.kasseStand) >= 3);
     return { status: 409, code: 'preis', total: totals.total, customer, error: veraltet ? 'Die Kasse ist nicht mehr aktuell – bitte lade die Seite neu und prüf den Betrag.' : `Der Preis hat sich gerade geändert: Gesamt jetzt ${money(totals.total)}. Bitte prüf die Kasse und bestätige noch einmal.` };
   }
   // Lieferzeit der Bestellung (längste Position je nach Farbe) gegen die in der Kasse angezeigte (expectedLieferzeit, § 312d Abs. 1
@@ -7885,7 +7919,9 @@ async function anfrageBearbeiten(req, res) {
         items.push({ product: cfg.product || 'vase', qty: 1, saucer: false, color: cfg.color || null, config: cfg, galerieId: e.id });
       }
       const t = computeTotals(items, null, { partnerSuche: false, setListe: [{ id: 'vorschau', name: 'Vorschau', preis, eintraege: ids }] });
-      return send(res, 200, { ok: true, einzeln: t.subtotal, setpreis: Math.round((t.subtotal - t.setRabatt) * 100) / 100, ersparnis: t.setRabatt, aktion: t.aktion ? t.aktion.name : null });
+      // gedeckelt: fester Setpreis spart mehr als SET_PROZENT_MAX % — die Rechnung gibt nur so viel (Tippfehler-Bremse, pricing.js setAbzug)
+      return send(res, 200, { ok: true, einzeln: t.subtotal, setpreis: Math.round((t.subtotal - t.setRabatt) * 100) / 100, ersparnis: t.setRabatt, aktion: t.aktion ? t.aktion.name : null,
+        ...(preisRegel.setFestGedeckelt(preis, t.subtotal) ? { gedeckelt: preisRegel.SET_PROZENT_MAX } : {}) });
     }
     if (req.method === 'POST' && p === '/api/admin/settings') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });

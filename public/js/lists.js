@@ -206,7 +206,7 @@ function renderList(list) {
     syncItemsSoon(list);
   }));
   box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-    const items = list.items.filter((_, i) => i !== +b.dataset.del).map((it) => ({ code: it.code, qty: it.qty || 1 }));
+    const items = list.items.filter((_, i) => i !== +b.dataset.del).map(listenPosten);
     try { renderList(await updateList(list.code, { items })); } catch (e) { showToast(e.message); }
   }));
   box.querySelectorAll('[data-load]').forEach((b) => b.addEventListener('click', async () => {
@@ -222,6 +222,7 @@ function renderList(list) {
       config: it.config, code: it.code, color: it.config?.color || null,
       colorName: col ? (col.finish && col.finish !== 'matt' ? `${col.name} (${col.finish === 'metall' ? 'metallic' : 'glänzend'})` : col.name) : '',
       colorHex: col?.hex || '#cccccc', thumb: `/api/design/${it.code}/thumb`,
+      ...(it.galerieId ? { galerieId: it.galerieId } : {}),   // aus der Galerie gespeichert: zählt wieder für Set-Rabatt und Entwurf
     }, { qty: it.qty || 1, silent });
   };
   box.querySelectorAll('[data-cart]').forEach((b) => b.addEventListener('click', () => {
@@ -250,7 +251,7 @@ function renderList(list) {
   });
   $('#ls-copy')?.addEventListener('click', async () => {
     try {
-      const l = await createList({ name: list.name, occasion: list.occasion, items: list.items.map((it) => ({ code: it.code, qty: it.qty || 1 })) });
+      const l = await createList({ name: list.name, occasion: list.occasion, items: list.items.map(listenPosten) });
       renderList(l); showToast('📋 Kopie angelegt – jetzt deine Liste');
     } catch (err) { showToast(err.message); }
   });
@@ -264,7 +265,7 @@ let syncTimer = null;
 function syncItemsSoon(list) {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(async () => {
-    try { await updateList(list.code, { items: list.items.map((it) => ({ code: it.code, qty: it.qty || 1 })) }); }
+    try { await updateList(list.code, { items: list.items.map(listenPosten) }); }
     catch (e) { showToast(e.message); }
   }, 350);
 }
@@ -309,9 +310,13 @@ export async function addCurrentToListFlow() {
   }));
 }
 
+/** Position zum Speichern: Design-Code und Menge, dazu die Galerie-ID (Entwürfe-Galerie, Set) — sonst gingen Set-Rabatt und Galerie-Provision
+ *  beim Zurücklegen in den Warenkorb verloren; der Server behält sie nur für einen freigegebenen Entwurf mit diesem Code */
+const listenPosten = (it) => ({ code: it.code, qty: it.qty || 1, ...(it.galerieId ? { galerieId: it.galerieId } : {}) });
+
 /** Warenkorb als Liste speichern */
 export async function createListFromCart(cartItems) {
-  const items = cartItems.filter((it) => it.code).map((it) => ({ code: it.code, qty: it.qty }));
+  const items = cartItems.filter((it) => it.code).map(listenPosten);
   if (!items.length) throw new Error('Die Warenkorb-Designs haben noch keinen Code – bitte kurz warten.');
   const name = `Meine Auswahl ${new Date().toLocaleDateString('de-DE')}`;
   const l = await createList({ name, occasion: 'sonstiges', items });

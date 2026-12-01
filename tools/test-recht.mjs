@@ -201,8 +201,22 @@ const mitT = norm(text((await req('GET', '/mitmachen')).text));
 check(mitT.includes('Gravur in der Galerie: Eine Gravur wird mit dem Entwurf öffentlich gezeigt, und wer ihn bestellt, bekommt sie mit. Sie muss deshalb ein allgemeiner Text sein')
   && mitT.includes('keine Namen, Datumsangaben oder Kontaktangaben, keine Werbung und keine Botschaften an bestimmte Personen'), '/mitmachen § 7: Gravur in der Galerie nur als allgemeiner Text');
 check(mitT.includes('und entscheide frei, welche Entwürfe ich in der Galerie zeige. Ich kann jeden Entwurf ablehnen – auch wenn er nicht gegen diese Bedingungen verstößt')
-  && mitT.includes('Einen Anspruch darauf, dass ein Entwurf veröffentlicht wird oder veröffentlicht bleibt, gibt es nicht.') && mitT.includes('Lehne ich einen Entwurf ab, nenne ich dir per E-Mail einen kurzen Grund.')
-  && mitT.includes('aus den Gründen, aus denen ich einen Entwurf ablehnen kann. Ich sage dir dann kurz, warum'), '/mitmachen § 7: freie Auswahl, kein Anspruch (auch nicht aufs Bleiben), kurzer Grund (Art. 17 DSA)');
+  && mitT.includes('Einen Anspruch darauf, dass ein Entwurf veröffentlicht wird oder veröffentlicht bleibt, gibt es nicht.') && mitT.includes('Lehne ich einen Entwurf ab, nenne ich dir per E-Mail den Grund.')
+  && mitT.includes('aus den Gründen, aus denen ich einen Entwurf ablehnen kann. Ich nenne dir dann per E-Mail den Grund. Bist du mit einer Entscheidung nicht einverstanden, antworte auf diese E-Mail')
+  && !/kurzen Grund|kurz, warum|in der Regel per E-Mail/.test(mitT.slice(mitT.indexOf('§ 7 Galerie'), mitT.indexOf('§ 8 Steuern'))),
+  '/mitmachen § 7: freie Auswahl, kein Anspruch (auch nicht aufs Bleiben), Grund per E-Mail auch beim Ausblenden/Entfernen (Art. 17 DSA)');
+// Meldeweg (Art. 16 DSA) und Kontaktstelle (Art. 11/12 DSA)
+check(/Hältst du einen Entwurf in der Galerie für rechtswidrig, melde ihn mir über „Inhalt melden“ beim Entwurf oder per E-Mail an die Adresse im Impressum ?\. Ich bestätige dir den Eingang und sage dir, wie ich entschieden habe\./.test(mitT),
+  '/mitmachen § 7: Meldeweg für rechtswidrige Inhalte (Art. 16 DSA)');
+const impT = norm(text((await req('GET', '/impressum')).text));
+check(/Kontaktstelle nach dem Digital Services Act Zentrale Kontaktstelle für Behörden, die EU-Kommission und Nutzerinnen und Nutzer \(Art\. 11 und 12 der Verordnung \(EU\) 2022\/2065\): \S+@\S+ ?\. Du kannst mir auf Deutsch oder Englisch schreiben\./.test(impT)
+  && impT.includes('Rechtswidrige Inhalte in der Galerie meldest du über „Inhalt melden“'), 'Impressum: Kontaktstelle nach Art. 11/12 DSA mit Sprachen, Meldeweg', impT.slice(impT.indexOf('Kontaktstelle'), impT.indexOf('Kontaktstelle') + 300));
+const gj = readFileSync(path.join(ROOT, 'public/js/galerie.js'), 'utf8');
+check(/function meldenHTML\(e\)/.test(gj) && /\$\{meldenHTML\(e\)\}/.test(gj) && gj.includes('Ich bin in gutem Glauben davon überzeugt, dass meine Angaben richtig und vollständig sind.')
+  && /Mein Name:\\nMeine E-Mail-Adresse:/.test(gj) && /\$\{location\.origin\}\/e\/\$\{e\.id\}/.test(gj), 'Galerie-Detail: „Inhalt melden“ mit Adresse des Entwurfs, Begründung, Name, E-Mail, Erklärung in gutem Glauben (Art. 16 Abs. 2 DSA)');
+// Teilerstattung: Bezug nach Set-Rabatt und Gutschein (wie lib/empfehlung.js warenwertVon); Mindestbestellwert vor Set-Rabatten (AGB § 14)
+check(mitT.includes('mindert sich die Provision im Verhältnis des erstatteten Betrags zum Preis der Vasen (nach Set-Rabatt und Gutschein, ohne Versand).'), '/mitmachen § 4: Teilerstattung im Verhältnis zum Preis nach Set-Rabatt und Gutschein');
+check(agbT.includes('Ein Mindestbestellwert bezieht sich wie die Versandkostenfreiheit auf den Preis deiner Vasen vor Abzug von Set-Rabatten.'), 'AGB § 14: Mindestbestellwert vor Set-Rabatten (wie computeTotals)');
 const empfSet = (prozent, prozentGalerie) => norm(text(renderLegalPage('mitmachen', { settings: { ...settingsJetzt, empfehlung: { ...settingsJetzt.empfehlung, aktiv: true, prozent, prozentGalerie } }, baseUrl: 'https://shop.example.test' })));
 const m10 = empfSet(10, 10), m8 = empfSet(8, 12.5);
 check(mitT.includes('Derzeit sind es 10 % – für Bestellungen deiner Galerie-Entwürfe ebenso wie für Bestellungen über deinen persönlichen Link oder Code. Einen eigenen Satz kann ich mit dir vereinbaren; er gilt dann für beides.')
@@ -229,7 +243,7 @@ if (b.orderId) {
   check(re.includes('Danke für deine Bestellung! <span class="akzent">Ich drucke jedes Stück einzeln für dich</span> – Schicht für Schicht.') && !/erst, wenn du bestellst/.test(re), 'Rechnung: Dank positiv („Ich drucke jedes Stück einzeln für dich“)');
 }
 // Werbesatz positiv statt „Gedruckt wird erst, wenn du bestellst“ (Startseite, FAQ, Kasse, Fuß); AGB § 7 behält ihn als Begründung der Lieferzeit
-check(!/erst,? wenn du bestellst/i.test(idx + JSON.stringify(content)) && norm(idx).includes('Ich drucke deine Vase einzeln für dich, damit jedes Stück ein Unikat wird.')
+check(!/erst,? wenn du bestellst/i.test(idx + JSON.stringify(content)) && norm(idx).includes('Ich drucke deine Vase einzeln für dich – genau nach deinem Design.') && !/jedes Stück ein\s*Unikat|damit jedes Stück/i.test(norm(idx))
   && content.hinweise.checkout.startsWith('Jedes Stück drucke ich einzeln für dich, Schicht für Schicht.'), 'Startseite und content.json: positiv formuliert (Hero, Story, FAQ, Kasse, Fuß)');
 check(agbT.includes('Gedruckt wird erst, wenn du bestellst. Die Lieferzeit beträgt'), 'AGB § 7: Satz zur Lieferzeit unverändert');
 

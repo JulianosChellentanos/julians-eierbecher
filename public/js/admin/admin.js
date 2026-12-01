@@ -1543,7 +1543,15 @@ let GALERIE = null;       // null = nicht geladen
 let GA_BILDER = [];       // wählbare Bilder (Formenkarten, Fotos der Foto-Galerie)
 let GA_ERR = '';
 let GA_FILTER = 'wartet';
-let GA_OFFEN = { id: '', was: '' };   // geöffnetes Formular: was = 'ablehnen' | 'bearbeiten'
+let GA_OFFEN = { id: '', was: '' };   // geöffnetes Formular: was = 'ablehnen' | 'verstecken' | 'loeschen' | 'bearbeiten'
+// Einschränkung eines Kunden-Entwurfs nur mit Grund — er geht per Mail an die Einreicherin (/mitmachen § 7, Art. 17 DSA; Server prüft ebenso)
+const GA_GRUND = {
+  ablehnen: { knopf: '✖ Ablehnen und Mail senden', erfolg: 'abgelehnt' },
+  verstecken: { knopf: '🙈 Verstecken und Mail senden', erfolg: 'versteckt' },
+  loeschen: { knopf: '🗑 Endgültig löschen und Mail senden', erfolg: 'gelöscht', hinweis: 'Löschen ist endgültig: Herzen gehen verloren, Bestellungen bleiben. ' },
+};
+/** Braucht diese Aktion an diesem Eintrag einen Grund (Kunden-Entwurf; Löschen einer schon abgelehnten Einreichung nicht — sie hat ihren Grund) */
+const gaMitGrund = (e, akt) => !!e?.ownerUserId && (akt === 'ablehnen' || (akt === 'verstecken' && e.status !== 'versteckt') || (akt === 'loeschen' && e.status !== 'abgelehnt'));
 const GA_STATUS = { wartet: 'Wartet', frei: 'Freigegeben', versteckt: 'Versteckt', abgelehnt: 'Abgelehnt' };
 const gaWartet = () => (GALERIE || []).filter((e) => e.status === 'wartet').length;
 const gaCode = (c) => String(c || '').replace(/(.{3})(?=.)/g, '$1-');
@@ -1568,9 +1576,9 @@ function gaItemHTML(e) {
   const wer = !e.ownerUserId ? '<b>formsam-Entwurf</b>' : k?.geloescht ? `<b>${esc(e.alias || '')}</b> <span class="muted">(Konto gelöscht)</span>`
     : `<b>${esc(e.alias || '')}</b> <span class="muted">· Konto ${esc(k?.name || '')} · </span>${k?.email ? `<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>` : ''}${k && !k.bestaetigt ? ' <span class="muted">(unbestätigt)</span>' : ''}`;
   const offen = GA_OFFEN.id === e.id ? GA_OFFEN.was : '';
-  const formular = offen === 'ablehnen'
-    ? `<div class="ga-form"><label class="wide">Grund (geht per Mail an die Einreicherin) <input type="text" id="ga-grund-${id}" maxlength="300" placeholder="z. B. Titel enthält einen Markennamen"></label>
-        <div class="row"><button class="mini danger" data-ga-id="${id}" data-ga-akt="ablehnen-senden">✖ Ablehnen und Mail senden</button><button class="mini ghost" data-ga-id="${id}" data-ga-akt="zu">Abbrechen</button></div></div>`
+  const formular = GA_GRUND[offen]
+    ? `<div class="ga-form"><label class="wide">${esc(GA_GRUND[offen].hinweis || '')}Grund (geht mit Verweis auf /mitmachen § 7 per Mail an die Einreicherin – konkret, z. B. welcher Teil gegen welche Regel verstößt) <input type="text" id="ga-grund-${id}" maxlength="300" placeholder="z. B. Titel enthält einen Markennamen"></label>
+        <div class="row"><button class="mini danger" data-ga-id="${id}" data-ga-akt="${offen}-senden">${GA_GRUND[offen].knopf}</button><button class="mini ghost" data-ga-id="${id}" data-ga-akt="zu">Abbrechen</button></div></div>`
     : offen === 'bearbeiten'
       ? `<div class="ga-form">
           <label>Titel <input type="text" id="ga-t-${id}" maxlength="60" value="${esc(e.titel)}"></label>
@@ -1603,7 +1611,7 @@ function gaItemHTML(e) {
         ${!e.bildUrl ? '<div class="ga-warn">⚠️ Noch kein Bild – vor der Freigabe unter „Bearbeiten“ eines wählen oder das Vorschaubild des Design-Codes übernehmen.</div>' : ''}
         ${gleich ? `<div class="ga-warn">⚠️ Gleicher Entwurf wie ${gleich} – ein Design steht nur einmal in der Galerie; ist es ein fremdes Design, ablehnen.</div>` : ''}
         ${gleicheForm ? `<div class="ga-warn">⚠️ Gleiche Form wie ${gleicheForm}, nur in anderer Farbe – ein bloß umgefärbter fremder oder formsam-Entwurf ist kein eigener Entwurf (ablehnen).</div>` : ''}
-        ${e.status === 'abgelehnt' && e.ablehnGrund ? `<p class="muted" style="margin-top:6px;font-size:.82rem">Abgelehnt: ${esc(e.ablehnGrund)}</p>` : ''}
+        ${(e.status === 'abgelehnt' || e.status === 'versteckt') && e.ablehnGrund ? `<p class="muted" style="margin-top:6px;font-size:.82rem">${e.status === 'abgelehnt' ? 'Abgelehnt' : 'Versteckt'}: ${esc(e.ablehnGrund)}</p>` : ''}
         <div class="wr-foot">
           ${e.status !== 'frei' ? `<button class="mini acc" data-ga-id="${id}" data-ga-akt="freigeben"${e.bildUrl ? '' : ' disabled title="Erst ein Bild wählen (Bearbeiten)"'}>✓ ${e.status === 'versteckt' ? 'Wieder zeigen' : 'Freigeben'}</button>` : `<button class="mini ghost" data-ga-id="${id}" data-ga-akt="verstecken">🙈 Verstecken</button>`}
           ${e.ownerUserId && e.status !== 'abgelehnt' ? `<button class="mini ghost" data-ga-id="${id}" data-ga-akt="ablehnen">✖ Ablehnen …</button>` : ''}
@@ -1643,15 +1651,16 @@ async function gaKlick(id, akt) {
   const e = (GALERIE || []).find((x) => x.id === id);
   if (!e) return;
   if (akt === 'zu') { GA_OFFEN = { id: '', was: '' }; return renderGalerieAdmin(); }
-  if (akt === 'ablehnen' || akt === 'bearbeiten') { GA_OFFEN = { id, was: akt }; renderGalerieAdmin(); return $(`#${akt === 'ablehnen' ? 'ga-grund' : 'ga-t'}-${CSS.escape(id)}`)?.focus(); }
+  // Ablehnen sowie Verstecken/Löschen eines Kunden-Entwurfs: erst das Formular mit dem Grund (gaMitGrund), gesendet über „…-senden“
+  if (akt === 'bearbeiten' || GA_GRUND[akt] && gaMitGrund(e, akt)) { GA_OFFEN = { id, was: akt }; renderGalerieAdmin(); return $(`#${akt === 'bearbeiten' ? 'ga-t' : 'ga-grund'}-${CSS.escape(id)}`)?.focus(); }
   if (akt === 'freigeben') { if (await gaAktion(id, 'freigeben')) toast(`„${e.titel}“ ist in der Galerie${e.ownerUserId && e.status === 'wartet' ? ' – Mail an die Einreicherin ist unterwegs' : ''}`, 'ok'); return; }
-  // Ausblenden eines Kunden-Entwurfs: kurz begründen (/mitmachen § 7, Art. 17 DSA) — der Shop schickt dafür keine Mail
-  if (akt === 'verstecken') { if (await gaAktion(id, 'verstecken')) toast(`„${e.titel}“ ist versteckt${e.ownerUserId ? ' – sag der Einreicherin bitte kurz, warum (/mitmachen § 7)' : ''}`, 'ok'); return; }
+  if (akt === 'verstecken') { if (await gaAktion(id, 'verstecken')) toast(`„${e.titel}“ ist versteckt`, 'ok'); return; }
   if (akt === 'hervorheben') { if (await gaAktion(id, 'bearbeiten', { hervorgehoben: !e.hervorgehoben })) toast(e.hervorgehoben ? 'Nicht mehr hervorgehoben' : 'Hervorgehoben – steht im Shop vorn', 'ok'); return; }
-  if (akt === 'ablehnen-senden') {
+  const senden = /^(ablehnen|verstecken|loeschen)-senden$/.exec(akt)?.[1];
+  if (senden) {
     const grund = $(`#ga-grund-${CSS.escape(id)}`)?.value.trim() || '';
     if (grund.length < 3) { toast('Bitte einen Grund angeben (mindestens 3 Zeichen) – er geht per Mail an die Einreicherin.', 'err'); return; }
-    if (await gaAktion(id, 'ablehnen', { grund })) toast(`„${e.titel}“ abgelehnt – Mail ist unterwegs`, 'ok');
+    if (await gaAktion(id, senden, { grund })) toast(`„${e.titel}“ ${GA_GRUND[senden].erfolg} – Mail ist unterwegs`, 'ok');
     return;
   }
   if (akt === 'speichern') {
@@ -1661,7 +1670,7 @@ async function gaKlick(id, akt) {
     return;
   }
   if (akt === 'loeschen') {
-    if (!confirm(`„${e.titel}“ endgültig aus der Galerie löschen? Herzen gehen verloren, Bestellungen bleiben.${e.ownerUserId ? ' Die Einreicherin bekommt keine Mail – sag ihr bitte kurz, warum (/mitmachen § 7).' : ''}`)) return;
+    if (!confirm(`„${e.titel}“ endgültig aus der Galerie löschen? Herzen gehen verloren, Bestellungen bleiben.`)) return;
     if (await gaAktion(id, 'loeschen')) toast('Gelöscht', 'ok');
   }
 }

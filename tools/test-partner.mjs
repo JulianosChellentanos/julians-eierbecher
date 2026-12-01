@@ -156,7 +156,7 @@ const quote = (items, couponCode, headers = {}) => req('POST', '/api/quote', { i
 /** Kasse (Vorkasse) → Antwort; expectedTotal aus /api/quote mit derselben IP und demselben Konto */
 async function kasse(items, { couponCode = null, customer = kunde(), headers = {}, extra = {} } = {}) {
   const q = await quote(items, couponCode, headers);
-  return req('POST', '/api/checkout', { customer, items, payment: 'vorkasse', paypalOrderId: null, couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 2,
+  return req('POST', '/api/checkout', { customer, items, payment: 'vorkasse', paypalOrderId: null, couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 3,
     expectedTotal: q.json?.total, expectedLieferzeit: '5–8 Werktage', ...extra }, headers);
 }
 async function hochladen(co) { for (let i = 0; i < co.itemCount; i++) await req('PUT', `/api/order/${co.orderId}/stl/${i}`, miniStl(), { 'x-order-key': co.accessKey }); }
@@ -459,7 +459,7 @@ async function main() {
   await start();
   for (let i = 0; i < 61; i++) await quote([item(1)], `RATEN${String(i).padStart(3, '0')}`, { 'x-forwarded-for': ipPP });   // nach dem Neustart wieder gebremst
   const pp = (id, extra = {}) => req('POST', '/api/checkout', { customer: kunde(), items: [item(2)], payment: 'paypal', paypalOrderId: id, couponCode: 'MIA10', beschaffenheit: true, mitSchluessel: true,
-    kasseStand: 2, expectedTotal: qOk.total, expectedLieferzeit: '5–8 Werktage', ...extra }, { 'x-forwarded-for': ipPP });
+    kasseStand: 3, expectedTotal: qOk.total, expectedLieferzeit: '5–8 Werktage', ...extra }, { 'x-forwarded-for': ipPP });
   const p1 = await pp('PPTESTPARTNER0001');
   const capNach = lies('paypal-captures.json').PPTESTPARTNER0001;
   check(p1.status === 200 && p1.json?.ok && !capNach.erstattet && !capNach.problem && order(p1.json.orderId).coupon?.code === 'MIA10' && order(p1.json.orderId).paymentStatus === 'bezahlt',

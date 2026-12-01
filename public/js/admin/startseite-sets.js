@@ -103,6 +103,21 @@ function stSetsRender() {
  * Preisregel der Karte — „Einzeln zusammen 89,70 € → Setpreis 79,00 € (du sparst 10,70 €)“; ein fester Setpreis über der Summe wirkt nicht.
  */
 const stVorschauLauf = new Map();   // Set-ID → { timer, nr }
+/**
+ * Hinweis, wenn Entwürfe dieses Sets auch in einem anderen Set mit Preisregel stehen (Formular, nicht gespeichert): Eine Vase zählt im
+ * Warenkorb nur für ein Set — liegen beide darin, nimmt er die Aufteilung, die insgesamt am meisten spart (pricing.js setRabatte). '' ohne.
+ */
+function stSetUeberlapp(box, s) {
+  const andere = [...document.querySelectorAll('#st-sets-liste [data-st-set]')].filter((k) => k !== box).map(stSetAusKarte)
+    .filter((x) => x.preis.art !== 'summe');
+  const titel = (id) => (Array.isArray(GALERIE) ? GALERIE.find((e) => e.id === id)?.titel : '') || id;
+  const treffer = [];
+  for (const x of andere) {
+    const gemeinsam = [...new Set(s.eintraege.filter((id) => x.eintraege.includes(id)))];
+    if (gemeinsam.length) treffer.push(`${gemeinsam.map((id) => `„${titel(id)}“`).join(', ')} auch im Set „${x.name || '…'}“`);
+  }
+  return treffer.length ? ` Hinweis: ${treffer.join('; ')} – eine Vase zählt nur für ein Set; liegen beide im Warenkorb, gilt die Aufteilung, die mehr spart.` : '';
+}
 function stSetVorschau(box, warten = 0) {
   const ziel = box?.querySelector('[data-st-vorschau]');
   if (!ziel) return;
@@ -116,13 +131,16 @@ function stSetVorschau(box, warten = 0) {
     let r;
     try { r = await api('/api/admin/set-vorschau', { method: 'POST', body: JSON.stringify({ eintraege: s.eintraege, preis: s.preis }) }); } catch { return; }
     if (nr !== stVorschauLauf.get(id)?.nr || !box.isConnected) return;   // inzwischen neue Eingabe bzw. Karte neu gezeichnet
-    ziel.classList.toggle('st-set-warn', !r?.ok || !!r.ungueltig || (s.preis.art === 'fest' && r.ok && !r.fehlt && !(r.ersparnis > 0)));
+    ziel.classList.toggle('st-set-warn', !r?.ok || !!r.ungueltig || (s.preis.art === 'fest' && r.ok && !r.fehlt && (!(r.ersparnis > 0) || !!r.gedeckelt)));
     if (!r?.ok) { ziel.textContent = `⚠️ ${r?.error || 'Vorschau nicht möglich.'}`; return; }
     if (r.ungueltig) { ziel.textContent = `⚠️ ${r.ungueltig}`; return; }
     if (r.fehlt) { ziel.textContent = r.fehlt; return; }
     const akt = r.aktion ? ` · gerechnet mit der laufenden Aktion „${r.aktion}“` : '';
+    const teilt = s.preis.art === 'summe' ? '' : stSetUeberlapp(box, s);
     if (s.preis.art === 'summe') ziel.textContent = `Einzeln zusammen ${money(r.einzeln)} – Preis im Shop = Summe der Entwürfe${akt}.`;
-    else if (r.ersparnis > 0) ziel.textContent = `Einzeln zusammen ${money(r.einzeln)} → Setpreis ${money(r.setpreis)} (du sparst ${money(r.ersparnis)})${akt}.`;
+    // fester Setpreis unter der Hälfte der Summe (Tippfehler wie „4,00“ statt „40,00“?): die Rechnung gibt höchstens 50 % Set-Rabatt
+    else if (r.gedeckelt) ziel.textContent = `⚠️ Einzeln zusammen ${money(r.einzeln)} – der feste Setpreis spart mehr als ${r.gedeckelt} %. Der Warenkorb gibt höchstens ${r.gedeckelt} % Set-Rabatt (Setpreis ${money(r.setpreis)}) – bitte prüf den Festpreis${akt}.${teilt}`;
+    else if (r.ersparnis > 0) ziel.textContent = `Einzeln zusammen ${money(r.einzeln)} → Setpreis ${money(r.setpreis)} (du sparst ${money(r.ersparnis)})${akt}.${teilt}`;
     else ziel.textContent = `Einzeln zusammen ${money(r.einzeln)} – der feste Setpreis liegt nicht darunter und wirkt nicht (im Shop gilt die Summe)${akt}.`;
   }, warten);
   stVorschauLauf.set(id, lauf);
@@ -161,7 +179,8 @@ document.addEventListener('change', (ev) => {
       if (art !== 'summe' && inp) { inp.value = ''; inp.focus(); }
     }
   }
-  if (box && (ev.target.dataset.stFeld === 'preisart' || ev.target.matches('[data-st-teil]'))) stSetVorschau(box);
+  // Entwurf oder Preisart geändert: diese Vorschau neu, die übrigen wegen des Hinweises auf gemeinsame Entwürfe ebenfalls
+  if (box && (ev.target.dataset.stFeld === 'preisart' || ev.target.matches('[data-st-teil]'))) for (const k of document.querySelectorAll('#st-sets-liste [data-st-set]')) stSetVorschau(k);
 });
 // Wert getippt: Vorschau nach einer kurzen Pause
 document.addEventListener('input', (ev) => {

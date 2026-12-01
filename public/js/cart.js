@@ -764,8 +764,9 @@ function kassenDaten(payment, paypalOrderId = null) {
     expectedTotal: checkoutTotals().total,
     // die in der Kasse angezeigte Lieferzeit (längste Position) — ist die der Bestellung inzwischen länger, antwortet der Server mit 409
     expectedLieferzeit: warenkorbLieferzeit(cart).text,
-    // Rechenstand dieser Kasse: 2 = Versandfreigrenze vor Gutschein/Guthaben — ältere Tabs bittet der Server bei Abweichung ums Neuladen
-    kasseStand: 2,
+    // Rechenstand dieser Kasse: 2 = Versandfreigrenze vor Gutschein/Guthaben, 3 = rechnet Set-Rabatte — ältere Tabs bittet der Server bei
+    // Abweichung ums Neuladen (mit „Preise neu laden“ kämen sie nicht weiter)
+    kasseStand: 3,
     // Empfehlungsprogramm: gemerkter ?ref-Code (oder null) — ändert nichts am Preis, der Server ordnet die Bestellung damit zu (ein
     // Partner-Code im Gutscheinfeld geht vor); empfehlungQuelle 'code': der gemerkte Code war im Gutscheinfeld getippt (Rabatt 0, Aktion)
     empfehlung: empfehlungFuerKasse(),

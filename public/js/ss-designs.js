@@ -237,7 +237,7 @@ export function setPreis(set) {
 const VORTEILE = [
   ['Ein Klick, alle Vasen', 'Das ganze Set auf einmal in den Warenkorb.'],
   ['Jede einzeln anpassbar', 'Form, Oberfläche und Farbe im Konfigurator.'],
-  ['Einzeln für dich gedruckt', 'Jedes Stück ein Unikat.'],
+  ['Einzeln für dich gedruckt', 'Auf Bestellung, Schicht für Schicht.'],
 ];
 const VORTEIL_SVG = [
   '<path d="M3 4.5h2.3l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9.6" cy="19.3" r="1.2"/><circle cx="16.6" cy="19.3" r="1.2"/>',

@@ -55,7 +55,7 @@ const standVon = (o) => ({ status: o.status || 'neu', paymentStatus: o.paymentSt
 async function bestelle(qty = 1, { abschliessen = true } = {}) {
   const items = [V(qty)];
   const q = (await req('POST', '/api/quote', { items })).json;
-  const co = await req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'vorkasse', beschaffenheit: true, mitSchluessel: true, kasseStand: 2, expectedTotal: q.total });
+  const co = await req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'vorkasse', beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: q.total });
   if (!co.json?.ok) throw new Error('Kasse: ' + co.text.slice(0, 200));
   const { orderId, accessKey } = co.json;
   if (abschliessen) {

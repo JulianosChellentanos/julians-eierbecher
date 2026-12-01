@@ -58,6 +58,10 @@ console.log('\n— Regeln (lib/startseite.js)');
     && wirft(() => S.zuhauseAus({ zeigen: 'ja' }), /^Zuhause: Abschnitt zeigen ja oder nein/) && S.zuhauseOeffentlich({ kundenfotos: true }).zeigen === false
     && S.zuhauseOeffentlich({ zeigen: true }).zeigen === true && S.startseiteLaden({ zuhause: { zeigen: 'x' } }).zuhause.zeigen === false,
   '„Zuhause“ zeigen: Vorgabe aus, gespeicherte Daten ohne Feld aus, nur true schaltet ein, falsches Format → 400 (beim Start: Vorgabe)');
+  const an = S.startseiteAus({ zuhause: { zeigen: true } }, S.startseiteVorgabe());
+  check(S.startseiteAus({ zuhause: { kundenfotos: true } }, an).zuhause.zeigen === true && S.startseiteAus({ zuhause: { zeigen: false } }, an).zuhause.zeigen === false
+    && S.startseiteAus({ zuhause: { kundenfotos: true } }, S.startseiteVorgabe()).zuhause.zeigen === false,
+  'Patch ohne zeigen (Admin-Tab von vor dem Schalter): gespeicherter Stand bleibt; zeigen: false schaltet aus');
 }
 
 // ---------------------------------------------------------------------------
@@ -235,8 +239,11 @@ async function main() {
     r = await speichern({ zuhause: { zeigen: 'ja' } });
     const z = (await req('GET', '/api/startseite')).json?.zuhause;
     check(r.status === 400 && /^Zuhause: Abschnitt zeigen/.test(r.json?.error || '') && z?.zeigen === true, '„Zuhause“ zeigen als Text → 400, gespeicherter Stand bleibt', r.json);
+    // Admin-Tab von vor dem Schalter (schickt zuhause ohne zeigen): der gespeicherte Stand bleibt — nur ein ausdrückliches zeigen: false schaltet aus
     r = await speichern({ zuhause: { kundenfotos: true } });
-    check(r.status === 200 && (await req('GET', '/api/startseite')).json?.zuhause?.zeigen === false, '„Zuhause“ ohne zeigen gespeichert (älterer Admin-Stand) → aus');
+    check(r.status === 200 && (await req('GET', '/api/startseite')).json?.zuhause?.zeigen === true, '„Zuhause“ ohne zeigen gespeichert (alter Admin-Tab) → bleibt an');
+    r = await speichern({ zuhause: { zeigen: false, kundenfotos: true } });
+    check(r.status === 200 && (await req('GET', '/api/startseite')).json?.zuhause?.zeigen === false, '„Zuhause“ mit zeigen: false → aus');
     r = await speichern({ siegel: [{ id: 'sie00001', name: 'Probe-Siegel', url: 'http://example.org/n', bestaetigt: true }] });
     check(r.status === 400 && /^Siegel 1 – Nachweis: nur https/.test(r.json?.error || ''), 'Siegel mit http-Nachweis → 400', r.json);
     // Logo gelöscht → öffentlich ohne Bild (die Seite zeigt den Namen)

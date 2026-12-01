@@ -207,7 +207,7 @@ const KUNDE = { name: 'Bernd Besteller', email: 'bernd@formsam.example', street:
 async function bestellung(items, { empfehlung = null, kontoHeader = {} } = {}) {
   const q = await req('POST', '/api/quote', { items });
   const co = await req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'vorkasse', paypalOrderId: null, couponCode: null, beschaffenheit: true, mitSchluessel: true,
-    expectedTotal: q.json?.total, expectedLieferzeit: '5–8 Werktage', kasseStand: 2, ...(empfehlung ? { empfehlung } : {}) }, kontoHeader);
+    expectedTotal: q.json?.total, expectedLieferzeit: '5–8 Werktage', kasseStand: 3, ...(empfehlung ? { empfehlung } : {}) }, kontoHeader);
   if (!co.json?.ok) throw new Error(`Kasse: ${co.status} ${co.text.slice(0, 300)}`);
   const { orderId, accessKey, itemCount } = co.json;
   for (let i = 0; i < itemCount; i++) await req('PUT', `/api/order/${orderId}/stl/${i}`, miniStl(), { 'x-order-key': accessKey });
@@ -472,7 +472,7 @@ async function main() {
   const posObj = { ...position((await req('GET', `/api/galerie/${eA.id}`)).json.eintrag), galerieId: obj };
   const qObj = await req('POST', '/api/quote', { items: [posObj] });
   r = await req('POST', '/api/checkout', { customer: KUNDE, items: [posObj], payment: 'vorkasse', paypalOrderId: null, couponCode: null, beschaffenheit: true, mitSchluessel: true,
-    expectedTotal: qObj.json?.total, expectedLieferzeit: lies('settings.json').shop.lieferzeit, kasseStand: 2 });
+    expectedTotal: qObj.json?.total, expectedLieferzeit: lies('settings.json').shop.lieferzeit, kasseStand: 3 });
   check(r.status === 200 && r.json?.orderId && !order(r.json.orderId).lines[0].galerie, 'Kasse: galerieId als Objekt → gewöhnliche Position ohne line.galerie (kein 500)', r.json);
   const nicht500 = [];
   for (const [k, pfad, body] of [[MIA, '/api/admin/galerie', { id: obj, aktion: 'verstecken' }], [MIA, '/api/admin/galerie', { id: eA.id, aktion: 'bearbeiten', sort: obj }],

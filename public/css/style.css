@@ -1616,6 +1616,9 @@ body.stl-aus .mobile-bar { grid-template-columns: auto 44px minmax(0, 1fr); }
 .ew-m-sozial { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ew-m-sozial .tiny { margin-left: auto; }
 .ew-share-lang { padding: 6px 12px; font-size: 0.8rem; }
+/* „Inhalt melden“ (Art. 16 DSA): klein unter dem Entwurf, nicht im Weg */
+.ew-melden { margin: 2px 0 0; text-align: left; color: var(--ink-soft); }
+.ew-melden a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 /* Einreichen */
 #ew-ein-modal { max-width: 520px; }
 .ew-ein-kopf { display: flex; gap: 14px; align-items: flex-start; }

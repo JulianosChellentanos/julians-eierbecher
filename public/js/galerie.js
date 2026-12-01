@@ -136,15 +136,18 @@ function render() {
  * zeigt (am Desktop 4 bzw. 3), bei zwei Spalten zwei Reihen (Handy, Tablet: 4), bei einer Spalte zwei Karten. Die Spaltenzahl steht als
  * --ew-spalten am Raster (css/startseite-designs.css, gilt auch, solange der Bereich verborgen ist) — ohne sie wird nicht eingeklappt.
  * Darunter die nächste Reihe angeschnitten mit Verlauf (.ew-vorschau, inert: weder antippbar noch fokussierbar noch vorgelesen) und
- * „Alle n Entwürfe zeigen“ (#ew-auf, aria-expanded). Aufklappen zeigt alle geladenen Karten an Ort und Stelle (Fokus auf die erste neue),
+ * „Alle n Entwürfe zeigen“ (#ew-auf, aria-expanded). Aufklappen lädt erst die fehlenden Seiten nach (bis AUF_MAX — der Knopf verspricht
+ * alle) und zeigt sie dann an Ort und Stelle (Fokus auf die erste neue); sind es mehr als AUF_MAX, heißt er „Weitere Entwürfe zeigen“, und
  * danach blättert „Mehr zeigen (n)“ wie bisher weiter. Nicht eingeklappt: Ersteller-Seiten (/von/…, „Mehr von …“, „Deine Entwürfe“ — dort
- * will man genau diese Entwürfe sehen) und wenn ohnehin nicht mehr Karten da sind.
+ * will man genau diese Entwürfe sehen), nach „Alle Entwürfe zeigen“ dort, mit einem geteilten Entwurf (/?entwurf=, er soll nach dem
+ * Schließen im Raster stehen) und wenn ohnehin nicht mehr Karten da sind.
  */
 function spalten() {
   const n = parseInt(getComputedStyle($('#ew-grid')).getPropertyValue('--ew-spalten'), 10);
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 const ersteZahl = (sp) => (sp >= 3 ? sp : sp * 2);
+const AUF_MAX = 96;   // so viele lädt „Alle n Entwürfe zeigen“ höchstens nach (darüber „Weitere Entwürfe zeigen“)
 let klappeSpalten = 0;
 function klappe() {
   const grid = $('#ew-grid'), auf = $('#ew-auf'), m = $('#ew-mehr');
@@ -164,23 +167,45 @@ function klappe() {
   if (auf) {
     auf.hidden = !zu;
     auf.setAttribute('aria-expanded', String(!zu));
-    $('.ew-auf-text', auf).textContent = `Alle ${Math.max(gesamt, liste.length)} Entwürfe zeigen`;
+    const n = Math.max(gesamt, liste.length);
+    $('.ew-auf-text', auf).textContent = n <= AUF_MAX ? `Alle ${n} Entwürfe zeigen` : 'Weitere Entwürfe zeigen';
   }
   if (m) { m.hidden = zu || !mehr; m.textContent = `Mehr zeigen (${Math.max(0, gesamt - liste.length)})`; }
 }
-/** „Alle n Entwürfe zeigen“: an Ort und Stelle aufklappen, Fokus auf die erste bisher verborgene Karte (Tastatur und Vorlesen lesen dort weiter) */
-function aufklappen() {
+/**
+ * „Alle n Entwürfe zeigen“: fehlende Seiten nachladen (je 24, bis AUF_MAX; der Knopf ist solange gesperrt, aria-busy), dann an Ort und
+ * Stelle aufklappen, Fokus auf die erste bisher verborgene Karte (Tastatur und Vorlesen lesen dort weiter). Lädt eine Seite nicht
+ * (Netzfehler), klappt es mit dem auf, was da ist — „Mehr zeigen (n)“ blättert dann weiter.
+ */
+let aufLaedt = false;
+async function aufklappen() {
+  if (aufLaedt) return;
+  const auf = $('#ew-auf');
+  if (mehr && !filterVon && liste.length < AUF_MAX) {
+    aufLaedt = true;
+    if (auf) { auf.disabled = true; auf.setAttribute('aria-busy', 'true'); }
+    try {
+      for (let i = 0; i < 8 && mehr && !filterVon && liste.length < AUF_MAX; i++) {
+        const n = liste.length;
+        await laden({ anzahl: Math.min(24, AUF_MAX - liste.length) });
+        if (liste.length === n) break;
+      }
+    } finally {
+      aufLaedt = false;
+      if (auf) { auf.disabled = false; auf.removeAttribute('aria-busy'); }
+    }
+  }
   const erst = ersteZahl(spalten());
   aufgeklappt = true;
   klappe();
   $$('#ew-grid .ew-card')[erst]?.querySelector('.ew-bild')?.focus({ preventScroll: true });
 }
 
-async function laden({ neu = false } = {}) {
+async function laden({ neu = false, anzahl = SEITE } = {}) {
   if (laedt) return;
   laedt = true;
   const von = neu ? 0 : liste.length;
-  const r = await api(`/api/galerie?sort=${sortierung}&von=${von}&anzahl=${SEITE}${filterVon ? `&ersteller=${encodeURIComponent(filterVon.kennung)}` : ''}`);
+  const r = await api(`/api/galerie?sort=${sortierung}&von=${von}&anzahl=${anzahl}${filterVon ? `&ersteller=${encodeURIComponent(filterVon.kennung)}` : ''}`);
   laedt = false;
   if (!r.ok && filterVon && r.status === 404) {
     // Ersteller-Seite gibt es nicht (mehr) — alle Entwürfe zeigen
@@ -348,6 +373,20 @@ function zumBereich() {
 // ---------------------------------------------------------------------------
 // Detail-Dialog (Klick aufs Bild, /?entwurf=<id>)
 // ---------------------------------------------------------------------------
+/**
+ * „Inhalt melden“ (Art. 16 DSA, /mitmachen § 7): E-Mail an die Kontaktstelle aus dem Impressum (/api/pricing → anbieter.email) mit den
+ * Angaben, die eine Meldung braucht — Adresse des Entwurfs, Begründung, Name und E-Mail-Adresse, Erklärung in gutem Glauben. Ohne Adresse
+ * (noch nicht geladen) kein Link.
+ */
+function meldenHTML(e) {
+  const pr = getPricing();
+  const mail = String(pr?.anbieter?.email || pr?.kontakt?.email || '').trim();
+  if (!/^[^\s@<>"'?&]+@[^\s@<>"'?&]+$/.test(mail)) return '';
+  const adresse = `${location.origin}/e/${e.id}`;
+  const betreff = `Meldung Galerie-Entwurf ${e.id}`;
+  const text = `Ich melde den Entwurf „${e.titel}“ in der formsam-Galerie: ${adresse}\n\nWas ist daran rechtswidrig, und warum?\n\n\nMein Name:\nMeine E-Mail-Adresse:\n\nIch bin in gutem Glauben davon überzeugt, dass meine Angaben richtig und vollständig sind.`;
+  return `<p class="tiny ew-melden"><a href="mailto:${esc(mail)}?subject=${encodeURIComponent(betreff)}&amp;body=${encodeURIComponent(text)}" data-ew-melden="${esc(e.id)}">Inhalt melden</a> – falls dieser Entwurf deiner Meinung nach rechtswidrig ist</p>`;
+}
 function detailRender() {
   const e = offen, box = $('#ew-m-body');
   if (!e || !box) return;
@@ -363,6 +402,7 @@ function detailRender() {
       <div class="ew-m-sozial">${herzKnopf(e)}<button type="button" class="btn btn-ghost ew-share-lang" data-ew-share="${esc(e.id)}">${TEILEN_ICON}Teilen</button>
         <span class="tiny">Design-Code ${esc(formatCode(e.code))}</span></div>
       <p class="tiny warn-msg" id="ew-m-msg" role="status" hidden></p>
+      ${meldenHTML(e)}
     </div>`;
   bildFallback(box);
 }
@@ -386,6 +426,9 @@ async function ausAdresse() {
     u.searchParams.delete('entwurf'); history.replaceState(history.state, '', u.pathname + u.search + u.hash);
     return true;
   }
+  // geteilter Entwurf: aufgeklappt, damit seine Karte nach dem Schließen im Raster steht (nicht hinter „Alle n Entwürfe zeigen“)
+  aufgeklappt = true;
+  klappe();
   detailOeffnen(e);
   if (e.ref) empfehlungAusLink(e.ref);   // Teilen-Link ohne eigenes ?ref: Code des Erstellers (nur Teilnehmer, vom Server geprüft)
   return true;
@@ -467,7 +510,7 @@ async function kontoRender() {
     <div class="acc-order ew-acc" data-ew-acc="${esc(e.id)}">
       ${e.bild ? `<img src="${esc(e.bild)}" alt="" width="48" height="48" loading="lazy" data-ew-img>` : platzhalterHTML(null)}
       <div class="ew-acc-main"><b>${esc(e.titel)}</b><br><small>${STATUS_ICON[e.status] || ''} ${esc(e.statusText)} · ♥ ${e.likes} · ${e.bestellt}-mal bestellt · als „${esc(e.alias || '')}“</small>
-        ${e.status === 'abgelehnt' && e.ablehnGrund ? `<br><small class="warn-msg">Grund: ${esc(e.ablehnGrund)}</small>` : ''}</div>
+        ${(e.status === 'abgelehnt' || e.status === 'versteckt') && e.ablehnGrund ? `<br><small class="warn-msg">Grund: ${esc(e.ablehnGrund)}</small>` : ''}</div>
       <div class="ew-acc-btns">
         ${e.teilenUrl ? `<button type="button" class="linkbtn" data-ew-acc-share="${esc(e.id)}">${TEILEN_ICON}Teilen</button> <button type="button" class="linkbtn" data-ew-acc-open="${esc(e.id)}">Ansehen</button>` : ''}
         <button type="button" class="linkbtn" data-ew-acc-weg="${esc(e.id)}" data-titel="${esc(e.titel)}">Zurückziehen</button>
@@ -521,7 +564,8 @@ export function initGalerie(opts = {}) {
     const d = t.dataset;
     // „Mehr von …“: auf der Seite filtern (kein Neuladen — das 3D-Studio bleibt); Strg/Cmd-Klick öffnet die Ersteller-Seite wie ein Link
     if (d.ewVon) { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); const e = liste.find((x) => x.ersteller === d.ewVon) || offen; return filterSetzen(d.ewVon, { name: e?.von || '' }); }
-    if (t.hasAttribute('data-ew-alle')) return filterSetzen(null);
+    // „Alle Entwürfe zeigen“ (Ersteller-Filter aufheben): verspricht alle — nicht wieder einklappen
+    if (t.hasAttribute('data-ew-alle')) { aufgeklappt = true; return filterSetzen(null); }
     if (d.ewShareVon) return teilenVon(d.ewShareVon, d.name || filterVon?.name || '', t);
     if (t.hasAttribute('data-ew-acc-seite')) { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); $('#account-modal')?.close(); return filterSetzen(t.getAttribute('href').split('/').pop()); }
     // Fußzeile, Hinweis im Konfigurator: auf der Seite springen statt neu zu laden (das 3D-Studio bliebe sonst nicht erhalten)

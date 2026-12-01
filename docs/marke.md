@@ -26,10 +26,11 @@ Du entwirfst die Form, Julian druckt sie mit Sorgfalt. Das Wort klingt, als gäb
 | **Einzeln für dich gedruckt.** | Versprechen | Startseite, neben der Lieferzeit, in der Bestellbestätigung, im Checkout, auf der Rechnung |
 
 Die Sätze werden wörtlich verwendet — nicht umformulieren, nicht mit Ausrufezeichen versehen. Nur das Versprechen darf als ganzer Satz
-in eigenen Worten stehen, positiv und ohne Einschränkung: „Ich drucke deine Vase einzeln für dich, damit jedes Stück ein Unikat wird.“
+in eigenen Worten stehen, positiv und ohne Einschränkung, aber wahr: „Ich drucke deine Vase einzeln für dich – genau nach deinem Design.“
 (Startseite), „Auf Bestellung gedruckt. Jede Vase einzeln für dich, nichts auf Vorrat.“ (Story), „Ich drucke deine Vase jetzt einzeln
 für dich.“ (Bestellbestätigung). Bis zum 01.12.2026 hieß es „Gedruckt wird erst, wenn du bestellst.“ — das las sich wie eine
-Einschränkung; nur die AGB (§ 7) behalten den Satz als Begründung der Lieferzeit.
+Einschränkung; nur die AGB (§ 7) behalten den Satz als Begründung der Lieferzeit. Kein „Unikat“ als Versprechen für jedes Stück: Galerie-
+Entwürfe, Sets und mehrere Stück derselben Gestaltung sind baugleich (§ 5 UWG) — „einzeln gedruckt“ macht kein Stück einzigartig.
 
 ## Tonalität
 

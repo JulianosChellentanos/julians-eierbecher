@@ -195,6 +195,8 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
   body.ss .ss-d-folie { flex-basis: 250px; }
   body.ss .ss-d-sets { grid-template-columns: minmax(0, 1fr); }
   body.ss .ss-d-sets-bild { max-width: none; }
+  /* einspaltig (auch iPad hochkant): Szene über den Teilen — klebend verdeckte sie Setpreis und „Set in den Warenkorb“ */
+  body.ss .ss-d-sets.ss-d-offen .ss-d-sets-bild { position: static; }
   body.ss .ss-d-vorteile { grid-template-columns: repeat(3, 1fr); }
   body.ss #entwuerfe .ew-grid, body.ss #geld-verdienen .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body.ss #entwuerfe .ew-grid { --ew-spalten: 2; }
@@ -264,7 +266,6 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
   /* ---------- Sets: Szene oben 4:3, Vorteile als Liste, Set-Zeilen mit 72-px-Mini, Name, Label (nur wenn gesetzt), Preis; „Set ansehen“
      klappt die Teile auf, „Set in den Warenkorb“ (bzw. „Farbe anfragen“) über die volle Breite ---------- */
   body.ss .ss-d-sets { gap: 28px; }
-  body.ss .ss-d-sets.ss-d-offen .ss-d-sets-bild { position: static; }   /* untereinander klebte das Bild über den Teilen */
   body.ss :is(.ss-d-sets-szene, .ss-d-collage) { aspect-ratio: 4 / 3; }
   body.ss .ss-d-sets-text .ss-h2 { margin-bottom: 12px; }
   body.ss .ss-d-sets-sub { margin-bottom: 20px; }

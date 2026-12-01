@@ -179,14 +179,17 @@ Stand: 01.12.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
   Ändert sich eine dieser Regeln im Code, AGB § 6/§ 14 und Versandseite mitziehen.
 - **Set-Preise** (Admin → Startseite → Sets: Summe, Set-Rabatt in % oder fester Setpreis; README „Set-Preise“): Der Setpreis gilt,
   sobald alle Vasen eines Sets unverändert im Warenkorb liegen, zusätzlich zu Gutscheinen, Partner-Codes, Mengenrabatt und Aktionen
-  (während einer Aktion vom Aktionspreis). Gutscheine rechnen danach am Warenwert **nach** Set-Rabatt (auch der Mindestbestellwert);
-  die Versandfreigrenze misst die Summe **vor** dem Set-Rabatt (AGB § 6 / „Versand & Zahlung“: „vor Abzug von Set-Rabatten,
-  Gutscheinen und Guthaben“), damit ein Set
-  eine Bestellung nie teurer macht. Im Shop steht „Setpreis 79,98 €“ mit „einzeln zusammen 88,87 € · Du sparst 8,89 €“ – ein Vergleich
+  (während einer Aktion vom Aktionspreis). Gutscheine rechnen danach am Warenwert **nach** Set-Rabatt (Prozent und Höchstbetrag);
+  die Versandfreigrenze **und der Mindestbestellwert eines Gutscheins** messen die Summe **vor** dem Set-Rabatt (AGB § 6 / „Versand &
+  Zahlung“: „vor Abzug von Set-Rabatten, Gutscheinen und Guthaben“, AGB § 14: „Ein Mindestbestellwert bezieht sich wie die
+  Versandkostenfreiheit auf den Preis deiner Vasen vor Abzug von Set-Rabatten“), damit ein Set eine Bestellung nie teurer macht und
+  nie einen Gutschein verdrängt (vorher: Mindestwert nach Set-Rabatt — die Kundin sah „Zwischensumme 88,87 €“, ein „ab 85 €“-Gutschein
+  wurde trotzdem abgelehnt; § 305c Abs. 2 BGB, § 6 Abs. 1 Nr. 3 DDG). Ein fester Setpreis spart nie mehr als 50 % (wie der Set-Rabatt
+  in %; Tippfehler-Bremse), überschneiden sich Sets, gilt die günstigste Aufteilung — der beworbene Setpreis wird im Warenkorb gehalten. Im Shop steht „Setpreis 79,98 €“ mit „einzeln zusammen 88,87 € · Du sparst 8,89 €“ – ein Vergleich
   mit den heutigen Einzelpreisen derselben Vasen, ohne Streichpreis und ohne Prozentangabe; § 11 PAngV (Ermäßigung gegenüber einem
   früheren Preis) greift damit nach unserer Annahme nicht. AGB § 6 nennt „Set-Preise“, die Freigrenze „vor Abzug von Set-Rabatten,
   Gutscheinen und Guthaben“, /mitmachen § 4 die Provisionsgrundlage „sowie dem anteiligen Set-Rabatt“ (Fassung 2026-12-01 bleibt –
-  noch keine Zustimmung). **Offen:** Eine Werbung mit dem Set-Rabatt in Prozent (Banner, Social Media) wäre eine Preisangabe, die die
+  noch keine Zustimmung; die Klammer zur Teilerstattung heißt jetzt „nach Set-Rabatt und Gutschein, ohne Versand“ wie der Code). **Offen:** Eine Werbung mit dem Set-Rabatt in Prozent (Banner, Social Media) wäre eine Preisangabe, die die
   Einzelpreise als Bezug nennen sollte.
 - **Zahlungsfrist** 14 Tage nach Vertragsschluss (AGB § 8, Versandseite, Bestätigung, Rechnung, Zahlungserinnerung)
   kommt aus `ZAHLUNGSFRIST_TAGE` in `lib/lieferfrist.js`; die Nachfrist der Erinnerung aus `NACHFRIST_TAGE`.
@@ -305,14 +308,22 @@ Stand: 01.12.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
     öffentlich gezeigt und mitbestellt, deshalb nur allgemeine Texte – keine Namen, Datumsangaben oder Kontaktangaben, keine Werbung, keine
     Botschaften an bestimmte Personen. Derselbe Hinweis steht im Einreichen-Dialog (`index.html` `#ew-ein-gravur`), und die Moderation
     (Admin → Galerie-Entwürfe) zeigt die Gravur eines wartenden Entwurfs hervorgehoben mit „vor der Freigabe prüfen“.
-  - **Warum der kurze Grund bleibt:** Wer Inhalte von Nutzerinnen speichert und öffentlich zeigt, ist Hosting-Diensteanbieter im Sinne
+  - **Warum der Grund bleibt:** Wer Inhalte von Nutzerinnen speichert und öffentlich zeigt, ist Hosting-Diensteanbieter im Sinne
     des Digital Services Act. **Art. 17 DSA** verlangt eine klare, spezifische Begründung, wenn so ein Inhalt abgelehnt, entfernt oder
     ausgeblendet wird, weil er rechtswidrig ist oder nicht zu den Bedingungen passt – ohne Ausnahme für Kleinst- und Kleinunternehmen.
     **Art. 14 DSA** verlangt, dass die Bedingungen die Moderation beschreiben (hier: jeder Entwurf wird von dir selbst angesehen, ohne
     automatische Filter). Die freie Auswahl verträgt sich damit: Der Grund darf genau das sagen („passt gestalterisch nicht in den
-    Shop“). Darum: **Ablehnen** nur mit Grund (der Admin verlangt ihn, die Mail geht automatisch); beim **Verstecken oder Löschen** eines
-    Kunden-Entwurfs erinnert der Admin daran, der Einreicherin selbst kurz zu schreiben (dafür gibt es keine automatische Mail) – § 7
-    verspricht das („Ich sage dir dann kurz, warum, in der Regel per E-Mail“).
+    Shop“). Darum: **Ablehnen, Verstecken und Löschen** eines Kunden-Entwurfs nur mit Grund – der Admin verlangt ihn (Server ebenso), die
+    Mail geht automatisch (`galerieEntscheidung`: abgelehnt / versteckt / entfernt) und nennt, was eingeschränkt ist, den Grund, die
+    vertragliche Grundlage (§ 7 der Teilnahmebedingungen mit Link, Art. 17 Abs. 3 lit. e), dass du selbst entschieden hast (keine
+    automatischen Filter, lit. c) und den Rechtsbehelf (Antwort auf die Mail, Weg zu den Gerichten, lit. f – interne Beschwerde und
+    Streitbeilegung nach Art. 20/21 gelten erst für Online-Plattformen ab Kleinunternehmen). Das Konto zeigt den Grund auch bei
+    „versteckt“. § 7 sagt jetzt „Ich nenne dir dann per E-Mail den Grund“ (statt „kurz … in der Regel“).
+  - **Meldeweg und Kontaktstelle (Art. 11, 12, 16 DSA, gelten auch für Kleinstunternehmen):** Im Detail jedes Galerie-Entwurfs steht
+    „Inhalt melden“ – eine E-Mail an die Adresse aus dem Impressum mit Entwurfs-Adresse, Platz für Begründung, Name und E-Mail-Adresse und
+    der Erklärung „in gutem Glauben“ (Art. 16 Abs. 2). Das Impressum nennt die **Kontaktstelle** (`#dsa`, Deutsch oder Englisch), § 7 den
+    Meldeweg und dass du den Eingang bestätigst und die Entscheidung mitteilst (Art. 16 Abs. 4/5) – das geschieht von Hand per Antwort.
+    Die Teilen-Seite `/e/<id>` leitet sofort in dieses Detail weiter.
   - **AGB § 5 (Bestellungen):** Ich sehe mir jede Gravur vor dem Druck an; nicht gedruckt werden Gravuren mit rechtswidrigem,
     beleidigendem, diskriminierendem, pornografischem oder gewaltverherrlichendem Inhalt oder mit Kennzeichen verfassungswidriger
     Organisationen – dann wie bisher Rücktritt mit voller Erstattung. Bewusst **konkrete Gründe statt „anstößig“** und **kein freies
@@ -321,9 +332,9 @@ Stand: 01.12.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
     (Transparenzgebot, § 307 Abs. 1 Satz 2 BGB). Neuer Absatz: Mit einer Bestellung wird ein Design nicht öffentlich – in die Galerie
     kommt es nur über Einreichen und Freigabe nach den Teilnahmebedingungen, ohne Anspruch auf Veröffentlichung.
   - **AGB § 6 (Set-Preise):** „Mengenrabatte, Set-Preise und laufende Aktionen rechnet der Shop automatisch ein.“ – deckt Set-Rabatte
-    bzw. feste Set-Preise (wenn alle Designs eines Sets im Warenkorb liegen). **Bitte prüfen, sobald Set-Preise live sind:** Die
-    Grundlage der Versandfrei-Grenze (§ 6 „nach Aktions- und Mengenrabatten“) und der Provision (/mitmachen § 4 „nach Aktions- und
-    Mengenrabatt“) nennt Sets noch nicht – mindert ein Set-Preis diese Beträge, gehört „Set-Preis“ dort ergänzt.
+    bzw. feste Set-Preise (wenn alle Designs eines Sets im Warenkorb liegen). Erledigt 01.12.2026: Versandfreigrenze vor Set-Rabatten
+    (AGB § 6, Versand & Zahlung), Mindestbestellwert eines Gutscheins ebenso vor dem Set-Rabatt (AGB § 14), Provisionsgrundlage nach
+    anteiligem Set-Rabatt (/mitmachen § 4, auch bei der Teilerstattung).
   - **Stand-Datum:** Auch diese AGB-Änderungen stehen ohne neues `LEGAL_STAND` (bleibt „1. Dezember 2026“, Tag des Live-Gangs).
     Sollte zwischen dem Live-Gang und dem Einspielen eine Bestellung eingegangen sein, `LEGAL_STAND` auf den Tag des Einspielens setzen.
 - **„Gedruckt wird erst, wenn du bestellst“ (01.12.2026):** Als Werbesatz durch positive Sätze ersetzt (Startseite, FAQ, Kasse,
@@ -331,6 +342,12 @@ Stand: 01.12.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
   Bestellung, nichts auf Vorrat – weiterhin keine allgemeinen Umweltaussagen). In **AGB § 7** („Gedruckt wird erst, wenn du bestellst.
   Die Lieferzeit beträgt …“) und § 10 („… die erst nach deiner Bestellung für dich gedruckt werden“) bleibt der Wortlaut, weil er dort die
   Lieferzeit bzw. den Ausschluss des Widerrufsrechts begründet.
+  Die erste neue Fassung des Hero-Satzes („…, damit jedes Stück ein Unikat wird“) und der Sets-Vorteil „Jedes Stück ein Unikat“ waren
+  unwahr (§ 5 Abs. 1 Satz 2 Nr. 1 UWG): Galerie-Entwürfe, Sets und mehrere Stück derselben Gestaltung sind baugleich. Jetzt: „Ich drucke
+  deine Vase einzeln für dich – genau nach deinem Design.“, Sets „Auf Bestellung, Schicht für Schicht.“, Bestellbestätigung „ich drucke
+  es Schicht für Schicht für dich“, Status-Mails „Deine Bestellung liegt auf dem Druckbett“ / „viel Freude mit deiner Bestellung“.
+  „Unikat“ steht noch in der Foto-Galerie-Unterzeile (Vasen aus dem Konfigurator, in Szene gesetzt) und als Wort im Ton (docs/marketing.md) —
+  nur für selbst gestaltete Stücke verwenden.
 - **Datenschutz – Empfehlungsprogramm und Galerie** (Abschnitte `#empfehlung`, `#galerie`, dazu „Speicherung in deinem Browser“,
   Speicherdauer, Empfänger): Teilnahmedaten am Konto (solange das Konto besteht), Zuordnung und Provision an der Bestellung (so lange
   wie die Bestellung; nach dem Löschen des Kontos nur mit interner Kennung und Code, ggf. mit Sperrvermerk; Kontoinhaber und

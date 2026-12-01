@@ -59,10 +59,10 @@ const lies = (id) => JSON.parse(readFileSync(path.join(ORDERS, id, 'order.json')
 const beleg = (id, f) => { const p = path.join(ORDERS, id, f); return existsSync(p) ? readFileSync(p, 'utf8').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ') : ''; };
 const status = (orderId, st, extra = {}) => admin('POST', '/api/admin/order-update', { orderId, status: st, notify: false, ...extra });
 const rekla = (body) => admin('POST', '/api/admin/reklamation', { notify: false, ...body });
-/** Vollständige Vorkasse-Bestellung: Angebot → Kasse (expectedTotal, kasseStand 2) → Modelle → Abschluss */
+/** Vollständige Vorkasse-Bestellung: Angebot → Kasse (expectedTotal, kasseStand 3) → Modelle → Abschluss */
 async function bestelle(items, couponCode = null, { abschliessen = true, extra = {}, kunde = {} } = {}) {
   const q = await quote(items, couponCode);
-  const co = await req('POST', '/api/checkout', { customer: { ...KUNDE, ...kunde }, items, payment: 'vorkasse', couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 2, expectedTotal: q.total, ...extra });
+  const co = await req('POST', '/api/checkout', { customer: { ...KUNDE, ...kunde }, items, payment: 'vorkasse', couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: q.total, ...extra });
   if (!co.json?.ok) return { fehler: co, quote: q };
   const { orderId, accessKey } = co.json;
   if (!abschliessen) return { orderId, accessKey, total: co.json.total };
@@ -177,9 +177,9 @@ try {
   // alter Kassen-Tab (ohne kasseStand) mit abweichendem Betrag → Bitte ums Neuladen statt Schleife
   const alt = await req('POST', '/api/checkout', { customer: KUNDE, items: [V(1, { height: 200, text: 'Hallo', pattern: 'lamellen' })], payment: 'vorkasse', couponCode: 'P10', beschaffenheit: true, mitSchluessel: true, expectedTotal: 40.18 });
   check(alt.status === 409 && /lade die Seite neu/.test(alt.json?.error || ''), 'alter Kassen-Tab (alte Versandregel) → 409 „bitte lade die Seite neu“', alt.json);
-  const plz = await req('POST', '/api/checkout', { customer: { ...KUNDE, zip: 'abc' }, items: [V(1)], payment: 'bar', beschaffenheit: true, kasseStand: 2, expectedTotal: 29.8 });
+  const plz = await req('POST', '/api/checkout', { customer: { ...KUNDE, zip: 'abc' }, items: [V(1)], payment: 'bar', beschaffenheit: true, kasseStand: 3, expectedTotal: 29.8 });
   check(plz.status === 400, 'PLZ „abc“ → 400', plz.json?.error);
-  const bar = await req('POST', '/api/checkout', { customer: KUNDE, items: [V(1)], payment: 'bar', beschaffenheit: true, kasseStand: 2, expectedTotal: 29.8 });
+  const bar = await req('POST', '/api/checkout', { customer: KUNDE, items: [V(1)], payment: 'bar', beschaffenheit: true, kasseStand: 3, expectedTotal: 29.8 });
   check(bar.status === 400 && /Zahlungsart/.test(bar.json?.error || ''), 'Zahlart „bar“ → 400', bar.json?.error);
 
   console.log('4) Gutschein-Grenzen (gültig bis, Höchstzahl)');
@@ -219,7 +219,7 @@ try {
   const qMail = async (items, email) => (await req('POST', '/api/quote', { items, couponCode: g20, email })).json;
   const kasseMit = async (items, kunde) => {
     const q = await qMail(items, kunde.email);
-    return (await req('POST', '/api/checkout', { customer: kunde, items, payment: 'vorkasse', couponCode: g20, beschaffenheit: true, mitSchluessel: true, kasseStand: 2, expectedTotal: q.total })).json;
+    return (await req('POST', '/api/checkout', { customer: kunde, items, payment: 'vorkasse', couponCode: g20, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: q.total })).json;
   };
   const ga = await kasseMit([V(1)], KUNDE);
   check(ga?.ok && near(lies(ga.orderId).coupon?.off, 20), 'Guthaben 20 €: erste Kasse angelegt (nicht abgeschlossen)', ga);

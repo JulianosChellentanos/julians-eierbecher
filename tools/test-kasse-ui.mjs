@@ -60,7 +60,7 @@ const quote = async (items, couponCode = null) => (await req('POST', '/api/quote
 const lies = (id) => JSON.parse(readFileSync(path.join(ORDERS, id, 'order.json'), 'utf8'));
 const beleg = (id, f = 'rechnung.html') => { const p = path.join(ORDERS, id, f); return existsSync(p) ? readFileSync(p, 'utf8').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ') : ''; };
 const kasse = (items, { kunde = {}, couponCode = null, expectedTotal, headers = {} } = {}) =>
-  req('POST', '/api/checkout', { customer: { ...KUNDE, ...kunde }, items, payment: 'vorkasse', couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 2, expectedTotal }, headers);
+  req('POST', '/api/checkout', { customer: { ...KUNDE, ...kunde }, items, payment: 'vorkasse', couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal }, headers);
 /** Vollständige Vorkasse-Bestellung → { orderId, accessKey, complete } */
 async function bestelle(items, { couponCode = null, kunde = {}, headers = {} } = {}) {
   const q = await quote(items, couponCode);
@@ -271,7 +271,7 @@ try {
   const cap = { amount: q8.total.toFixed(2), currency: 'EUR', capturedAt: new Date().toISOString(), usedBy: null };
   writeFileSync(path.join(DATA, 'paypal-captures.json'), JSON.stringify({ [PP1]: cap, [PP2]: cap }));
   serverLog = await start(false);
-  const pp = (id, kunde = {}) => req('POST', '/api/checkout', { customer: { ...KUNDE, email: 'paypal@example.test', ...kunde }, items: it8, payment: 'paypal', paypalOrderId: id, couponCode: null, beschaffenheit: true, mitSchluessel: true, kasseStand: 2, expectedTotal: q8.total });
+  const pp = (id, kunde = {}) => req('POST', '/api/checkout', { customer: { ...KUNDE, email: 'paypal@example.test', ...kunde }, items: it8, payment: 'paypal', paypalOrderId: id, couponCode: null, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: q8.total });
   const p1 = await pp(PP1);
   check(p1.status === 200 && p1.json?.ok && !p1.json.wiederholt, 'PayPal-Checkout: Bestellung angelegt', p1.json);
   const p2 = await pp(PP1, { note: 'später geändert' });

@@ -621,7 +621,7 @@ async function instanz() {
   check(r.json?.coupon === null && r.json.couponError === null && r.json.empfehlung?.code === 'NORA7' && r.json.empfehlung.rabatt === 0, 'quote Rabatt 0: kein Gutschein, kein Fehler, nur empfehlung (Kasse: „übernommen“)', r.json);
   const q = (await req('POST', '/api/quote', { items: [ITEM], couponCode: 'MIA10' })).json;
   const kasse = (extra) => ({ customer: { name: 'Bernd Becker', email: bernd.email, street: 'Teststraße 1', zip: '12345', city: 'Teststadt', note: '' }, items: [ITEM], payment: 'vorkasse', beschaffenheit: true,
-    mitSchluessel: true, kasseStand: 2, expectedLieferzeit: '5–8 Werktage', ...extra });
+    mitSchluessel: true, kasseStand: 3, expectedLieferzeit: '5–8 Werktage', ...extra });
   r = await req('POST', '/api/checkout', kasse({ couponCode: 'MIA10', expectedTotal: q.total, empfehlung: 'NORA7' }), { 'x-auth': bernd.token });
   check(r.json?.ok === true, 'Checkout mit Partner-Code', r.json);
   const idCode = r.json?.orderId;

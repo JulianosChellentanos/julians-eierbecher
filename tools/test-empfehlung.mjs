@@ -409,7 +409,7 @@ async function bestellung(items, { kunde = {}, couponCode = null, auth = null, e
   const customer = { name: 'Erika Beispiel', email: `kunde${kundeNr++}@example.test`, street: 'Beispielweg 3', zip: '12345', city: 'Beispielstadt', note: '', ...kunde };
   const hdr = auth ? { 'x-auth': auth } : {};
   const q = await req('POST', '/api/quote', { items, couponCode, email: customer.email });
-  const co = await req('POST', '/api/checkout', { customer, items, payment: 'vorkasse', paypalOrderId: null, couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 2,
+  const co = await req('POST', '/api/checkout', { customer, items, payment: 'vorkasse', paypalOrderId: null, couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 3,
     expectedTotal: q.json?.total, expectedLieferzeit: await kassenLieferzeit(items), ...(empfehlung !== undefined ? { empfehlung } : {}) }, hdr);
   if (!co.json?.ok) throw new Error(`Kasse: ${co.status} ${co.text.slice(0, 300)}`);
   const { orderId, accessKey, itemCount } = co.json;
