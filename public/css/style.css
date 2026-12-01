@@ -1505,6 +1505,10 @@ section[id] { scroll-margin-top: 72px; }
 .angebot-zeile.m-angebot { margin: 6px 4px 0; line-height: 1.5; }
 /* Warenkorb: Lieferzeit je Position (nur wenn sie sich unterscheiden) */
 .ci-lz { display: block; margin-top: 2px; font-size: 0.74rem; color: var(--ink-soft); line-height: 1.4; }
+/* Set-Rabatt (Admin → Startseite → Sets): Hinweis an der Position, Abzugszeile in Warenkorb und Kasse (Betrag ohne Umbruch) */
+.ci-set { display: block; margin-top: 2px; font-size: 0.74rem; color: var(--ink-soft); line-height: 1.4; }
+.cart-totals .ct-set, .co-summary .co-set { gap: 12px; }
+.cart-totals .ct-set b, .co-summary .co-set b { white-space: nowrap; }
 .co-summary .co-lz { display: block; margin-top: 4px; }
 /* Anfrageformular */
 #anfrage-modal { max-width: 520px; }

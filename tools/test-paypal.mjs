@@ -6,7 +6,8 @@
 // nicht, bricht der Test vor der ersten Anfrage ab — es geht nie eine Anfrage an PayPal.
 // Geprüft: PayPal aus → 400 ohne Aufruf; unbekannte/ungültige ID → 404 ohne Aufruf; gleichzeitige Einzüge derselben ID → ein
 // Aufruf; schon eingezogen → 200 ohne Aufruf; Zugriffstoken wird wiederverwendet; jeder Aufruf mit Zeitlimit; Einzug ohne Antwort
-// → nach dem Zeitlimit Nachfrage bei PayPal (COMPLETED → 200); Kasse mit eingezogener Zahlung legt die Bestellung an.
+// → nach dem Zeitlimit Nachfrage bei PayPal (COMPLETED → 200); Kasse mit eingezogener Zahlung legt die Bestellung an; mit Set-Rabatt
+// (Admin → Startseite → Sets) bekommt PayPal genau den Gesamtbetrag nach Set-Rabatt (ohne Aufschlüsselung).
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import net from 'node:net';
@@ -31,7 +32,9 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
   if (!/^https:\\/\\/[^/]*paypal\\.com\\//.test(u)) return echt(url, opts);
-  appendFileSync(LOG, (opts.method || 'GET') + ' ' + u.replace(/^https:\\/\\/[^/]+/, '') + ' signal=' + !!opts.signal + '\\n');
+  // Anlegen: Betrag und ob eine Aufschlüsselung (breakdown) mitkommt — sie müsste exakt aufgehen
+  const anlage = /\\/v2\\/checkout\\/orders$/.test(u) ? JSON.parse(opts.body || '{}').purchase_units?.[0]?.amount : null;
+  appendFileSync(LOG, (opts.method || 'GET') + ' ' + u.replace(/^https:\\/\\/[^/]+/, '') + ' signal=' + !!opts.signal + (anlage ? ' value=' + anlage.value + ' breakdown=' + !!anlage.breakdown : '') + '\\n');
   if (/\\/v1\\/oauth2\\/token$/.test(u)) return json(200, { access_token: 'TOKEN-' + Date.now(), expires_in: 32400 });
   if (/\\/v2\\/checkout\\/orders$/.test(u)) return json(201, { id: 'PPTEST' + Math.random().toString(36).slice(2, 10).toUpperCase(), status: 'CREATED' });
   let m = u.match(/\\/v2\\/checkout\\/orders\\/([A-Z0-9]+)\\/capture$/);
@@ -71,8 +74,8 @@ async function starte({ modus = 'ok', paypal = true, betrag = '29.80' } = {}) {
   if (!/PAYPAL-ATTRAPPE AKTIV/.test(out)) { srv.kill('SIGKILL'); throw new Error('PayPal-Attrappe nicht geladen – Abbruch vor der ersten Anfrage'); }
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 100; i++) { try { if ((await fetch(`${base}/api/pricing`)).ok) break; } catch { /* startet noch */ } await sleep(100); }
-  const req = async (method, pfad, body) => {
-    const r = await fetch(base + pfad, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const req = async (method, pfad, body, headers = {}) => {
+    const r = await fetch(base + pfad, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
     let json = null; try { json = await r.json(); } catch { /* kein JSON */ }
     return { status: r.status, json };
   };
@@ -110,6 +113,16 @@ try {
   const q = await s.req('POST', '/api/quote', { items });
   const co = await s.req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'paypal', paypalOrderId: id, couponCode: null, beschaffenheit: true, mitSchluessel: true, expectedTotal: q.json?.total });
   check(co.status === 200 && !!co.json?.orderId, 'Kasse mit eingezogener Zahlung legt die Bestellung an', co.json);
+  // Set mit 10 % Set-Rabatt aus drei Galerie-Entwürfen: PayPal bekommt den Gesamtbetrag nach Set-Rabatt, ohne Aufschlüsselung
+  const gal = (await s.req('GET', '/api/galerie?sort=beliebt&anzahl=3')).json?.eintraege || [];
+  const setR = await s.req('POST', '/api/admin/settings', { startseite: { sets: [{ id: 'trio0001', name: 'Trio', beschreibung: '', label: '', eintraege: gal.map((e) => e.id), aktiv: true, preis: { art: 'prozent', wert: 10 } }] } }, { 'x-admin-key': 'test-paypal-admin' });
+  const setItems = gal.map((e) => ({ product: 'vase', qty: 1, saucer: false, config: e.config, color: e.config.color, colorName: e.config.color, code: e.code, galerieId: e.id }));
+  const qs = (await s.req('POST', '/api/quote', { items: setItems })).json;
+  const vorSet = aufrufe().length;
+  const cs = await s.req('POST', '/api/paypal/create', { customer: KUNDE, items: setItems, payment: 'paypal', paypalOrderId: null, couponCode: null, beschaffenheit: true, mitSchluessel: true, expectedTotal: qs?.total });
+  const anl = aufrufe().slice(vorSet).find((l) => /^POST \/v2\/checkout\/orders /.test(l)) || '';
+  check(setR.status === 200 && gal.length === 3 && qs?.setRabatt > 0 && cs.status === 200 && anl.includes(` value=${qs.total.toFixed(2)} breakdown=false`)
+    && Math.abs(qs.subtotal - qs.setRabatt + qs.shipping - qs.total) < 0.005, `Set-Rabatt: PayPal bekommt ${qs?.total} (Zwischensumme − Set-Rabatt + Versand, ohne Aufschlüsselung)`, { anl, qs, cs: cs.json });
 
   s = await starte({ modus: 'haengt', betrag: Number(betrag).toFixed(2) });
   const c3 = await anlegen(s);

@@ -794,7 +794,7 @@ function renderOrders() {
         <td data-l="Datum"><small class="nowrap">${fmtDate(o.createdAt)}</small><br><small class="muted">${new Date(o.createdAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</small></td>
         <td data-l="Kunde">${esc(custName(o))}<br><small class="muted mail" title="${esc(custEmail(o))}">${esc(custEmail(o))}</small></td>
         <td data-l="Positionen"><span class="lines-short">${lines}</span></td>
-        <td data-l="Summe" class="num">${o.total != null ? money(o.total) : '—'}<br><small class="muted">${o.payment === 'paypal' ? 'PayPal' : 'Vorkasse'} ${o.paymentStatus === 'bezahlt' ? '<span title="bezahlt">✅</span>' : '<span title="offen">⏳</span>'}</small>${o.coupon ? `<br><small class="muted">🎟️ ${esc(o.coupon.code)}</small>` : ''}${orderAktionen(o).map((a) => `<br><small class="muted" title="Aktion${esc(orderAktionScope(a))} · Ersparnis ${esc(money(a.ersparnis))}">🔥 ${esc(a.name)} −${esc(a.prozent)} %</small>`).join('')}</td>
+        <td data-l="Summe" class="num">${o.total != null ? money(o.total) : '—'}<br><small class="muted">${o.payment === 'paypal' ? 'PayPal' : 'Vorkasse'} ${o.paymentStatus === 'bezahlt' ? '<span title="bezahlt">✅</span>' : '<span title="offen">⏳</span>'}</small>${o.coupon ? `<br><small class="muted">🎟️ ${esc(o.coupon.code)}</small>` : ''}${Number(o.setRabatt) > 0 ? `<br><small class="muted" title="Set-Rabatt ${esc(money(o.setRabatt))}">🧺 ${esc((o.sets || []).map((x) => x.name).join(', '))}</small>` : ''}${orderAktionen(o).map((a) => `<br><small class="muted" title="Aktion${esc(orderAktionScope(a))} · Ersparnis ${esc(money(a.ersparnis))}">🔥 ${esc(a.name)} −${esc(a.prozent)} %</small>`).join('')}</td>
         <td data-l="Status"><span class="badge st-${st(o)}">${esc(stLabel(st(o)))}</span>${kasseOffenBadge(o)}${o.storno?.nr ? `<br><small class="muted" title="Stornorechnung zu ${esc(o.invoiceNo)}">↩ ${esc(o.storno.nr)}</small>` : ''}${o.reklamation ? `<br><span class="badge rk-${esc(o.reklamation.status)}" title="${esc(rkStLabel(o.reklamation.status))} · ${esc(rkArtLabel(o.reklamation.art))}">↩️ Reklamation</span>` : ''}${orderWiderrufe(o).length ? `<br><span class="badge wr-${orderWrOffen(o) ? 'offen' : 'erledigt'}" title="Widerruf über „Vertrag widerrufen“ eingegangen${orderWrOffen(o) ? '' : ' — erledigt'}">↩️ Widerruf</span>` : ''}${o.trackingNo ? `<br><small class="muted trk">📮 ${esc(o.trackingNo)}</small>` : ''}</td>
         <td data-l="Druck">${p.total ? `<span class="prog"><i style="--w:${Math.round(p.done / p.total * 100)}%"></i>${p.done}/${p.total}</span>` : '—'}</td>
       </tr>`;
@@ -953,8 +953,9 @@ function renderDrawer() {
   }
 }
 /**
- * Summen wie auf der Rechnung: Zwischensumme, Gutschein (Code, −Betrag), Versand, Gesamtbetrag; ein Guthaben (Gutschrift-Code) ist
- * eine Zahlung und steht danach („abzüglich Guthaben“, „Zu zahlen“). Ältere Bestellungen ohne subtotal: Summe der Positionen.
+ * Summen wie auf der Rechnung: Zwischensumme, Set-Rabatte (o.sets, Admin → Startseite → Sets), Gutschein (Code, −Betrag), Versand,
+ * Gesamtbetrag; ein Guthaben (Gutschrift-Code) ist eine Zahlung und steht danach („abzüglich Guthaben“, „Zu zahlen“). Ältere Bestellungen
+ * ohne subtotal: Summe der Positionen.
  */
 function summenHTML(o) {
   if (o.total == null) return '';
@@ -962,6 +963,9 @@ function summenHTML(o) {
   const c = o.coupon && Number(o.coupon.off) > 0 ? o.coupon : null, g = guthabenOff(o);
   const rows = [
     ['Zwischensumme', money(sub)],
+    // Bezeichnung wie pricing.js setRabattText (Rechnung, Mails): „Set-Rabatt „Trio““, ab zwei Stück „(2×)“
+    ...(Array.isArray(o.sets) ? o.sets : []).filter((x) => x && Number(x.off) > 0)
+      .map((x) => [`🧺 Set-Rabatt „${esc(x.name)}“${Number(x.anzahl) > 1 ? ` (${esc(x.anzahl)}×)` : ''}`, `−${money(x.off)}`]),
     c && !g ? [`Gutschein „${esc(c.code)}“${c.type === 'percent' && Number(c.value) > 0 ? ` (−${esc(c.value)} %)` : ''}`, `−${money(c.off)}`] : null,
     o.shipping != null ? ['Versand', o.shipping ? money(o.shipping) : 'kostenlos'] : null,
     ['Gesamtbetrag', `<b>${money(rechnungsbetrag(o))}</b>`],

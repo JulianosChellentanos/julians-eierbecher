@@ -9,13 +9,16 @@
 //   der Inhaber es gesetzt hat (label). Keine Sterne — es gibt keine Bewertungen je Entwurf. Herz, Detail-Dialog und Warenkorb laufen über
 //   js/galerie.js (gleiche Regeln wie die Galerie). Preis = genauer Preis der Konfiguration (pricing.js), bei Aktion mit Bezugspreis.
 // Sets (#sets): /api/startseite → sets (Admin → Startseite → Sets; ohne Pflege Startbestand). Preis = Summe der Positionen über pricing.js
-//   linePrice — Mengenrabatt nur je gleichem Design (wie im Warenkorb); „Set in den Warenkorb“ legt alle Positionen auf einmal ab (mit
-//   galerieId wie die Galerie). Ohne Sets bleibt der Abschnitt aus.
+//   linePrice — Mengenrabatt nur je gleichem Design (wie im Warenkorb); mit Preisregel des Sets (set.preis: Set-Rabatt in % oder fester
+//   Setpreis) der Setpreis über pricing.js setPreisVon — dieselbe Rechnung wie Warenkorb und Kasse (auch während einer Aktion). Angezeigt
+//   als „Setpreis 79,00 €“ mit „einzeln zusammen 89,70 €“ und „Du sparst 10,70 €“ (Vergleich mit den heutigen Einzelpreisen — kein
+//   Streichpreis, keine Prozentangabe). „Set in den Warenkorb“ legt alle Positionen auf einmal ab (mit galerieId wie die Galerie); der
+//   Warenkorb erkennt das Set daran. Ohne Sets bleibt der Abschnitt aus.
 // Entdecken-Menü: „Mit formsam Geld verdienen“ nur bei laufendem Programm. Suche: js/ss-suche.js.
 // Alle Texte aus Konten und Admin nur über esc().
 import { $, $$, esc } from './startseite-daten.js';
 import * as bilder from './ss-bilder.js';
-import { fmt, unitParts, referenzpreis, referenzText, versandHTML, linePrice, getColors, colorByRef, onAktionEnde } from './pricing.js';
+import { fmt, unitParts, referenzpreis, referenzText, versandHTML, linePrice, setPreisVon, getColors, colorByRef, onAktionEnde } from './pricing.js';
 import { addToCart, getCart, openCart, MAX_POSITIONEN } from './cart.js';
 import { getAuthHeaders } from './auth.js';
 import { galerieAnmelden, galerieHerz, galerieDetail, galerieZeile, galeriePosten } from './galerie.js';
@@ -215,23 +218,26 @@ function karussell() {
 // ---------------------------------------------------------------------------
 // Sets
 // ---------------------------------------------------------------------------
-/** Preis eines Sets: Summe der Zeilen wie im Warenkorb — gleiche Entwürfe zusammen (Mengenrabatt nur je gleichem Design) */
+/**
+ * Preise eines Sets wie im Warenkorb: Zeilen wie „Set in den Warenkorb“ — gleiche Entwürfe zusammen (Mengenrabatt nur je gleichem Design),
+ * Setpreis nach der Preisregel des Sets (pricing.js setPreisVon) → { einzeln, setpreis, ersparnis } | null (Preis nicht berechenbar)
+ */
 export function setPreis(set) {
   const gruppen = new Map();
   for (const e of set.eintraege || []) { const g = gruppen.get(e.id); if (g) g.qty++; else gruppen.set(e.id, { e, qty: 1 }); }
-  let summe = 0;
+  const zeilen = [];
   for (const { e, qty } of gruppen.values()) {
     const it = { ...galeriePosten(e), qty };
     const l = linePrice(it);
     if (!(l.line > 0)) return null;
-    summe += l.line;
+    zeilen.push({ gid: e.id, qty, line: l.line });
   }
-  return Math.round(summe * 100) / 100;
+  return setPreisVon(set, zeilen);
 }
 const VORTEILE = [
   ['Ein Klick, alle Vasen', 'Das ganze Set auf einmal in den Warenkorb.'],
   ['Jede einzeln anpassbar', 'Form, Oberfläche und Farbe im Konfigurator.'],
-  ['Einzeln für dich gedruckt', 'Erst, wenn du bestellst.'],
+  ['Einzeln für dich gedruckt', 'Jedes Stück ein Unikat.'],
 ];
 const VORTEIL_SVG = [
   '<path d="M3 4.5h2.3l2.2 10.2a1 1 0 0 0 1 .8h8.6a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9.6" cy="19.3" r="1.2"/><circle cx="16.6" cy="19.3" r="1.2"/>',
@@ -266,9 +272,23 @@ function setKnopf(set) {
   if (z.some((x) => x.anfrage)) return `<button type="button" class="ss-btn ss-btn-primaer" data-ss-d-set-korb="${esc(set.id)}">Farbe anfragen</button>`;
   return `<button type="button" class="ss-btn ss-btn-primaer" data-ss-d-set-korb="${esc(set.id)}">Set in den Warenkorb</button>`;
 }
+/** Preis in der Set-Zeile: Setpreis (mit Ersparnis darunter „einzeln zusammen …“) bzw. die Summe der Vasen */
+function setZeilenPreisHTML(preis) {
+  if (!preis) return '';
+  if (!(preis.ersparnis > 0)) return `<span class="ss-preis">${fmt(preis.einzeln)}</span>`;
+  return `<span class="ss-unsichtbar">Setpreis </span><span class="ss-preis">${fmt(preis.setpreis)}</span><small class="ss-d-set-einzeln">einzeln zusammen ${fmt(preis.einzeln)}</small>`;
+}
+/** Summe im aufgeklappten Set: „Setpreis 79,00 €“ + „Einzeln zusammen 89,70 € · Du sparst 10,70 €“ bzw. „Zusammen 89,70 €“ */
+function setSummeHTML(preis, ship) {
+  const zzgl = ship ? ` <small>${ship}</small>` : '';
+  if (!preis) return `<p class="ss-d-summe"><span>Zusammen</span>${zzgl}</p>`;
+  if (!(preis.ersparnis > 0)) return `<p class="ss-d-summe"><span>Zusammen</span> <span class="ss-preis">${fmt(preis.einzeln)}</span>${zzgl}</p>`;
+  return `<div class="ss-d-summe-box"><p class="ss-d-summe"><span>Setpreis</span> <span class="ss-preis">${fmt(preis.setpreis)}</span>${zzgl}</p>`
+    + `<p class="ss-d-set-spar">Einzeln zusammen ${fmt(preis.einzeln)} · <b>Du sparst ${fmt(preis.ersparnis)}</b></p></div>`;
+}
 function setZeileHTML(set, offen) {
   const preis = setPreis(set), n = set.eintraege.length, id = esc(set.id);
-  const ship = versandHTML({ kurz: true });
+  const ship = versandHTML({ kurz: true }), mitSetpreis = preis?.ersparnis > 0;
   return `<li class="ss-d-set${offen ? ' offen' : ''}" data-ss-d-set="${id}">
     <div class="ss-d-set-zeile">
       ${setBild(set, { mini: true })}
@@ -277,16 +297,16 @@ function setZeileHTML(set, offen) {
         <h3 class="ss-d-set-name">${esc(set.name)}</h3>
         <p class="ss-d-set-text">${esc([set.beschreibung, `${n}${setLuecke()}Vasen`].filter(Boolean).join(`${setLuecke()}·${setLuecke()}`))}</p>
       </div>
-      <p class="ss-d-set-preis">${preis ? `<span class="ss-preis">${fmt(preis)}</span>` : ''}</p>
+      <p class="ss-d-set-preis">${setZeilenPreisHTML(preis)}</p>
       <button type="button" class="ss-d-set-auf ss-link" aria-expanded="${offen ? 'true' : 'false'}" aria-controls="ss-d-set-${id}">Set ansehen<svg class="ss-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <div class="ss-d-set-detail" id="ss-d-set-${id}"${offen ? '' : ' hidden'}>
       <ul class="ss-d-teile">${set.eintraege.map(setTeilHTML).join('')}</ul>
       <div class="ss-d-set-fuss">
-        <p class="ss-d-summe"><span>Zusammen</span> ${preis ? `<span class="ss-preis">${fmt(preis)}</span>` : ''}${ship ? ` <small>${ship}</small>` : ''}</p>
+        ${setSummeHTML(preis, ship)}
         ${setKnopf(set)}
       </div>
-      <p class="ss-klein ss-d-set-hinweis">Jede Vase ist ein eigener Entwurf aus der Galerie. Mengenrabatt gilt je gleichem Design.</p>
+      <p class="ss-klein ss-d-set-hinweis">Jede Vase ist ein eigener Entwurf aus der Galerie.${mitSetpreis ? ' Den Setpreis rechnet der Warenkorb, solange alle Vasen des Sets unverändert darin liegen.' : ''} Mengenrabatt gilt je gleichem Design.</p>
     </div>
   </li>`;
 }
