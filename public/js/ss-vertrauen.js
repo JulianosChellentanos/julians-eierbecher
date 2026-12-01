@@ -1,7 +1,11 @@
 // formsam — Desktop-Startseite: Aktionsleiste/-block, Bewertungen, Siegel/Presse, Zuhause, Kontakt, Fuß — Team vertrauen.
-// Lädt nur ab 701 px (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
+// Lädt auf allen Breiten (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
 // kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite, js/startseite-daten.js), preise: Promise von /api/pricing
 // (pricing.js preiseGeladen) }. Gemeinsame Helfer: esc, sichereUrl, $, $$ aus ./startseite-daten.js; Preise: ./pricing.js.
+//
+// Am Handy (bis 700 px, gleiche Gestaltung in einer Spalte): Aktionsleiste in Kurzform (leisteHandy), Bewertungen als Wischreihe, Zuhause als
+// Mosaik mit sizes (Gestaltung: Handy-Block am Ende von css/startseite-vertrauen.css). Die Fassung wird beim Laden gewählt — über 701 px
+// hinweg lädt die Seite neu (index.html), daher genügt matchMedia beim Zeichnen.
 //
 // Grundsatz: nichts erfinden. Jeder Teil erscheint nur mit echten, im Admin gepflegten Daten — sonst bleibt er hidden:
 //   • Aktionsleiste (#ss-leiste): laufende Aktion (pricing.js aktionenActive; „−15 %“ nur mit aktionProzentGueltig, § 11 PAngV; Countdown
@@ -13,7 +17,7 @@
 //   • Siegel/Presse (#ss-siegel): nur bestätigte Einträge, Link zum Nachweis.
 //   • Zuhause (#ss-zuhause): Fotos aus Admin → Produktfotos & Galerie (Kategorie galerie), Überschrift nach Herkunft (Kund:innen oder eigene).
 //   • Kontakt (#ss-kontakt): E-Mail, Telefon nur mit Häkchen, Erreichbarkeit nur, wenn gepflegt. Fuß: Bewertungszeile, Service-Links.
-import { aktionenActive, aktionProzentGueltig, aktionScopeLabel, aktionText, aktionMuster, onAktionEnde, fmt, discountTeaser } from './pricing.js';
+import { aktionenActive, aktionProzentGueltig, aktionScopeLabel, aktionText, aktionTextKurz, aktionMuster, onAktionEnde, fmt, discountTeaser } from './pricing.js';
 import { esc, sichereUrl, $, $$ } from './startseite-daten.js';
 
 const ZAHL1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -83,6 +87,53 @@ export function aktionBedingungen(a) {
 
 let daten = null;   // Antwort von /api/startseite (oder LEER)
 
+const handy = () => typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches;
+const normal = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
+/**
+ * Name einer Aktion für die Handy-Leiste: ohne Ausrufezeichen („Black Week!!!“ → „Black Week“); leer, wenn er nur den Geltungsbereich
+ * wiederholt („Auf Alles“ neben „−15 % auf alles“) — wie die frühere Handy-Leiste (mobile-home.js). Die Daten im Admin bleiben unverändert.
+ */
+export function kurzName(a) {
+  const name = String(a?.name || '').replace(/\s*!+/g, '').replace(/\s+/g, ' ').trim();
+  return !name || normal(aktionAngebot(a)).includes(normal(name)) ? '' : name;
+}
+/**
+ * Teile der Handy-Leiste (Kurzform, höchstens zwei Zeilen): [html, Rang] — Rang 0 bleibt immer, höhere Ränge fallen zuerst weg, solange die
+ * Leiste mehr als zwei Zeilen braucht. Aktion: Name (2), Angebot samt Geltungsbereich (0 — „−15 %“ allein läse sich wie „auf alles“),
+ * Kurz-Countdown (1, data-kurz: aktion.js frischt ihn als „noch 1 Tag 4 Std“ auf); Code: Wert und Code (0), Mindestbestellwert (1),
+ * Gültigkeit (2). Immer „Details“ → Aktionsblock mit allen Bedingungen.
+ */
+export function leisteTeileHandy(a, c) {
+  if (a) {
+    const name = kurzName(a);
+    return [
+      ...(name ? [[`<b>${esc(name)}</b>`, 2]] : []),
+      [`<span>${esc(aktionAngebot(a))}</span>`, 0],
+      [`<span class="aktion-countdown" data-aktion-id="${esc(a.id)}" data-kurz>${esc(aktionTextKurz(a))}</span>`, 1],
+    ];
+  }
+  if (!c) return [];
+  return [
+    [`<b>${esc(codeWert(c))} mit Code ${esc(c.code)}</b>`, 0],
+    ...(c.mindestwert > 0 ? [[`<span>ab ${esc(fmt(c.mindestwert))}</span>`, 1]] : []),
+    ...(c.gueltigBis && /^\d{4}-\d{2}-\d{2}$/.test(c.gueltigBis) ? [[`<span>bis ${esc(DATUM_KURZ.format(tag(c.gueltigBis)))}</span>`, 2]] : []),
+  ];
+}
+/** Handy-Leiste zeichnen und kürzen, bis sie in zwei Zeilen passt (nach dem Laden der Schrift noch einmal) */
+function leisteHandy(el, a, c) {
+  const teile = leisteTeileHandy(a, c);
+  const details = '<a href="#ss-aktion">Details</a>';
+  const zeichne = (rang) => { el.innerHTML = [...teile.filter(([, r]) => r <= rang).map(([h]) => h), details].join(PUNKT); };
+  const zeilen = () => { const lh = parseFloat(getComputedStyle(el).lineHeight) || 15; return Math.round(el.getBoundingClientRect().height / lh); };
+  const passe = () => {
+    let rang = 2;
+    zeichne(rang);
+    while (rang > 0 && zeilen() > 2) zeichne(--rang);
+  };
+  passe();
+  document.fonts?.ready?.then(() => { if (el.isConnected && !el.hidden) passe(); });
+}
+
 /** Aktionsleiste: Aktion → Code → neutraler Satz (Gerüst, #ss-leiste-text bleibt im DOM, damit data-lieferzeit weiter gepflegt wird) */
 function leiste() {
   const neutral = $('#ss-leiste-text'), box = $('#ss-leiste');
@@ -97,6 +148,14 @@ function leiste() {
   }
   const a = aktionJetzt(), c = daten?.aktionCode || null;
   const details = `${PUNKT}<a href="#ss-aktion">Angebotsdetails</a>`;
+  const an = !!(a || c);
+  if (an && handy()) {
+    el.hidden = false;   // vor dem Messen sichtbar
+    neutral.hidden = true;
+    box.classList.add('ss-t-mit-angebot');
+    leisteHandy(el, a, c);
+    return;
+  }
   if (a) {
     el.innerHTML = `<b>${esc(a.name)}</b>${PUNKT}<span>${esc(aktionAngebot(a))}</span>${PUNKT}<span class="aktion-countdown" data-aktion-id="${esc(a.id)}">${esc(aktionText(a))}</span>${details}`;
   } else if (c) {
@@ -104,7 +163,6 @@ function leiste() {
     const ab = c.mindestwert > 0 ? `${PUNKT}<span>ab ${esc(fmt(c.mindestwert))} Bestellwert</span>` : '';
     el.innerHTML = `<b>${esc(codeWert(c))} mit dem Code ${esc(c.code)}</b>${ab}${bis}${details}`;
   }
-  const an = !!(a || c);
   el.hidden = !an;
   neutral.hidden = an;
   box.classList.toggle('ss-t-mit-angebot', an);
@@ -120,7 +178,7 @@ function aktionsblock() {
   const codeSatz = (x) => `${esc(codeWert(x))} ${x.art === 'prozent' ? 'auf deine Bestellung' : 'weniger auf deine Bestellung'} mit dem Code <b class="ss-t-code">${esc(x.code)}</b>.${x.gueltigBis ? ` Gültig bis ${esc(datumText(x.gueltigBis))}.` : ''}`;
   let eyebrow, satz, bedingung, extra = '';
   if (a) {
-    eyebrow = esc(a.name);
+    eyebrow = esc(handy() ? String(a.name || '').replace(/\s*!+/g, '').trim() || a.name : a.name);   // am Handy ohne Ausrufezeichen wie in der Leiste
     satz = `${aktionProzentGueltig(a) ? `${a.prozent} % weniger ${esc(aktionScopeLabel(a))}` : `Aktionspreise ${esc(aktionScopeLabel(a))}`}. Bis ${esc(endeText(a.ende))}.`;
     bedingung = esc(aktionBedingungen(a));
     if (c) extra = `<p class="ss-t-aktion-extra">Außerdem: ${codeSatz(c)} <span class="ss-t-aktion-bed">${esc(codeBedingungen(c))}</span></p>`;
@@ -181,7 +239,7 @@ function bewertungen() {
       <p class="ss-eyebrow">Warum <span class="nm">formsam</span>?</p>
       <h2 class="ss-h2" id="ss-bewertungen-titel">${esc(bewertungenTitel(b))}</h2>
     </div>
-    ${liste.length ? `<ul class="ss-t-stimmen${liste.length < 4 ? ' ss-t-wenige' : ''}" id="ss-t-stimmen">${karten}</ul>` : ''}
+    ${liste.length ? `<ul class="ss-t-stimmen ss-wischreihe${liste.length < 4 ? ' ss-t-wenige' : ''}" id="ss-t-stimmen">${karten}</ul>` : ''}
     <div class="ss-t-schnitt">
       ${sterneHTML(b.schnitt, label)}<p><span class="ss-t-schnitt-wert">${esc(z)}/5</span> <span class="ss-t-schnitt-anzahl">aus ${n} ${bewertungenWort(n)}</span></p>
       ${liste.length > 4 ? '<button type="button" class="ss-link ss-t-alle" aria-expanded="false" aria-controls="ss-t-stimmen">Alle Bewertungen ansehen</button>' : ''}
@@ -240,6 +298,17 @@ function siegel() {
   }
 }
 
+/**
+ * srcset/sizes eines „Zuhause“-Fotos, wenn es die Handy-Fassung gibt (/api/gallery → klein, 700 px breit; der Admin legt sie beim Hochladen
+ * an): am Handy volle Breite (erstes Foto, ein übrig gebliebenes letztes) bzw. halbe Breite (Quadrate zu zweit, css/startseite-vertrauen.css),
+ * ab 701 px immer das Original (Desktop unverändert). Ohne Handy-Fassung nur src.
+ */
+export function fotoQuellen(g, i, n) {
+  const klein = typeof g?.klein === 'string' && /^\/img\/gallery\/[\w.-]+-700\.webp$/.test(g.klein) ? g.klein : '';
+  if (!klein) return '';
+  const breit = i === 0 || (i === n - 1 && i % 2 === 1);
+  return ` srcset="${esc(klein)} 700w, ${esc(g.file)} 1200w" sizes="(max-width: 700px) ${breit ? 'calc(100vw - 40px)' : 'calc(50vw - 24px)'}, 1200px"`;
+}
 /** „formsam bei dir zuhause“ bzw. „Zuhause bei formsam“: Fotos der Kategorie galerie (wie die Handy-Seite), 2fr 1fr 1fr, höchstens fünf; ohne Fotos aus */
 const istKi = (f) => /(^|[-_/])(ki|ai)([-_.]|$)/i.test(String(f).replace(/^.*\//, ''));
 async function zuhause() {
@@ -254,9 +323,9 @@ async function zuhause() {
   if (!fotos.length) { sec.hidden = true; box.innerHTML = ''; return; }
   const kunden = daten?.zuhause?.kundenfotos === true;
   const insta = sichereUrl((daten?.social || []).find((s) => s.key === 'instagram')?.url || '');
-  const kacheln = fotos.map((g) => {
+  const kacheln = fotos.map((g, i) => {
     const ki = istKi(g.file);
-    return `<li class="ss-t-foto"><img src="${esc(g.file)}" alt="Vase von formsam${kunden && !ki ? ' bei einer Kundin oder einem Kunden zuhause' : ''}${ki ? ' (KI-Inszenierung)' : ''}" loading="lazy" decoding="async">${ki ? '<mark class="ss-t-ki">KI-Inszenierung</mark>' : ''}</li>`;
+    return `<li class="ss-t-foto"><img src="${esc(g.file)}"${fotoQuellen(g, i, fotos.length)} alt="Vase von formsam${kunden && !ki ? ' bei einer Kundin oder einem Kunden zuhause' : ''}${ki ? ' (KI-Inszenierung)' : ''}" loading="lazy" decoding="async">${ki ? '<mark class="ss-t-ki">KI-Inszenierung</mark>' : ''}</li>`;
   }).join('');
   box.innerHTML = `<div class="ss-kopfzeile">
       <div><p class="ss-eyebrow">Inspiration</p><h2 class="ss-h2" id="ss-zuhause-titel">${kunden ? 'formsam bei dir zuhause' : 'Zuhause bei formsam'}</h2></div>

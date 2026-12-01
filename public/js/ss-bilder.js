@@ -1,5 +1,5 @@
 // formsam — Desktop-Startseite: Szenen und Bilder (Hero, Kacheln, Sets, Banner, Story, Karten) — Team bilder.
-// Lädt nur ab 701 px (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
+// Lädt auf allen Breiten (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
 // kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite), preise: Promise von /api/pricing }.
 //
 // Szenen: jedes Element mit data-ss-szene="<name>" (Klasse .ss-szene, css/startseite-szenen.css) bekommt hier seine Vasen —
@@ -217,17 +217,20 @@ function kacheln() {
     if (alle) alle.click(); else location.href = '/entwuerfe';
   });
 }
-/** Banner „Jetzt gestalten“: Schritt „Gravur“ des Konfigurators öffnen (vorhandener Reiter .mtab[data-tab="gravur"], falls es ihn gibt) und
- *  nach dem Sprung den Fokus auf die Gravur setzen — das Textfeld, wenn es sichtbar ist, sonst den Schalter „Persönliche Gravur“ (nie selbst
- *  einschalten: die Gravur kostet Aufpreis). Tastatur und Vorlesen landen so direkt dort. */
+/** Banner „Jetzt gestalten“: Schritt „Gravur“ des Konfigurators öffnen (vorhandener Reiter .mtab[data-tab="gravur"], falls es ihn gibt — am
+ *  Handy der Reiter 03) und nach dem Sprung den Fokus auf die Gravur setzen — das Textfeld, wenn es sichtbar ist, sonst den Schalter
+ *  „Persönliche Gravur“ (nie selbst einschalten: die Gravur kostet Aufpreis). Tastatur und Vorlesen landen so direkt dort. Ab 450 ms nach
+ *  dem Antippen, dann bis 1,5 s lang, sobald das Feld sichtbar ist (der Reiterwechsel am Handy braucht einen Moment). */
 function bannerGravur() {
   document.addEventListener('click', (ev) => {
     if (!ev.target.closest?.('[data-ss-gravur]')) return;
     $('.mtab[data-tab="gravur"]')?.click();
-    setTimeout(() => {
+    let n = 0;
+    const versuch = () => {
       const ziel = [$('#i-text'), $('#c-gravur')].find((f) => f && f.offsetParent && !f.disabled);
-      ziel?.focus();
-    }, 450);
+      if (ziel) ziel.focus(); else if (++n < 12) setTimeout(versuch, 100);
+    };
+    setTimeout(versuch, 450);
   });
 }
 

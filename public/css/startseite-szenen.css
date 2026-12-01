@@ -195,3 +195,48 @@ body.ss .ss-b-sets { --ss-tisch: 18%; }
   body.ss .ss-b-kachel .ss-eyebrow { letter-spacing: .14em; font-size: 11px; }
   body.ss .ss-b-banner .ss-b-v1 { --x: 84%; --h: 62%; }
 }
+
+/* =====================================================================================================================================
+   Handy (bis 700 px) — Team b (handy-plan.md, Abschnitte 4 und 6.3): Kategorie-Kacheln, Banner, Story. Der Abschnitt „Hero“ oben gehört
+   dem Gerüst. Ab 701 px gilt hiervon nichts (Desktop pixelgleich). Deko kommt auch hier aus der gemessenen Öffnung (dekoLage, alles in %
+   der Vasen-Box — skaliert mit jeder Kachelgröße).
+   ===================================================================================================================================== */
+@media (max-width: 700px) {
+  /* ---------- Kategorie-Kacheln: Wischreihe (Hilfsklasse .ss-wischreihe des Gerüsts), Kachel 78 % breit (höchstens 300 px), 4:5 ----------
+     .ss-b-kacheln steht in dieser Datei nach der Hilfsklasse und setzte display/margin/padding zurück — hier noch einmal für die Reihe */
+  body.ss .ss-b-kacheln.ss-wischreihe { display: flex; gap: var(--ss-kacheln); margin: 0 calc(-1 * var(--ss-rand)); padding: 0 var(--ss-rand); --ss-wisch-breite: min(78%, 300px); }
+  body.ss .ss-b-kacheln > li { scroll-snap-align: start; }
+  body.ss .ss-b-kachel { aspect-ratio: 4 / 5; }
+  body.ss .ss-b-kachel-text { left: 20px; right: 16px; bottom: 20px; }
+  body.ss .ss-b-kachel .ss-eyebrow { margin-bottom: 8px; font-size: 11px; letter-spacing: .2em; }
+  body.ss .ss-b-kachel-titel { margin-bottom: 14px; font-size: 24px; }
+  body.ss .ss-b-kachel-link { font-size: 12px; letter-spacing: .14em; }
+
+  /* ---------- Banner „Mit persönlicher Gravur.“ (≈ 560–640 px): oben der Text mit weißem Knopf über die volle Breite, darunter die
+     Tropfen-Vase rechts der Mitte, ≈ 300 px hoch (Gravur „Für Mia“ lesbar), Tischband unten. Die dunkle Wand läuft über den ganzen Abschnitt;
+     Bühne mit Lichtstrahl und Vase nur im unteren Teil (360 px), damit der Strahl nicht hinter dem weißen Text liegt (Kontrast) ---------- */
+  body.ss .ss-banner { display: block; min-height: 0; }
+  body.ss .ss-banner-in { padding-block: 44px 340px; }
+  body.ss .ss-banner-in > * { max-width: none; }
+  body.ss .ss-banner-in .ss-h2 { margin-bottom: 16px; }
+  body.ss .ss-b-banner-text { max-width: none; margin: 0 0 24px; font-size: 15px; line-height: 1.55; }
+  body.ss .ss-banner-in .ss-btn { width: 100%; }
+  body.ss .ss-b-banner { --ss-tisch: 56px; }
+  body.ss .ss-b-banner .ss-b-buehne { top: auto; height: 360px; }
+  body.ss .ss-b-banner .ss-b-strahl { clip-path: polygon(44% 0, 80% 0, 74% 100%, 36% 100%); -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 65%); mask-image: linear-gradient(180deg, transparent 0, #000 65%); }
+  body.ss .ss-b-banner .ss-b-v1 { --x: 60%; --y: 6.5%; --h: 80%; }
+
+  /* ---------- Story: Bildzeichen 96 px (druckt einmal bei ≥ 90 % Sichtbarkeit, js/ss-bilder.js druckZeichen), Text, danach die Szene
+     über die volle Breite, 4:5, höchstens 420 px hoch ---------- */
+  body.ss .ss-b-story-in { gap: 40px; }
+  body.ss .ss-b-druck { --ss-b-druck-h: 96px; margin-bottom: 24px; }
+  body.ss .ss-b-story-text .ss-h2 { margin-bottom: 16px; }
+  body.ss .ss-b-fakten { margin: 16px 0 24px; }
+  body.ss .ss-b-person { margin-bottom: 20px; }
+  body.ss .ss-b-avatar { width: 52px; height: 52px; font-size: 22px; }
+  body.ss .ss-b-tags { gap: 8px; margin-bottom: 12px; }
+  body.ss .ss-b-mehr summary { padding-block: 15px 14px; }   /* Treffer 44 px (inline-block: der Abstand vor „formsam“ bleibt) */
+  body.ss .ss-b-mehr > div { padding-top: 4px; }
+  body.ss .ss-b-story-szene { max-width: none; aspect-ratio: 4 / 5; max-height: 420px; }
+  body.ss .ss-b-story .ss-b-v1 { --x: 52%; --y: 8%; --h: 76%; }
+}

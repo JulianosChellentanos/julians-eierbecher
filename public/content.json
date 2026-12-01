@@ -61,6 +61,10 @@
       "a": "Kommt deine Vase beschädigt an, drucke ich sie kostenlos neu – schick mir dafür einfach ein paar Fotos. Weil jede Vase nach deinem Design entsteht, ist ein Widerruf in der Regel ausgeschlossen (§ 312g Abs. 2 Nr. 1 BGB) – ich prüfe aber jeden Widerruf und melde mich bei dir; die Details stehen in der <a href=\"/widerruf\">Widerrufsbelehrung</a>. Deine gesetzlichen Gewährleistungsrechte bleiben davon unberührt. Und wenn dir etwas nicht gefällt: Schreib mir, ich schaue mir das an."
     },
     {
+      "q": "Bekomme ich eine Vase oder eine Datei?",
+      "a": "Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir.<span data-stl-download> Wer selbst einen 3D-Drucker hat, kann sein Design im Konfigurator zusätzlich als STL-Datei herunterladen – ohne Aufpreis.</span>"
+    },
+    {
       "q": "Sind die Vasen wasserdicht?",
       "a": "Meine Vasen sind für Trockenblumen und Gräser gedacht. Ich imprägniere das PLA zusätzlich, sodass es in der Regel wasserfest ist. Eine Wasserdichtigkeit sage ich beim 3D-Druck aber nicht zu. Für frische Blumen empfehle ich ein Glas- oder Kunststoffröhrchen als Einsatz. Die offene Oberfläche Voronoi hält kein Wasser – nur mit passendem Einsatz."
     },

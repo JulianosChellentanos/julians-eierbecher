@@ -79,7 +79,9 @@ async function eintraege(quellen) {
     worte: `${c.id} farbe ${c.finish || ''}`, tun: farbe(c.id) }));
   const entwuerfe = (quellen.galerie?.() || []).map((e) => ({ typ: 'entwurf', titel: e.titel, zusatz: e.von ? `von ${e.von}` : 'formsam-Entwurf',
     worte: `${e.von || 'formsam'} ${e.beschreibung || ''} entwurf design`, tun: () => galerieDetail(e.id) || seite(`/?entwurf=${encodeURIComponent(e.id)}`)() }));
-  const fragen = (await ladeFaq()).map((f, i) => ({ typ: 'frage', titel: ohneHtml(f.q), zusatz: 'Häufige Fragen', worte: ohneHtml(f.a).slice(0, 400), tun: seite(`/faq#frage-${i + 1}`) }));
+  // Satz zum Druckdatei-Download (<span data-stl-download>) nur, solange der Download erlaubt ist — wie /faq (lib/seiten.js faqHtml)
+  const antwort = (a) => (getPricing()?.stlDownload === false ? String(a ?? '').replace(/<span data-stl-download>[^<]*<\/span>/g, '') : a);
+  const fragen = (await ladeFaq()).map((f, i) => ({ typ: 'frage', titel: ohneHtml(f.q), zusatz: 'Häufige Fragen', worte: ohneHtml(antwort(f.a)).slice(0, 400), tun: seite(`/faq#frage-${i + 1}`) }));
   return [...seiten().filter((s) => !s.sichtbar || s.sichtbar()), ...formen, ...oberflaechen, ...farben, ...entwuerfe, ...fragen];
 }
 

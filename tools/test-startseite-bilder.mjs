@@ -233,6 +233,32 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n— Handy (bis 700 px): Kacheln, Banner, Story (Team b, Block am Ende von startseite-szenen.css)');
+{
+  const html = lies('public/index.html'), css = lies('public/css/startseite-szenen.css'), js = lies('public/js/ss-bilder.js');
+  const i = css.lastIndexOf('/*', css.indexOf('Handy (bis 700 px) — Team b'));
+  const block = i > 0 ? css.slice(i).replace(/\/\*[\s\S]*?\*\//g, '') : '';
+  // oberste Ebene des Blocks: nur @media (max-width: N px) mit N ≤ 700 — ab 701 px gilt nichts davon (Desktop pixelgleich)
+  const oben = []; let tiefe = 0, start = 0;
+  for (let k = 0; k < block.length; k++) { if (block[k] === '{') { if (!tiefe) oben.push(block.slice(start, k).trim()); tiefe++; } else if (block[k] === '}' && !--tiefe) start = k + 1; }
+  check(i > css.indexOf('Ende Hero am Handy') && oben.length >= 1 && oben.every((x) => /^@media \(max-width: (700|359)px\)$/.test(x)) && !tiefe,
+    'Team-b-Block steht nach dem Gerüst-Abschnitt „Hero am Handy“ am Dateiende und enthält nur Regeln bis 700 px', oben);
+  check(/<ul class="ss-b-kacheln ss-wischreihe">/.test(html) && /\.ss-b-kacheln\.ss-wischreihe \{ display: flex; gap: var\(--ss-kacheln\); margin: 0 calc\(-1 \* var\(--ss-rand\)\); padding: 0 var\(--ss-rand\); --ss-wisch-breite: min\(78%, 300px\); \}/.test(block)
+    && /\.ss-b-kachel \{ aspect-ratio: 4 \/ 5; \}/.test(block) && /\.ss-b-kachel-titel \{ margin-bottom: 14px; font-size: 24px; \}/.test(block),
+  'Kacheln am Handy: Wischreihe des Gerüsts (.ss-wischreihe), Kachel 78 % (höchstens 300 px), 4:5, Titel Jost 24 px, Pfeil-Link');
+  check(!/--d-(x|h|u|clip)\s*:/.test(block) && /dekoLage\(bild, name, ueber\)/.test(js), 'Deko auch am Handy aus der gemessenen Öffnung (dekoLage in % der Vasen-Box, keine eigenen Deko-Werte im Handy-Block)');
+  check(/\.ss-banner \{ display: block; min-height: 0; \}/.test(block) && /\.ss-banner-in \{ padding-block: 44px 340px; \}/.test(block) && /\.ss-banner-in \.ss-btn \{ width: 100%; \}/.test(block)
+    && /\.ss-b-banner \.ss-b-buehne \{ top: auto; height: 360px; \}/.test(block) && /\.ss-b-banner \.ss-b-v1 \{ --x: 60%; --y: 6\.5%; --h: 80%; \}/.test(block) && /mask-image: linear-gradient/.test(block),
+  'Banner am Handy: Text oben mit weißem Knopf über die volle Breite, darunter die Tropfen-Vase (80 % von 360 px ≈ 288 px), Strahl nur hinter der Vase');
+  check(/setTimeout\(versuch, 100\)/.test(js) && /\.mtab\[data-tab="gravur"\]/.test(js) && /\$\('#i-text'\), \$\('#c-gravur'\)/.test(js),
+    'Banner-Knopf öffnet den Gravur-Reiter und setzt den Fokus ins Feld, sobald es sichtbar ist (bis 1,5 s)');
+  check(/\.ss-b-druck \{ --ss-b-druck-h: 96px; margin-bottom: 24px; \}/.test(block) && /\.ss-b-story-szene \{ max-width: none; aspect-ratio: 4 \/ 5; max-height: 420px; \}/.test(block)
+    && /\.ss-b-mehr summary \{ padding-block: 15px 14px; \}/.test(block) && /intersectionRatio >= 0\.9/.test(js) && /prefers-reduced-motion: reduce/.test(js),
+  'Story am Handy: Bildzeichen 96 px (druckt einmal bei ≥ 90 % Sichtbarkeit, bei reduzierter Bewegung ruhig), „Mehr über formsam“ 44 px, Szene 4:5 höchstens 420 px');
+  check(!/max-height:\s*\d+px\)/.test(block) && !/!important/.test(block), 'Handy-Block ohne Höhen-Weichen und ohne !important');
+}
+
+// ---------------------------------------------------------------------------
 console.log('\n— Shop-Instanz: Auslieferung');
 const listen = (srv) => new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv.address().port)));
 async function freePort() { const s = net.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; }

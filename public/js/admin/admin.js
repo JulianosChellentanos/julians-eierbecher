@@ -1824,9 +1824,32 @@ function addColor() {
 // ---------------------------------------------------------------------------
 // Bilder (Galerie & Produktfotos)
 // ---------------------------------------------------------------------------
+/**
+ * Handy-Fassung eines „Zuhause“-Fotos (Kategorie galerie): im Browser auf 700 px Breite verkleinert und als WebP neben das Original gelegt
+ * (PUT /api/admin/gallery/<name>/klein) — der Server kommt ohne Bildbibliothek aus. Die Startseite lädt sie am Handy (srcset/sizes); fehlt sie
+ * (Browser ohne WebP-Ausgabe, Fehler), nimmt sie das Original. quelle = Datei bzw. Blob, name = Dateiname auf dem Server.
+ */
+async function kleineFassung(quelle, name) {
+  try {
+    const bmp = await createImageBitmap(quelle);
+    if (bmp.width <= 760) return;
+    const c = document.createElement('canvas');
+    c.width = 700; c.height = Math.round((bmp.height * 700) / bmp.width);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/webp', 0.82));
+    if (!blob || blob.type !== 'image/webp') return;
+    await fetch(`/api/admin/gallery/${encodeURIComponent(name)}/klein`, { method: 'PUT', headers: { 'x-admin-key': KEY(), 'Content-Type': 'image/webp' }, body: blob });
+  } catch { /* ohne Handy-Fassung — die Seite nimmt das Original */ }
+}
+let kleinNachgeholt = false;
 async function loadImages() {
   let imgs = [];
   try { imgs = await (await fetch('/api/gallery')).json(); } catch { imgs = []; }
+  // Fotos von vor der Handy-Fassung: einmal je Sitzung im Hintergrund nachholen
+  if (!kleinNachgeholt && Array.isArray(imgs)) {
+    kleinNachgeholt = true;
+    (async () => { for (const g of imgs.filter((x) => x.cat === 'galerie' && !x.klein)) { try { await kleineFassung(await (await fetch(g.file)).blob(), g.file.split('/').pop()); } catch { /* weiter */ } } })();
+  }
   $('#img-list').innerHTML = imgs.map((g) => `
     <div class="it">
       <img src="${esc(g.file)}" alt="" loading="lazy">
@@ -1847,7 +1870,7 @@ async function uploadImages() {
     }
     if (r.status === 401) { setKey(''); return showLogin('auth'); }
     const j = await r.json().catch(() => null);
-    if (r.ok && j?.ok !== false) done++;
+    if (r.ok && j?.ok !== false) { done++; if (cat === 'galerie' && j?.file) await kleineFassung(f, j.file.split('/').pop()); }
     else if (istWartung(r, j)) { fehler.push(wartungFehler(true)); break; }
     else fehler.push(`${f.name}: ${j?.error || serverFehler(r.status)}`);
   }

@@ -20,7 +20,6 @@ import { empfehlungAusLink } from './empfehlung.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const IS_PHONE = matchMedia('(max-width: 700px)').matches;
 const SEITE = 12;
 
 let hooks = {};            // { applyDesign(cfg, code), getDesign() → { code, config } (gespeichert, mit Vorschaubild), getThumb(),
@@ -511,5 +510,4 @@ export function initGalerie(opts = {}) {
     // /entwuerfe (Link aus Mails, sozialen Netzwerken, von anderen Seiten): direkt zum Bereich
     if (!ausLink && /^\/entwuerfe\/?$/.test(location.pathname)) zumBereich();
   });
-  if (IS_PHONE) $('#entwuerfe')?.classList.add('ew-phone');
 }

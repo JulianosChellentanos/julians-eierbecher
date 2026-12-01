@@ -1140,6 +1140,9 @@ function codeSig(code) {
 const galerieGleiche = (sig, ohneId = null) => galerie.filter((x) => x.id !== ohneId && x.status !== 'abgelehnt' && codeSig(x.code) === sig);
 const galerieWer = (x) => (x.ownerUserId ? `von ${x.alias || 'einem Konto'}` : 'formsam-Entwurf');
 /** Bild einer Formenkarte in der 700-px-Fassung (wie studio.js), falls vorhanden */
+/** Handy-Fassung eines Galerie-Fotos: galerie-x.jpg → galerie-x-700.webp (vom Admin im Browser erzeugt, PUT /api/admin/gallery/<name>/klein) */
+const GALERIE_KLEIN_RE = /-700\.webp$/i;
+const galerieKleinName = (f) => String(f).replace(/\.(jpe?g|png|webp)$/i, '') + '-700.webp';
 const galerieStudioBild = (src) => { const klein = String(src).replace(/\.webp$/, '-700.webp'); return existsSync(path.join(PUBLIC, klein)) ? klein : src; };
 /** Schriftfarbe, die der Konfigurator ohne Auswahl setzt (app.js: „tiefschwarz“, sonst die erste aktive Farbe nach Finish) */
 function standardSchriftfarbe() {
@@ -5600,7 +5603,7 @@ async function eigeneSeite(req, res, p, url) {
   else {
     const c = contentJson();
     const werte = { lieferzeit: preisRegel.lieferzeitAllgemein(settings.colors, lieferzeitText(settings)), liefergebiet: String(settings.shop?.liefergebiet || '').trim() || 'Deutschland',
-      kontaktMail: anfrageAntwortAdresse() };
+      kontaktMail: anfrageAntwortAdresse(), stlDownload: settings.shop?.stlDownload !== false };   // STL-Frage: Satz zum Download nur, wenn erlaubt
     html = seitenLib.faqSeite({ faq: c.faq, schritte: c.steps, werte, base, zeichen, mitSets });
   }
   const etagBasis = `p-${crypto.createHash('sha1').update(html).digest('base64url').slice(0, 20)}`;
@@ -7012,13 +7015,31 @@ async function anfrageBearbeiten(req, res) {
     if (p === '/api/gallery') {
       const dir = path.join(PUBLIC, 'img', 'gallery');
       if (!existsSync(dir)) return send(res, 200, []);
-      const files = (await readdir(dir)).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort();
-      return send(res, 200, files.map((f) => ({
-        file: `/img/gallery/${f}`,
-        // „logo“ (Desktop-Startseite, Team vertrauen): Logos von Siegeln/Presse — Admin → Startseite lädt sie hoch; sie erscheinen nicht in
-        // „Zuhause bei formsam“ (nur galerie) und nicht als Produktfoto (app.js nimmt nur bestellbare Produkte)
-        cat: (f.match(/^(eierbecher|vase|galerie|logo)-/) || [, 'galerie'])[1],
-      })));
+      const alle = (await readdir(dir)).filter((f) => /\.(jpe?g|png|webp)$/i.test(f));
+      const klein = new Set(alle.filter((f) => GALERIE_KLEIN_RE.test(f)));
+      return send(res, 200, alle.filter((f) => !klein.has(f)).sort().map((f) => {
+        const k = galerieKleinName(f);
+        return {
+          file: `/img/gallery/${f}`,
+          // „logo“ (Desktop-Startseite, Team vertrauen): Logos von Siegeln/Presse — Admin → Startseite lädt sie hoch; sie erscheinen nicht in
+          // „Zuhause bei formsam“ (nur galerie) und nicht als Produktfoto (app.js nimmt nur bestellbare Produkte)
+          cat: (f.match(/^(eierbecher|vase|galerie|logo)-/) || [, 'galerie'])[1],
+          // Handy-Fassung (700 px breit, WebP), falls der Admin sie beim Hochladen erzeugt hat — „Zuhause“ lädt sie am Handy (srcset/sizes)
+          ...(klein.has(k) ? { klein: `/img/gallery/${k}` } : {}),
+        };
+      }));
+    }
+    // Handy-Fassung eines Galerie-Fotos (PUT, Rumpf = WebP, ≤ 2 MB): der Admin verkleinert im Browser auf 700 px Breite (der Server kommt
+    // ohne Bildbibliothek aus) — gespeichert als <Name ohne Endung>-700.webp neben dem Original, nur für ein vorhandenes galerie-Foto
+    const mKlein = p.match(/^\/api\/admin\/gallery\/([a-zA-Z0-9._-]+)\/klein$/);
+    if (req.method === 'PUT' && mKlein) {
+      if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
+      const name = mKlein[1];
+      if (!/^galerie-[a-zA-Z0-9._-]+\.(jpe?g|png|webp)$/i.test(name) || GALERIE_KLEIN_RE.test(name) || !existsSync(path.join(PUBLIC, 'img', 'gallery', name))) return send(res, 404, { ok: false, error: 'Foto nicht gefunden' });
+      const body = await readBody(req, 2 * 1024 * 1024);
+      if (body.length < 100 || body.toString('latin1', 0, 4) !== 'RIFF' || body.toString('latin1', 8, 12) !== 'WEBP') return send(res, 400, { ok: false, error: 'Nur WebP' });
+      await writeFile(path.join(PUBLIC, 'img', 'gallery', galerieKleinName(name)), body);
+      return send(res, 200, { ok: true, klein: `/img/gallery/${galerieKleinName(name)}` });
     }
     const mImg = p.match(/^\/api\/admin\/gallery\/([a-zA-Z0-9._-]+)$/);
     if (req.method === 'PUT' && p === '/api/admin/gallery') {
@@ -7038,6 +7059,8 @@ async function anfrageBearbeiten(req, res) {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
       const file = path.join(PUBLIC, 'img', 'gallery', mImg[1]);
       if (existsSync(file)) await rm(file);
+      const klein = path.join(PUBLIC, 'img', 'gallery', galerieKleinName(mImg[1]));   // Handy-Fassung mit weg
+      if (!GALERIE_KLEIN_RE.test(mImg[1]) && existsSync(klein)) await rm(klein);
       return send(res, 200, { ok: true });
     }
 
