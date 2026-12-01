@@ -437,6 +437,7 @@
     /* Empfehlungen: leere Aktionszelle weg, Formulare in Zeilen (Anzeigename, Satz, Ausgezahlt …) umbrechen statt über den Rand */
     #empf-admin table.cards td.empf-aktion:empty { display: none; }
     #empf-admin table.cards .row { flex-wrap: wrap !important; }
+    #empf-admin .empf-treffer-zeile { flex-direction: column; align-items: flex-start; }
     .drawer-head h2 { font-size: 1.05rem; }
     .top-actions .opt { display: none; }
     .brand-m { font-size: .98rem; }
@@ -472,6 +473,19 @@
   .badge.bn-offen { background: #fff3d6; border-color: #eed9a3; color: #6b5330; }
   .bn-link { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
   .bn-link input { flex: 1 1 260px; min-width: 0; font-size: .8rem; }
+  /* Empfehlungen: Suche „Person freischalten“, Dialog #dlg-partner (Felder mit Hinweis, markiertes Fehlerfeld, Ergebnis mit Link/Code) */
+  .empf-treffer { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .empf-treffer-zeile { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .empf-treffer-zeile .badge { margin-left: 4px; }
+  .empf-ok { color: var(--green); font-weight: 600; }
+  #dlg-partner .grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  #dlg-partner input[type=number] { width: 100%; }
+  #dlg-partner label small { color: var(--ink-soft); font-size: .72rem; line-height: 1.4; }
+  #dlg-partner .pa-checks { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  #dlg-partner .pa-checks small { display: block; margin: -4px 0 0 26px; }
+  #dlg-partner .feld-fehler { border-color: var(--red); box-shadow: 0 0 0 3px rgba(180, 60, 60, .15); }
+  #dlg-partner .hint + .grid, #dlg-pa-konto + .grid { margin-top: 12px; }
+  #dlg-pa-ergebnis .bn-link:first-of-type { margin-top: 8px; }
   .bn-aktionen { display: flex; gap: 6px; flex-wrap: wrap; }
   body.rolle-admin [data-nur-inhaber] { display: none !important; }
   body:not(.rolle-admin) [data-nur-admin] { display: none !important; }
@@ -613,7 +627,7 @@
 
       <!-- 🤝 Empfehlungen („Empfehlen & verdienen“, js/admin/empfehlung.js): Einstellungen, Teilnehmer, Auszahlungen — eigener Speichern-Knopf -->
       <section id="pane-empfehlung" class="pane" hidden>
-        <div class="pane-head"><div><h1>Empfehlungen</h1><p>„Empfehlen &amp; verdienen“: Kundenkonten bekommen einen persönlichen Link und eine Provision auf Bestellungen darüber und auf ihre Galerie-Entwürfe. Teilnahmebedingungen: <a href="/mitmachen" target="_blank" rel="noopener">/mitmachen</a>.</p></div><button class="ghost" onclick="empfLaden()">↻ Neu laden</button></div>
+        <div class="pane-head"><div><h1>Empfehlungen</h1><p>„Empfehlen &amp; verdienen“: Wer mitmacht, bekommt Provision auf eigene Galerie-Entwürfe. Persönliche Links und Codes (mit Rabatt für Bestellende nach deiner Wahl) bekommen nur Personen, die du freischaltest. Teilnahmebedingungen: <a href="/mitmachen" target="_blank" rel="noopener">/mitmachen</a>.</p></div><button class="ghost" onclick="empfLaden()">↻ Neu laden</button></div>
         <div id="empf-admin"><p class="empty">Lade …</p></div>
       </section>
 
@@ -1048,6 +1062,40 @@
     <button class="ghost del" id="dlg-bn-del" onclick="benutzerLoeschen()">🗑 Löschen</button>
     <button class="ghost" id="dlg-bn-erneut" onclick="benutzerErneut()">✉️ Neue Einladung</button>
     <button onclick="benutzerSpeichern()">Speichern</button>
+  </div>
+</dialog>
+
+<!-- Empfehlungsprogramm: Person freischalten bzw. Freischaltung ändern (js/admin/empfehlung.js empfPartnerOeffnen) — nach dem Speichern
+     zeigt der Dialog Link und Code zum Kopieren und den Mailstatus (auch wenn der Versand aus ist) -->
+<dialog id="dlg-partner">
+  <div class="dlg-head"><h2 id="dlg-pa-titel">Freischalten</h2><button class="ghost mini" onclick="document.getElementById('dlg-partner').close()">✕</button></div>
+  <div class="dlg-body">
+    <div id="dlg-pa-form">
+      <p class="muted" id="dlg-pa-konto"></p>
+      <div class="hint" id="dlg-pa-warn" hidden></div>
+      <div class="grid">
+        <label>Code<input id="dlg-pa-code" maxlength="60" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="leer = zufällig">
+          <small id="dlg-pa-code-hint">4–20 Buchstaben/Ziffern, z. B. MIA10 – Groß-/Kleinschreibung, Leerzeichen und Bindestriche zählen nicht. Kein voller Name: Der Code steht auf der Rechnung der Bestellenden.</small></label>
+        <label>Anzeigename<input id="dlg-pa-alias" maxlength="30" autocomplete="off">
+          <small>So steht es bei Bestellenden: „Empfohlen von …“ – und an den Galerie-Entwürfen.</small></label>
+        <label>Provision (%)<input type="number" id="dlg-pa-prozent" min="0" max="50" step="0.5">
+          <small id="dlg-pa-prozent-hint">Leer = Standard.</small></label>
+        <label>Rabatt für Besteller (%)<input type="number" id="dlg-pa-rabatt" min="0" max="50" step="0.5" value="0">
+          <small>0 = nur Zuordnung. Rabatt und Provision gehen beide von deinem Erlös ab.</small></label>
+      </div>
+      <div class="pa-checks">
+        <label class="inline"><input type="checkbox" id="dlg-pa-aktion"> mit Aktion kombinierbar</label>
+        <small id="dlg-pa-aktion-hint">Aus: Spart eine laufende Aktion in der Bestellung etwas, entfällt der Rabatt (die Zuordnung bleibt).</small>
+        <label class="inline"><input type="checkbox" id="dlg-pa-mail" checked> Mail an die Person senden</label>
+        <small id="dlg-pa-mail-hint">Mit Link, Code, Rabatt, Sätzen und dem Hinweis, im Konto den Teilnahmebedingungen zuzustimmen.</small>
+      </div>
+      <p class="best-err" id="dlg-pa-err" role="alert"></p>
+    </div>
+    <div id="dlg-pa-ergebnis" hidden></div>
+  </div>
+  <div class="dlg-foot">
+    <button class="ghost" id="dlg-pa-abbr" onclick="document.getElementById('dlg-partner').close()">Abbrechen</button>
+    <button id="dlg-pa-ok" onclick="empfPartnerSpeichern()">Freischalten</button>
   </div>
 </dialog>
 

@@ -751,6 +751,8 @@ function orderMatches(o) {
   if (F.q) {
     const hay = [o.orderId, o.invoiceNo, custName(o), custEmail(o), o.customer?.city, o.customer?.zip, o.trackingNo, o.paypalOrderId,
       o.coupon?.code,   // eingelöster Gutschein- bzw. Guthaben-Code (findet die einlösende Bestellung)
+      // Empfehlungscode (Link oder Kasse) — auch in der lesbaren Form „7DY-6VTW“ der Zufallscodes
+      o.empfehlung?.code, o.empfehlung?.code && /^[A-Z0-9]{7}$/.test(o.empfehlung.code) ? `${o.empfehlung.code.slice(0, 3)}-${o.empfehlung.code.slice(3)}` : '',
       o.reklamation?.gutscheinCode, o.reklamation?.gutschriftNo, o.reklamation?.refundId,   // Gutscheincode / Gutschriftnummer / PayPal-Erstattung
       ...orderAktionen(o).map((a) => a.name),   // Bestellungen aus einer Aktion („Sommer“) — auch mehrere je Bestellung
       ...orderWiderrufe(o).map((w) => w.ref), orderWiderrufe(o).length ? 'widerruf' : '',   // Widerruf-Referenz „WR-…“ bzw. Stichwort „Widerruf“
@@ -1734,7 +1736,8 @@ function renderPrint() {
 function renderCustomers() {
   const m = {};
   for (const u of USERS) {
-    m[u.email] = { id: u.id, name: u.name, email: u.email, city: u.address?.city || '', orders: 0, rev: 0, last: null, account: true, since: u.createdAt };
+    m[u.email] = { id: u.id, name: u.name, email: u.email, city: u.address?.city || '', orders: 0, rev: 0, last: null, account: true, since: u.createdAt,
+      verified: !!u.emailVerifiedAt, empf: u.empfehlung || null };
   }
   for (const o of DATA.orders) {
     const e = custEmail(o);
@@ -1752,8 +1755,22 @@ function renderCustomers() {
       <td data-l="Bestellungen" class="num">${c.orders}</td>
       <td data-l="Umsatz" class="num">${money(c.rev)}</td>
       <td data-l="Zuletzt">${c.last ? fmtDate(c.last) : '—'}</td>
-      <td data-l="Konto">${c.account ? `<span class="badge">👤 Konto</span> <button class="ghost mini" data-user-export="${esc(c.id)}" title="Alle Daten zu diesem Konto als JSON herunterladen (Datenauskunft)">JSON</button> <button class="ghost mini del" data-user-del="${esc(c.id)}" title="Konto löschen – Bestellungen bleiben (Aufbewahrungspflicht), aber ohne Kontobezug">🗑</button>` : '<span class="muted">Gast</span>'}</td>
+      <td data-l="Konto">${c.account ? `<span class="badge">👤 Konto</span> <button class="ghost mini" data-user-export="${esc(c.id)}" title="Alle Daten zu diesem Konto als JSON herunterladen (Datenauskunft)">JSON</button> <button class="ghost mini del" data-user-del="${esc(c.id)}" title="Konto löschen – Bestellungen bleiben (Aufbewahrungspflicht), aber ohne Kontobezug">🗑</button>${kundeEmpfHTML(c)}` : '<span class="muted">Gast</span>'}</td>
     </tr>`).join('') + '</tbody>';
+}
+/**
+ * Empfehlungsprogramm in der Kunden-Liste: Badge „🤝 Partner“ (freigeschaltet) bzw. „nimmt teil“; der Inhaber schaltet direkt hier frei
+ * oder ändert (Dialog aus js/admin/empfehlung.js, data-empf-frei — Klick vor dem Zeilenklick [data-email]). Unbestätigte Adresse: Knopf
+ * gesperrt mit Grund. Rolle Admin sieht nur das Badge.
+ */
+function kundeEmpfHTML(c) {
+  const e = c.empf;
+  const badge = e?.partner ? ' <span class="badge ga-frei" title="Persönlicher Link und Code (Admin → Empfehlungen)">🤝 Partner</span>'
+    : e?.gesperrt ? ' <span class="badge wr-nicht" title="Empfehlungsprogramm: gesperrt">🤝 gesperrt</span>'
+      : e?.aktiv ? ' <span class="badge" title="Empfehlungsprogramm: Provision auf eigene Galerie-Entwürfe, kein persönlicher Link">🤝 nimmt teil</span>' : '';
+  if (!istInhaber() || typeof empfPartnerOeffnen !== 'function' || e?.gesperrt) return badge;
+  if (e?.partner) return `${badge} <button class="ghost mini" data-empf-frei="${esc(c.id)}" title="Code, Rabatt, Satz ändern">Ändern</button>`;
+  return `${badge} <button class="ghost mini" data-empf-frei="${esc(c.id)}"${c.verified ? ' title="Persönlichen Empfehlungslink und Code vergeben"' : ' disabled title="E-Mail-Adresse nicht bestätigt"'}>🤝 Freischalten</button>`;
 }
 /** Datenauskunft zu einem Kundenkonto als JSON-Datei (Konto, Anmeldungen, Bestellungen, Widerrufe, Mails) */
 async function userExport(id) {
@@ -3293,6 +3310,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (ux) return userExport(ux.dataset.userExport);
     const ud = e.target.closest?.('[data-user-del]');
     if (ud) return userDelete(ud.dataset.userDel);
+    // Empfehlungsprogramm: „🤝 Freischalten“ / „Ändern“ in der Kunden-Liste (vor dem Zeilenklick, der sonst die Bestellungen filtert)
+    const ef = e.target.closest?.('[data-empf-frei]');
+    if (ef) { if (!ef.disabled && typeof empfPartnerOeffnen === 'function') empfPartnerOeffnen(ef.dataset.empfFrei); return; }
     const em = e.target.closest?.('[data-email]');
     if (em) { if (em.dataset.act === 'filter-email') closeOrder(); return filterByEmail(em.dataset.email); }
     const pq = e.target.closest?.('[data-pq]');

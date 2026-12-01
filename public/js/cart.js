@@ -14,7 +14,8 @@ import {
   itemLieferzeit, warenkorbLieferzeit, itemAnfrageFarbe, anfrageMeldung, lieferzeitAllgemein, mitFarbschrift,
 } from './pricing.js';
 import { openAnfrage } from './anfrage.js';
-import { empfehlungFuerKasse } from './empfehlung.js';   // Empfehlungsprogramm: ?ref-Code aus dem Browser (Server prüft ihn erneut)
+// Empfehlungsprogramm: ?ref-Code aus dem Browser (Server prüft ihn erneut), Partner-Codes im Gutscheinfeld (Rabatt bzw. nur Zuordnung)
+import { empfehlungFuerKasse, empfehlungQuelleFuerKasse, empfehlungRabattCode, empfehlungAusCode, rabattEntfernt, empfehlungVergessen } from './empfehlung.js';
 
 export { getPricing, setColors, getColors, fmt, fmtPlus, discountTeaser, volumeSurcharge, colorByRef, colorSurcharge, patternSurcharge, unitParts, unitPrice, unitUvp };
 /** Eierbecher bestellbar? Schalter aus /api/pricing → produkte (derzeit aus, Standard ohne Feld = aus; siehe produkte.js) */
@@ -338,7 +339,9 @@ function renderCart() {
 // Checkout
 // ---------------------------------------------------------------------------
 let paypalReady = false;
-let coupon = null; // { code, off, guthaben, sig } — vom Server bestätigt, sig = Warenkorb, für den er gerechnet wurde
+// { code, off, guthaben, sig, partner?: { alias, rabatt }, auto? } — vom Server bestätigt, sig = Warenkorb, für den er gerechnet wurde;
+// partner: Code einer freigeschalteten Person mit Rabatt für Bestellende (Empfehlungsprogramm, wie ein %-Gutschein)
+let coupon = null;
 /** Preisrelevanter Stand des Warenkorbs (ohne Design-Code, der später nachkommt) — Grundlage eines bestätigten Gutscheins */
 const cartSig = () => JSON.stringify(cart.map((it) => [it.product, it.qty, !!it.saucer, it.config, it.color || null, it.colorName]));
 /**
@@ -416,6 +419,8 @@ function renderCheckoutSummary() {
   zahlartFuerBetrag(t);
 }
 
+/** Gutschein-Wechsel an js/empfehlung.js melden (zeichnet „Empfohlen von …“ in Warenkorb und Kasse passend neu) */
+const gutscheinMelden = () => window.dispatchEvent(new CustomEvent('ovju:gutschein', { detail: { code: coupon?.code || null, partner: !!coupon?.partner } }));
 /** Bestätigten Gutschein verwerfen (Feld geleert, anderer Code, „✕ entfernen“) — die Kasse rechnet sofort ohne ihn */
 function gutscheinWeg(feldLeeren = false) {
   const hatte = !!coupon;
@@ -424,6 +429,7 @@ function gutscheinWeg(feldLeeren = false) {
   $('#co-coupon-msg').textContent = '';
   $('#co-coupon-msg').className = 'tiny';
   if (hatte || feldLeeren) renderCheckoutSummary();
+  if (hatte) gutscheinMelden();
 }
 /** Steht im Gutscheinfeld ein Code, der (für diesen Warenkorb) nicht eingelöst ist? Dann wird vor dem Bestellen erst eingelöst */
 function gutscheinOffen() {
@@ -431,32 +437,76 @@ function gutscheinOffen() {
   const c = gueltigerCoupon();
   return !!v && !(c && String(c.code).toUpperCase() === v);
 }
-/** Gutschein prüfen lassen (/api/quote) → true, wenn er gilt; Ergebnis unter dem Feld (mit „✕ entfernen“), Summen neu */
-async function applyCoupon() {
+/**
+ * Gutschein prüfen lassen (/api/quote, mit Konto: dann erkennt der Server auch den eigenen Empfehlungscode) → true, wenn er gilt;
+ * 'zuordnung', wenn es ein Partner-Code ohne Abzug war (Rabatt 0 bzw. nicht mit der laufenden Aktion kombinierbar — gemerkt wie ein
+ * ?ref, das Feld ist danach leer und frei für einen Gutschein); sonst false. Ergebnis unter dem Feld (mit „✕ entfernen“), Summen neu.
+ * Das Feld bekommt immer den Code in der Form des Servers („mia-10“ → „MIA10“): sonst hielte gutscheinOffen() ihn für nicht eingelöst.
+ * auto: vom Shop selbst eingesetzter Rabatt-Code (Ankunft über den Link einer Partnerin) — gilt er nicht mehr, verschwindet er still.
+ */
+async function applyCoupon({ auto = false } = {}) {
   const code = $('#co-coupon').value.trim();
   const msg = $('#co-coupon-msg');
   if (!code) { gutscheinWeg(); return false; }
+  const vorher = coupon?.partner ? coupon.code : null;   // eingelöster Partner-Code vor dieser Prüfung (ein anderer Code ersetzt ihn)
   const sig = cartSig();   // Stand, für den der Server rechnet — ändert sich der Warenkorb danach, gilt der Gutschein nicht mehr
   const r = await kassenAnfrage('/api/quote', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     // E-Mail (falls schon eingetragen): ein Einmal-Code, den gerade eine andere Kundin in der Kasse hat, gilt dann schon hier als vergeben
     body: JSON.stringify({ items: cartPayload(), couponCode: code, email: $('#co-email')?.value.trim() || undefined }),
   });
   if ($('#co-coupon').value.trim() !== code) return false;   // inzwischen anderer Code im Feld — dessen Prüfung zählt
+  const emp = r.empfehlung && typeof r.empfehlung === 'object' ? r.empfehlung : null;
+  let ergebnis = false;
   if (r.coupon) {
-    coupon = { code: r.coupon.code, off: r.coupon.off, guthaben: !!r.coupon.guthaben, sig };
-    msg.innerHTML = `✅ ${coupon.guthaben ? 'Guthaben' : 'Gutschein'} „${esc(r.coupon.code)}“ eingelöst: −${esc(fmt(r.coupon.off))} ` +
-      '<button type="button" class="linkbtn" id="co-coupon-del" title="Gutschein entfernen">✕ entfernen</button>';
+    const partner = r.coupon.empfehlung === true;
+    coupon = { code: r.coupon.code, off: r.coupon.off, guthaben: !!r.coupon.guthaben, sig,
+      ...(partner ? { partner: { alias: String(emp?.alias || ''), rabatt: Number(r.coupon.value) || Number(emp?.rabatt) || 0 }, auto } : {}) };
+    $('#co-coupon').value = r.coupon.code;
+    if (partner) {
+      empfehlungAusCode({ code: r.coupon.code, alias: emp?.alias, rabatt: emp?.rabatt ?? r.coupon.value, mitAktion: emp?.mitAktion, quelle: auto ? 'link' : 'code' });
+      msg.innerHTML = `✅ Code „${esc(r.coupon.code)}“${emp?.alias ? ` von ${esc(emp.alias)}` : ''} eingelöst: −${esc(fmt(r.coupon.off))} (${esc(String(coupon.partner.rabatt).replace('.', ','))}\u00a0% Rabatt) ` +
+        '<button type="button" class="linkbtn" id="co-coupon-del" title="Code entfernen">✕ entfernen</button>';
+    } else {
+      msg.innerHTML = `✅ ${coupon.guthaben ? 'Guthaben' : 'Gutschein'} „${esc(r.coupon.code)}“ eingelöst: −${esc(fmt(r.coupon.off))} ` +
+        '<button type="button" class="linkbtn" id="co-coupon-del" title="Gutschein entfernen">✕ entfernen</button>';
+    }
     msg.className = 'tiny ok-msg';
+    if (vorher && vorher !== r.coupon.code) rabattEntfernt(vorher);   // anderer Code statt des Partner-Codes: nicht wieder einsetzen
+    ergebnis = true;
+  } else if (emp && emp.code) {
+    // Partner-Code ohne Abzug: Rabatt 0 (nur Zuordnung) bzw. nicht mit der laufenden Aktion kombinierbar (Grund vom Server) — die
+    // Empfehlung zählt wie über den Link, das Feld wird frei für einen Gutschein (kein „entfernt“: beim nächsten Öffnen neu versucht)
+    coupon = null;
+    empfehlungAusCode({ code: emp.code, alias: emp.alias, rabatt: emp.rabatt, mitAktion: emp.mitAktion, quelle: auto ? 'link' : 'code' });
+    $('#co-coupon').value = '';
+    msg.textContent = r.couponError
+      ? `ℹ️ ${r.couponError} Das Feld ist frei für einen anderen Gutschein.`
+      : `✅ Code „${emp.code}“ übernommen – am Preis ändert er nichts; das Feld ist frei für einen Gutschein.`;
+    msg.className = r.couponError ? 'tiny warn-msg' : 'tiny ok-msg';
+    ergebnis = 'zuordnung';
   } else {
     coupon = null;
-    // Server nennt den Grund (z. B. „Gutschein „X“ ist nicht mit der Aktion „Y“ kombinierbar.“) — sonst die allgemeine Meldung
-    msg.textContent = `❌ ${r.netz ? `${KEINE_VERBINDUNG} und tippe noch einmal auf „Einlösen“.` : r.kaputt ? 'Der Shop antwortet gerade nicht – bitte versuch es gleich noch einmal.'
-      : r.couponError || (r.ok === false && r.error) || 'Code ungültig oder Mindestbestellwert nicht erreicht.'}`;
-    msg.className = 'tiny warn-msg';
+    const eigener = typeof r.couponError === 'string' && /eigener Empfehlungscode/.test(r.couponError);
+    const unbekannt = r.ok === true && !r.couponError;   // weder Gutschein noch gültiger Partner-Code (z. B. Freischaltung beendet)
+    if (eigener) empfehlungVergessen(code);   // der eigene Code bringt der Person selbst nichts — auch nicht als „Empfohlen von“
+    if (auto && (unbekannt || r.netz || r.kaputt)) {
+      // selbst eingesetzter Code gilt nicht mehr bzw. gerade keine Antwort: still wieder heraus (ungültig → Empfehlung vergessen)
+      if (unbekannt) empfehlungVergessen(code);
+      $('#co-coupon').value = '';
+      msg.textContent = '';
+      msg.className = 'tiny';
+    } else {
+      if (auto) $('#co-coupon').value = '';
+      // Server nennt den Grund (z. B. „Gutschein „X“ ist nicht mit der Aktion „Y“ kombinierbar.“) — sonst die allgemeine Meldung
+      msg.textContent = `❌ ${r.netz ? `${KEINE_VERBINDUNG} und tippe noch einmal auf „Einlösen“.` : r.kaputt ? 'Der Shop antwortet gerade nicht – bitte versuch es gleich noch einmal.'
+        : r.couponError || (r.ok === false && r.error) || 'Code ungültig oder Mindestbestellwert nicht erreicht.'}`;
+      msg.className = 'tiny warn-msg';
+    }
   }
   renderCheckoutSummary();
-  return !!r.coupon;
+  gutscheinMelden();
+  return ergebnis;
 }
 
 // ---------------------------------------------------------------------------
@@ -527,11 +577,16 @@ function openCheckout() {
   if (farbFehler() || anfrageFehler() || cart.length > MAX_POSITIONEN) { renderCart(); return; }   // Hinweis steht im Warenkorb
   $('#cart-modal').close();
   renderCheckoutSummary();
+  // Empfehlungsprogramm: über den Link einer Partnerin mit Rabatt gekommen → ihren Code ins Gutscheinfeld setzen — nur in ein leeres
+  // Feld ohne eingelösten Gutschein und nicht, wenn die Person ihn entfernt hat (empfehlung.js empfehlungRabattCode)
+  let auto = false;
+  const rabattCode = !$('#co-coupon').value.trim() && !coupon ? empfehlungRabattCode() : null;
+  if (rabattCode) { $('#co-coupon').value = rabattCode; auto = true; }
   // Eingegebener Gutschein, der für einen anderen Warenkorb bestätigt wurde (Menge geändert, Position entfernt …): für den jetzigen
   // neu prüfen — bis dahin rechnet die Kasse ohne ihn (gueltigerCoupon), danach mit dem neuen Betrag oder mit der Meldung des Servers
   if ($('#co-coupon').value.trim() && !gueltigerCoupon()) {
     $('#co-coupon-msg').textContent = '';
-    applyCoupon().catch(() => { coupon = null; renderCheckoutSummary(); });
+    applyCoupon({ auto: auto || !!coupon?.auto }).catch(() => { coupon = null; renderCheckoutSummary(); });
   }
   kassenMeldung('');
   // Angemeldet? → Adresse & Kontakt vorbefüllen (leere Felder; eine PLZ nur, wenn sie zum Liefergebiet passt — sonst fragt das Feld)
@@ -589,7 +644,8 @@ function setupPayPal() {
       // und garantiert ab jetzt den Preis — weicht der angezeigte Betrag ab, kommt keine Zahlung zustande
       createOrder: async () => {
         const r = await kassenAnfrage('/api/paypal/create', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          // mit Konto: der Server erkennt einen eigenen Empfehlungscode wie beim Checkout
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify(kassenDaten('paypal')),
         });
         if (!r.ok) {
@@ -643,8 +699,10 @@ function kassenDaten(payment, paypalOrderId = null) {
     expectedLieferzeit: warenkorbLieferzeit(cart).text,
     // Rechenstand dieser Kasse: 2 = Versandfreigrenze vor Gutschein/Guthaben — ältere Tabs bittet der Server bei Abweichung ums Neuladen
     kasseStand: 2,
-    // Empfehlungsprogramm: gemerkter ?ref-Code (oder null) — ändert nichts am Preis, der Server ordnet die Bestellung damit zu
+    // Empfehlungsprogramm: gemerkter ?ref-Code (oder null) — ändert nichts am Preis, der Server ordnet die Bestellung damit zu (ein
+    // Partner-Code im Gutscheinfeld geht vor); empfehlungQuelle 'code': der gemerkte Code war im Gutscheinfeld getippt (Rabatt 0, Aktion)
     empfehlung: empfehlungFuerKasse(),
+    empfehlungQuelle: empfehlungQuelleFuerKasse(),
   };
 }
 /**
@@ -664,7 +722,8 @@ async function preisNeu() {
  */
 async function gutscheinVorBestellen() {
   const ok = await applyCoupon();
-  if (ok) kassenMeldung(`Dein ${coupon?.guthaben ? 'Guthaben' : 'Gutschein'} „${coupon?.code || ''}“ ist jetzt eingelöst – neuer Gesamtbetrag ${fmt(checkoutTotals().total)}. Bitte prüf ihn und bestell dann noch einmal.`);
+  if (ok === 'zuordnung') kassenMeldung(`Den Code habe ich als Empfehlung übernommen – Gesamtbetrag ${fmt(checkoutTotals().total)}. Bitte prüf ihn und bestell dann noch einmal.`);
+  else if (ok) kassenMeldung(`Dein ${coupon?.partner ? 'Code' : coupon?.guthaben ? 'Guthaben' : 'Gutschein'} „${coupon?.code || ''}“ ist jetzt eingelöst – neuer Gesamtbetrag ${fmt(checkoutTotals().total)}. Bitte prüf ihn und bestell dann noch einmal.`);
   else kassenMeldung('Der Gutscheincode im Feld gilt nicht – den Grund siehst du direkt unter dem Feld. Bitte korrigiere oder entferne ihn, dann bestell noch einmal.', 'coupon');
 }
 /** „Zahlungspflichtig bestellen“ (nur der Knopf, siehe initCart) */
@@ -738,7 +797,19 @@ async function submitOrder(payment, paypalOrderId = null) {
         // Preis oder Lieferzeit hat sich geändert (Admin hat Preise/Aktion/Farben geändert, während die Kasse offen war): neu rechnen,
         // neu bestätigen lassen
         if (r.code === 'preis' || r.code === 'lieferzeit') await preisNeu();
-        if (r.code === 'gutschein' && $('#co-coupon').value.trim()) await applyCoupon();   // Gutscheinfeld zeigt den Grund
+        if (r.code === 'gutschein' && $('#co-coupon').value.trim()) {   // Gutscheinfeld zeigt den Grund
+          const warPartner = !!coupon?.partner;
+          const gilt = await applyCoupon();
+          // Partner-Code gilt laut Vorschau weiter, aber nicht für diese Bestellung (dieselbe Mailbox wie die Person, der er gehört —
+          // das prüft erst der Checkout): heraus damit, mit der Meldung des Servers unter dem Feld
+          if (warPartner && gilt === true && coupon?.partner) {
+            const c = coupon.code;
+            gutscheinWeg(true);
+            empfehlungVergessen(c);
+            $('#co-coupon-msg').textContent = `❌ ${r.error || 'Dieser Code gilt für diese Bestellung nicht.'}`;
+            $('#co-coupon-msg').className = 'tiny warn-msg';
+          }
+        }
         return kassenMeldung(r.error || 'Die Bestellung hat nicht geklappt – bitte versuch es noch einmal.', ADRESSFELDER.includes(r.feld) ? r.feld : null);
       }
       // hochgeladen = Positionen, deren Druckdatei schon angekommen ist (ein neuer Versuch lädt sie nicht noch einmal)
@@ -798,6 +869,7 @@ async function submitOrder(payment, paypalOrderId = null) {
     cart = geaendert ? ohneBestellte(cart, body.items) : [];
     const restImKorb = cart.length > 0;
     coupon = null;
+    gutscheinMelden();
     if ($('#co-beschaffenheit')) $('#co-beschaffenheit').checked = false;   // gilt je Bestellung
     $('#co-coupon').value = '';
     $('#co-coupon-msg').textContent = '';
@@ -914,10 +986,20 @@ export async function initCart() {
   // „✕ entfernen“ neben der Erfolgsmeldung leert das Feld
   $('#co-coupon').addEventListener('input', () => {
     const v = $('#co-coupon').value.trim().toUpperCase();
+    // Partner-Code von Hand gelöscht: nicht wieder von selbst einsetzen (getippter Code: Empfehlung damit auch weg, über den Link: bleibt)
+    if (!v && coupon?.partner) rabattEntfernt(coupon.code);
     if (!(coupon && String(coupon.code).toUpperCase() === v)) gutscheinWeg();
   });
   $('#co-coupon-msg').addEventListener('click', (e) => {
-    if (e.target.closest?.('#co-coupon-del')) { gutscheinWeg(true); kassenMeldung(''); $('#co-coupon').focus(); }
+    if (!e.target.closest?.('#co-coupon-del')) return;
+    if (coupon?.partner) rabattEntfernt(coupon.code);   // „✕ entfernen“ am Partner-Code: kein Wiedereinsetzen
+    gutscheinWeg(true); kassenMeldung(''); $('#co-coupon').focus();
+  });
+  // „entfernen“ an „Empfohlen von …“ (js/empfehlung.js): ein eingelöster Partner-Code gehört zur Empfehlung und geht mit
+  window.addEventListener('ovju:empfehlung-weg', () => {
+    if (!coupon?.partner) return;
+    gutscheinWeg(true);
+    kassenMeldung('');
   });
   emailFeldPruefen($('#co-email'));   // Umlaute vor dem @ → Meldung direkt am Feld (wie der Server)
   // Meldung des Servers am Feld (kassenMeldung) gilt bis zur nächsten Eingabe; E-Mail und PLZ prüfen dabei ihre eigene Regel

@@ -75,6 +75,14 @@ body.ss dialog .ls-occ-badge { background: var(--ss-greige); color: var(--ss-tin
 body.ss dialog :is(.ci-off, .ew-badge) { background: var(--ss-tinte); color: #fff; }
 body.ss dialog :is(.ls-card-code, .co-summary em, #co-progress) { color: var(--ss-sekundaer); }
 body.ss dialog :is(.ls-card, .ls-item, .ls-new, .co-summary, .pay-row, .dc-codebox, .empf-zahlen) { background: #fff; border: 1px solid var(--ss-linie); box-shadow: none; }
+/* Empfehlungsprogramm im Konto: Zustimmungs-Kasten in Greige mit Linie in Tinte, Code in Jost wie die Design-Codes */
+body.ss dialog .empf .empf-zustimmung { background: var(--ss-greige); border: 1px solid var(--ss-tinte); border-radius: var(--ss-radius); }
+body.ss dialog .empf-zustimmung p b { color: var(--ss-tinte); font-weight: 500; }
+body.ss dialog .empf-code-zeile .empf-code { font: 500 18px/1.3 var(--ss-jost); letter-spacing: .08em; }
+/* Link-Zeile im Konto: der Link über die ganze Breite (lesbar bis „?ref=…“), „Kopieren“ und „Teilen“ darunter nebeneinander */
+body.ss dialog .empf-link { flex-wrap: wrap; }
+body.ss dialog .empf-link input { flex: 1 1 100%; }
+body.ss dialog .empf-link .btn { flex: 1 1 0; }
 body.ss dialog .ls-card:hover { transform: none; border-color: var(--ss-tinte); }
 body.ss dialog .pay-row:has(input:checked) { border-color: var(--ss-tinte); background: #fff; }
 body.ss dialog :is(.ci-qty button, .ci-del) { border-color: var(--ss-rahmen); color: var(--ss-tinte); }
@@ -174,7 +182,11 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
   /* Listen: Anlass-Chips 44 px */
   body.ss dialog .ls-occ .occ-chip { min-height: 44px; }
   /* Konto: Abschnitt „Passwort & Konto“ und „Empfehlen & verdienen“ aufklappbar mit 44-px-Zeile */
-  body.ss dialog .acc-sicher > summary { display: flex; align-items: center; min-height: 44px; }
+  body.ss dialog .acc-sicher > summary { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; min-height: 44px; }
+  /* Empfehlungsprogramm: „Zustimmen“ und „Code kopieren“ über die ganze Breite (Ziel 52 bzw. 48 px), Link-Zeile mit Knöpfen darunter */
+  body.ss dialog .empf-zustimmung .btn { align-self: stretch; width: 100%; }
+  body.ss dialog .empf-code-zeile .btn { flex: 1 1 100%; min-height: 48px; }
+  body.ss dialog .empf-link .btn { min-height: 48px; }
   /* Szenenbilder: eine Spalte */
   body.ss #foto-modal .foto-grid { grid-template-columns: minmax(0, 1fr); }
 }

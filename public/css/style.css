@@ -1542,6 +1542,15 @@ body.stl-aus .mobile-bar { grid-template-columns: auto 44px minmax(0, 1fr); }
 .empf .empf-ziel { display: flex; flex-direction: column; gap: 10px; }
 #account-modal .empf label.co-check { margin: 0; align-items: flex-start; }
 #account-modal .empf label.co-check input { width: 18px; height: 18px; min-height: 0; padding: 0; flex: 0 0 auto; margin: 2px 0 0; }
+/* Zustimmung zu den Teilnahmebedingungen (nach einer Freischaltung durch den Inhaber, vor der ersten Auszahlung): Kasten oben im Abschnitt */
+.auth-wrap .empf .empf-zustimmung { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1.5px solid var(--accent); border-radius: 12px; background: var(--accent-live); }
+.empf-zustimmung p { margin: 0; }
+.empf-zustimmung p b { color: var(--ink); }
+.empf-zustimmung .btn { align-self: flex-start; }
+/* „Dein Code: MIA10 [Code kopieren]“ unter dem Link — der Code groß genug zum Abschreiben, der Knopf bricht bei Platzmangel in die nächste Zeile */
+.empf-code-zeile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: 0.86rem; }
+.empf-code-zeile .empf-code { font-size: 1.05rem; overflow-wrap: anywhere; }
+.empf-code-zeile .btn { flex: 0 0 auto; padding: 10px 12px; }
 
 /* ---------- Entwürfe zum Nachbestellen (js/galerie.js) — eigener Bereich nach der Foto-Galerie, Karten im Stil der Listen/Formenkarten ---------- */
 .entwuerfe-band { padding: 30px 0 80px; }

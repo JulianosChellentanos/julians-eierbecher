@@ -1,15 +1,27 @@
 // formsam — Empfehlungsprogramm „Empfehlen & verdienen“ im Shop (Server: Abschnitt „Empfehlungsprogramm“ in server.js, lib/empfehlung.js)
+// Zwei Stufen: Wer mitmacht, bekommt Provision auf eigene Galerie-Entwürfe. Einen persönlichen Link /?ref=CODE und denselben Code für das
+// Gutscheinfeld der Kasse haben nur Personen, die der Inhaber freischaltet (oder alle Teilnehmenden, solange „Link für alle“ an ist) —
+// freigeschaltete Codes können Bestellenden einen Rabatt geben (wie ein %-Gutschein, nur auf die Vasen).
 //   • ?ref=CODE auf jeder Shop-Seite (/, /?d=…, /?l=… — alles, was index.html lädt) → Code prüfen (GET /api/empfehlung/<CODE>: nur
-//     gültig + Anzeigename) und mit dem Warenkorb im Browser merken (localStorage ovju-empfehlung = { code, alias, at, geprueft?,
-//     vorlaeufig? }, höchstens 30 Tage; ein später geöffneter anderer Code ersetzt ihn), danach verschwindet ?ref aus der Adresse
-//     (history.replaceState). Antwortet der Server nicht (Bremse, Netz), wird der Code vorläufig gemerkt — die Kasse prüft ihn ohnehin.
-//     Einen gemerkten Code prüft der Browser höchstens einmal am Tag nach. Keine Klickzählung, sonst nichts.
-//   • „Empfohlen von <Anzeigename>“ mit „entfernen“ in Warenkorb (#cart-empfehlung) und Kasse (#co-empfehlung)
-//   • empfehlungFuerKasse() → Code für /api/checkout (cart.js kassenDaten → empfehlung); der Server prüft ihn erneut
-//   • Abschnitt „Mit formsam Geld verdienen“ auf der Startseite (#geld-verdienen, nur bei laufendem Programm, Sätze aus /api/pricing)
+//     gültig, Anzeigename, Rabatt für Bestellende, mit Aktion kombinierbar) und mit dem Warenkorb im Browser merken (localStorage
+//     ovju-empfehlung = { code, alias, at, geprueft?, vorlaeufig?, rabatt?, mitAktion?, quelle?: 'link'|'code', rabattWeg? }, höchstens
+//     30 Tage; ein später geöffneter anderer Code ersetzt ihn), danach verschwindet ?ref aus der Adresse (history.replaceState).
+//     Antwortet der Server nicht (Bremse, Netz), wird der Code vorläufig gemerkt — die Kasse prüft ihn ohnehin. Einen gemerkten Code prüft
+//     der Browser höchstens einmal am Tag nach — einen Eintrag von vor den Partner-Codes (ohne rabatt) einmal sofort. Keine Klickzählung.
+//   • Kasse (js/cart.js): empfehlungRabattCode() → Code mit Rabatt, den die Kasse ins leere Gutscheinfeld setzt (nicht, wenn ihn die
+//     Person entfernt hat: rabattEntfernt); ein im Gutscheinfeld getippter Partner-Code wird über empfehlungAusCode() gemerkt (quelle
+//     'code', ersetzt einen anderen gemerkten Code). cart.js meldet Gutschein-Wechsel per Ereignis ovju:gutschein { code, partner };
+//     „entfernen“ an „Empfohlen von …“ meldet ovju:empfehlung-weg (die Kasse nimmt einen Partner-Gutschein dann mit heraus).
+//   • „Empfohlen von <Anzeigename>“ mit „entfernen“ in Warenkorb (#cart-empfehlung) und Kasse (#co-empfehlung) — je nach Rabatt
+//   • empfehlungFuerKasse() → Code für /api/checkout (cart.js kassenDaten → empfehlung), empfehlungQuelleFuerKasse() → 'code', wenn er
+//     getippt war; der Server prüft ihn erneut
+//   • Abschnitt „Mit formsam Geld verdienen“ auf der Startseite (#geld-verdienen, nur bei laufendem Programm, Sätze aus /api/pricing;
+//     index.html enthält die Entwürfe-Fassung, bei „Link für alle“ setzt geldAbschnitt die Link-Fassung ein, bevor er sichtbar wird)
 //   • Teilen-Links der Galerie ohne eigenes ?ref: empfehlungAusLink(code) übernimmt den Code des Erstellers (js/galerie.js)
-//   • Abschnitt „🤝 Empfehlen & verdienen“ im Konto-Dialog (#acc-empfehlung): mitmachen, Link kopieren/teilen, Beträge je Status,
-//     Auszahlung anfordern, Teilnahme beenden (GET/POST /api/auth/empfehlung…); Hinweis auf offene Provision im Lösch-Formular (#acc-del-empf)
+//   • Abschnitt „🤝 Empfehlen & verdienen“ im Konto-Dialog (#acc-empfehlung) in drei Stufen: nicht dabei (mitmachen) · dabei ohne Link
+//     (nur Galerie-Entwürfe) · mit Link und Code (Kopieren/Teilen, Rabatt, Zustimmung zu den Bedingungen vor der ersten Auszahlung);
+//     dazu Beträge je Status, Auszahlung anfordern, Teilnahme beenden (GET/POST /api/auth/empfehlung…); Hinweis auf offene Provision im
+//     Lösch-Formular (#acc-del-empf)
 // Ist das Programm aus (/api/pricing → empfehlung false), gibt es weder Hinweis noch ?ref-Verarbeitung; den Konto-Abschnitt sehen dann
 // nur noch Teilnehmer mit Provisionen oder Auszahlungen (verkürzt: Beträge, Auszahlung anfordern).
 // Alle Texte vom Server (Anzeigename, Fehlermeldungen) kommen nur maskiert ins HTML.
@@ -20,13 +32,20 @@ import { showToast } from './mobile.js';
 const LS_KEY = 'ovju-empfehlung';
 const REF_TAGE = 30;
 const NACHPRUEFEN_MS = 864e5;   // gemerkten Code höchstens einmal am Tag beim Server nachprüfen (Bremse der Prüfroute schonen)
-const CODE_RE = /^[A-Z0-9]{6,8}$/;
+// Codes wie lib/empfehlung.js codeNorm: 4–20 Zeichen A–Z/0–9 (eigene Codes des Inhabers wie „MIA10“ und die zufälligen „7DY6VTW“)
+const CODE_RE = /^[A-Z0-9]{4,20}$/;
+const ZUFALL_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{7}$/;   // Zufallscode (lib/empfehlung.js CODE_ZEICHEN, 7 Zeichen)
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const euro = (v) => (Number(v) || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-const prozent = (v) => `${(Number(v) || 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`;
+const prozent = (v) => `${(Number(v) || 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`;
 const datum = (iso) => (iso ? new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
-const codeLesbar = (c) => String(c || '').replace(/^(.{3})(?=.)/, '$1-');
+/** Code lesbar wie lib/empfehlung.js codeLesbar: Zufallscode „7DY-6VTW“, alles andere (eigene Codes wie „MIA10“) unverändert */
+const codeLesbar = (c) => { const s = String(c || ''); return ZUFALL_RE.test(s) ? `${s.slice(0, 3)}-${s.slice(3)}` : s; };
+/** Eingabe (Link, Kasse) → Normalform oder '' — Groß-/Kleinschreibung, Leerzeichen und Bindestriche zählen nicht */
+const codeNorm = (roh) => { const s = String(roh ?? '').slice(0, 60).toUpperCase().replace(/[\s-]+/g, ''); return CODE_RE.test(s) ? s : ''; };
+/** Rabatt aus einer Antwort: Zahl 0–50, sonst 0 */
+const rabattVon = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n <= 50 ? n : 0; };
 /** Programm an? Erst mit geladenen Preisen bekannt (/api/pricing → empfehlung; ältere Server ohne Feld: aus) */
 const programmAn = () => getPricing()?.empfehlung === true;
 
@@ -50,8 +69,51 @@ export function empfehlungFuerKasse() {
   const r = programmAn() ? gemerkt() : null;
   return r ? r.code : null;
 }
+/** 'code', wenn der gemerkte Code im Gutscheinfeld getippt war (Rabatt 0 bzw. nicht mit der Aktion kombinierbar) — sonst undefined */
+export function empfehlungQuelleFuerKasse() {
+  const r = programmAn() ? gemerkt() : null;
+  return r?.quelle === 'code' ? 'code' : undefined;
+}
+/**
+ * Code mit Rabatt für Bestellende, den die Kasse von selbst ins (leere) Gutscheinfeld setzt — oder null: kein gemerkter Code, ohne
+ * Rabatt, nur vorläufig gemerkt (Rabatt unbekannt) oder von der Person in der Kasse entfernt (rabattWeg)
+ */
+export function empfehlungRabattCode() {
+  const r = programmAn() ? gemerkt() : null;
+  return r && !r.vorlaeufig && !r.rabattWeg && rabattVon(r.rabatt) > 0 ? r.code : null;
+}
+/**
+ * Partner-Code aus dem Gutscheinfeld der Kasse merken (vom Server bestätigt: /api/quote → empfehlung) — ersetzt einen anderen gemerkten
+ * Code (zuletzt bewusst eingegeben). Derselbe Code wie der gemerkte behält dessen Herkunft (über den Link gekommen → 'link').
+ * Getippt hebt ein früheres „entfernt“ auf.
+ */
+export function empfehlungAusCode({ code, alias, rabatt, mitAktion, quelle = 'code' } = {}) {
+  const c = codeNorm(code);
+  if (!c) return;
+  const g = gemerkt();
+  const jetzt = new Date().toISOString();
+  const gleich = g && g.code === c;
+  merken({ code: c, alias: String(alias || '').slice(0, 60), at: gleich ? g.at : jetzt, geprueft: jetzt, rabatt: rabattVon(rabatt), mitAktion: mitAktion === true,
+    quelle: gleich && g.quelle === 'link' ? 'link' : (quelle === 'link' ? 'link' : 'code') });
+}
+/**
+ * Die Person hat den Rabatt-Code in der Kasse entfernt („✕ entfernen“, Feld geleert, anderen Gutschein eingelöst): nicht wieder von selbst
+ * einsetzen. War die Empfehlung nur über den getippten Code gemerkt (quelle 'code'), ist sie damit auch weg; über den Link bleibt sie.
+ */
+export function rabattEntfernt(code) {
+  const g = gemerkt();
+  const c = codeNorm(code);
+  if (!g || !c || g.code !== c) return;
+  if (g.quelle === 'code') merken(null);
+  else if (!g.rabattWeg) merken({ ...g, rabattWeg: true });
+}
+/** Gemerkten Code vergessen (z. B. der eigene Code der angemeldeten Person, Server: „dein eigener Empfehlungscode“) */
+export function empfehlungVergessen(code) {
+  const g = gemerkt();
+  if (g && (!code || g.code === codeNorm(code))) merken(null);
+}
 
-/** Code beim Server prüfen → { gueltig, alias, code } | null (keine Antwort, Bremse 429, Netz) */
+/** Code beim Server prüfen → { gueltig, alias, code, rabatt, mitAktion } | null (keine Antwort, Bremse 429, Netz) */
 async function pruefen(code) {
   try {
     const res = await fetch(`/api/empfehlung/${encodeURIComponent(code)}`, { headers: getAuthHeaders() });
@@ -60,6 +122,8 @@ async function pruefen(code) {
     return j && typeof j.gueltig === 'boolean' ? j : null;
   } catch { return null; }
 }
+/** Felder einer gültigen Prüfantwort für den gemerkten Eintrag */
+const ausPruefung = (j, code) => ({ code: CODE_RE.test(String(j.code || '')) ? j.code : code, alias: String(j.alias || '').slice(0, 60), rabatt: rabattVon(j.rabatt), mitAktion: j.mitAktion === true });
 /** ?ref aus der Adresse entfernen, ohne die übrigen Angaben (?d=, #…) anzufassen */
 function refAusAdresse() {
   try {
@@ -79,6 +143,7 @@ function offenerDialog() {
 /**
  * „🤝 Empfohlen von …“ kurz als Toast — aber nicht unter einem offenen Dialog: dann erst nach dem Schließen. Öffnet sich ein Dialog,
  * während der Hinweis steht (der Entwurf aus dem Teilen-Link lädt erst nach der Prüfung), kommt er danach noch einmal (insgesamt höchstens dreimal).
+ * Kein Rabattversprechen im Toast (der Rabatt kann an einer Aktion scheitern) — den nennen Warenkorb und Kasse.
  */
 function ankunftHinweis(text, versuche = 3) {
   const nachSchliessen = (d) => { if (versuche > 1) d.addEventListener('close', () => setTimeout(() => ankunftHinweis(text, versuche - 1), 400), { once: true }); };
@@ -94,28 +159,29 @@ function ankunftHinweis(text, versuche = 3) {
 }
 /** Code aus einem Link übernehmen (?ref, Teilen-Link eines Galerie-Entwurfs): prüfen, merken, kurz „Empfohlen von …“ zeigen */
 async function codeUebernehmen(roh) {
-  const code = String(roh ?? '').toUpperCase().replace(/[\s-]+/g, '').slice(0, 12);
-  if (!CODE_RE.test(code)) return false;
+  const code = codeNorm(roh);
+  if (!code) return false;
   let erfolg = false;
   const j = await pruefen(code);
   const jetzt = new Date().toISOString();
   if (j?.gueltig) {
-    const alias = String(j.alias || '').slice(0, 60);
-    merken({ code: CODE_RE.test(String(j.code || '')) ? j.code : code, alias, at: jetzt, geprueft: jetzt });
+    const w = ausPruefung(j, code);
+    // neue Ankunft über einen Link: ein früher entfernter Rabatt-Code darf wieder ins Feld (bewusst noch einmal geöffnet)
+    merken({ ...w, at: jetzt, geprueft: jetzt, quelle: 'link' });
     erfolg = true;
-    // kurz (auf dem Handy ist der Hinweis einzeilig) — „entfernen“ steht in Warenkorb und Kasse
-    ankunftHinweis(`🤝 Empfohlen von ${alias || 'einem Kunden'}`);
+    // kurz (auf dem Handy ist der Hinweis einzeilig) — „entfernen“ und ein Rabatt stehen in Warenkorb und Kasse
+    ankunftHinweis(`🤝 Empfohlen von ${w.alias || 'einem Kunden'}`);
   } else if (!j) {
     // keine Antwort (Bremse hinter einer gemeinsamen Mobilfunk-IP, Netz weg): vorläufig merken — der nächste Seitenaufruf prüft
     // nach, und die Kasse prüft den Code beim Bestellen ohnehin selbst
-    merken({ code, alias: '', at: jetzt, vorlaeufig: true });
+    merken({ code, alias: '', at: jetzt, vorlaeufig: true, quelle: 'link' });
     erfolg = true;   // vorläufig gemerkt (die Kasse prüft ihn) — zählt wie angenommen
   }
   return erfolg;
 }
 /**
  * Teilen-Link eines Galerie-Entwurfs bzw. einer Ersteller-Seite ohne eigenes ?ref (/?entwurf=<id>, /?von=<Kennung>): js/galerie.js gibt
- * den Empfehlungscode des Erstellers weiter (vom Server nur, wenn er am Programm teilnimmt) — dieselbe Prüfung und Speicherung wie ?ref.
+ * den Empfehlungscode des Erstellers weiter (vom Server nur, wenn sein persönlicher Link gilt) — dieselbe Prüfung und Speicherung wie ?ref.
  * Ein ?ref in der Adresse geht vor (start() hat ihn schon übernommen).
  */
 let startFertig = null;    // Promise → true, wenn ein ?ref aus der Adresse gültig war und gemerkt ist (start())
@@ -126,10 +192,13 @@ export async function empfehlungAusLink(code) {
   for (let i = 0; i < 100 && !startFertig; i++) await new Promise((r) => setTimeout(r, 50));
   if (await startFertig) return;   // ein gültiger ?ref in der Adresse geht vor
   const g = gemerkt();
-  if (g && g.code === String(code).toUpperCase() && g.geprueft) return;   // schon gemerkt (Seite neu geladen) — kein zweiter Hinweis
+  if (g && g.code === codeNorm(code) && g.geprueft) return;   // schon gemerkt (Seite neu geladen) — kein zweiter Hinweis
   await codeUebernehmen(code);
 }
-/** Start: ?ref verarbeiten, sonst einen gemerkten Code nachprüfen (beendet/gesperrt → weg; höchstens einmal am Tag) */
+/**
+ * Start: ?ref verarbeiten, sonst einen gemerkten Code nachprüfen (beendet/gesperrt → weg; höchstens einmal am Tag — ein Eintrag von vor
+ * den Partner-Codes ohne rabatt sofort, damit die Kasse einen Rabatt kennt)
+ */
 async function start() {
   const roh = new URLSearchParams(location.search).get('ref');
   if (roh !== null) {
@@ -137,30 +206,51 @@ async function start() {
     return codeUebernehmen(roh);
   }
   const r = gemerkt();
-  if (!r || (!r.vorlaeufig && Date.now() - Date.parse(r.geprueft || '') < NACHPRUEFEN_MS)) return;
+  if (!r) return;
+  const faellig = r.vorlaeufig || typeof r.rabatt !== 'number' || !(Date.now() - Date.parse(r.geprueft || '') < NACHPRUEFEN_MS);
+  if (!faellig) return;
   const j = await pruefen(r.code);
   if (!j) return;   // keine Antwort: bleibt wie gemerkt, nächster Versuch beim nächsten Aufruf
   if (!j.gueltig) { merken(null); return; }
   const { vorlaeufig, ...rest } = r;
-  merken({ ...rest, alias: String(j.alias || '').slice(0, 60), geprueft: new Date().toISOString() });
+  const w = ausPruefung(j, r.code);
+  // höherer Rabatt als beim Merken: ein früheres „entfernt“ gilt für den alten Betrag — trotzdem nicht wieder von selbst einsetzen
+  merken({ ...rest, ...w, code: r.code, quelle: r.quelle === 'code' ? 'code' : 'link', geprueft: new Date().toISOString() });
 }
 
 // ---------------------------------------------------------------------------
 // „Empfohlen von …“ in Warenkorb und Kasse
 // ---------------------------------------------------------------------------
+let partnerImFeld = null;   // Code des Partner-Gutscheins, den die Kasse gerade eingelöst hat (Ereignis ovju:gutschein aus cart.js)
+window.addEventListener('ovju:gutschein', (e) => {
+  partnerImFeld = e.detail?.partner && e.detail.code ? String(e.detail.code) : null;
+  hinweiseZeigen();
+});
 function hinweiseZeigen() {
   const r = programmAn() ? gemerkt() : null;
-  for (const el of [$('#cart-empfehlung'), $('#co-empfehlung')]) {
+  const weg = '<button type="button" class="linkbtn" data-empf-weg title="Empfehlung entfernen">entfernen</button>';
+  const wer = r?.vorlaeufig ? '🤝 Empfehlungslink gemerkt' : `🤝 Empfohlen von <b>${esc(r?.alias || 'einem Kunden')}</b>`;
+  const rabatt = r && !r.vorlaeufig ? rabattVon(r.rabatt) : 0;
+  const imFeld = !!r && !!partnerImFeld && partnerImFeld === r.code;
+  for (const [el, kasse] of [[$('#cart-empfehlung'), false], [$('#co-empfehlung'), true]]) {
     if (!el) continue;   // ältere index.html
     el.hidden = !r;
-    const wer = r?.vorlaeufig ? '🤝 Empfehlungslink gemerkt' : `🤝 Empfohlen von <b>${esc(r?.alias || 'einem Kunden')}</b>`;
-    el.innerHTML = r ? `${wer} – am Preis ändert das nichts. <button type="button" class="linkbtn" data-empf-weg>entfernen</button>` : '';
+    if (!r) { el.innerHTML = ''; continue; }
+    let text;
+    if (imFeld) text = `${wer} (Code <b>${esc(r.code)}</b>).`;   // der Code steht als Gutschein in der Kasse — der Preis ändert sich (Abzug oben)
+    else if (rabatt > 0 && !r.rabattWeg && !kasse) {
+      text = `${wer} – mit dem Code <b>${esc(r.code)}</b> bekommst du in der Kasse ${esc(prozent(rabatt))} Rabatt auf deine Vasen${r.mitAktion ? '' : ' (nicht zusammen mit einer Aktion)'}.`;
+    } else text = `${wer} – am Preis ändert das nichts.`;
+    el.innerHTML = `${text} ${weg}`;
   }
 }
 document.addEventListener('click', (e) => {
   if (!e.target.closest?.('[data-empf-weg]')) return;
+  const mitCode = !!partnerImFeld && partnerImFeld === gemerkt()?.code;
   merken(null);
-  showToast('Empfehlung entfernt.');
+  // Partner-Gutschein in der Kasse gehört zur Empfehlung → die Kasse nimmt ihn mit heraus (cart.js)
+  if (mitCode) window.dispatchEvent(new CustomEvent('ovju:empfehlung-weg'));
+  showToast(mitCode ? 'Empfehlung entfernt – der Code ist damit auch weg.' : 'Empfehlung entfernt.');
 });
 // Warenkorb und Kasse öffnen sich per showModal → beim Öffnen frisch zeigen (Programm und Ablauf können sich geändert haben)
 for (const id of ['cart-modal', 'checkout-modal', 'account-modal']) {
@@ -184,7 +274,7 @@ async function kontoApi(pfad, body) {
     const res = await fetch(pfad, body === undefined ? { headers: getAuthHeaders() }
       : { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify(body) });
     const j = await res.json().catch(() => null);
-    if (j && typeof j.ok === 'boolean') return j.ok ? j : { ok: false, error: j.error || 'Das hat gerade nicht geklappt.', feld: j.feld };
+    if (j && typeof j.ok === 'boolean') return j.ok ? j : { ok: false, error: j.error || 'Das hat gerade nicht geklappt.', feld: j.feld, code: j.code };
     return { ok: false, error: res.status === 404 ? 'Diese Funktion gibt es gerade nicht – bitte lade die Seite neu.' : 'Das hat gerade nicht geklappt – bitte später noch einmal versuchen.' };
   } catch { return { ok: false, error: 'Keine Verbindung zum Shop – bitte Internetverbindung prüfen.' }; }
 }
@@ -203,7 +293,7 @@ async function kontoLaden() {
 }
 /**
  * Hinweis im Formular „Konto löschen“ (#acc-del-empf, index.html), solange noch Provision offen ist: vorher Auszahlung anfordern —
- * danach geht es nur noch auf Nachricht (mit dem eigenen Code als Nachweis, /mitmachen § 5).
+ * danach geht es nur noch auf Nachricht (mit dem eigenen Code bzw. der Kennung als Nachweis, /mitmachen § 5).
  */
 function loeschHinweis(r) {
   const el = $('#acc-del-empf');
@@ -212,16 +302,18 @@ function loeschHinweis(r) {
   const offen = s ? (Number(s.vorgemerkt) || 0) + (Number(s.wartet) || 0) + (Number(s.verfuegbar) || 0) + (Number(s.angefordert) || 0) : 0;
   el.hidden = !(offen > 0);
   if (!(offen > 0)) { el.textContent = ''; return; }
-  const code = r.teilnahme.kennung ? ` Notier dir dafür deinen Code ${codeLesbar(r.teilnahme.kennung)}.` : '';
+  const t = r.teilnahme;
+  // Mit persönlichem Link: „dein Code MIA10“ — sonst die interne Kennung der Teilnahme (kein Link, den man teilen könnte)
+  const code = t.linkOk && t.codeAnzeige ? ` Notier dir dafür deinen Code ${t.codeAnzeige}.` : t.kennung ? ` Notier dir dafür deine Kennung ${codeLesbar(t.kennung)}.` : '';
   // Anfordern geht nur, wenn eine Auszahlung gerade möglich ist (Mindestbetrag erreicht, keine offene) — sonst ehrlich: lieber später löschen
   const rat = r.auszahlung?.offen ? 'Deine Auszahlung ist schon angefordert – sie wird auch nach dem Löschen erledigt.'
     : r.auszahlung?.moeglich ? 'Fordere die Auszahlung bitte vor dem Löschen an – danach zahle ich dir Provisionen nur noch auf deine Nachricht hin aus.'
-      : 'Noch nicht auszahlbar – am besten löschst du dein Konto erst nach der Auszahlung; sonst schreib mir später mit deinem Code.';
+      : `Noch nicht auszahlbar – am besten löschst du dein Konto erst nach der Auszahlung; sonst schreib mir später mit deine${t.linkOk && t.codeAnzeige ? 'm Code' : 'r Kennung'}.`;
   el.textContent = `🤝 Im Empfehlungsprogramm hast du noch ${euro(offen)} Provision offen${s.verfuegbar > 0 ? ` (davon ${euro(s.verfuegbar)} auszahlbar)` : ''}. ${rat}${code}`;
 }
-function zahlenHTML(s, pr) {
+function zahlenHTML(s, { link = false } = {}) {
   const zeilen = [
-    ['Bestellungen über dich', String(s.bestellungen || 0)],
+    [link ? 'Bestellungen über dich' : 'Bestellungen deiner Entwürfe', String(s.bestellungen || 0)],
     ['Vorgemerkt', euro(s.vorgemerkt), 'bis die Bestellung bezahlt und versendet ist'],
     ['In der Haltefrist', euro(s.wartet), `Haltefrist nach Versand${s.naechsteFreigabe ? `, nächste ab ${datum(s.naechsteFreigabe)}` : ''}`],
     ['Auszahlbar', `<b>${euro(s.verfuegbar)}</b>`],
@@ -237,19 +329,40 @@ function auszahlungenHTML(liste) {
   if (!liste?.length) return '';
   return `<div class="empf-liste"><p class="tiny left"><b>Deine Auszahlungen</b></p>${liste.map((a) => `<p class="tiny left">${esc(datum(a.at))} · ${euro(a.betrag)} ${esc(ART[a.ausgezahltArt || a.art] || '')}${a.zielMaskiert ? ` (${esc(a.zielMaskiert)})` : ''} · ${esc(STATUS[a.status] || a.status)}${a.ausgezahltAt ? ` am ${esc(datum(a.ausgezahltAt))}` : ''}${a.guthabenCode ? ` · Code <code class="empf-code">${esc(a.guthabenCode)}</code>` : ''}</p>`).join('')}</div>`;
 }
+const bedingungenLink = (pr, text = 'Teilnahmebedingungen') => `<a href="${esc(pr.bedingungen || '/mitmachen')}" target="_blank" rel="noopener">${text}</a>`;
 function startHTML(r) {
   const pr = r.programm;
   if (!r.emailBestaetigt) return '<p class="tiny left">✉️ Bitte bestätige zuerst oben deine E-Mail-Adresse – dann kannst du mitmachen.</p>';
   return `<form id="empf-start" class="empf-form" novalidate>
       <label>Anzeigename <input type="text" id="empf-alias" maxlength="30" autocomplete="nickname" value="${esc(r.teilnahme?.alias || r.vorschlagAlias || '')}" required>
-        <small class="tiny left">So steht es bei Bestellenden: „Empfohlen von …“ – und an deinen Galerie-Entwürfen.</small></label>
-      <label class="co-check"><input type="checkbox" id="empf-bed" required><span>Ich habe die <a href="${esc(pr.bedingungen || '/mitmachen')}" target="_blank" rel="noopener">Teilnahmebedingungen</a> gelesen und bin mindestens 18 Jahre alt.</span></label>
+        <small class="tiny left">So steht es an deinen Galerie-Entwürfen${pr.linkFuerAlle ? ' – und bei Bestellenden: „Empfohlen von …“' : ''}.</small></label>
+      <label class="co-check"><input type="checkbox" id="empf-bed" required><span>Ich habe die ${bedingungenLink(pr)} gelesen und bin mindestens 18 Jahre alt.</span></label>
       <button class="btn btn-primary" type="submit">Mitmachen</button>
+    </form>`;
+}
+/**
+ * Zustimmung zu den Teilnahmebedingungen (Häkchen „gelesen, mindestens 18“) — fehlt sie (Freischaltung durch den Inhaber), steht der
+ * Kasten oben; auszahlen kann ich erst danach (der Server prüft das auch)
+ */
+function zustimmungHTML(r) {
+  const t = r.teilnahme, pr = r.programm;
+  if (!t?.zustimmung?.offen || t.gesperrt) return '';
+  const einleitung = t.aktiv && t.linkOk && t.partner
+    ? 'Ich habe dich als Partnerin bzw. Partner freigeschaltet – dein Link und dein Code gelten schon. Bevor ich dir etwas auszahlen kann, bestätige bitte einmal:'
+    : 'Bevor ich dir etwas auszahlen kann, bestätige bitte einmal:';
+  return `<form id="empf-zustimmung" class="empf-zustimmung" novalidate>
+      <p class="tiny left"><b>${esc(einleitung)}</b></p>
+      <label class="co-check"><input type="checkbox" id="empf-zu-bed" required><span>Ich habe die ${bedingungenLink(pr)} gelesen und bin mindestens 18 Jahre alt.</span></label>
+      <button class="btn btn-primary" type="submit">Zustimmen</button>
     </form>`;
 }
 function auszahlungHTML(r) {
   const s = r.summen, pr = r.programm, a = r.auszahlung || {};
   if (a.offen) return '<p class="tiny left">📨 Deine Auszahlung ist angefordert – ich melde mich, sobald sie erledigt ist.</p>';
+  if (a.zustimmungFehlt) {
+    const zuWenig = !(Number(s.verfuegbar) > 0) || Number(s.verfuegbar) + 0.005 < Number(pr.mindestAuszahlung);
+    return `<p class="tiny left">Auszahlen kann ich, sobald du oben den Teilnahmebedingungen zugestimmt hast${zuWenig ? ` – ab ${euro(pr.mindestAuszahlung)} auszahlbarem Betrag` : ''}.</p>`;
+  }
   if (!a.moeglich) return `<p class="tiny left">Auszahlen kann ich ab ${euro(pr.mindestAuszahlung)} auszahlbarem Betrag.</p>`;
   if (!auszahlungOffen) return `<button type="button" class="btn btn-primary" id="empf-aus-start">💶 Auszahlung über ${euro(s.verfuegbar)} anfordern</button>`;
   return `<form id="empf-aus" class="empf-form" novalidate>
@@ -268,34 +381,55 @@ function auszahlungHTML(r) {
       <div class="modal-btns" style="justify-content:space-between"><button type="button" class="btn btn-ghost" id="empf-aus-abbr">Abbrechen</button><button class="btn btn-primary" type="submit">Anfordern</button></div>
     </form>`;
 }
+/** „Teilnahme beenden“ mit Rückfrage in der Zeile */
+const endeHTML = (frage) => (endeFragen
+  ? `<p class="tiny left">Wirklich beenden? ${esc(frage)} <button type="button" class="linkbtn" id="empf-ende-ja">Ja, beenden</button> · <button type="button" class="linkbtn" id="empf-ende-nein">Nein</button></p>`
+  : '<p class="tiny left"><button type="button" class="linkbtn" id="empf-ende">Teilnahme beenden</button></p>');
+const PARTNER_SATZ = 'Persönliche Empfehlungslinks und -codes vergebe ich an ausgewählte Partnerinnen und Partner.';
 function kontoZeigen() {
   const box = $('#acc-empfehlung');
   const r = stand;
   if (!box || !r) return;
   const pr = r.programm, t = r.teilnahme, s = r.summen;
   const auf = box.open;
-  const kopf = `<summary>🤝 Empfehlen &amp; verdienen${s && s.verfuegbar > 0 ? ` <span class="empf-sum">· ${euro(s.verfuegbar)} auszahlbar</span>` : ''}</summary>`;
+  const bestaetigen = t?.zustimmung?.offen && !t.gesperrt;
+  const kopf = `<summary>🤝 Empfehlen &amp; verdienen${bestaetigen ? ' <span class="empf-sum">· bitte bestätigen</span>' : s && s.verfuegbar > 0 ? ` <span class="empf-sum">· ${euro(s.verfuegbar)} auszahlbar</span>` : ''}</summary>`;
   let inhalt;
   if (!t) {
-    inhalt = `<p class="tiny left">Mit formsam Geld verdienen: Bestellt jemand deine Entwürfe aus der Galerie, bekommst du <b>${esc(prozent(pr.prozentGalerie))}</b> vom Preis dieser Vasen. Für alles andere, was über deinen persönlichen Link bestellt wird – auch über den Teilen-Link deiner Entwürfe –, bekommst du <b>${esc(prozent(pr.prozent))}</b> (jeweils ohne Versand), als Guthaben für den Shop oder per Überweisung/PayPal.</p>
-      <p class="tiny left">Für die Bestellenden ändert sich am Preis nichts. Alle Regeln stehen in den <a href="${esc(pr.bedingungen || '/mitmachen')}" target="_blank" rel="noopener">Teilnahmebedingungen</a>.</p>${startHTML(r)}`;
+    inhalt = `<p class="tiny left">Mit formsam Geld verdienen: Bestellt jemand deine Entwürfe aus der Galerie, bekommst du <b>${esc(prozent(pr.prozentGalerie))}</b> vom Preis dieser Vasen (ohne Versand) – als Guthaben für den Shop oder per Überweisung/PayPal.
+      ${pr.linkFuerAlle ? `Für alles andere, was über deinen persönlichen Link bestellt wird – auch über den Teilen-Link deiner Entwürfe –, bekommst du <b>${esc(prozent(pr.prozent))}</b>.` : PARTNER_SATZ}</p>
+      <p class="tiny left">Für die Bestellenden ändert sich am Preis nichts. Alle Regeln stehen in den ${bedingungenLink(pr)}.</p>${startHTML(r)}`;
   } else if (t.gesperrt) {
-    inhalt = `<p class="tiny left">⚠️ Deine Teilnahme ist gesperrt – eine Auszahlung kannst du gerade nicht selbst anfordern. Schreib mir bitte: Provisionen, die nicht auf dem Verstoß beruhen, zahle ich dir nach Klärung aus.</p>${zahlenHTML(s, pr)}${auszahlungenHTML(r.auszahlungen)}`;
+    inhalt = `<p class="tiny left">⚠️ Deine Teilnahme ist gesperrt – eine Auszahlung kannst du gerade nicht selbst anfordern. Schreib mir bitte: Provisionen, die nicht auf dem Verstoß beruhen, zahle ich dir nach Klärung aus.</p>${zahlenHTML(s)}${auszahlungenHTML(r.auszahlungen)}`;
   } else if (!pr.aktiv) {
     // Programm pausiert: keine neuen Provisionen, kein Link — schon verdiente bleiben auszahlbar
-    inhalt = `<p class="tiny left">Das Empfehlungsprogramm ist gerade pausiert – über deinen Link entstehen keine neuen Provisionen. Schon verdiente Provisionen kannst du dir weiter auszahlen lassen.</p>
-      ${zahlenHTML(s, pr)}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}`;
+    inhalt = `${zustimmungHTML(r)}<p class="tiny left">Das Empfehlungsprogramm ist gerade pausiert – es entstehen keine neuen Provisionen${t.kennung ? ', und ein persönlicher Link gilt gerade nicht' : ''}. Schon verdiente Provisionen kannst du dir weiter auszahlen lassen.</p>
+      ${zahlenHTML(s)}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}`;
   } else if (!t.aktiv) {
-    inhalt = `<p class="tiny left">Deine Teilnahme ist beendet${t.beendetAt ? ` (seit ${esc(datum(t.beendetAt))})` : ''} – dein alter Link gilt nicht mehr. Schon verdiente Provisionen kannst du dir weiter auszahlen lassen.</p>
-      ${zahlenHTML(s, pr)}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}
-      <p class="tiny left"><b>Wieder mitmachen?</b> Du bekommst dann einen neuen Code.</p>${startHTML(r)}`;
+    inhalt = `${zustimmungHTML(r)}<p class="tiny left">Deine Teilnahme ist beendet${t.beendetAt ? ` (seit ${esc(datum(t.beendetAt))})` : ''} – neue Provisionen entstehen nicht mehr. Schon verdiente Provisionen kannst du dir weiter auszahlen lassen.</p>
+      ${zahlenHTML(s)}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}
+      <p class="tiny left"><b>Wieder mitmachen?</b></p>${startHTML(r)}`;
+  } else if (!t.linkOk) {
+    // Dabei, ohne persönlichen Link: nur der Galerie-Teil
+    inhalt = `${zustimmungHTML(r)}<p class="tiny left">Du machst mit: Bestellt jemand einen deiner Galerie-Entwürfe unverändert, bekommst du <b>${esc(prozent(t.satzGalerie))}</b> vom Preis dieser Vasen – ohne Versand. Dein Anzeigename an den Entwürfen: „${esc(t.alias)}“. ${PARTNER_SATZ}</p>
+      <p class="tiny left">Teilst du deine Entwürfe in sozialen Netzwerken, kennzeichne den Beitrag bitte als „Anzeige“ – mehr in den ${bedingungenLink(pr)}.</p>
+      ${zahlenHTML(s)}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}
+      ${endeHTML('Für deine Galerie-Entwürfe entstehen dann keine neuen Provisionen mehr.')}`;
   } else {
-    inhalt = `<p class="tiny left">Dein persönlicher Link (Code <b>${esc(codeLesbar(t.code))}</b>, Anzeigename „${esc(t.alias)}“):</p>
+    const p = t.partner;
+    const rabatt = rabattVon(p?.rabatt);
+    const codeZeile = `<div class="empf-code-zeile"><span>Dein Code: <code class="empf-code" id="empf-code">${esc(t.codeAnzeige || t.code)}</code></span><button type="button" class="btn btn-ghost" id="empf-code-copy">Code kopieren</button></div>
+      <p class="tiny left">Den Code können Bestellende auch in der Kasse eintippen (Feld „Gutscheincode“).</p>`;
+    const rabattText = rabatt > 0
+      ? `Wer deinen Link oder Code nutzt, bekommt <b>${esc(prozent(rabatt))}</b> Rabatt auf die Vasen (ohne Versand)${p.mitAktion ? '' : ', nicht zusammen mit einer laufenden Aktion'}. Nenne den Rabatt bitte nur so, wie er hier steht.`
+      : 'Am Preis ändert dein Link bzw. Code für die Bestellenden nichts.';
+    inhalt = `${zustimmungHTML(r)}<p class="tiny left">Dein persönlicher Link (Anzeigename „${esc(t.alias)}“):</p>
       <div class="coupon-row empf-link"><input type="text" id="empf-link" readonly value="${esc(t.link)}" aria-label="Dein Empfehlungslink"><button type="button" class="btn btn-ghost" id="empf-copy">Kopieren</button><button type="button" class="btn btn-ghost" id="empf-share">Teilen</button></div>
-      <p class="tiny left">Du bekommst <b>${esc(prozent(t.satzGalerie))}</b> vom Preis jeder bestellten Vase deiner Galerie-Entwürfe und <b>${esc(prozent(t.satz))}</b> auf alles andere, was über deinen Link bestellt wird – ohne Versand. Der Teilen-Link deiner Entwürfe und deine Seite unter „Meine Entwürfe“ zählen wie dein Link. Teilst du ihn in sozialen Netzwerken, kennzeichne den Beitrag bitte als „Anzeige“ – mehr in den <a href="${esc(pr.bedingungen || '/mitmachen')}" target="_blank" rel="noopener">Teilnahmebedingungen</a>.</p>
-      ${zahlenHTML(s, pr)}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}
-      ${endeFragen ? '<p class="tiny left">Wirklich beenden? Dein Link gilt dann sofort nicht mehr. <button type="button" class="linkbtn" id="empf-ende-ja">Ja, beenden</button> · <button type="button" class="linkbtn" id="empf-ende-nein">Nein</button></p>'
-        : '<p class="tiny left"><button type="button" class="linkbtn" id="empf-ende">Teilnahme beenden</button></p>'}`;
+      ${codeZeile}
+      <p class="tiny left">${rabattText}</p>
+      <p class="tiny left">Du bekommst <b>${esc(prozent(t.satz))}</b> vom Preis der Vasen jeder Bestellung über deinen Link oder Code${rabatt > 0 ? ' (nach dem Rabatt)' : ''} und <b>${esc(prozent(t.satzGalerie))}</b> für jede bestellte Vase deiner Galerie-Entwürfe – jeweils ohne Versand. Der Teilen-Link deiner Entwürfe und deine Seite unter „Meine Entwürfe“ tragen deinen Code. Weil du für Empfehlungen Geld bekommst, ist das Werbung: Kennzeichne Beiträge bitte deutlich, zum Beispiel mit „Anzeige“ – mehr in den ${bedingungenLink(pr)}.</p>
+      ${zahlenHTML(s, { link: true })}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}
+      ${endeHTML(`Dein Link und dein Code gelten dann sofort nicht mehr${p ? ' – auch die Freischaltung endet' : ''}.`)}`;
   }
   box.innerHTML = `${kopf}${inhalt}<p class="tiny left ${meldungOk ? 'ok-msg' : 'warn-msg'}" id="empf-msg" role="status"${meldung ? '' : ' hidden'}>${esc(meldung)}</p>`;
   box.open = auf;
@@ -320,16 +454,26 @@ function verdrahten(box) {
     const alias = $('#empf-alias', box).value;
     if (!$('#empf-bed', box).checked) return zeigeMeldung('⚠️ Bitte bestätige die Teilnahmebedingungen und dass du mindestens 18 Jahre alt bist.');
     const r = await kontoApi('/api/auth/empfehlung/start', { alias, bedingungen: true });
-    await nachAktion(r, r.ok ? '✅ Willkommen! Dein Link ist bereit.' : '');
+    await nachAktion(r, r.ok ? (r.teilnahme?.linkOk ? '✅ Willkommen! Dein Link ist bereit.' : '✅ Willkommen! Reich deine Entwürfe in der Galerie ein – wird einer bestellt, bekommst du deinen Anteil.') : '');
   });
-  $('#empf-copy', box)?.addEventListener('click', () => kopieren(stand?.teilnahme?.link));
+  $('#empf-zustimmung', box)?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!$('#empf-zu-bed', box).checked) return zeigeMeldung('⚠️ Bitte bestätige, dass du die Teilnahmebedingungen gelesen hast und mindestens 18 Jahre alt bist.');
+    const btn = e.target.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    const r = await kontoApi('/api/auth/empfehlung/zustimmen', { bedingungen: true });
+    btn.disabled = false;
+    await nachAktion(r, r.ok ? '✅ Danke – du hast den Teilnahmebedingungen zugestimmt.' : '');
+  });
+  $('#empf-copy', box)?.addEventListener('click', () => kopieren(stand?.teilnahme?.link, { feld: '#empf-link', was: 'Link' }));
+  $('#empf-code-copy', box)?.addEventListener('click', () => kopieren(stand?.teilnahme?.codeAnzeige || stand?.teilnahme?.code, { feld: '#empf-code', was: 'Code' }));
   $('#empf-share', box)?.addEventListener('click', async () => {
     const url = stand?.teilnahme?.link;
     if (!url) return;
     if (navigator.share) {
       try { await navigator.share({ title: 'formsam – Vasen selbst gestalten', text: 'Gestalte deine eigene Vase bei formsam:', url }); return; } catch (err) { if (err?.name === 'AbortError') return; }
     }
-    kopieren(url);
+    kopieren(url, { feld: '#empf-link', was: 'Link' });
   });
   $('#empf-aus-start', box)?.addEventListener('click', () => { auszahlungOffen = true; meldung = ''; kontoZeigen(); $('#empf-aus input[name="empf-art"]', box)?.focus(); });
   $('#empf-aus-abbr', box)?.addEventListener('click', () => { auszahlungOffen = false; meldung = ''; kontoZeigen(); });
@@ -348,6 +492,8 @@ function verdrahten(box) {
       const r = await kontoApi('/api/auth/empfehlung/auszahlung', body);
       btn.disabled = false;
       if (r.ok) auszahlungOffen = false;
+      // Zustimmung fehlt (z. B. in einem zweiten Tab): Abschnitt neu laden, der Kasten zum Zustimmen steht dann oben
+      if (!r.ok && r.code === 'zustimmung') { auszahlungOffen = false; await kontoLaden(); zeigeMeldung(`⚠️ ${r.error}`); return; }
       // angefordert: die Zeile „📨 Deine Auszahlung ist angefordert …“ steht schon im Abschnitt — keine zweite Meldung
       if (!(await nachAktion(r, '')) && r.feld) form.querySelector(`#empf-${r.feld === 'kontoinhaber' ? 'inhaber' : r.feld}`)?.focus();
     });
@@ -360,27 +506,44 @@ function verdrahten(box) {
     await nachAktion(r, r.ok ? 'Deine Teilnahme ist beendet.' : '');
   });
 }
-async function kopieren(text) {
+/** Link bzw. Code in die Zwischenablage — ohne Clipboard-API (http, ältere Browser) markieren und um Strg+C bitten */
+async function kopieren(text, { feld = '#empf-link', was = 'Link' } = {}) {
   if (!text) return;
-  try { await navigator.clipboard.writeText(text); showToast('🔗 Link kopiert'); return; } catch { /* ohne Clipboard-API: markieren */ }
-  const el = $('#empf-link');
-  if (el) { el.focus(); el.select(); }
-  showToast('Link markiert – jetzt kopieren (Strg+C).');
+  try { await navigator.clipboard.writeText(text); showToast(was === 'Code' ? `📋 Code ${text} kopiert` : '🔗 Link kopiert'); return; } catch { /* ohne Clipboard-API: markieren */ }
+  const el = $(feld);
+  if (el instanceof HTMLInputElement) { el.focus(); el.select(); } else if (el) {
+    const sel = window.getSelection(), rng = document.createRange();
+    rng.selectNodeContents(el); sel?.removeAllRanges(); sel?.addRange(rng);
+  }
+  showToast(`${was} markiert – jetzt kopieren (Strg+C).`);
 }
 // Abgemeldet: Abschnitt leeren (der nächste Konto-Dialog lädt neu)
 window.addEventListener('ovju:abgemeldet', () => { stand = null; meldung = ''; auszahlungOffen = false; endeFragen = false; loeschHinweis(null); const b = $('#acc-empfehlung'); if (b) { b.hidden = true; b.innerHTML = ''; } });
 
 // ---------------------------------------------------------------------------
 // Startseite: Abschnitt „Mit formsam Geld verdienen“ (#geld-verdienen, nach den Entwürfen) — nur bei laufendem Programm, Sätze aus den
-// Einstellungen (/api/pricing → empfehlungSaetze); sonst bleibt er verborgen (ältere index.html ohne Abschnitt: nichts zu tun)
+// Einstellungen (/api/pricing → empfehlungSaetze); sonst bleibt er verborgen (ältere index.html ohne Abschnitt: nichts zu tun).
+// index.html enthält die Entwürfe-Fassung (persönliche Links nur für ausgewählte Partner); mit „Link für alle“ (empfehlungSaetze.linkFuerAlle)
+// setzt geldAbschnitt die Link-Fassung ein, solange der Abschnitt noch verborgen ist — es verschiebt sich nichts.
 // ---------------------------------------------------------------------------
+const GELD_LINK_SCHRITTE = [
+  ['Konto anlegen und mitmachen', 'Registrieren, E-Mail-Adresse bestätigen und im Konto bei „Empfehlen &amp; verdienen“ mitmachen – du bekommst deinen persönlichen Link.'],
+  ['Entwurf einreichen oder Link teilen', 'Zeig deine Vase bei den „Entwürfen zum Nachbestellen“ oder teile deinen Link mit Freunden, im Blog oder in sozialen Netzwerken.'],
+  ['Bei Bestellungen Anteil bekommen', 'Wird darüber bestellt, bekommst du deinen Anteil – als Guthaben für den Shop oder per Überweisung bzw. PayPal.'],
+];
 function geldAbschnitt() {
   const sek = $('#geld-verdienen');
   if (!sek) return;
   const s = programmAn() ? getPricing()?.empfehlungSaetze : null;
   const ok = !!s && Number.isFinite(Number(s.galerie)) && Number.isFinite(Number(s.link));
-  if (ok) {
+  if (ok && s.linkFuerAlle === true) {
     $('#geld-saetze').innerHTML = `<b>${esc(prozent(s.galerie))}</b> auf deine Entwürfe, <b>${esc(prozent(s.link))}</b> auf alles andere über deinen Link – vom Preis der Vasen, ohne Versand.`;
+    const steps = $('#geld-steps');
+    if (steps) steps.innerHTML = GELD_LINK_SCHRITTE.map(([h, p], i) => `<div class="step"><div class="step-num">${i + 1}</div><h3>${h}</h3><p>${p}</p></div>`).join('');
+    const satz = $('#geld-fuss-satz');
+    if (satz) satz.textContent = 'Teilst du deinen Link oder deine Entwürfe in sozialen Netzwerken, kennzeichne den Beitrag bitte als Werbung (z. B. „Anzeige“).';
+  } else if (ok) {
+    $('#geld-saetze').innerHTML = `<b>${esc(prozent(s.galerie))}</b> vom Preis jeder bestellten Vase deiner Entwürfe – ohne Versand. Persönliche Empfehlungslinks vergebe ich an ausgewählte Partnerinnen und Partner.`;
   }
   sek.hidden = !ok;
 }
