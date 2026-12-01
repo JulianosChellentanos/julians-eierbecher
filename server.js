@@ -10,7 +10,7 @@ import { produktHinweise, BESCHAFFENHEIT_FASSUNG } from './lib/produkthinweise.j
 import crypto from 'node:crypto';
 import { createMailer, baseUrlFor, mailSettings, addressList, keepStoredPass } from './lib/mailer.js';
 import { orderConfirmation, orderStatus, statusMailAllowed, STATUS_MAIL, welcome, passwordReset, adminNewOrder, customMessage, surchargeList, surchargeText, aktionText,
-  aktionSummary, aktionScopeLabel, orderAktionen, reklamationMail, REKLA_STATUS, REKLA_ART, REKLA_PHASES, RIM_LABELS,
+  aktionSummary, aktionScopeLabel, orderAktionen, setRabattZeilen, reklamationMail, REKLA_STATUS, REKLA_ART, REKLA_PHASES, RIM_LABELS,
   widerrufEingang, adminWiderruf, adminAnfrage, lieferzeitText, bestellLieferzeitText, fristBeginnKurz, emailBestaetigung, VERIFY_TAGE, adminPaypalKasse, zahlungserinnerung, passwortGeaendert, ZAHLUNGSFRIST_TAGE,
   adminEinladung, EINLADUNG_STUNDEN } from './lib/mail-templates.js';
 import { isEmail, emailLokalFehler, ohneFinish, kontoName, kontoAdresse, pruefeKonfig, pruefePositionen, KONFIG_LABEL } from './lib/eingaben.js';
@@ -2696,10 +2696,15 @@ function priceItem(item, aktionen = aktiveAktionen()) {
   const color = col?.id || (typeof item.color === 'string' ? item.color.slice(0, 40) : null);
   return { qty, unit, off, lineFull: Math.round(lineFull * 100) / 100, line, parts, color, uvp, aktionProzent, aktionBetrag, aktionName: aktion ? aktion.name : null, aktionId: aktion ? aktion.id : null };
 }
-/** Prozent-Rabatt in ganzen Cent, kaufmännisch gerundet (Betrag und Satz je auf zwei Nachkommastellen) → Euro */
-const prozentAbzug = (betrag, prozent) => Math.round(Math.round(betrag * 100) * Math.round(prozent * 100) / 10000) / 100;
+/** Prozent-Rabatt in ganzen Cent, kaufmännisch gerundet (Betrag und Satz je auf zwei Nachkommastellen) → Euro — eine Rechnung mit den Set-Rabatten (pricing.js) */
+const prozentAbzug = preisRegel.prozentAbzug;
 /**
- * Summen einer Bestellung: Zeilen (priceItem), Zwischensumme, Gutschein, Versand, Gesamt.
+ * Sets mit Preisregel (Admin → Startseite → Sets: Set-Rabatt in % oder fester Setpreis): aktiv und ALLE Entwürfe freigegeben (galerieSichtbar)
+ * — sonst gilt kein Set-Rabatt (der Shop zeigt dann auch keinen Setpreis, lib/startseite.js setsOeffentlich). Startbestand: keine Regel.
+ */
+const setsFuerPreise = () => startseiteLib.setsMitPreis(settings.startseite?.sets ?? null, (id) => galerieSichtbar(galerie.find((e) => e.id === id)));
+/**
+ * Summen einer Bestellung: Zeilen (priceItem), Zwischensumme, Set-Rabatte, Gutschein, Versand, Gesamt.
  * aktionen = [{ id, name, prozent, ersparnis, produkte, muster }] für jede Aktion, die mindestens eine Zeile günstiger gemacht hat
  * (Ersparnis = Σ je Zeile Normalpreis mit Staffel − Zeilenpreis, nur Aktionen mit Ersparnis > 0), sortiert nach Ersparnis
  * absteigend; aktion = aktionen[0] || null.
@@ -2707,10 +2712,16 @@ const prozentAbzug = (betrag, prozent) => Math.round(Math.round(betrag * 100) * 
  * spart (sonst coupon null und couponError mit lesbarer Meldung, genannt wird die Aktion mit der größten Ersparnis);
  * Mindestbestellwert nicht erreicht → coupon null mit couponError; unbekannter/inaktiver Code → coupon null ohne couponError
  * (allgemeine Meldung im Client).
+ * Set-Rabatte (Admin → Startseite → Sets mit Preisregel, setsFuerPreise): je vollständigem Set im Warenkorb — nur Zeilen, die unverändert
+ * einem freigegebenen Entwurf entsprechen (galerieZeile), auch wenn die Vasen einzeln hineingelegt wurden; Abzug je Stück vom Stückpreis
+ * nach Aktion und Mengenrabatt (pricing.js setRabatte — dieselbe Rechnung wie Warenkorb und Abschnitt „Sets“). sets = [{ id, name, anzahl,
+ * off }], setRabatt = Σ, lines[].setOff = Anteil der Zeile (Grundlage für Provision und Erstattung). Kein Gutschein: gilt immer zusätzlich.
+ * Reihenfolge: Zwischensumme (subtotal) → Set-Rabatte → Warenwert (subtotal − setRabatt) → Gutschein (Mindestbestellwert, Prozent und
+ * Höchstbetrag am Warenwert) → Versand → Gesamt. setListe (nur Admin-Vorschau) ersetzt die Sets aus den Einstellungen.
  * Versand (AGB § 6): frei, wenn der Warenwert nach Aktion und Mengenrabatt (subtotal) die Freigrenze erreicht — gemessen VOR
- * Gutschein und Guthaben, damit ein Gutschein eine Bestellung nie teurer macht. Ein Rabatt-Gutschein mindert nur den Warenwert
- * (off ≤ subtotal); ein Guthaben ist ein Zahlungsmittel und deckt auch den Versand (off ≤ subtotal + shipping).
- * total = subtotal + shipping − coupon.off (≥ 0; 0 = nichts zu zahlen). Spiegel im Client: cart.js totals()/checkoutTotals().
+ * Set-Rabatt, Gutschein und Guthaben, damit ein Set oder Gutschein eine Bestellung nie teurer macht. Ein Rabatt-Gutschein mindert nur den
+ * Warenwert (off ≤ Warenwert); ein Guthaben ist ein Zahlungsmittel und deckt auch den Versand (off ≤ Warenwert + shipping).
+ * total = subtotal − setRabatt + shipping − coupon.off (≥ 0; 0 = nichts zu zahlen). Spiegel im Client: cart.js totals()/checkoutTotals().
  * email = Kundin der Kasse (Höchstzahl eines Gutscheins: ihre eigenen Reservierungen zählen nicht, siehe couponEinloesungen).
  * Empfehlungsprogramm: Ist der Code kein Gutschein (auch kein inaktiver), wird er bei laufendem Programm als Partner-Code gesucht
  * (partnerFuerKasse — Code einer Person mit gültigem persönlichem Link):
@@ -2722,10 +2733,15 @@ const prozentAbzug = (betrag, prozent) => Math.round(Math.round(betrag * 100) * 
  *     'konto' | 'mail' (die Bremse zählt Treffer über die E-Mail-Adresse)
  *   unbekannt → codeUnbekannt (der Aufrufer zählt die Bremse); partnerSuche false (gebremst) → couponError, normale Gutscheine wirken weiter.
  */
-function computeTotals(items, couponCode, { email = null, accountId = null, selbstMail = null, partnerSuche = true } = {}) {
+function computeTotals(items, couponCode, { email = null, accountId = null, selbstMail = null, partnerSuche = true, setListe = null } = {}) {
   const aks = aktiveAktionen();
   const lines = items.map((it) => ({ ...it, ...priceItem(it, aks) }));
   const subtotal = Math.round(lines.reduce((s, l) => s + l.line, 0) * 100) / 100;
+  // Set-Rabatte: Galerie-ID einer Zeile nur, wenn sie unverändert dem freigegebenen Entwurf entspricht (galerieZeile); setOff immer neu
+  // gesetzt (ein mitgeschicktes Feld der Position zählt nie)
+  const sr = preisRegel.setRabatte(setListe || setsFuerPreise(), lines.map((l) => ({ gid: galerieZeile(l)?.id || null, qty: l.qty, line: l.line })));
+  lines.forEach((l, i) => { l.setOff = sr.anteile[i] > 0 ? sr.anteile[i] : 0; });
+  const setRabatt = sr.summe, warenwert = Math.round((subtotal - setRabatt) * 100) / 100;
   // Aktions-ID → Σ Ersparnis der Zeilen: Normalpreis der Zeile MIT dem Mengenrabatt, der ohne die Aktion gälte, minus Zeilenpreis
   // (≥ 0) — ohne „Mengenrabatt zusätzlich“ spart eine Aktion bei 2+ Stück weniger als aktionBetrag·qty, evtl. gar nichts.
   // Gleiche Rechnung wie linePrice().ersparnis in public/js/pricing.js (Warenkorb).
@@ -2774,7 +2790,7 @@ function computeTotals(items, couponCode, { email = null, accountId = null, selb
     // den Code fest eingelöst oder gerade in der Kasse einer anderen Kundin reserviert haben — couponEinloesungen; email = Kasse)
     if (c && !isGuthaben(c) && c.gueltigBis && heuteBerlin() > c.gueltigBis) couponError = `Gutschein „${c.code}“ ist abgelaufen (gültig bis ${dateDE(`${c.gueltigBis}T12:00:00Z`)}).`;
     else if (c && !isGuthaben(c) && c.maxEinloesungen > 0 && couponEinloesungen(c, { email }) >= c.maxEinloesungen) couponError = `Gutschein „${c.code}“ ist bereits vergeben – er war ${c.maxEinloesungen === 1 ? 'nur einmal' : `nur ${c.maxEinloesungen}-mal`} einlösbar.`;
-    else if (c && !isGuthaben(c) && subtotal < (c.minOrder || 0)) couponError = `Gutschein „${c.code}“ gilt erst ab einem Bestellwert von ${money(c.minOrder)}.`;
+    else if (c && !isGuthaben(c) && warenwert < (c.minOrder || 0)) couponError = `Gutschein „${c.code}“ gilt erst ab einem Bestellwert von ${money(c.minOrder)}${setRabatt > 0 ? ' (nach Set-Rabatt)' : ''}.`;
     else if (c) {
       // Guthaben-Gutschein (Gutschrift): höchstens der noch offene Restwert
       const rest = isGuthaben(c) ? couponRest(c, { email }) : null;
@@ -2784,17 +2800,17 @@ function computeTotals(items, couponCode, { email = null, accountId = null, selb
         couponError = `Gutschein „${c.code}“ ist nicht mit der Aktion „${aktion.name}“ kombinierbar.`;
       } else {
         const wert = euro(c.value);
-        // Guthaben: bis zum Rest, höchstens Warenwert + Versand (Zahlungsmittel); Rabatt: höchstens der Warenwert, Prozent ≤ 100
-        // Prozent kaufmännisch auf den Cent (in ganzen Cent gerechnet: 20,10 € × 5 % = 1,005 → 1,01 €, nicht 1,00 € durch den Gleitkomma-Rest)
-        const off = rest !== null ? Math.min(rest, wert, Math.round((subtotal + shipping) * 100) / 100)
-          : c.type === 'fixed' ? Math.min(wert, subtotal) : prozentAbzug(subtotal, Math.min(100, wert));
+        // Guthaben: bis zum Rest, höchstens Warenwert + Versand (Zahlungsmittel); Rabatt: höchstens der Warenwert, Prozent ≤ 100 — Warenwert
+        // = nach Set-Rabatt. Prozent kaufmännisch auf den Cent (in ganzen Cent gerechnet: 20,10 € × 5 % = 1,005 → 1,01 €, nicht 1,00 € durch den Gleitkomma-Rest)
+        const off = rest !== null ? Math.min(rest, wert, Math.round((warenwert + shipping) * 100) / 100)
+          : c.type === 'fixed' ? Math.min(wert, warenwert) : prozentAbzug(warenwert, Math.min(100, wert));
         // guthaben: Anrechnung eines Guthabens (Gutschrift) — die Rechnung weist das Entgelt dann ohne diesen Abzug aus (USt!)
         coupon = { code: c.code, type: c.type, value: c.value, off: Math.round(off * 100) / 100, ...(isGuthaben(c) ? { guthaben: true } : {}), ...(c.empfehlung ? { empfehlung: true } : {}) };
       }
     }
   }
-  const total = Math.max(0, Math.round((subtotal + shipping - (coupon?.off || 0)) * 100) / 100);
-  return { lines, subtotal, coupon, couponError, shipping, total, aktion, aktionen, empfehlung, codeUnbekannt, selbstEigen };
+  const total = Math.max(0, Math.round((warenwert + shipping - (coupon?.off || 0)) * 100) / 100);
+  return { lines, subtotal, sets: sr.sets, setRabatt, coupon, couponError, shipping, total, aktion, aktionen, empfehlung, codeUnbekannt, selbstEigen };
 }
 /**
  * § 11 PAngV auf Rechnung und in Mails wie in der Kasse: Die Kasse nennt je Aktionszeile den niedrigsten Preis der letzten 30 Tage
@@ -4177,6 +4193,8 @@ function invoiceHTML(order) {
   // sie sich wie ein weiterer Abzug); ältere Bestellungen mit nur order.aktion: eine Zeile
   const aktionRow = aktionSummary(order, settings)
     .map((a) => `<tr class="fein"><td>${einheitNbsp(esc(a.label))} <small>(in den Preisen enthalten)</small></td><td class="r">${esc(a.value)}</td></tr>`).join('');
+  // Set-Rabatte (Admin → Startseite → Sets) mindern den Warenwert wie ein Abzug — je Set eine Zeile vor dem Gutschein
+  const setRows = setRabattZeilen(order).map((z) => `<tr><td>${einheitNbsp(esc(z.label))}</td><td class="r">−${money(z.off)}</td></tr>`).join('');
   // Guthaben (Gutschrift aus einer Reklamation) ist eine Anrechnung, kein Rabatt: Die Gutschrift hat das Entgelt der ersten
   // Rechnung (samt USt) schon gemindert — hier zählt es als Zahlung. Entgelt und USt beziehen sich deshalb auf den Betrag vor
   // dem Guthaben, danach „abzüglich Guthaben“ und „Zu zahlen“ (= order.total). Ältere Bestellungen ohne Kennzeichen: über den Code.
@@ -4230,6 +4248,7 @@ function invoiceHTML(order) {
   <table class="summen">
     <tr><td>Zwischensumme</td><td class="r">${money(order.subtotal)}</td></tr>
     ${aktionRow}
+    ${setRows}
     ${order.coupon && !guth ? `<tr><td>Gutschein „${esc(order.coupon.code)}“</td><td class="r">−${money(order.coupon.off)}</td></tr>` : ''}
     <tr><td>Versand</td><td class="r">${order.shipping === 0 ? 'kostenlos' : money(order.shipping)}</td></tr>
     <tr class="grand"><td>Gesamtbetrag</td><td class="r">${money(entgelt)}</td></tr>
@@ -6120,6 +6139,8 @@ async function handleCheckout(req, res) {
       // Design-Code der Zeile (Warenkorb schickt ihn mit) — für Druckzettel, Admin, Rechnung und Nachbestellung; nur in Normalform
       code: typeof l.code === 'string' && /^[A-Z0-9]{4,20}$/.test(normalizeCode(l.code)) ? normalizeCode(l.code) : null,
       color: l.color, colorName: positionSauber(l).colorName, unit: l.unit, off: l.off, line: l.line, parts: l.parts,
+      // Anteil der Zeile an den Set-Rabatten (computeTotals) — Grundlage für Provision und Erstattung; fehlt ohne Set-Rabatt
+      ...(l.setOff > 0 ? { setOff: l.setOff } : {}),
       // Aktion: uvp = Normalpreis (Preis vor der Aktion, Feldname historisch), Prozent und Ersparnis je Stück — 0 wenn die Zeile nicht reduziert war;
       // aktionName/aktionId = die Aktion, die für diese Zeile galt (bei mehreren gleichzeitigen je Zeile verschieden)
       uvp: l.uvp, aktionProzent: l.aktionProzent, aktionBetrag: l.aktionBetrag, aktionName: l.aktionName ?? null, aktionId: l.aktionId ?? null,
@@ -6133,7 +6154,10 @@ async function handleCheckout(req, res) {
       // die mitgeschickte galerieId gegen dessen Design-Code) — Grundlage für die Galerie-Provision (Empfehlungsprogramm) und „bestellt“
       ...((g) => (g ? { galerie: g } : {}))(galerieZeile(l)),
     })),
-    subtotal: totals.subtotal, coupon: totals.coupon, shipping: totals.shipping, total: totals.total,
+    subtotal: totals.subtotal,
+    // Set-Rabatte (Admin → Startseite → Sets): [{ id, name, anzahl, off }] und Summe — nur, wenn ein Set etwas spart (Rechnung, Mails, Admin, CSV)
+    ...(totals.setRabatt > 0 ? { sets: totals.sets, setRabatt: totals.setRabatt } : {}),
+    coupon: totals.coupon, shipping: totals.shipping, total: totals.total,
     // Lieferzeit der Bestellung zum Zeitpunkt der Bestellung = längste Lieferzeit ihrer Positionen (Körperfarbe, bei Farbschrift auch die
     // Schriftfarbe; ohne eigene Lieferzeit die allgemeine) — Bestätigung, Rechnung und „Erneut senden“ nennen genau diese
     lieferzeit: k.lieferzeit || lieferzeitDerZeilen(totals.lines),
@@ -6767,6 +6791,15 @@ async function anfrageBearbeiten(req, res) {
         stlDownload: settings.shop?.stlDownload !== false, empfehlung: empfehlungAktiv(),
         // Sätze für den Abschnitt „Mit formsam Geld verdienen“ der Startseite (nur bei laufendem Programm): Galerie-Entwürfe und Link
         empfehlungSaetze: empfehlungAktiv() ? { galerie: settings.empfehlung.prozentGalerie, link: settings.empfehlung.prozent, linkFuerAlle: settings.empfehlung.linkFuerAlle === true } : null,
+        // Sets mit Preisregel (Admin → Startseite → Sets; nur solange alle Entwürfe freigegeben sind) — der Warenkorb rechnet damit den
+        // Set-Rabatt wie computeTotals (pricing.js setRabatte); setEntwuerfe = Vergleichsschlüssel (galerieSig) je Entwurf: nur eine
+        // unveränderte Position (gleiche Konfiguration samt Farbe) zählt
+        ...(() => {
+          const ps = setsFuerPreise();
+          const sig = {};
+          for (const id of new Set(ps.flatMap((x) => x.eintraege))) { const e = galerie.find((x) => x.id === id); if (e && designs[e.code]) sig[id] = galerieSig(designs[e.code].config); }
+          return { sets: ps, setEntwuerfe: sig };
+        })(),
       });
     }
     // Desktop-Startseite (ab 701 px, js/startseite-daten.js): nur gepflegte, echte Inhalte — fehlt etwas, fehlt der Teil (die Seite blendet ihn aus)
@@ -7708,8 +7741,10 @@ async function anfrageBearbeiten(req, res) {
       if (t.codeUnbekannt) empfFehlZaehlen(ip);
       return send(res, 200, {
         ok: true,
-        lines: t.lines.map((l) => ({ qty: l.qty, unit: l.unit, off: l.off, line: l.line, parts: l.parts, color: l.color, uvp: l.uvp, aktionProzent: l.aktionProzent, aktionBetrag: l.aktionBetrag, aktionName: l.aktionName, aktionId: l.aktionId })),
-        subtotal: t.subtotal, coupon: t.coupon, couponValid: couponCode ? !!t.coupon : null,
+        lines: t.lines.map((l) => ({ qty: l.qty, unit: l.unit, off: l.off, line: l.line, parts: l.parts, color: l.color, uvp: l.uvp, aktionProzent: l.aktionProzent, aktionBetrag: l.aktionBetrag, aktionName: l.aktionName, aktionId: l.aktionId, setOff: l.setOff })),
+        subtotal: t.subtotal,
+        sets: t.sets, setRabatt: t.setRabatt,   // Set-Rabatte [{ id, name, anzahl, off }] und ihre Summe (vor dem Gutschein, kein Gutschein)
+        coupon: t.coupon, couponValid: couponCode ? !!t.coupon : null,
         couponError: t.couponError,   // Grund, wenn ein bekannter Code nicht gilt (Aktion, Mindestbestellwert, aufgebraucht)
         aktionen: t.aktionen,         // [{ id, name, prozent, ersparnis, produkte, muster }] je Aktion mit betroffener Zeile (Ersparnis absteigend)
         aktion: t.aktion,             // aktionen[0] | null
@@ -7827,6 +7862,30 @@ async function anfrageBearbeiten(req, res) {
         widerrufeOffen: await withWiderrufe((list) => ({ result: list.filter((w) => w.status !== 'erledigt').length })).catch(() => 0),
         anfragenOffen: await withAnfragen((list) => ({ result: list.filter((a) => a.status !== 'erledigt').length })).catch(() => 0),
       });
+    }
+    // Vorschau des Setpreises (Admin → Startseite → Sets, auch ungespeichert): Positionen wie „Set in den Warenkorb“ (gleicher Entwurf
+    // zusammengefasst, unverändert mit Galerie-ID) durch computeTotals mit genau diesem Set — dieselbe Rechnung wie die Kasse, mit den
+    // Preisen und Aktionen von jetzt. → { einzeln, setpreis, ersparnis, aktion } bzw. { fehlt } (Entwürfe nicht freigegeben, < 2) bzw. { ungueltig }
+    // (Preisregel unbrauchbar — Meldung wie beim Speichern; 200, denn die Vorschau läuft beim Tippen)
+    if (req.method === 'POST' && p === '/api/admin/set-vorschau') {
+      if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
+      const b = await readJson(req, 16 * 1024);
+      let preis;
+      try { preis = startseiteLib.setPreisAus(b.preis, 'Set'); } catch (err) { return send(res, 200, { ok: true, ungueltig: err.message.replace(/^Set: /, '') }); }
+      const ids = (Array.isArray(b.eintraege) ? b.eintraege : []).map(galerieIdAus).filter(Boolean).slice(0, 4);
+      const eintraege = ids.map((id) => galerie.find((e) => e.id === id));
+      if (ids.length < 2) return send(res, 200, { ok: true, fehlt: 'Mindestens zwei Entwürfe wählen.' });
+      const weg = ids.filter((id, i) => !galerieSichtbar(eintraege[i]));
+      if (weg.length) return send(res, 200, { ok: true, fehlt: `Nicht (mehr) freigegeben: ${weg.join(', ')} – ohne diese Entwürfe gilt kein Setpreis.` });
+      const items = [];
+      for (const e of eintraege) {
+        const it = items.find((x) => x.galerieId === e.id);
+        if (it) { it.qty++; continue; }
+        const cfg = designs[e.code].config;
+        items.push({ product: cfg.product || 'vase', qty: 1, saucer: false, color: cfg.color || null, config: cfg, galerieId: e.id });
+      }
+      const t = computeTotals(items, null, { partnerSuche: false, setListe: [{ id: 'vorschau', name: 'Vorschau', preis, eintraege: ids }] });
+      return send(res, 200, { ok: true, einzeln: t.subtotal, setpreis: Math.round((t.subtotal - t.setRabatt) * 100) / 100, ersparnis: t.setRabatt, aktion: t.aktion ? t.aktion.name : null });
     }
     if (req.method === 'POST' && p === '/api/admin/settings') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
@@ -8381,7 +8440,8 @@ async function anfrageBearbeiten(req, res) {
       // „Summe“ = zu zahlender Betrag (wie bisher, damit vorhandene Importe nicht verrutschen); hinten angehängt: Rechnungsbetrag
       // (Gesamtbetrag der Rechnung, Guthaben zählt als Zahlung), davon Guthaben, Gutschriftbetrag (erledigte Erstattung)
       const eur = (v) => euro(v).toFixed(2).replace('.', ',');
-      const rows = [['Bestellung', 'Datum', 'Status', 'Zahlart', 'Rechnung', 'Name', 'E-Mail', 'Straße', 'PLZ', 'Ort', 'Positionen', 'Gutschein', 'Aktion', 'Summe', 'Tracking', 'Versender', 'Bezahlt am', 'Versendet am', 'Reklamation', 'Rechnungsbetrag', 'davon Guthaben', 'Gutschriftbetrag'].join(';')];
+      // „Set-Rabatt“ (Σ der Set-Rabatte, Admin → Startseite → Sets) ganz hinten — auch sie verschiebt keine vorhandene Spalte
+      const rows = [['Bestellung', 'Datum', 'Status', 'Zahlart', 'Rechnung', 'Name', 'E-Mail', 'Straße', 'PLZ', 'Ort', 'Positionen', 'Gutschein', 'Aktion', 'Summe', 'Tracking', 'Versender', 'Bezahlt am', 'Versendet am', 'Reklamation', 'Rechnungsbetrag', 'davon Guthaben', 'Gutschriftbetrag', 'Set-Rabatt'].join(';')];
       for (const o of orders) {
         const sb = stornoBetraege(o);
         rows.push([
@@ -8399,6 +8459,7 @@ async function anfrageBearbeiten(req, res) {
           csvEsc(dtCsv(o.shippedAt)),
           csvEsc(o.reklamation ? `${REKLA_STATUS[o.reklamation.status] || o.reklamation.status} / ${REKLA_ART[o.reklamation.art] || o.reklamation.art} / ${euro(o.reklamation.betrag).toFixed(2).replace('.', ',')}` : ''),
           csvEsc(o.invoiceNo ? eur(sb.entgelt) : ''), csvEsc(sb.guth ? eur(sb.guth.off) : ''), csvEsc(refundAmount(o) ? eur(refundAmount(o)) : ''),
+          csvEsc(euro(o.setRabatt) > 0 ? eur(o.setRabatt) : ''),
         ].join(';'));
       }
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="formsam-bestellungen.csv"' });

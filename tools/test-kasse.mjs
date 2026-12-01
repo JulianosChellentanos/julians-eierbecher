@@ -357,8 +357,8 @@ try {
   const csv = await admin('GET', '/api/admin/orders.csv');
   const kopf = csv.text.replace(/^﻿/, '').split('\n')[0].split(';');
   const zeileG = csv.text.split('\n').find((l) => l.startsWith(`"${bG.orderId}"`))?.split(';') || [];
-  check(kopf.slice(-3).join('|') === 'Rechnungsbetrag|davon Guthaben|Gutschriftbetrag' && kopf[13] === 'Summe', 'CSV: neue Spalten hinten, „Summe“ an alter Stelle', kopf.slice(-4));
-  check(zeileG[13] === '"34,82"' && zeileG.at(-3) === '"44,82"' && zeileG.at(-2) === '"10,00"', 'CSV Guthaben-Bestellung: Summe 34,82, Rechnungsbetrag 44,82, davon Guthaben 10,00', [zeileG[13], zeileG.at(-3), zeileG.at(-2)]);
+  check(kopf.slice(-4).join('|') === 'Rechnungsbetrag|davon Guthaben|Gutschriftbetrag|Set-Rabatt' && kopf[13] === 'Summe', 'CSV: neue Spalten hinten (zuletzt „Set-Rabatt“), „Summe“ an alter Stelle', kopf.slice(-5));
+  check(zeileG[13] === '"34,82"' && zeileG.at(-4) === '"44,82"' && zeileG.at(-3) === '"10,00"' && zeileG.at(-1) === '""', 'CSV Guthaben-Bestellung: Summe 34,82, Rechnungsbetrag 44,82, davon Guthaben 10,00, ohne Set-Rabatt', [zeileG[13], zeileG.at(-4), zeileG.at(-3), zeileG.at(-1)]);
 } catch (err) {
   fail++;
   console.log('  ✗ Abbruch:', err?.stack || err);

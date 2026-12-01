@@ -177,6 +177,16 @@ Stand: 01.12.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
   ein Zahlungsmittel: Es deckt auch den Versand und lässt die Versandkostenfreiheit unberührt. Gutscheine können ein
   Ablaufdatum und eine Höchstzahl an Einlösungen haben – solche Bedingungen bei der Bekanntgabe des Gutscheins nennen.
   Ändert sich eine dieser Regeln im Code, AGB § 6/§ 14 und Versandseite mitziehen.
+- **Set-Preise** (Admin → Startseite → Sets: Summe, Set-Rabatt in % oder fester Setpreis; README „Set-Preise“): Der Setpreis gilt,
+  sobald alle Vasen eines Sets unverändert im Warenkorb liegen, zusätzlich zu Gutscheinen, Partner-Codes, Mengenrabatt und Aktionen
+  (während einer Aktion vom Aktionspreis). Gutscheine rechnen danach am Warenwert **nach** Set-Rabatt (auch der Mindestbestellwert);
+  die Versandfreigrenze misst – großzügiger als der Wortlaut „Preis deiner Vasen“ – die Summe **vor** dem Set-Rabatt, damit ein Set
+  eine Bestellung nie teurer macht. Im Shop steht „Setpreis 79,98 €“ mit „einzeln zusammen 88,87 € · Du sparst 8,89 €“ – ein Vergleich
+  mit den heutigen Einzelpreisen derselben Vasen, ohne Streichpreis und ohne Prozentangabe; § 11 PAngV (Ermäßigung gegenüber einem
+  früheren Preis) greift damit nach unserer Annahme nicht. **Offene Punkte – bitte prüfen:** AGB-Preisklausel um „Set-Preise“
+  ergänzen (Paket „texte“, `lib/legal.js`); AGB § 6 / „Versand & Zahlung“: „vor Abzug von Set-Rabatten, Gutscheinen und Guthaben“
+  ergänzen, damit der Wortlaut die Regel genau trifft; eine Werbung mit dem Set-Rabatt in Prozent (Banner, Social Media) wäre eine
+  Preisangabe, die die Einzelpreise als Bezug nennen sollte.
 - **Zahlungsfrist** 14 Tage nach Vertragsschluss (AGB § 8, Versandseite, Bestätigung, Rechnung, Zahlungserinnerung)
   kommt aus `ZAHLUNGSFRIST_TAGE` in `lib/lieferfrist.js`; die Nachfrist der Erinnerung aus `NACHFRIST_TAGE`.
 - **Datenschutz – Speicherdauer im Betrieb:** Inhalte nicht zugestellter Mails löscht der Shop spätestens nach 90 Tagen

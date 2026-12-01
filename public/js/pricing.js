@@ -98,13 +98,96 @@ export function versandHTML({ kurz = false } = {}, p = pricing) {
 }
 /**
  * Versand und Gesamtbetrag wie computeTotals() im Server (AGB § 6): Versand frei, sobald der Warenwert nach Aktion und Mengenrabatt
- * (subtotal) die Freigrenze erreicht — gemessen VOR Gutschein und Guthaben; couponOff = Abzug laut /api/quote (Rabatt höchstens der
- * Warenwert, Guthaben auch den Versand); total ≥ 0 (0 = nichts zu zahlen). anzahl = Positionen im Warenkorb (leer → kein Versand).
+ * (subtotal) die Freigrenze erreicht — gemessen VOR Set-Rabatt, Gutschein und Guthaben (ein Set macht die Bestellung so nie teurer);
+ * setRabatt = Σ Set-Rabatte (setRabatte unten); couponOff = Abzug laut /api/quote (Rabatt höchstens der Warenwert nach Set-Rabatt,
+ * Guthaben auch den Versand); total ≥ 0 (0 = nichts zu zahlen). anzahl = Positionen im Warenkorb (leer → kein Versand).
  */
-export function summen(subtotal, couponOff = 0, anzahl = 1, p = pricing) {
+export function summen(subtotal, couponOff = 0, anzahl = 1, p = pricing, setRabatt = 0) {
   const sh = p?.shipping || {};
   const shipping = !anzahl || versandFrei(sh) || subtotal >= eu(sh.freeFrom) ? 0 : eu(sh.flat);
-  return { shipping, total: Math.max(0, r2(subtotal + shipping - (Number(couponOff) || 0))) };
+  return { shipping, total: Math.max(0, r2(subtotal - (Number(setRabatt) || 0) + shipping - (Number(couponOff) || 0))) };
+}
+/** Prozent-Rabatt in ganzen Cent, kaufmännisch gerundet (Betrag und Satz je auf zwei Nachkommastellen) → Euro — auch Gutscheine im Server */
+export const prozentAbzug = (betrag, prozent) => Math.round(Math.round(betrag * 100) * Math.round(prozent * 100) / 10000) / 100;
+
+// ---------------------------------------------------------------------------
+// Set-Preise (Admin → Startseite → Sets): eine Rechnung für Server (computeTotals, Admin-Vorschau) und Browser (Warenkorb, Kasse,
+// Abschnitt „Sets“). Preisregel je Set: 'summe' (Summe der Entwürfe, Vorgabe) · 'prozent' (Set-Rabatt 1–50 % auf die Summe) · 'fest'
+// (fester Setpreis in €). Bezug ist immer, was die Vasen gerade kosten (Stückpreis der Zeile nach Aktion und Mengenrabatt) — ein fester
+// Setpreis, der darüber liegt, wirkt nicht (nie teurer als einzeln).
+// ---------------------------------------------------------------------------
+export const SET_PROZENT_MAX = 50;
+/** Preisregel → { art: 'summe' } | { art: 'prozent', wert } | { art: 'fest', wert } — Unbrauchbares gilt als 'summe' (kein Rabatt) */
+export function setPreisRegel(p) {
+  const art = p && typeof p === 'object' ? p.art : null, w = Number(p?.wert);
+  if (art === 'prozent' && Number.isInteger(w) && w >= 1 && w <= SET_PROZENT_MAX) return { art, wert: w };
+  if (art === 'fest' && Number.isFinite(w) && w > 0 && Math.abs(w * 100 - Math.round(w * 100)) < 1e-6) return { art, wert: r2(w) };
+  return { art: 'summe' };
+}
+/** Abzug für EIN Stück eines Sets: summe = Σ der berechneten Stückpreise seiner Vasen → € (≥ 0, ganze Cent) */
+export function setAbzug(regel, summe) {
+  const r = setPreisRegel(regel), s = r2(Number(summe) || 0);
+  if (!(s > 0)) return 0;
+  if (r.art === 'prozent') return prozentAbzug(s, r.wert);
+  if (r.art === 'fest') return Math.max(0, r2(s - r.wert));
+  return 0;
+}
+/**
+ * Set-Rabatte eines Warenkorbs (auch, wenn die Vasen einzeln hineingelegt wurden).
+ *   sets   = [{ id, name, preis, eintraege: [Galerie-ID, …] }] — nur Sets, deren Entwürfe gerade alle freigegeben sind (Server: setsFuerPreise;
+ *            Browser: /api/pricing → sets); Reihenfolge wie im Admin
+ *   zeilen = [{ gid, qty, line }] je Warenkorb-Zeile — gid = Galerie-ID nur, wenn die Zeile unverändert dem Entwurf entspricht (gleiche
+ *            Konfiguration samt Farbe, public/js/galerie-regel.js galerieSig), sonst null; line = Zeilenpreis nach Aktion und Mengenrabatt
+ * Je Set: so viele Stück, wie vollständig im Warenkorb liegen — je Eintrag ein Stück aus einer Zeile mit dieser Galerie-ID (steht derselbe
+ * Entwurf zweimal im Set, braucht ein Stück zwei davon). Ein Stück zählt nur für ein Set (in der Reihenfolge der Sets). Abzug je Stück:
+ * setAbzug auf Σ der Stückpreise (line ÷ qty); er wird für Provision und Erstattung anteilig nach Stückpreis auf die Zeilen verteilt.
+ * → { sets: [{ id, name, anzahl, off }], anteile: [€ je Zeile], namen: [[Set-Namen] je Zeile], summe }
+ */
+export function setRabatte(sets, zeilen) {
+  const z = Array.isArray(zeilen) ? zeilen : [];
+  const qty = z.map((x) => Math.max(0, Math.floor(Number(x?.qty) || 0)));
+  const rest = z.map((x, i) => (x?.gid ? qty[i] : 0));
+  const stueck = z.map((x, i) => (qty[i] > 0 ? Math.max(0, Number(x?.line) || 0) / qty[i] : 0));
+  const anteile = z.map(() => 0), namen = z.map(() => []);
+  const out = [];
+  for (const s of Array.isArray(sets) ? sets : []) {
+    const regel = setPreisRegel(s?.preis), ids = Array.isArray(s?.eintraege) ? s.eintraege : [];
+    if (regel.art === 'summe' || ids.length < 2) continue;
+    let anzahl = 0, off = 0;
+    for (let runde = 0; runde < 1000; runde++) {
+      const probe = [...rest], wahl = [];
+      for (const id of ids) {
+        const i = z.findIndex((x, k) => x?.gid === id && probe[k] > 0);
+        if (i < 0) break;
+        probe[i]--; wahl.push(i);
+      }
+      if (wahl.length !== ids.length) break;
+      const summe = r2(wahl.reduce((t, i) => t + stueck[i], 0)), abzug = setAbzug(regel, summe);
+      if (!(abzug > 0)) break;   // wirkt nicht (Festpreis ≥ Summe): die Vasen bleiben frei für ein anderes Set
+      rest.splice(0, rest.length, ...probe);
+      let verteilt = 0;
+      wahl.forEach((i, j) => {
+        const a = j === wahl.length - 1 ? r2(abzug - verteilt) : r2(abzug * stueck[i] / summe);
+        verteilt = r2(verteilt + a); anteile[i] = r2(anteile[i] + a);
+        if (!namen[i].includes(s.name)) namen[i].push(s.name);
+      });
+      anzahl++; off = r2(off + abzug);
+    }
+    if (anzahl) out.push({ id: s.id, name: s.name, anzahl, off });
+  }
+  return { sets: out, anteile, namen, summe: r2(out.reduce((t, s) => t + s.off, 0)) };
+}
+/** Bezeichnung einer Set-Rabatt-Zeile (Warenkorb, Kasse, Rechnung, Mails, Admin): „Set-Rabatt „Trio““, ab zwei Stück „… (2×)“ */
+export const setRabattText = (s) => `Set-Rabatt „${String(s?.name || '').trim()}“${Number(s?.anzahl) > 1 ? ` (${Number(s.anzahl)}×)` : ''}`;
+/**
+ * Setpreis eines Sets im Shop (Abschnitt „Sets“): zeilen wie „Set in den Warenkorb“ (gleicher Entwurf zusammengefasst, linePrice) →
+ * { einzeln, setpreis, ersparnis } — setpreis = einzeln ohne Set-Rabatt bzw. ohne wirksame Regel; gerechnet mit setRabatte wie der Warenkorb.
+ */
+export function setPreisVon(set, zeilen) {
+  const einzeln = r2((zeilen || []).reduce((t, x) => t + (Number(x?.line) || 0), 0));
+  const ids = (set?.eintraege || []).map((e) => (typeof e === 'string' ? e : e?.id));   // Galerie-IDs oder öffentliche Einträge
+  const r = setRabatte([{ id: set?.id, name: set?.name, preis: set?.preis, eintraege: ids }], zeilen);
+  return { einzeln, setpreis: r2(einzeln - r.summe), ersparnis: r.summe };
 }
 /**
  * Umsatzsteuer-Hinweis beim Preis (§ 6 Abs. 1 PAngV), aus /api/pricing → shop.kleinunternehmer: Kleinunternehmer „Endpreis, keine

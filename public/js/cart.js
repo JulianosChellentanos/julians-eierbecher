@@ -11,8 +11,10 @@ import {
   setPricing, getPricing, setColors, getColors, fmt, fmtPlus, discountTeaser,
   volumeSurcharge, colorByRef, colorSurcharge, patternSurcharge, unitParts, unitPrice, unitUvp, linePrice,
   aktionFor, aktionScopeLabel, onAktionEnde, referenzTextZeile, aktionProzentGueltig, summen,
-  itemLieferzeit, warenkorbLieferzeit, itemAnfrageFarbe, anfrageMeldung, lieferzeitAllgemein, mitFarbschrift,
+  itemLieferzeit, warenkorbLieferzeit, itemAnfrageFarbe, anfrageMeldung, lieferzeitAllgemein, mitFarbschrift, setRabatte, setRabattText,
 } from './pricing.js';
+// Set-Rabatte: nur unveränderte Galerie-Entwürfe zählen — derselbe Vergleich wie server.js galerieZeile
+import { galerieSig } from './galerie-regel.js';
 import { openAnfrage } from './anfrage.js';
 // Empfehlungsprogramm: ?ref-Code aus dem Browser (Server prüft ihn erneut), Partner-Codes im Gutscheinfeld (Rabatt bzw. nur Zuordnung)
 import { empfehlungFuerKasse, empfehlungQuelleFuerKasse, empfehlungRabattCode, empfehlungAusCode, rabattEntfernt, empfehlungVergessen, empfehlungAktionImKorb } from './empfehlung.js';
@@ -112,7 +114,22 @@ function saveCart() {
   renderBadge();
 }
 /**
- * Summen — subtotal aus den (ggf. aktionsreduzierten) Zeilen; aktionen = je Aktion, die mindestens eine Zeile betrifft,
+ * Set-Rabatte des Warenkorbs wie computeTotals im Server: pricing.js setRabatte mit den Sets aus /api/pricing (nur solche mit Preisregel,
+ * deren Entwürfe alle freigegeben sind). Eine Zeile zählt nur mit Galerie-ID und unverändert — Vergleichsschlüssel (galerieSig samt Farbe)
+ * gleich dem des Entwurfs (/api/pricing → setEntwuerfe); so zählen auch Vasen, die einzeln aus Galerie oder Karussell kamen.
+ * lines = linePrice je Zeile → { sets: [{ id, name, anzahl, off }], anteile, namen, summe }
+ */
+function setRabatteKorb(lines) {
+  const p = pricing(), sigs = p?.setEntwuerfe || {};
+  return setRabatte(p?.sets || [], cart.map((it, i) => {
+    const soll = it.galerieId ? sigs[it.galerieId] : null;
+    const gid = soll && galerieSig({ ...it.config, product: it.product || it.config?.product }, it.color || it.config?.color) === soll ? it.galerieId : null;
+    return { gid, qty: it.qty, line: lines[i].line };
+  }));
+}
+/**
+ * Summen — subtotal aus den (ggf. aktionsreduzierten) Zeilen; Set-Rabatte (setRabatteKorb: sets, setRabatt, setNamen je Zeile) danach,
+ * Versand am subtotal (vor dem Set-Rabatt, wie computeTotals); aktionen = je Aktion, die mindestens eine Zeile betrifft,
  * { id, name, prozent, scope, ersparnis, ersparnisRef, prozentOk } (Ersparnis absteigend — wie order.aktionen auf dem Server);
  * aktion = aktionen[0] | null. ersparnisRef = Ersparnis gegenüber dem 30-Tage-Tiefstpreis (nur Zeilen mit Bezugspreis),
  * prozentOk = die Prozentzahl der Aktion stimmt für ihren ganzen Geltungsbereich (aktionProzentGueltig, § 11 PAngV).
@@ -120,7 +137,8 @@ function saveCart() {
 function totals() {
   const lines = cart.map((it) => linePrice(it));
   const subtotal = Math.round(lines.reduce((s, l) => s + l.line, 0) * 100) / 100;
-  const { shipping, total } = summen(subtotal, 0, cart.length);   // Versand wie computeTotals() im Server (pricing.js)
+  const sr = setRabatteKorb(lines);
+  const { shipping, total } = summen(subtotal, 0, cart.length, pricing(), sr.summe);   // Versand wie computeTotals() im Server (pricing.js)
   const byId = new Map();
   cart.forEach((it, i) => {
     const l = lines[i];
@@ -134,8 +152,10 @@ function totals() {
   });
   const aktionen = [...byId.values()].sort((x, y) => y.ersparnis - x.ersparnis);
   const mitRef = lines.some((l) => l.aktionProzent > 0 && l.lineRef != null);   // mindestens ein Streichpreis → Fußnote
-  return { subtotal, shipping, total, aktionen, aktion: aktionen[0] || null, mitRef };
+  return { subtotal, setRabatt: sr.summe, sets: sr.sets, setNamen: sr.namen, shipping, total, aktionen, aktion: aktionen[0] || null, mitRef };
 }
+/** Zeilen „🧺 Set-Rabatt „Trio“ (2×)  −10,70 €“ je Set mit Abzug für Warenkorb & Kasse (zwischen Zwischensumme bzw. Aktion und Gutschein) */
+const setRowHTML = (t, cls) => (t.sets || []).filter((x) => x.off > 0).map((x) => `<div class="${cls}"><span>🧺 ${esc(setRabattText(x))}</span><b>−${fmt(x.off)}</b></div>`).join('');
 /** Regelbesteuerung (/api/pricing → shop.kleinunternehmer false): „inkl. MwSt.“ unter dem Gesamtbetrag in Warenkorb und Kasse */
 const mwstZeile = (cls) => (pricing()?.shop?.kleinunternehmer === false ? `<small class="${cls}">inkl. MwSt.</small>` : '');
 /** Zeilen „🔥 Herbstaktion −30 % auf Gehämmert · du sparst 3,98 €“ je betroffener Aktion für Warenkorb & Kasse
@@ -248,6 +268,7 @@ export function openCart() {
 
 function renderCart() {
   const box = $('#cart-items');
+  const t = totals();
   if (!cart.length) {
     box.innerHTML = '<p class="cart-empty">Dein Warenkorb ist leer.<br><small>Gestalte etwas Schönes im Konfigurator! 🎨</small></p>';
   } else {
@@ -274,6 +295,7 @@ function renderCart() {
           ${!farbeFehlt(it) && anfrageZeile(it) ? `<small class="warn-msg">✉️ ${anfrageZeile(it).schrift ? 'Schriftfarbe' : 'Farbe'} „${esc(anfrageZeile(it).farbe.name)}“ nur auf Anfrage – <button type="button" class="linkbtn" data-anfrage-zeile="${i}">Farbe anfragen</button> oder Position entfernen.</small>` : ''}
           ${lz.abweichend && !anfrageZeile(it) ? `<small class="ci-lz">📦 Lieferzeit ${esc(lz.je[i])}</small>` : ''}
           ${ref ? `<small class="ci-ref">${esc(referenzTextZeile(lp.lineRef, it.qty))}</small>` : ''}
+          ${t.setNamen?.[i]?.length ? `<small class="ci-set">🧺 ${t.setNamen[i].length > 1 ? 'in den Sets' : 'im Set'} ${t.setNamen[i].map((n) => `„${esc(n)}“`).join(', ')} – Set-Rabatt unten</small>` : ''}
           ${it.code ? `<button class="ci-code" data-code="${esc(it.code)}" title="Design-Code kopieren – damit kannst du dieses Design jederzeit wieder laden">🔖 ${esc(formatCode(it.code))}</button>` : ''}
           <div class="ci-qty">
             <span class="ci-step"><button data-i="${i}" data-d="-1" aria-label="${esc(`Eins weniger: ${wer}`)}">−</button><span>${it.qty}</span><button data-i="${i}" data-d="1" aria-label="${esc(`Eins mehr: ${wer}`)}">+</button></span>
@@ -286,12 +308,12 @@ function renderCart() {
       </div>`;
     }).join('');
   }
-  const t = totals();
   // Empfehlungsprogramm: spart eine Aktion im Warenkorb etwas, gibt es den Rabatt eines nicht kombinierbaren Partner-Codes nicht (Hinweis)
   empfehlungAktionImKorb((t.aktionen || []).some((a) => a.ersparnis > 0));
   $('#cart-totals').innerHTML = cart.length ? `
     <div><span>Zwischensumme</span><b>${fmt(t.subtotal)}</b></div>
     ${aktionRowHTML(t, 'ct-aktion')}
+    ${setRowHTML(t, 'ct-set')}
     <div><span>Versand</span><b>${t.shipping === 0 ? 'kostenlos' : fmt(t.shipping)}</b></div>
     ${t.shipping > 0 ? `<small>Noch ${fmt(pricing().shipping.freeFrom - t.subtotal)} bis zum Gratisversand</small>` : ''}
     <div class="ct-grand"><span>Gesamt</span><b>${fmt(t.total)}</b></div>
@@ -366,12 +388,12 @@ let offeneKasse = null;
 // zweiten Checkout mit derselben Zahlung (der meldete sonst kurz „bereits einer Bestellung zugeordnet“, während der erste noch hochlädt)
 let kasseLaeuft = 0;
 
-/** Kasse: Versandfreigrenze am Warenwert VOR Gutschein/Guthaben, danach der Abzug laut Server (pricing.js summen, wie computeTotals) */
+/** Kasse: Versandfreigrenze am Warenwert VOR Set-Rabatt/Gutschein/Guthaben, danach Set-Rabatt und der Abzug laut Server (pricing.js summen, wie computeTotals) */
 function checkoutTotals() {
   const t = totals();
   const coupon = gueltigerCoupon();
   if (!coupon) return t;
-  return { ...t, ...summen(t.subtotal, coupon.off, cart.length) };
+  return { ...t, ...summen(t.subtotal, coupon.off, cart.length, pricing(), t.setRabatt) };
 }
 /** Nächstes Eingabefeld der Kasse (Enter in einem Feld springt weiter, statt die Bestellung abzuschicken); nach dem letzten: Tastatur zu */
 function naechstesFeld(von) {
@@ -398,7 +420,7 @@ function zahlartFuerBetrag(t) {
 /**
  * „Deine Bestellung“ unmittelbar über dem Bestellknopf (§ 312j Abs. 2 BGB): je Position Menge, Titel und alle gewählten Merkmale
  * (itemSub: Muster, Tiefe, Höhe, Breite, Rand, Farbe, Gravurtext, Aufpreise), Mengenrabatt, Streichpreis nur mit Zeilen-Bezugspreis;
- * danach Aktion, Rabatt-Gutschein, Versand und Gesamt — bei Guthaben wie auf der Rechnung: Gesamtbetrag, abzüglich Guthaben, Zu zahlen
+ * danach Aktion, Set-Rabatte, Rabatt-Gutschein, Versand und Gesamt — bei Guthaben wie auf der Rechnung: Gesamtbetrag, abzüglich Guthaben, Zu zahlen
  */
 function renderCheckoutSummary() {
   const t = checkoutTotals();
@@ -412,9 +434,10 @@ function renderCheckoutSummary() {
       `<b${mitRef ? ' class="aktion-price"' : ''}>${fmt(line)}${mitRef ? ` ${refStrike(lp, it.qty)}` : ''}</b></div>`;
   }).join('') + `
     ${aktionRowHTML(t, 'co-aktion')}
+    ${setRowHTML(t, 'co-set')}
     ${coupon && !coupon.guthaben ? `<div><span>🎟️ Gutschein „${esc(coupon.code)}“</span><b>−${fmt(coupon.off)}</b></div>` : ''}
     <div><span>Versand</span><b>${t.shipping === 0 ? 'kostenlos' : fmt(t.shipping)}</b></div>
-    ${coupon?.guthaben ? `<div><span>Gesamtbetrag</span><b>${fmt(Math.round((t.subtotal + t.shipping) * 100) / 100)}</b></div>
+    ${coupon?.guthaben ? `<div><span>Gesamtbetrag</span><b>${fmt(Math.round((t.subtotal - (t.setRabatt || 0) + t.shipping) * 100) / 100)}</b></div>
     <div><span>💳 abzüglich Guthaben „${esc(coupon.code)}“</span><b>−${fmt(coupon.off)}</b></div>` : ''}
     <div class="ct-grand"><span>${coupon?.guthaben ? 'Zu zahlen' : 'Gesamt'}</span><b>${fmt(t.total)}</b></div>
     ${mwstZeile('co-ref')}
