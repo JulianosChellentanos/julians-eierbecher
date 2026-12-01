@@ -238,7 +238,7 @@ console.log('\n— Handy: Konfigurator, Preis- und Gestalten-Leiste, Dialoge (Te
   check(/<div class="ss-ka-leiste ss-nur-handy" id="ss-gestalten-leiste" hidden>/.test(leiste) && /id="ss-gestalten-knopf" data-richtung="runter">Jetzt gestalten<svg class="ss-i"/.test(leiste)
     && html.indexOf('id="ss-gestalten-leiste"') < html.indexOf('<div id="toast"') && /@media \(min-width: 701px\) \{ body\.ss \.ss-nur-handy \{ display: none !important; \} \}/.test(lies('public/css/startseite.css')),
   'Gestalten-Leiste vor #toast, nur am Handy (.ss-nur-handy), mit „Jetzt gestalten“ und Pfeil');
-  check(/const zeigen = heroWeg && !konfNah && !barAn && !fussDa && !anders;/.test(hk) && /\['ss-menue-offen', 'ss-suche-offen', 'no-scroll'\]/.test(hk) && /offenerDialog\(\)/.test(hk)
+  check(/const zeigen = heroWeg && !konfNah && !barAn && !fussDa && !anders && !bannerDa;/.test(hk) && /\['ss-menue-offen', 'ss-suche-offen', 'no-scroll'\]/.test(hk) && /offenerDialog\(\)/.test(hk)
     && /grid\.getBoundingClientRect\(\)\.bottom < H \* 0\.55/.test(hk) && /sperreBis = Date\.now\(\) \+ 340/.test(hk) && /leiste\.inert = !zeigen;/.test(hk)
     && /b\.style\.setProperty\('--ss-unten-h', `\$\{h\}px`\)/.test(hk) && /document\.documentElement\.style\.scrollPaddingBottom/.test(hk) && /quelle\.innerHTML/.test(hk) && /#ss-hero-preis/.test(hk),
   'Gestalten-Leiste: erst nach dem Hero-Knopf, weg im Konfigurator (erst nach Ausfahrt der Preisleiste), bei Dialog, Menü, Suche, Vollbild, über dem Fuß; Preis aus dem Hero; --ss-unten-h und scroll-padding-bottom');
@@ -265,6 +265,17 @@ console.log('\n— Handy: Konfigurator, Preis- und Gestalten-Leiste, Dialoge (Te
   check(/\.ci-qty button, body\.ss dialog \.ls-item-row \.ci-step button \{ width: 44px; height: 44px; \}/.test(dblock) && /\.ci-del \{ width: 44px; height: 44px;/.test(dblock)
     && /\.ls-occ \.occ-chip \{ min-height: 44px; \}/.test(dblock) && /\.auth-forgot-link \{[^}]*min-height: 44px;/.test(dblock),
   'Dialoge am Handy: Stepper, Papierkorb, Anlass-Chips, Textknöpfe ≥ 44 px');
+  check(/body\.ss #cart-modal #cart-checkout:not\(:disabled\) \{ position: sticky; bottom: 12px; z-index: 1; box-shadow: 0 0 0 var\(--ss-rand\) #fff; \}/.test(dblock)
+    && /body\.ss #cart-modal #cart-checkout ~ \.tiny \{ position: relative; z-index: 2; \}/.test(dblock),
+    'Warenkorb am Handy: „Zur Kasse“ klebt unten im Blatt (weißer Rand ringsum), die Zeile darunter bleibt lesbar; gesperrt klebt er nicht');
+  // Nachbesserung nach der Gegenprüfung: Randstreifen der Bühne, Code-Landung, Leiste am Banner, Stil-Chips
+  check(/\.ss-ka-rand \{ position: absolute; top: 0; bottom: 0; z-index: 2; width: 24px; touch-action: pan-y; \}/.test(block) && /\.stage\.stage-full \.ss-ka-rand \{ display: none; \}/.test(block)
+    && /r\.className = `ss-ka-rand ss-ka-rand-\$\{seite\}`/.test(hk) && /flaeche\.after\(r\)/.test(hk),
+    'Bühne randlos, aber links und rechts je 24 px Randstreifen (pan-y): senkrechtes Wischen am Rand scrollt die Seite wie früher der Rand neben der Bühne');
+  check(/addEventListener\('ovju:code-geladen'/.test(hk) && /window\.dispatchEvent\(new CustomEvent\('ovju:code-geladen'/.test(lies('public/js/designcode.js')),
+    'Design-Code eingetippt (z. B. aus dem Menü-Blatt): Landung auf der Bühne, wenn der Konfigurator nicht im Bild ist');
+  check(/const bannerDa = /.test(hk) && /!fussDa && !anders && !bannerDa/.test(hk), 'Gestalten-Leiste weg, solange „Jetzt gestalten“ des Gravur-Banners im Bild ist (nicht zweimal dieselbe Aufforderung)');
+  check(/body\.ss #konfigurator \.panel \.style-chip \{ justify-content: center; \}/.test(block), 'Gravur-Stil-Chips am Handy: Name mittig im 44-px-Chip');
   check(/@media \(min-width: 701px\) and \(max-width: 980px\) \{\s*body\.ss dialog \{ margin: auto;/.test(dl) && dl.indexOf('@media (min-width: 701px) and (max-width: 980px)') < dstart,
     'Dialoge 701–980 px unverändert mittig (Regel vor dem Handy-Block)');
   // Modul ohne Fenster ladbar (node), Konstanten

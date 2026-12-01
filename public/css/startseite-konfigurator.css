@@ -528,6 +528,12 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
      senkrechtes Wischen dort scrollt die Seite */
   body.ss #konfigurator .stage .m-chip-guard { position: absolute; left: 0; right: 0; bottom: 0; height: 62px; z-index: 3; touch-action: pan-y; }
   body.ss #konfigurator .stage.stage-full .m-chip-guard { display: none; }
+  /* Randstreifen (js/ss-handy-konfigurator.js): je 24 px links und rechts über der 3D-Fläche (z 1), unter Druck-Ampel und Symbol-Knöpfen —
+     senkrechtes Wischen am Rand scrollt die Seite wie früher der Rand neben der Bühne; im Vollbild aus */
+  body.ss #konfigurator .stage .ss-ka-rand { position: absolute; top: 0; bottom: 0; z-index: 2; width: 24px; touch-action: pan-y; }
+  body.ss #konfigurator .stage .ss-ka-rand-l { left: 0; }
+  body.ss #konfigurator .stage .ss-ka-rand-r { right: 0; }
+  body.ss #konfigurator .stage.stage-full .ss-ka-rand { display: none; }
   /* Infozeile über den Chips: „Flasche · 15 cm · Rippen · Elfenbein“, Maße und „Vorschau vereinfacht“ — angedockt aus */
   body.ss #konfigurator .ss-k-info {
     left: 10px; right: 10px; bottom: 58px; padding: 7px 12px; flex-flow: row wrap; align-items: baseline; justify-content: flex-start; gap: 0 10px;
@@ -640,6 +646,7 @@ body.ss #konfigurator .ew-konfig-hinweis a { color: var(--ss-tinte); }
   body.ss #konfigurator .ss-k-form-bild { margin-bottom: 6px; }
   body.ss #konfigurator .panel :is(.flow-btn, .rim-btn, .font-chip, .style-chip) { min-height: 44px; }
   body.ss #konfigurator .panel .style-chip .sc-ic { display: none; }   /* Stil-Chips ohne farbige Emoji (🪙 🔨 🎨 …), Aufpreis bleibt */
+  body.ss #konfigurator .panel .style-chip { justify-content: center; }   /* Spalte (style.css): Name mittig im Chip, nicht oben am Rand */
   body.ss #konfigurator .panel .pattern-btn[data-pattern] { padding: 0 14px !important; }
   body.ss #konfigurator #i-text { font-size: 16px; }
   body.ss #konfigurator .ss-k-mehr { min-height: 44px; }

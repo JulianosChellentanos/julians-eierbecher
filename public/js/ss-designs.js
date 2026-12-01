@@ -32,6 +32,9 @@ export const BADGE = Object.freeze({
 });
 const KARTEN = 8, SEITE = 24, MAX_LADEN = 96;
 const reduziert = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Leerzeichen um „· 2 Vasen“ in der Set-Zeile: am Handy geschützt — „passen. · 2 Vasen“ bricht nur als Ganzes um, kein „·“ am Zeilenrand und
+ *  kein „2 | Vasen“; ab 701 px unverändert (Desktop pixelgleich). Die Fassung wird beim Laden gewählt (über 701 px hinweg lädt die Seite neu) */
+const setLuecke = () => (matchMedia('(max-width: 700px)').matches ? '\u00a0' : ' ');
 
 let kontext = null;
 let galerie = { alle: [], vollstaendig: false };
@@ -272,7 +275,7 @@ function setZeileHTML(set, offen) {
       <div class="ss-d-set-info">
         ${set.label ? `<p class="ss-d-set-label">${esc(set.label)}</p>` : ''}
         <h3 class="ss-d-set-name">${esc(set.name)}</h3>
-        <p class="ss-d-set-text">${esc([set.beschreibung, `${n} Vasen`].filter(Boolean).join(' · '))}</p>
+        <p class="ss-d-set-text">${esc([set.beschreibung, `${n}${setLuecke()}Vasen`].filter(Boolean).join(`${setLuecke()}·${setLuecke()}`))}</p>
       </div>
       <p class="ss-d-set-preis">${preis ? `<span class="ss-preis">${fmt(preis)}</span>` : ''}</p>
       <button type="button" class="ss-d-set-auf ss-link" aria-expanded="${offen ? 'true' : 'false'}" aria-controls="ss-d-set-${id}">Set ansehen<svg class="ss-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>

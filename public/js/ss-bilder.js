@@ -243,10 +243,13 @@ function druckZeichen() {
   const mark = $('.ss-b-druck'), svg = mark?.querySelector('svg');
   if (!svg || matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver !== 'function') return;
   mark.classList.add('ss-b-bereit');
+  // unten 10 % frei; am Handy mindestens 96 px — dort liegt die Gestalten-Leiste (≈ 80 px) über der Seite, sonst entstünden Fuß und erste
+  // Schichten bei 320 × 568 / 360 × 740 verdeckt hinter ihr
+  const unten = matchMedia('(max-width: 700px)').matches ? `${Math.round(Math.max(innerHeight * 0.1, 96))}px` : '10%';
   const io = new IntersectionObserver((es) => {
     const e = es[es.length - 1];
     if (e.isIntersecting && e.intersectionRatio >= 0.9) { mark.classList.add('ss-b-drucken'); io.disconnect(); }
-  }, { rootMargin: '0px 0px -10% 0px', threshold: [0.5, 0.9, 1] });
+  }, { rootMargin: `0px 0px -${unten} 0px`, threshold: [0.5, 0.9, 1] });
   io.observe(svg);
 }
 

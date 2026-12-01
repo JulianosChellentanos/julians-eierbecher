@@ -406,8 +406,12 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
   }
   body.ss #ss-menue-blatt::before { content: none; }
   body.ss #ss-menue-blatt::backdrop { background: rgba(28, 27, 25, .5); backdrop-filter: none; }
-  body.ss.ss-menue-offen { overflow: hidden; }   /* die Seite dahinter scrollt nicht mit */
-  body.ss .ss-h-blatt-in { display: flex; flex-direction: column; height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  /* die Seite dahinter scrollt nicht mit — weder hinter dem Menü-Blatt noch im Vollbild (body.no-scroll; Bottom-Sheets: startseite-dialoge.css):
+     Die Sperre gehört an <html>. style.css setzt dort overflow-x: hidden, damit überträgt sich overflow vom body nicht mehr auf das Fenster
+     (body { overflow: hidden } allein ließ einen Wisch auf der Abdunklung 665 px weit scrollen) */
+  body.ss.ss-menue-offen { overflow: hidden; }
+  html:has(> body.ss:is(.ss-menue-offen, .no-scroll)) { overflow: hidden; }
+  body.ss .ss-h-blatt-in { display: flex; flex-direction: column; height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   body.ss .ss-h-blatt-kopf {
     flex: none; display: flex; align-items: center; justify-content: space-between; min-height: var(--ss-kopf-h);
     padding: env(safe-area-inset-top, 0px) 9px 0 var(--ss-rand); border-bottom: 1px solid var(--ss-linie);
@@ -431,7 +435,12 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
     font: 500 11px/1.4 var(--ss-jost); letter-spacing: .2em; text-transform: uppercase; color: var(--ss-gedaempft);
   }
   body.ss #ss-menue-blatt .ss-menue :is(a, button) { min-height: 48px; padding: 0 var(--ss-rand); font-size: 15px; color: var(--ss-tinte); }
-  body.ss .ss-h-blatt-fuss { flex: none; padding: 8px 0; border-top: 1px solid var(--ss-linie); }
+  /* Konto und E-Mail kleben unten im Blatt: auf kleinen Handys (320 × 568: Blatt 861 px hoch) scrollt nur die Navigation darüber, die
+     angeschnittene Zeile über der Linie zeigt, dass es weitergeht */
+  body.ss .ss-h-blatt-fuss {
+    position: sticky; bottom: 0; z-index: 1; flex: none;
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--ss-linie); background: #fff;
+  }
   body.ss .ss-h-blatt-zeile {
     display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 0 var(--ss-rand); background: none; border: 0;
     color: var(--ss-tinte); font: 400 15px/1.3 var(--ss-inter); text-align: left; cursor: pointer;
@@ -448,6 +457,11 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
   /* Bricht die Zeile um (Bewertung oder Preis + „Made in Germany“, schmale Handys), steht der Trennstrich in der Lücke davor und wird am
      linken Rand abgeschnitten — keine Zeile beginnt mit „│“. clip-path statt overflow, damit die 44-px-Treffer oben und unten bleiben */
   body.ss .ss-hero-meta { flex-wrap: wrap; gap: 4px 25px; margin-top: 20px; clip-path: inset(-24px 0 -24px 0); }
+  /* Zwei feste Zeilen: oben Preis bzw. Bewertung (die Zeile steht schon vor dem Laden), darunter „Made in Germany“. Kommen Preis oder
+     Kundenstimmen erst nach dem Laden, rutscht nichts — vorher wuchs die Zeile von 18 auf 44/62 px, Knöpfe und USP sprangen mit (CLS); 22 px fassen auch die Sterne */
+  body.ss .ss-hero .ss-hero-meta { display: grid; grid-template-rows: minmax(22px, auto) auto; justify-items: start; align-items: center; row-gap: 2px; }
+  body.ss .ss-hero-meta > :is(.ss-hero-bewertung, .ss-b-hero-preis) { grid-row: 1; }
+  body.ss .ss-hero-meta > :last-child { grid-row: 2; }
   body.ss .ss-hero-meta > span:not([hidden]) + span { position: relative; }
   body.ss .ss-hero-meta > span:not([hidden]) + span::before { position: absolute; left: -13px; top: 50%; margin: -7px 0 0; }
   /* „Versand“: Treffer 44 px, Zeile bleibt (nicht die Bewertungszeile — sie ist ein Flex-Link mit eigener Höhe und Abstand zu den Sternen) */
@@ -474,12 +488,17 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
   body.ss .ss-fuss-hinweise { margin-top: 32px; padding-top: 24px; }
   body.ss .ss-fuss-zeile { flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 28px; padding-top: 20px; }
   body.ss .ss-fuss-zeile a { display: inline-block; padding-block: 12px; margin-block: -12px; }   /* Treffer 44 px, Zeile bleibt */
+  /* „© 2026 formsam · Preise … · Versandinformationen“: Bricht die Zeile um, beginnt und endet keine Zeile mit „·“ — die Teile stehen als
+     Flex-Kinder, der Punkt in der Lücke davor wird am linken Rand abgeschnitten (wie die Hero-Zeile; clip-path lässt die 44-px-Treffer) */
+  body.ss .ss-fuss-recht { display: flex; flex-wrap: wrap; gap: 4px 22px; clip-path: inset(-24px 0 -24px 0); }
+  body.ss .ss-fuss-recht > .ss-fuss-punkt { display: none; }
+  body.ss .ss-fuss-recht > .ss-fuss-punkt + * { position: relative; }
+  body.ss .ss-fuss-recht > .ss-fuss-punkt + *::before { content: '·'; content: '·' / ''; position: absolute; left: -11px; top: 50%; transform: translate(-50%, -50%); }
 }
 @keyframes ss-h-blatt-rein { from { transform: translateX(-100%); } }
-/* schmale Handys (bis 359 px): engerer Rand und Abstand; Konto steht dann nur im Menü-Blatt */
+/* schmale Handys (bis 359 px): engerer Rand und Abstand; Konto bleibt im Kopf (zwischen Logo und Lupe sind bei 320 px 71 px frei) */
 @media (max-width: 359px) {
   body.ss { --ss-rand: 16px; --ss-abstand: 48px; }
-  body.ss #ss-konto { display: none; }
 }
 /* Leiste: beide Teile zusammen sind in Jost 11 px ≈ 445 px breit (gemessen) und passen erst ab ≈ 485 px Fensterbreite in die eine Zeile;
    darunter steht nur „Lieferung in 5–8 Werktagen“ (Luft für eine längere Lieferzeit aus den Einstellungen) */

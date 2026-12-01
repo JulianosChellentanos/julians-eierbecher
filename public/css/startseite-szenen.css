@@ -73,11 +73,13 @@ body.ss .ss-b-hero .ss-b-v3 { --x: 89%; --y: 13%; --h: 44%; z-index: 1; }
    Die Szene steht über dem Text in voller Breite (clamp(220px, 40svh, 340px) hoch, startseite.css): dieselben drei Vasen über die Breite
    verteilt — Voronoi mit Pampasgras links (hoch), Orbit vorn in der Mitte (niedrig), Twist mit Zweigen rechts; Lichtstrahl über der
    Gruppe. Die Deko kommt weiter aus der gemessenen Öffnung (Werte im HTML aus dekoLage, relativ zur Vasen-Box). Höhere Spezifität
-   (.ss-hero davor), damit die Laptop/Tablet-Regeln am Dateiende (bis 1279/1023/860 px) hier nicht greifen */
+   (.ss-hero davor), damit die Laptop/Tablet-Regeln am Dateiende (bis 1279/1023/860 px) hier nicht greifen. Höhen so, dass das Pampasgras
+   (≈ 165 % der Voronoi-Höhe über ihrem Fuß) mit allen Rispen in der Szene bleibt — Spitze ≥ 8 px unter der Oberkante auch bei 320 × 568
+   (Szene 227 px); vorher 62/40/55 %, drei Rispen oben abgeschnitten */
 @media (max-width: 700px) {
-  body.ss .ss-hero .ss-b-hero .ss-b-v1 { --x: 29%; --y: 10%; --h: 62%; z-index: 2; }
-  body.ss .ss-hero .ss-b-hero .ss-b-v2 { --x: 55%; --y: 6.5%; --h: 40%; z-index: 3; }
-  body.ss .ss-hero .ss-b-hero .ss-b-v3 { --x: 79%; --y: 11.5%; --h: 55%; z-index: 1; }
+  body.ss .ss-hero .ss-b-hero .ss-b-v1 { --x: 30%; --y: 9%; --h: 53%; z-index: 2; }
+  body.ss .ss-hero .ss-b-hero .ss-b-v2 { --x: 55%; --y: 6%; --h: 35%; z-index: 3; }
+  body.ss .ss-hero .ss-b-hero .ss-b-v3 { --x: 78%; --y: 10.5%; --h: 48%; z-index: 1; }
   body.ss .ss-hero .ss-b-hero .ss-b-strahl { clip-path: polygon(30% 0, 70% 0, 62% 100%, 14% 100%); }
 }
 /* ----- Ende Hero am Handy ----- */

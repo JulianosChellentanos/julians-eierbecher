@@ -117,6 +117,8 @@ async function loadFromInput() {
       await applyConfig(config, code);
       $('#code-modal').close();
       history.replaceState(null, '', `${location.pathname}?d=${code}#konfigurator`);
+      // eingetippter Code geladen: die Handy-Startseite (js/ss-handy-konfigurator.js) bringt die Bühne ins Bild, wenn sie es noch nicht ist
+      window.dispatchEvent(new CustomEvent('ovju:code-geladen', { detail: { code } }));
     }
   } catch (e) { err.textContent = e.message; }
   btn.disabled = false;

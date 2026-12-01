@@ -128,9 +128,13 @@ console.log('\n— Handy (bis 700 px): Aktionsleiste in Kurzform, Bewertungen, S
   check(ta.map(([, r]) => r).join() === '2,0,1' && /^<b>Black Week<\/b>$/.test(ta[0][0]) && /class="aktion-countdown" data-aktion-id="ak1" data-kurz>noch /.test(ta[2][0]) && /auf alles/.test(ta[1][0])
     && tc.map(([h, r]) => `${r}:${h.replace(/<[^>]+>/g, '')}`).join('|').replace(/\u00a0/g, ' ') === '0:10 % mit Code HERBST10|1:ab 30,00 €|2:bis 31.12.2026',
   'Kurzform-Teile mit Rang (Name 2, Countdown 1, Angebot 0 bleibt; Code 0, Mindestwert 1, Gültigkeit 2)', [ta, tc]);
-  check(/while \(rang > 0 && zeilen\(\) > 2\) zeichne\(--rang\)/.test(js) && /<a href="#ss-aktion">Details<\/a>/.test(js) && /document\.fonts\?\.ready/.test(js) && /matchMedia\('\(max-width: 700px\)'\)/.test(js)
+  check(/while \(rang > 0 && !passt\(rang\)\) rang--;/.test(js) && /return zeilen\(\) <= 1; \};/.test(js) && /cd\.textContent = 'noch 00 Tage 00 Std'/.test(js) && /el\.classList\.add\('ss-t-eng'\)/.test(js)
+    && /\.ss-leiste \.ss-t-leiste-angebot\.ss-t-eng \{ letter-spacing: \.06em; \}/.test(block) && /<a href="#ss-aktion">Details<\/a>/.test(js) && /document\.fonts\?\.ready/.test(js) && /matchMedia\('\(max-width: 700px\)'\)/.test(js)
     && /\.ss-leiste\.ss-t-mit-angebot \{ padding-block: 7px; white-space: normal; line-height: 1\.35; \}/.test(block) && /\.ss-t-leiste-angebot a \{ display: inline-block; padding-block: 15px; margin-block: -15px;/.test(block),
-  'Handy-Leiste: kürzt, bis sie in zwei Zeilen passt (auch nach dem Laden der Schrift), „Details“ → Aktionsblock mit 44-px-Treffer; Desktop-Leiste unverändert');
+  'Handy-Leiste: kürzt, bis sie in EINE Zeile passt (gemessen mit dem längsten Countdown, auch nach dem Laden der Schrift; so hoch wie die neutrale Leiste — kein Rutschen), sonst enger gesetzt, „Details“ → Aktionsblock mit 44-px-Treffer; Desktop-Leiste unverändert');
+  check(/body\.ss \.ss-hero-meta \.ss-t-hero-bewertung \{ min-height: 0; padding-block: 13px; margin-block: -13px; \}/.test(block)
+    && /const tagMonat = \(t\) => \(handy\(\) \?/.test(js),
+    'Handy: Hero-Bewertung mit 44-px-Treffer ohne höhere Zeile (kein Rutschen beim Laden), Tag und Monat ohne Umbruch dazwischen (nur bis 700 px)');
   check(/class="ss-t-stimmen ss-wischreihe/.test(js) && /\.ss-t-stimmen\.ss-wischreihe \{ display: flex;[^}]*--ss-wisch-breite: 85%; \}/.test(block) && /\.ss-t-hinweis \{ margin-top: 12px; text-align: left; \}/.test(block),
     'Bewertungen am Handy: Wischreihe aus 85-%-Karten, Schnitt, Anzahl und Pflichthinweis sichtbar darunter');
   check(/\.ss-t-logos \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/.test(block) && /\.ss-t-aktion \.ss-btn \{ width: 100%; \}/.test(block)
@@ -240,6 +244,22 @@ async function main() {
       '/api/gallery: Foto mit „klein“ (Handy-Fassung), die Fassung selbst erscheint nicht als eigenes Foto', gl.find((x) => x.file === foto));
     await admin('DELETE', `/api/admin/gallery/${fname}`);
     check(!existsSync(path.join(GALERIE, fname.replace(/\.png$/, '-700.webp'))) && !existsSync(path.join(GALERIE, fname)), 'Foto löschen entfernt auch die Handy-Fassung');
+    // Ein Foto, dessen Name selbst auf „-700.webp“ endet, ist keine Handy-Fassung (es gibt kein Original dazu): Es erscheint als eigenes Foto
+    // (galerie wie vase), bekommt eine eigene Handy-Fassung, Löschen nimmt nur diese mit
+    const f700 = [];
+    for (const [cat, name] of [['galerie', 'wohnzimmer-700.webp'], ['vase', 'produkt-700.webp']]) {
+      r = await admin('PUT', `/api/admin/gallery?cat=${cat}&name=${name}`, WEBP, { 'content-type': 'image/webp' });
+      if (r.json?.file) { f700.push(r.json.file); neu.push(r.json.file.split('/').pop()); }
+    }
+    const g700 = f700[0]?.split('/').pop() || 'x', g700klein = g700.replace(/\.webp$/, '-700.webp');
+    neu.push(g700klein);
+    r = await admin('PUT', `/api/admin/gallery/${g700}/klein`, WEBP, { 'content-type': 'image/webp' });
+    gl = (await req('GET', '/api/gallery')).json || [];
+    check(f700.length === 2 && f700.every((f) => gl.some((x) => x.file === f)) && r.status === 200 && gl.find((x) => x.file === f700[0])?.klein === `/img/gallery/${g700klein}`
+      && !gl.some((x) => x.file === `/img/gallery/${g700klein}`) && (await admin('PUT', `/api/admin/gallery/${g700klein}/klein`, WEBP, { 'content-type': 'image/webp' })).status === 404,
+    'Foto „…-700.webp“ (galerie und vase) bleibt ein eigenes Foto mit eigener Handy-Fassung; die Fassung selbst bekommt keine', gl.filter((x) => /-700/.test(x.file)));
+    for (const f of f700) await admin('DELETE', `/api/admin/gallery/${f.split('/').pop()}`);
+    check(![g700, g700klein, f700[1]?.split('/').pop() || 'x'].some((f) => existsSync(path.join(GALERIE, f))), 'Löschen eines Fotos „…-700.webp“ nimmt seine Handy-Fassung mit');
     // Datenschutzerklärung nennt Kundenstimmen (Einwilligung, Zählung, Speicherdauer)
     const ds = (await req('GET', '/datenschutz')).text;
     check(/id="kundenstimmen"/.test(ds) && /Art\.(&nbsp;| )6 Abs\.(&nbsp;| )1 lit\.(&nbsp;| )a DSGVO \(Einwilligung\)/.test(ds) && /<dt>Kundenstimmen und Fotos auf der Startseite<\/dt>/.test(ds) && /Galerie, Kundenstimmen und Empfehlungsprogramm/.test(ds),

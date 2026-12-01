@@ -278,8 +278,8 @@ console.log('F Startseite: Reihenfolge, „ab“-Preise, Kacheln, Begriff „Obe
   check(nav[0] === 'sogehts' && nav.includes('formen') && nav.includes('faq'), `Navigation in Seitenreihenfolge (${nav.join(', ')})`, nav);
   // Gestalten-Leiste am Handy (Nachfolger der Pille, früher mobile-home.js syncCta/quietBand): weicht dem Konfigurator (dort die Preisleiste),
   // Dialogen, Menü, Suche, Vollbild und dem Fuß — statt zweier Ruhezonen („Drei Schritte“, FAQ) der alten Seite, die es nicht mehr gibt
-  check(/const zeigen = heroWeg && !konfNah && !barAn && !fussDa && !anders;/.test(hk) && /const konfNah = k\.top < H - 40 && k\.bottom > H \* 0\.4;/.test(hk),
-    'Handy: Gestalten-Leiste weicht Konfigurator, Dialog, Menü, Suche, Vollbild und Fuß (Ruhezonen der früheren Pille)');
+  check(/const zeigen = heroWeg && !konfNah && !barAn && !fussDa && !anders && !bannerDa;/.test(hk) && /const konfNah = k\.top < H - 40 && k\.bottom > H \* 0\.4;/.test(hk),
+    'Handy: Gestalten-Leiste weicht Konfigurator, Dialog, Menü, Suche, Vollbild, dem Knopf des Gravur-Banners und Fuß (Ruhezonen der früheren Pille)');
   // „ab …“-Preise am Handy: Hero-Preiszeile und Gestalten-Leiste aus abPreis (nie der Preis einer Beispielgröße); der genaue Preis des
   // gezeigten Designs steht in der Preisleiste (früher: Hero-Preiszeile und Detailblatt „ab … / So wie gezeigt“ der alten Handy-Seite)
   check(/const ab = abPreis\('vase'\);/.test(lies('public/js/ss-bilder.js')) && /\$\('#ss-hero-preis'\), ziel = \$\('#ss-gestalten-preis'\)/.test(hk)
@@ -300,10 +300,13 @@ console.log('F Startseite: Reihenfolge, „ab“-Preise, Kacheln, Begriff „Obe
     const mit = Object.entries(stellen).filter(([, t]) => !t || /[Ss]truktur/.test(t)).map(([k]) => k);
     check(!mit.length && /Verändere Form, Oberfläche und Farbe\./.test(ct.hero.subheadline) && /Form \+ Oberfläche \+ Farbe/.test(stellen['Formen-Hinweis']), `ein Begriff „Oberfläche“ statt „Struktur“ (${mit.join(', ') || 'Hero, Formen-Hinweis, Drei Schritte, Konfigurator am Handy'})`, mit);
   }
-  { // Story-Bildzeichen: Fläche blendet mit .reveal → .visible ein, gedruckt wird erst mit .printing (Zeichen selbst ≥ 90 % sichtbar)
-    const sj = lies('public/js/studio.js'), sc = lies('public/css/studio.css');
-    check(/classList\.add\('printing'\)/.test(sj) && /io\.observe\(svg\)/.test(sj) && /intersectionRatio>=\.9/.test(sj) && /\.story-mark\.reveal:not\(\.printing\)>svg>use\{opacity:0\}/.test(sc) && !/\.story-mark\.visible/.test(sc),
-      'Story-Druck startet erst, wenn das Zeichen im Bild steht (eigener Auslöser .printing, nicht mit der Fläche)');
+  { // Story-Bildzeichen (alle Breiten, js/ss-bilder.js druckZeichen — studio.js lädt nicht mehr): gedruckt wird erst mit .ss-b-drucken, wenn das
+    // Zeichen selbst zu ≥ 90 % im Bild steht (nicht mit der Fläche, kein .reveal); am Handy unten mindestens 96 px frei (Gestalten-Leiste)
+    const sb = lies('public/js/ss-bilder.js'), sz = lies('public/css/startseite-szenen.css');
+    const dz = sb.slice(sb.indexOf('function druckZeichen'), sb.indexOf('export function init'));
+    check(/mark\.classList\.add\('ss-b-drucken'\)/.test(dz) && /io\.observe\(svg\)/.test(dz) && /e\.intersectionRatio >= 0\.9/.test(dz) && /Math\.max\(innerHeight \* 0\.1, 96\)/.test(dz) && /: '10%'/.test(dz)
+      && /\.ss-b-druck\.ss-b-bereit:not\(\.ss-b-drucken\) > svg > use \{ opacity: 0; \}/.test(sz) && !/class="[^"]*ss-b-druck[^"]*\breveal\b/.test(html),
+      'Story-Druck startet erst, wenn das Zeichen im Bild steht (eigener Auslöser .ss-b-drucken, nicht mit der Fläche; am Handy über der Leiste unten)');
   }
 }
 

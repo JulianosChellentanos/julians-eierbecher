@@ -26,10 +26,13 @@ const DATUM = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', day: 'numeric'
 const ENDE = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const DATUM_KURZ = new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 const tag = (d) => new Date(`${d}T12:00:00Z`);
+/** Am Handy bleiben Tag und Monat zusammen („3. | Dezember“ getrennt las sich schlecht): geschütztes Leerzeichen nach der Tageszahl; ab 701 px
+ *  unverändert (Desktop pixelgleich; die Fassung wird beim Laden gewählt) */
+const tagMonat = (t) => (handy() ? t.replace(/(\d{1,2}\.) (?=\p{L})/u, '$1\u00a0') : t);
 /** „12. November 2026“ aus JJJJ-MM-TT ('' bei ungültigem Datum) */
-export const datumText = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !Number.isNaN(tag(d).getTime()) ? DATUM.format(tag(d)) : '');
-/** „Montag, 30. November um 23:59 Uhr“ (Ende einer Aktion, deutsche Zeit) */
-export const endeText = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? `${ENDE.format(new Date(t))} Uhr` : ''; };
+export const datumText = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && !Number.isNaN(tag(d).getTime()) ? tagMonat(DATUM.format(tag(d))) : '');
+/** „Montag, 30. November um 23:59 Uhr“ (Ende einer Aktion, deutsche Zeit; am Handy Tag/Monat und Uhrzeit/„Uhr“ ohne Umbruch dazwischen) */
+export const endeText = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? `${tagMonat(ENDE.format(new Date(t)))}${handy() ? '\u00a0' : ' '}Uhr` : ''; };
 const PUNKT = '<span class="ss-t-punkt" aria-hidden="true">·</span>';
 const NEUES_FENSTER = '<span class="ss-unsichtbar"> (öffnet in neuem Fenster)</span>';
 
@@ -98,8 +101,8 @@ export function kurzName(a) {
   return !name || normal(aktionAngebot(a)).includes(normal(name)) ? '' : name;
 }
 /**
- * Teile der Handy-Leiste (Kurzform, höchstens zwei Zeilen): [html, Rang] — Rang 0 bleibt immer, höhere Ränge fallen zuerst weg, solange die
- * Leiste mehr als zwei Zeilen braucht. Aktion: Name (2), Angebot samt Geltungsbereich (0 — „−15 %“ allein läse sich wie „auf alles“),
+ * Teile der Handy-Leiste (Kurzform, eine Zeile): [html, Rang] — Rang 0 bleibt immer, höhere Ränge fallen zuerst weg, solange die Leiste mehr
+ * als eine Zeile braucht. Aktion: Name (2), Angebot samt Geltungsbereich (0 — „−15 %“ allein läse sich wie „auf alles“),
  * Kurz-Countdown (1, data-kurz: aktion.js frischt ihn als „noch 1 Tag 4 Std“ auf); Code: Wert und Code (0), Mindestbestellwert (1),
  * Gültigkeit (2). Immer „Details“ → Aktionsblock mit allen Bedingungen.
  */
@@ -119,16 +122,28 @@ export function leisteTeileHandy(a, c) {
     ...(c.gueltigBis && /^\d{4}-\d{2}-\d{2}$/.test(c.gueltigBis) ? [[`<span>bis ${esc(DATUM_KURZ.format(tag(c.gueltigBis)))}</span>`, 2]] : []),
   ];
 }
-/** Handy-Leiste zeichnen und kürzen, bis sie in zwei Zeilen passt (nach dem Laden der Schrift noch einmal) */
+/**
+ * Handy-Leiste zeichnen und kürzen, bis sie in EINE Zeile passt (nach dem Laden der Schrift noch einmal) — so hoch wie die neutrale Leiste
+ * im HTML (36 px): Kommt die Aktion nach dem Laden, rutscht nichts (vorher zwei Zeilen, 46 px: der Hero rutschte um 10 px, CLS bis 0,23).
+ * Passt selbst Rang 0 nicht (sehr langer Geltungsbereich), erst enger gesetzt (.ss-t-eng), sonst ausnahmsweise zwei Zeilen; ein Trennpunkt
+ * am Zeilenrand wird dann unsichtbar.
+ */
 function leisteHandy(el, a, c) {
   const teile = leisteTeileHandy(a, c);
   const details = '<a href="#ss-aktion">Details</a>';
   const zeichne = (rang) => { el.innerHTML = [...teile.filter(([, r]) => r <= rang).map(([h]) => h), details].join(PUNKT); };
   const zeilen = () => { const lh = parseFloat(getComputedStyle(el).lineHeight) || 15; return Math.round(el.getBoundingClientRect().height / lh); };
+  // gemessen mit der längsten Kurzform des Countdowns — aktion.js zählt herunter („noch 2 Tage 3 Std“ → „noch 23 Std 59 Min“), die Zeile
+  // bricht dabei nicht nachträglich um
+  const passt = (rang) => { zeichne(rang); const cd = el.querySelector('.aktion-countdown'); if (cd) cd.textContent = 'noch 00 Tage 00 Std'; return zeilen() <= 1; };
   const passe = () => {
+    el.classList.remove('ss-t-eng');
     let rang = 2;
+    while (rang > 0 && !passt(rang)) rang--;
     zeichne(rang);
-    while (rang > 0 && zeilen() > 2) zeichne(--rang);
+    if (zeilen() > 1) el.classList.add('ss-t-eng');
+    const mitte = (x) => { const r = x?.getBoundingClientRect(); return r ? (r.top + r.bottom) / 2 : NaN; };   // „Details“ hat Innenabstand (Treffer)
+    for (const p of el.querySelectorAll('.ss-t-punkt')) p.style.visibility = Math.abs(mitte(p.previousElementSibling) - mitte(p.nextElementSibling)) > 4 ? 'hidden' : '';
   };
   passe();
   document.fonts?.ready?.then(() => { if (el.isConnected && !el.hidden) passe(); });

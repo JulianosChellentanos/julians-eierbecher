@@ -105,6 +105,9 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
    (#ss-menue-blatt) und die alte Bild-Lightbox sind ausgenommen.
    ===================================================================================================================================== */
 @media (max-width: 700px) {
+  /* hinter einem offenen Blatt scrollt die Seite nicht mit (Sperre an <html> wie beim Menü-Blatt, startseite.css: style.css setzt dort
+     overflow-x: hidden, overflow am body wirkt dann nicht aufs Fenster) */
+  html:has(> body.ss dialog[open]:modal) { overflow: hidden; }
   body.ss dialog:not(#ss-menue-blatt):not(.scene-lightbox) {
     width: 100%; max-width: none; max-height: 92dvh; margin: auto 0 0; padding: 0 0 env(safe-area-inset-bottom, 0px);
     border: 0; border-top: 1px solid var(--ss-linie); border-radius: var(--ss-radius) var(--ss-radius) 0 0; background: #fff;
@@ -152,6 +155,10 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
   body.ss dialog label.co-check { min-height: 44px; align-items: center; font: 400 13px/1.5 var(--ss-inter); color: var(--ss-tinte); }
   body.ss dialog label.co-check input { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; }
   body.ss dialog .pay-row { min-height: 56px; }
+  /* Warenkorb: „Zur Kasse“ klebt unten im Blatt, solange der Inhalt darüber scrollt (320 × 568: sonst erst nach Scrollen sichtbar) — mit
+     weißem Rand ringsum (Schatten in Randbreite, der Inhalt läuft darunter durch); die Zeile darunter liegt darüber, gesperrt klebt er nicht */
+  body.ss #cart-modal #cart-checkout:not(:disabled) { position: sticky; bottom: 12px; z-index: 1; box-shadow: 0 0 0 var(--ss-rand) #fff; }
+  body.ss #cart-modal #cart-checkout ~ .tiny { position: relative; z-index: 2; }
   /* Warenkorb: Mengen-Stepper und Löschen 44 px, Design-Code-Pille mit Trefferfläche */
   body.ss dialog .ci-qty button, body.ss dialog .ls-item-row .ci-step button { width: 44px; height: 44px; }
   body.ss dialog .ci-del { width: 44px; height: 44px; display: grid; place-items: center; }

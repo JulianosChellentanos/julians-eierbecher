@@ -1617,8 +1617,9 @@ function initControls() {
     const dark = document.documentElement.classList.contains('dark');
     themeBtn.textContent = dark ? '☀️' : '🌙';
     themeBtn.setAttribute('aria-pressed', String(dark)); // Name „Dunkles Design“ (index.html) + Zustand statt Mond/Sonne
-    // Browser-Chrome (Adressleiste/Statusbar) in der Farbe des Seitengrunds (studio.css --bg hell/dunkel)
-    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#20241e' : '#f8f6f0'));
+    // Browser-Chrome (Adressleiste/Statusbar) in der Farbe des Seitengrunds (studio.css --bg hell/dunkel) — nicht auf der Startseite im neuen
+    // Design (body.ss, immer hell): dort bleibt theme-color Weiß wie der klebende Kopf (index.html)
+    if (!document.body.classList.contains('ss')) document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#20241e' : '#f8f6f0'));
   };
   themeBtn.addEventListener('click', () => {
     const dark = document.documentElement.classList.toggle('dark');

@@ -50,7 +50,8 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
   701 px hängt keine Regel an der Fensterhöhe (die Bildschirmtastatur verkleinert in manchen Browsern das Fenster, z. B. 390 × 420; dazu
   `interactive-widget=resizes-visual` im viewport-Meta), Drehen unter 701 px (568 × 320, 640 × 360, 667 × 375) behält die Handy-Fassung
   ohne Neuladen.
-- **Kein Dunkelmodus** auf der Startseite (alle Breiten hell, `color-scheme: light`, beide `theme-color` Weiß). Das Früh-Skript setzt kein
+- **Kein Dunkelmodus** auf der Startseite (alle Breiten hell, `color-scheme: light`, beide `theme-color` Weiß — `app.js syncThemeBtn` überschreibt
+  sie auf `body.ss` nicht mehr mit dem Grund der alten Seite `#f8f6f0`). Das Früh-Skript setzt kein
   `html.dark` mehr und entfernt eine früher gespeicherte Hell/Dunkel-Wahl (`ovju-theme`, Schalter der alten Handy-Seite) einmal — sonst
   hielte sie die Rechtsseiten (`lib/legal.js`) dauerhaft fest, ohne dass man sie noch ändern könnte; danach folgen sie dem System.
 - **Niedrige Fenster ab 701 px** (bis 500 px hoch: Handy quer wie 844 × 390, 932 × 430, 740 × 360, kleines Laptop-Fenster): Desktop-Fassung,
@@ -64,24 +65,26 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
     `.ss-wischreihe` (waagerecht im eigenen Behälter, `scroll-snap`, randlos, die nächste Karte lugt hervor; Breite `--ss-wisch-breite`).
   - *Leiste:* eine Zeile, 36 px; „3D-gedruckt in Deutschland ·“ steht erst ab 500 px mit drin (beide Teile ≈ 445 px breit), darunter nur
     „Lieferung in 5–8 Werktagen“.
-  - *Kopf:* klebt; Menü-Knopf, Logo, Such-Knopf, Konto (ab 360 px, sonst im Menü), Warenkorb — je 44 × 44. Im angedockten Konfigurator
+  - *Kopf:* klebt; Menü-Knopf, Logo, Such-Knopf, Konto (auch bei 320 px), Warenkorb — je 44 × 44. Im angedockten Konfigurator
     (`body.konf-stuck`) gleitet er in 200 ms nach oben weg und ist dann unsichtbar (nicht fokussierbar); beim Verlassen kommt er zurück —
     nach oben wie nach unten: `mobile.js` lässt `konf-stuck` unterhalb des Konfigurators stehen, deshalb zählt dort `body.m-konf-out`
     (gesetzt, sobald die Preisleiste ausfährt; siehe „Zusammenführung“).
   - *Menü-Blatt:* `<dialog id="ss-menue-blatt">` mit `showModal()` außerhalb des Kopfs (Top Layer über allen festen Leisten, Hintergrund
     inert, Fokus bleibt im Blatt und geht danach an den Menü-Knopf zurück), von links, höchstens 360 px breit. Die Navigation des Kopfs
     (`nav.ss-nav` samt Entdecken-Liste — ein Markup für alle Breiten) wird beim Öffnen hineingehängt und beim Schließen zurück; die
-    Entdecken-Liste steht im Blatt immer offen. Unten Konto-Zeile („Anmelden“ bzw. „Mein Konto (Name)“) und E-Mail. Escape, Zurück-Taste
+    Entdecken-Liste steht im Blatt immer offen. Unten Konto-Zeile („Anmelden“ bzw. „Mein Konto (Name)“) und E-Mail — sie kleben
+    am unteren Rand, auf kleinen Handys scrollt nur die Navigation darüber. Escape, Zurück-Taste
     (eigener Verlaufseintrag), Tipp auf die Abdunklung schließen; ein Link oder Knopf darin schließt erst das Blatt und wirkt danach wie im
     Kopf (Sprungziele, Design-Listen, Design-Code, Angebot, `/uhren`, `/faq`).
   - *Suche:* die Lupe öffnet unter dem Kopf ein Feld über die volle Breite (48 px, 16 px Schrift, „Abbrechen“), Treffer darunter (höchstens
     60 svh, scrollbar); Suchen und Ausführen bleiben bei `ss-suche.js`.
   - *Hero:* erst die Szene über die volle Breite (`clamp(220px, 40svh, 340px)`, dieselben drei Vasen über die Breite verteilt, Deko aus der
     Öffnung; Lage im Abschnitt „Hero am Handy“ von `startseite-szenen.css`), dann Eyebrow, H1, Satz, „Jetzt gestalten“ und „Beliebte Designs“
-    untereinander, „Vasen ab … zzgl. Versand │ Made in Germany“ (bzw. mit Kundenstimmen die Bewertungszeile; bricht die Zeile um, beginnt
-    keine Zeile mit dem Strich). *USP:* drei gleich breite Spalten, Icon über dem Text. *Fuß:* zwei Spalten (Navigation │ Service,
+    untereinander, darunter in zwei festen Zeilen „Vasen ab … zzgl. Versand“ (bzw. mit Kundenstimmen die Bewertungszeile) und „Made in
+    Germany“ — die erste Zeile steht schon vor dem Laden (22 px), Preis und Sterne rutschen nichts weiter (kein Trennstrich am Zeilenanfang). *USP:* drei gleich breite Spalten, Icon über dem Text. *Fuß:* zwei Spalten (Navigation │ Service,
     Rechtliches │ Social), Zeilen ≥ 44 px, unten Platz für die feste Leiste und die Safe-Area; „Uhren“ und „Coming soon“ teilen sich bei 320 px
-    zwei Zeilen statt das Wort zu trennen.
+    zwei Zeilen statt das Wort zu trennen; „© 2026 formsam · Preise … · Versandinformationen“ bricht ohne Trennpunkt am Zeilenanfang um
+    (Punkt in der Lücke, am Rand abgeschnitten, `.ss-fuss-recht`).
   - *Vertrag für die Bereiche:* `body.ss-menue-offen`, `body.ss-suche-offen`, `body.ss-kopf-weg` (dann `--ss-kopf-oben: 0`), Ereignis
     `ss:kopf` bei jeder Änderung der Kopflage; `--ss-unten-h` = Höhe der gerade sichtbaren festen Leiste unten (setzt der Konfigurator-Teil,
     Vorgabe 0).
@@ -209,7 +212,9 @@ Team a (Plan `tmp-tests/redesign/handy-plan.md`, 4.1, 4.2, 6.2 und „Änderunge
   immer nur eines: Infozeile, Dreh-Hinweis, „Vorschau wird berechnet …“ oder Toast; angedockt und in Bühnen unter 300 px (320 × 568, quer)
   ohne Infozeile. Im vollen Zustand reicht die 3D-Fläche 11 % über die Bühne hinaus (oben nur Wand), damit die Vase über der Infozeile steht.
   Ladebalken, Dreh-Hinweis (zeigt sich, wenn die Bühne ≥ 0,9 s zu ≥ 60 % im Bild steht, 4 s, weg beim ersten Berühren) und Toast wie
-  bisher, ohne Emoji. Name der 3D-Fläche je Eingabeart („mit einem Finger drehen, mit zwei Fingern zoomen“).
+  bisher, ohne Emoji. Name der 3D-Fläche je Eingabeart („mit einem Finger drehen, mit zwei Fingern zoomen“). Links und rechts liegt je ein
+  unsichtbarer Randstreifen von 24 px über der 3D-Fläche (`.ss-ka-rand`, `touch-action: pan-y`, unter Druck-Ampel und Knöpfen, im Vollbild
+  aus): Dort scrollt ein senkrechter Wisch die Seite wie früher der Rand neben der Bühne (31 px auf `main`), gedreht wird in der Mitte.
 - **Kopf und Andocken:** Bühne und Reiter kleben unter dem Kopf (`--ss-ka-oben` = gemessene Kopfhöhe). Angedockt (`body.konf-stuck`,
   `mobile.js` mit Hysterese) gleitet der Kopf weg (`body.ss-kopf-weg`, Gerüst) und Bühne und Reiter gleiten im selben Takt mit
   (`transform`, 200 ms) — kein Streifen zwischen Kopf, Bühne und Reiter; das Panel bekommt die eingesparte Bühnenhöhe als Rand, der Inhalt
@@ -218,7 +223,7 @@ Team a (Plan `tmp-tests/redesign/handy-plan.md`, 4.1, 4.2, 6.2 und „Änderunge
   mit 2-px-Unterstrich, 52 px hoch (quer einzeilig, 44 px); nur der aktive Schritt ist sichtbar und gleitet herein. Wischen und Haptik wie
   bisher. Inhalte wie am Desktop samt „Mehr Optionen“: 01 Form-Kacheln 3 × 2, 02 Pills 44 px, 03 Gravurfeld 52 px mit 16 px Schrift (immer
   offen, der Haken folgt dem Text), 04 Farbkreise 40 px mit Namen (5 je Zeile bei 390, 4 bei 320 px; Namen trennen statt „…“), darunter die
-  Lieferzeit der Farbe; Stil-Chips und Verlauf ohne Emoji. Am Ende jedes Reiters „Weiter: Oberfläche →“ … (Umriss, 52 px), im letzten
+  Lieferzeit der Farbe; Stil-Chips (Name mittig im 44-px-Chip) und Verlauf ohne Emoji. Am Ende jedes Reiters „Weiter: Oberfläche →“ … (Umriss, 52 px), im letzten
   „Fertig · In den Warenkorb“ bzw. „Fertig · Farbe anfragen“ (gefüllt). „Weiter“ landet immer 12 px unter den angedockten Reitern
   (`reiterAngedocktUnten`: Safe-Area + `--stage-h-stuck` + Reiterhöhe — der Zielwert, nicht die laufende Lage), aus vollem wie aus
   angedocktem Zustand gleich. Danach: Hinweis-Kapsel „Für Trockenblumen · i. d. R. wasserfest — Details“ (aufklappbar, Volltext),
@@ -232,19 +237,23 @@ Team a (Plan `tmp-tests/redesign/handy-plan.md`, 4.1, 4.2, 6.2 und „Änderunge
 - **Gestalten-Leiste** `#ss-gestalten-leiste` (Nachfolger der klebenden Pille): unten fest, weiß, „Vasen ab … zzgl. Versand“ (gespiegelt aus
   der Preiszeile des Hero, `pricing.js abPreis`) und „Jetzt gestalten“ mit Pfeil ↓/↑ (je nachdem, ob der Konfigurator darunter oder
   darüber liegt). Erscheint, sobald der Hero-Knopf aus dem Bild ist; weg im Konfigurator (dort die Preisleiste — erst nach deren
-  Ausfahrt), bei offenem Dialog, Menü oder Suche, im Vollbild und über dem Fuß. `--ss-unten-h` am `body` = Höhe der sichtbaren Leiste
+  Ausfahrt), solange „Jetzt gestalten“ des Gravur-Banners im Bild ist (nicht zweimal dieselbe Aufforderung), bei offenem Dialog, Menü oder
+  Suche, im Vollbild und über dem Fuß. `--ss-unten-h` am `body` = Höhe der sichtbaren Leiste
   unten (der Fuß lässt Platz), dazu `scroll-padding-bottom` am `<html>`.
 - **Vollbild** wie bisher (eigener Verlaufseintrag, Escape und Zurück-Taste schließen): Wand-Szene als Grund, Knöpfe weiß/eckig rechts oben,
   Szenen-Chips unten, Safe-Areas.
 - **Ankunft auf der Bühne:** `#gestalten` (Hero, Kacheln, Menü, Suche, Gestalten-Leiste) und `#konfigurator` (Galerie „Anpassen“, Listen,
   Design-Code) tragen einen negativen `scroll-margin-top` — die Bühne steht danach genau unter dem Kopf, nicht die Überschrift. Der Banner
-  „Mit persönlicher Gravur“ öffnet den Reiter Gravur, landet ebenso und setzt den Fokus ins Feld. Nach einer Übergabe wird die Landung einmal
-  nachgeführt; der federnde Puls entfällt.
+  „Mit persönlicher Gravur“ öffnet den Reiter Gravur, landet ebenso und setzt den Fokus ins Feld. Ein eingetippter Design-Code (Menü-Blatt,
+  Warenkorb, Preisleiste; `designcode.js` meldet `ovju:code-geladen`) landet ebenso auf der Bühne, wenn der Konfigurator nicht im Bild ist —
+  sonst bleibt die Seite stehen. Nach einer Übergabe wird die Landung einmal nachgeführt; der federnde Puls entfällt.
 - **Dialoge** (Warenkorb, Kasse, Bestätigung, Konto, Listen, Design-Code, Anfrage, Entwurf, Einreichen, Szenenbilder) als Bottom-Sheets:
   volle Breite, höchstens 92dvh, oben 2 px Radius, Griff 36 × 4 px, Kopf mit Titel (Jost 300 24 px) und Schließen 44 × 44 — der Kopf bleibt
   beim Scrollen oben, der Inhalt scrollt —, Hauptknöpfe 52 px über die ganze Breite (Knopfzeilen untereinander, Hauptknopf oben), Felder
   48 px mit 16 px Schrift, Beschriftungen Inter 13/500, Ziele ≥ 44 px (Mengen-Stepper, Papierkorb, Code-Pille, Anlass-Chips, Textlinks).
-  Die Kasse bleibt eine Seite im Blatt: Zusammenfassung und „Zahlungspflichtig bestellen“ stehen unmittelbar untereinander am Ende.
+  Die Kasse bleibt eine Seite im Blatt: Zusammenfassung und „Zahlungspflichtig bestellen“ stehen unmittelbar untereinander am Ende. Im
+  Warenkorb klebt „Zur Kasse“ unten im Blatt, solange der Inhalt darüber scrollt (weißer Rand ringsum; gesperrt klebt er nicht). Hinter
+  einem offenen Blatt scrollt die Seite nicht mit (Sperre an `<html>`, `html:has(> body.ss dialog[open]:modal)`).
   Szenenbilder hatten oben kein Schließen (nur „Fertig“ unten) — am Handy setzt das Modul den Kopf wie bei den anderen Blättern
   (`fotoKopf`, löst „Fertig“ aus).
   Texte ohne Emoji und Ausrufezeichen (`startseite.js dialoge()`), Toast eckig in Tinte (im Konfigurator über den Szenen-Chips, sonst
@@ -267,13 +276,13 @@ einen Block `@media (max-width: 700px)` am Ende („Handy (bis 700 px) — Team 
 | Abschnitt | Am Handy | Wo |
 |---|---|---|
 | Kategorie-Kacheln | Wischreihe (`.ss-wischreihe` des Gerüsts am `<ul>`), Kachel 78 % breit (höchstens 300 px), 4:5, 12 px Abstand, Eyebrow, Titel Jost 300 24 px, Pfeil-Link; die nächste Kachel lugt hervor. Deko (Pampasgras, Zweige) weiter aus der gemessenen Öffnung (`dekoLage`, in % der Vasen-Box) | `startseite-szenen.css`, `index.html` |
-| Beliebte Designs | ohne Pfeil-Knöpfe — Wischen; die Tastatur blättert weiter über die fokussierbare Spur (←/→, Pos1/Ende). Spur randlos bis an den Bildschirmrand (Rand nach der letzten Karte über `::after`), Karte 72 % (≈ 252 px bei 390, mindestens 230), Bild 4:5, Herz 44 × 44, Name Jost 18 und „Versand“ mit 44-px-Treffer (Innenabstand mit negativem Rand, die Zeile bleibt), Preis mit „zzgl. Versand“, Farbpunkt +N; Platz für die Karten, solange sie laden; „Alle Designs ansehen“ über die volle Breite | `startseite-designs.css` |
+| Beliebte Designs | ohne Pfeil-Knöpfe — Wischen; die Tastatur blättert weiter über die fokussierbare Spur (←/→, Pos1/Ende). Spur randlos bis an den Bildschirmrand (Rand nach der letzten Karte über `::after`), Karte 72 % (≈ 252 px bei 390, mindestens 230), Bild 4:5, Herz 44 × 44, Name Jost 18 und „Versand“ mit 44-px-Treffer (Innenabstand mit negativem Rand, die Zeile bleibt; der Name liegt über der Zeile „formsam-Entwurf“, sonst blieben 38 px), Preis mit „zzgl. Versand“, Farbpunkt +N; Platz für die Karten, solange sie laden; „Alle Designs ansehen“ über die volle Breite | `startseite-designs.css` |
 | Alle Entwürfe (`#entwuerfe`) | nur nach „Alle Designs ansehen“, `/entwuerfe`, `?entwurf=`, `?von=` (wie am Desktop); zwei Spalten (unter 360 px eine) statt der früheren Wischreihe aus `style.css` (auch `display` überstimmt), Sortierung als Chips (44 px), Herz/Teilen sichtbar wie am Desktop (36 px) mit 44-px-Treffer, „In den Warenkorb“/„Anpassen“ untereinander. `galerie.js` setzt `.ew-phone` nicht mehr (hatte keine Regeln) | `startseite-designs.css`, `galerie.js` |
-| Sets | Szene (bzw. Collage) oben 4:3, klebt nicht mit; Vorteile als Liste; Set-Zeilen: Mini 72 px links, daneben Label (nur wenn gesetzt), Name Jost 18, Beschreibung, echter Preis (`pricing.js linePrice`), „Set ansehen“ (44 px, klappt die Teile auf); „Set in den Warenkorb“ 52 px über die volle Breite, bei einer Farbe „auf Anfrage“ „Farbe anfragen“ → Anfrageformular | `startseite-designs.css` |
+| Sets | Szene (bzw. Collage) oben 4:3, klebt nicht mit; Vorteile als Liste; Set-Zeilen: Mini 72 px links, daneben Label (nur wenn gesetzt), Name Jost 18, Beschreibung mit „· 2 Vasen“ (geschützte Leerzeichen: bricht nur als Ganzes um), echter Preis (`pricing.js linePrice`), „Set ansehen“ (44 px, klappt die Teile auf); „Set in den Warenkorb“ 52 px über die volle Breite, bei einer Farbe „auf Anfrage“ „Farbe anfragen“ → Anfrageformular | `startseite-designs.css` |
 | Bewertungen (nur mit Daten) | Kopf links, Karten 85 % als Wischreihe (`ss-wischreihe` am `<ul>`), lange Zitate mit „Weiterlesen“, darunter Schnitt, Anzahl, „Alle Bewertungen ansehen“ (ab fünf) und der Pflichthinweis sichtbar | `startseite-vertrauen.css`, `ss-vertrauen.js` |
 | Siegel/Presse (nur mit Daten) | je Gruppe zwei Spalten, die Kachel führt zum Nachweis (neues Fenster) | `startseite-vertrauen.css` |
 | Banner „Mit persönlicher Gravur.“ | ≈ 585 px: oben Eyebrow, Überschrift, Satz und weißer Knopf über die volle Breite; darunter die Tropfen-Vase rechts der Mitte (≈ 288 px hoch, Gravur „Für Mia“ lesbar) auf dem Tischband. Lichtstrahl nur hinter der Vase (Bühne 360 px unten, nach oben ausgeblendet), damit der weiße Text nicht auf hellem Grund steht. Der Knopf springt zum Konfigurator, öffnet den Reiter 03 Gravur und setzt den Fokus ins Feld, sobald es sichtbar ist (`ss-bilder.js bannerGravur`, bis 1,5 s) | `startseite-szenen.css`, `ss-bilder.js` |
-| Story | Bildzeichen 96 px in Terrakotta, druckt einmal bei ≥ 90 % Sichtbarkeit (bei reduzierter Bewegung steht es ruhig da); Eyebrow, Überschrift, Text, drei Fakten, Julian · Gründer, Tags, „Mehr über formsam“ (44 px); danach die Szene 4:5, höchstens 420 px hoch | `startseite-szenen.css` |
+| Story | Bildzeichen 96 px in Terrakotta, druckt einmal bei ≥ 90 % Sichtbarkeit oberhalb der Gestalten-Leiste (unten mindestens 96 px frei statt 10 %; bei reduzierter Bewegung steht es ruhig da); Eyebrow, Überschrift, Text, drei Fakten, Julian · Gründer, Tags, „Mehr über formsam“ (44 px); danach die Szene 4:5, höchstens 420 px hoch | `startseite-szenen.css` |
 | Geld verdienen (nur bei laufendem Programm) | eine Spalte, Schritte untereinander (überstimmt `#geld-steps` aus `style.css`), Links mit 44-px-Treffer | `startseite-designs.css` |
 | Aktionsblock (nur mit Aktion/Code) | mittig, Knopf über die volle Breite, Bedingungen darunter; Name der Aktion ohne Ausrufezeichen | `startseite-vertrauen.css`, `ss-vertrauen.js` |
 | Zuhause (nur mit Fotos) | Mosaik: erstes Foto 4:3 über die volle Breite, darunter Quadrate zu zweit, ein übrig gebliebenes 2:1; lazy, mit `srcset`/`sizes`, sobald es die Handy-Fassung gibt (siehe unten); Instagram nur mit Link | `startseite-vertrauen.css`, `ss-vertrauen.js` |
@@ -281,9 +290,13 @@ einen Block `@media (max-width: 700px)` am Ende („Handy (bis 700 px) — Team 
 
 - **Aktionsleiste mit Aktion oder Code** (`ss-vertrauen.js leiste`, am Handy `leisteHandy`): Kurzform wie früher am Handy — „Black Week ·
   −15 % auf alles · noch 2 Tage 3 Std · Details“: Name ohne Ausrufezeichen (entfällt, wenn er nur den Geltungsbereich wiederholt),
-  Kurz-Countdown (`data-kurz`, `aktion.js` frischt ihn auf), „Details“ → Aktionsblock (Treffer 44 px). Höchstens zwei Zeilen: Braucht die Leiste
+  Kurz-Countdown (`data-kurz`, `aktion.js` frischt ihn auf), „Details“ → Aktionsblock (Treffer 44 px). **Eine Zeile** (36 px wie die
+  neutrale Leiste im HTML — die Aktion kommt erst nach dem Laden, eine zweite Zeile schob den Hero um 10 px, CLS bis 0,23): Braucht die Leiste
   mehr, fallen zuerst der Name, dann der Countdown weg (bei einem Code: Gültigkeit, dann Mindestbestellwert); „−15 %“ bleibt immer mit seinem
-  Geltungsbereich. Gemessen wird nach dem Laden der Schrift noch einmal. Am Desktop bleibt die lange Fassung unverändert; die Fassung wird beim
+  Geltungsbereich. Gemessen wird mit dem längsten Countdown („noch 00 Tage 00 Std“, damit das Herunterzählen nicht nachträglich umbricht) und
+  nach dem Laden der Schrift noch einmal. Passt selbst das Angebot allein nicht (sehr langer Geltungsbereich), wird enger gesetzt
+  (`.ss-t-eng`), notfalls ausnahmsweise zweizeilig, ein Trennpunkt am Zeilenrand dann unsichtbar. Gemessen: 320/360 „−15 % auf alles ·
+  Details“, 390/430 dazu der Countdown. Am Desktop bleibt die lange Fassung unverändert; die Fassung wird beim
   Laden gewählt (über 701 px hinweg lädt die Seite neu).
 - **Bewertungszeile im Fuß** (Spalte „Social“ bzw. „Bewertungen“): Sterne und „4,6 von 5 Sternen aus 5 Bewertungen“ als Link mit 44-px-Treffer.
 - **FAQ:** Die Frage der früheren Handy-Seite „Bekomme ich eine Vase oder eine Datei?“ steht jetzt in `content.json` (nach „Was ist, wenn mir
@@ -293,7 +306,10 @@ einen Block `@media (max-width: 700px)` am Ende („Handy (bis 700 px) — Team 
 - **Handy-Fassung der „Zuhause“-Fotos** (Planprüfung E11): Beim Hochladen eines Fotos der Kategorie galerie verkleinert der Admin es im Browser
   auf 700 px Breite (WebP, Qualität 0,82) und legt es als `<Name>-700.webp` daneben (`PUT /api/admin/gallery/<name>/klein`: nur Admin, nur
   WebP bis 2 MB, nur für ein vorhandenes galerie-Foto) — der Server kommt ohne Bildbibliothek aus. Ältere Fotos holt der Admin einmal je
-  Sitzung im Hintergrund nach. `/api/gallery` meldet sie als `klein` (nicht als eigenes Foto), Löschen nimmt sie mit. Die Startseite lädt
+  Sitzung im Hintergrund nach. `/api/gallery` meldet sie als `klein` (nicht als eigenes Foto), Löschen nimmt sie mit. Als Handy-Fassung gilt
+  eine Datei nur, wenn es das Original dazu gibt (`server.js galerieKleine`: gleicher Name ohne „-700.webp“ als .jpg/.jpeg/.png/.webp) — ein
+  hochgeladenes Foto „wohnzimmer-700.webp“ (galerie oder vase) bleibt ein eigenes Foto mit eigener Handy-Fassung, statt aus Admin, „Zuhause“
+  und Produktfotos zu verschwinden. Die Startseite lädt
   sie am Handy über `srcset`/`sizes` (≈ 50 statt ≈ 200 kB je Foto); ab 701 px sagt `sizes` 1200 px, der Desktop lädt also wie bisher das
   Original. Ohne Handy-Fassung (Browser ohne WebP-Ausgabe) bleibt es beim Original.
 - `/faq`, `/uhren` und die Rechtsseiten bei 320 und 390 px gegen `main` geprüft: `/faq` und `/uhren` laufen nicht über (`lib/seiten.js`
@@ -355,6 +371,33 @@ keine zweite Handy-Optik. Bei der Gesamtabnahme nachgezogen:
   1,1 statt 2,6 s), 767 statt 853–865 kB, CLS 0,003; LCP 1,34–1,51 s statt 0,92–0,99 s — LCP-Element ist weiter `pampas.svg`.
 - Offen: Prüfung auf echten Geräten (iOS Safari, Android) vor dem Produktivserver; LCP am Handy (Weichzeichner in `pampas.svg`, siehe
   Plan 10.5 — eine Änderung der Zeichnung verändert den Desktop und braucht Julians OK); Aufräumen der ausgeblendeten Alt-Bausteine.
+
+### Startseite am Handy: Nachbesserung nach der Gegenprüfung (01.12.2026)
+
+Zwei unabhängige Prüfungen (Gestaltung/Bedienung und Funktion/Rückschritte, Berichte `tmp-tests/fix/hp-v-gestaltung/`,
+`tmp-tests/fix/hp-v-funktion/`); nachgemessen und behoben (Belege und Skripte `tmp-tests/fix/hp-n/`, Chrome-Emulation mit Touch):
+
+- **Kein Rutschen beim Laden:** Mit laufender Aktion wuchs die Handy-Leiste nach 1,4–2,5 s von 36 auf 46 px (zweizeilige Kurzform), und die
+  Hero-Zeile wuchs mit Kundenstimmen von 18 auf 44/62 px (Sterne-Link 44 px hoch, Umbruch) — CLS 0,23 (390 × 844) bzw. 0,26 (430 × 932).
+  Jetzt Leiste in einer Zeile (siehe „Abschnitte“) und Hero-Zeile in zwei festen Zeilen mit vorab stehender erster Zeile: CLS 0,0000 bei
+  320/390/430 mit Aktion und Kundenstimmen (je 2–3 Läufe), ohne Daten ebenso (vorher 0,003).
+- **Hero:** Pampasgras mit allen vier Rispen in der Szene (Vasen 53/35/48 statt 62/40/55 % der Szenenhöhe, Spitze 8–12 px unter der Oberkante).
+- **Scroll-Sperre:** Hinter Menü-Blatt, Bottom-Sheets und Vollbild scrollte ein Wisch die Seite (665 px), weil `style.css` `html { overflow-x:
+  hidden }` setzt. Die Sperre hängt jetzt an `<html>` (gemessen 0 px; im Blatt selbst scrollt es weiter).
+- **Konto auch bei 320 px im Kopf;** im Menü-Blatt kleben Konto und E-Mail unten.
+- **Bühne:** Randstreifen links und rechts (24 px) — ein senkrechter Wisch am Rand scrollt wieder 145 px wie auf `main` (vorher 0), Drehen in
+  der Mitte unverändert.
+- **Story:** Druck beginnt über der Gestalten-Leiste (320 × 568: Zeichen endet 34 px darüber, vorher 27 px verdeckt).
+- **Kleinigkeiten:** Name in „Beliebte Designs“ 46 statt 38 px Treffer; Satz ohne Trennpunkt am Zeilenrand (Leiste, Fuß, „· 2 Vasen“) und
+  ohne „3. | Dezember“ (nur bis 700 px, Desktop unverändert); `theme-color` bleibt Weiß; Gravur-Stil-Chips mittig; Design-Code aus dem Menü
+  landet auf der Bühne; „Jetzt gestalten“ nicht doppelt am Gravur-Banner; „Zur Kasse“ klebt im Warenkorb-Blatt; Fotos namens „…-700.webp“
+  verschwinden nicht mehr (siehe „Handy-Fassung“); zwei Tests prüften Altdateien, die nicht mehr laden (`mobile-home.js`, `studio.js`) —
+  jetzt `ss-handy-konfigurator.js` bzw. `ss-bilder.js druckZeichen`.
+- Desktop gegen `main` mit Daten (Aktion, Kundenstimmen, Siegel, Sets, Empfehlungsprogramm; ganze Seite, reduzierte Bewegung, Live-3D
+  ausgeblendet): 1440 × 900, 1280 × 800, 1024 × 768, 768 × 1024, 844 × 390 je 0 Pixel.
+- Bewusst offen: Bildfassungen eigens fürs Handy (Set-Minis laden die 1×-Datei, Hero die 2×-Datei — neue Zuschnitte brauchen die
+  Render-Werkzeuge und ändern den Desktop nicht, sind aber ein eigener Schritt); Aufräumen der Altdateien (`mobile-home.js`, `studio.js`,
+  `surface-story.js`, `mobile.css` …, nach Julians OK); Rechtsseiten und `/mitmachen` im neuen Design (Folgeschritt).
 
 ### Desktop-Startseite: Szenen und Bilder
 
@@ -1518,7 +1561,8 @@ Download und Kasse entstehen ebenfalls im Worker. Ohne Worker-Unterstützung rec
 Die Startseite hat neben dem Konfigurator keine zweite WebGL-Szene und keine Hintergrundarbeit mehr (die 3D-Formenwelt und die
 Muster-Vorschaubilder der alten Handy-Seite laden nicht mehr), es gibt also nichts mehr zu pausieren; Seitenschriften am Handy nur Jost und
 Inter (Fraunces nicht mehr). Bedienung und Messwerte des Konfigurators am Handy (Bildrate der Bühne, Rechenzeiten, Andocken, „Weiter“):
-„Startseite am Handy: Konfigurator und Dialoge“ und „… Zusammenführung und Abnahme“. Die Gravurschriften lädt der Worker erst
+„Startseite am Handy: Konfigurator und Dialoge“, „… Zusammenführung und Abnahme“ und „… Nachbesserung“ (die randlose Bühne lässt an
+beiden Rändern je 24 px zum Scrollen der Seite, hinter offenen Blättern steht die Seite still, beim Laden rutscht nichts). Die Gravurschriften lädt der Worker erst
 auf Zuruf (`model-builder.js` `preloadFonts`: Gravur-Reiter, „Weiter: Gravur“, Häkchen, Feld, Schriftwahl) oder mit dem ersten Text.
 Wichtig: Module, die der Worker lädt, importieren three.js relativ (`../vendor/three.module.js`), nicht über die Import-Map.
 

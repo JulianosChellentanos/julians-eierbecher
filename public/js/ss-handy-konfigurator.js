@@ -8,8 +8,9 @@
 //   • Höhe der Reiter → --ss-ka-reiter-h (Bühne und Reiter rollen am Ende des Konfigurators gemeinsam aus)
 //   • Dreh-Hinweis (erst wenn die Bühne ≥ 0,9 s zu ≥ 60 % im Bild steht, 4 s; beim ersten Berühren endgültig weg) und Schutzstreifen
 //     zwischen Szenen-Chips und Drehfläche; Toast-Abstimmung (erst die Bestätigung, dann die Geste; „Im Konfigurator bereit“ 1,8 s)
-//   • Ankunft: #gestalten, #konfigurator (Hero, Kacheln, Suche, Galerie „Anpassen“, Design-Code) und der Banner „Mit persönlicher Gravur“
-//     landen auf der Bühne direkt unter dem Kopf; danach einmal nachführen, falls ein Layoutwechsel die Landung verschoben hat (ohne Puls)
+//   • Ankunft: #gestalten, #konfigurator (Hero, Kacheln, Suche, Galerie „Anpassen“, Design-Code — auch eingetippt, ovju:code-geladen) und der
+//     Banner „Mit persönlicher Gravur“ landen auf der Bühne direkt unter dem Kopf; danach einmal nachführen, falls ein Layoutwechsel die
+//     Landung verschoben hat (ohne Puls)
 //   • Hinweis-Kapsel „Für Trockenblumen“ (aufklappbar, Volltext), Lieferzeit je Farbe als Zeile im Reiter Farbe, Download unter 360 px als
 //     Textlink im Reiter Farbe, Linien-Icons in der Preisleiste, Name der 3D-Fläche je Eingabeart
 //   • Preisleiste fährt unterhalb des Konfigurators aus (body.m-konf-out); Gestalten-Leiste #ss-gestalten-leiste (Nachfolger der Pille);
@@ -227,6 +228,16 @@ function buehne() {
     g.className = 'm-chip-guard ss-ka-schutz'; g.setAttribute('aria-hidden', 'true');
     stage.insertBefore(g, chips);
   }
+  // Randstreifen links und rechts (unsichtbar, über der 3D-Fläche): Die Bühne ist randlos — früher blieb neben ihr ein Rand (31 px), auf dem
+  // der Daumen die Seite scrollte. Dort scrollt ein senkrechter Wisch die Seite weiter, gedreht wird in der Mitte (OrbitControls hört nur
+  // auf der 3D-Fläche, der Streifen liegt daneben im DOM)
+  if (flaeche && !$('.ss-ka-rand', stage)) {
+    for (const seite of ['l', 'r']) {
+      const r = document.createElement('div');
+      r.className = `ss-ka-rand ss-ka-rand-${seite}`; r.setAttribute('aria-hidden', 'true');
+      flaeche.after(r);
+    }
+  }
 }
 
 /**
@@ -325,6 +336,14 @@ function ankunft() {
     if (Math.abs(d) > 14 && Math.abs(d) < 140) window.scrollTo({ top: landeY(), behavior: reduziert() ? 'instant' : 'smooth' });
   };
   addEventListener('ovju:studio-design', () => { buzz(12); setTimeout(nachfuehren, 1100); setTimeout(nachfuehren, 2100); });
+  // Design-Code eingegeben (Menü, Warenkorb, Preisleiste; js/designcode.js): Steht der Konfigurator nicht im Bild — z. B. Code aus dem
+  // Menü-Blatt oben am Hero —, landet die Seite auf der Bühne wie nach „Anpassen“; im Konfigurator bleibt sie, wo sie ist
+  addEventListener('ovju:code-geladen', () => {
+    const r = grid.getBoundingClientRect();
+    if (r.bottom > kopfHoehe() + 80 && r.top < innerHeight - 80) return;
+    window.scrollTo({ top: landeY(), behavior: reduziert() ? 'instant' : 'smooth' });
+    setTimeout(nachfuehren, 1100);
+  });
 
   // Banner „Mit persönlicher Gravur.“ (data-ss-gravur, js/ss-bilder.js bannerGravur): am Handy ein Ablauf — Reiter Gravur ohne eigenen
   // Sprung, Landung auf der Bühne, danach Fokus ins Feld (ohne weiteres Scrollen). Erfassungsphase am Dokument: ersetzt den Sprung des
@@ -349,13 +368,13 @@ function ankunft() {
  * Preisleiste #mobile-bar (mobile.js zeigt sie, solange die Bühne im Bild ist: .show, body.has-mbar) fährt unterhalb des Konfigurators aus
  * (body.m-konf-out: Unterkante des Rasters über 55 % der Fensterhöhe — vom Panel ist dann kein Bedienelement mehr zu sehen).
  * Gestalten-Leiste #ss-gestalten-leiste (Nachfolger der klebenden Pille der alten Handy-Seite): „Jetzt gestalten ↓/↑“ und „Vasen ab …“;
- * erscheint, sobald der Hero-Knopf aus dem Bild ist; weg, solange der Konfigurator (dort die Preisleiste), ein Dialog, das Menü, die Suche,
- * das Vollbild oder der Fuß im Bild ist. Sichtbarkeit je Bild aus dem DOM (rAF-gebündelt, kein gemerkter Zustand, der veralten kann).
+ * erscheint, sobald der Hero-Knopf aus dem Bild ist; weg, solange der Konfigurator (dort die Preisleiste), der „Jetzt gestalten“-Knopf des
+ * Gravur-Banners, ein Dialog, das Menü, die Suche, das Vollbild oder der Fuß im Bild ist. Sichtbarkeit je Bild aus dem DOM (rAF-gebündelt, kein gemerkter Zustand, der veralten kann).
  * --ss-unten-h am body = Höhe der gerade sichtbaren Leiste unten (der Fuß lässt Platz), dazu scroll-padding-bottom am <html>.
  */
 function leisten() {
   const bar = $('#mobile-bar'), leiste = $('#ss-gestalten-leiste'), knopf = $('#ss-gestalten-knopf'), b = document.body;
-  const heroKnopf = $('#ss-hero .ss-btn-primaer'), fuss = $('#ss-fuss');
+  const heroKnopf = $('#ss-hero .ss-btn-primaer'), fuss = $('#ss-fuss'), bannerKnopf = $('[data-ss-gravur]');
   let unten = 0, sichtbar = false, darunter = false, sperreBis = 0, sperre = 0, tick = false;
 
   const untenSetzen = () => {
@@ -382,7 +401,10 @@ function leisten() {
       const barAn = b.classList.contains('has-mbar') && !b.classList.contains('m-konf-out');
       const fussDa = !!fuss && fuss.getBoundingClientRect().top < H;
       const anders = offenerDialog() || ['ss-menue-offen', 'ss-suche-offen', 'no-scroll'].some((c) => b.classList.contains(c));
-      const zeigen = heroWeg && !konfNah && !barAn && !fussDa && !anders;
+      // „Jetzt gestalten“ des Banners im Bild: nicht zweimal dieselbe Aufforderung untereinander (wie beim Hero-Knopf)
+      const bk = bannerKnopf?.getClientRects().length ? bannerKnopf.getBoundingClientRect() : null;
+      const bannerDa = !!bk && bk.top < H && bk.bottom > kopfHoehe();
+      const zeigen = heroWeg && !konfNah && !barAn && !fussDa && !anders && !bannerDa;
       if (zeigen !== sichtbar) {
         // fährt die Preisleiste gerade aus (0,3 s), erst danach einblenden — nie zwei Leisten übereinander
         if (zeigen && Date.now() < sperreBis) { clearTimeout(sperre); sperre = setTimeout(fragen, sperreBis - Date.now() + 10); }

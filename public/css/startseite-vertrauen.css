@@ -152,10 +152,15 @@ body.ss .ss-fuss p.ss-t-fuss-bewertung, body.ss .ss-fuss .ss-t-fuss-bewertung a 
    Handy-Abschnitte. Ab 701 px gilt hiervon nichts (Desktop pixelgleich).
    ===================================================================================================================================== */
 @media (max-width: 700px) {
-  /* ---------- Aktionsleiste mit Aktion/Code: Kurzform aus js/ss-vertrauen.js (Countdown kurz, Name ohne „!!!“), höchstens zwei Zeilen;
+  /* ---------- Aktionsleiste mit Aktion/Code: Kurzform aus js/ss-vertrauen.js (Countdown kurz, Name ohne „!!!“), eine Zeile wie die neutrale
+     Leiste (36 px, kein Rutschen beim Laden); nur wenn selbst das Angebot allein nicht passt, enger gesetzt (.ss-t-eng), notfalls zwei Zeilen.
      „Details“ springt zum Aktionsblock (Treffer 44 px über die Leiste hinaus, die Zeile bleibt) ---------- */
   body.ss .ss-leiste.ss-t-mit-angebot { padding-block: 7px; white-space: normal; line-height: 1.35; }
   body.ss .ss-leiste .ss-t-punkt { margin: 0 .5em; }
+  body.ss .ss-leiste .ss-t-leiste-angebot.ss-t-eng { letter-spacing: .06em; }
+  body.ss .ss-leiste .ss-t-eng .ss-t-punkt { margin: 0 .35em; }
+  /* Hero-Bewertung: Treffer 44 px über Innenabstand mit negativem Rand — die Zeile bleibt so hoch wie die Preiszeile (sonst rutschte der Hero) */
+  body.ss .ss-hero-meta .ss-t-hero-bewertung { min-height: 0; padding-block: 13px; margin-block: -13px; }
   body.ss .ss-leiste .ss-t-leiste-angebot a { display: inline-block; padding-block: 15px; margin-block: -15px; text-underline-offset: 4px; }
 
   /* ---------- Bewertungen (nur mit Kundenstimmen): Kopf links, Karten 85 % als Wischreihe, darunter Schnitt, Anzahl und Pflichthinweis ---------- */

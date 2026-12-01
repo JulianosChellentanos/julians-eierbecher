@@ -132,9 +132,11 @@ console.log('\n— Handy (bis 700 px): Beliebte Designs, Alle Entwürfe, Sets, G
     && /\.ss-d-folie \{ flex: 0 0 max\(230px, 72%\); \}/.test(block) && /\.ss-d-bild \{ aspect-ratio: 4 \/ 5; \}/.test(block) && /\.ss-d-reihe::after \{ content: ''; flex: 0 0 calc\(var\(--ss-rand\) - var\(--ss-kacheln\)\); \}/.test(block)
     && /scroll-snap-type: x mandatory/.test(css) && /tabindex="0"/.test(js) && /ArrowLeft/.test(js),
   'Beliebte Designs am Handy: ohne Pfeile (Wischen, Tastatur über die fokussierbare Spur), Karte 72 % (mindestens 230 px), Bild 4:5, randlos mit Rand nach der letzten Karte');
-  check(/\.ss-d-name button \{ display: inline-block; min-width: var\(--ss-ziel\); padding-block: 11px; margin-block: -11px; \}/.test(block) && /\.ss-d-versand, \.ss-d-set-fuss small\) a \{ display: inline-block; padding-block: 14px; margin-block: -14px; \}/.test(block)
+  check(/\.ss-d-name button \{ position: relative; z-index: 1; display: inline-block; min-width: var\(--ss-ziel\); padding-block: 11px; margin-block: -11px; \}/.test(block) && /\.ss-d-versand, \.ss-d-set-fuss small\) a \{ display: inline-block; padding-block: 14px; margin-block: -14px; \}/.test(block)
     && /\.ss-d-inhalt \{ min-height: calc\(max\(230px, \.72 \* \(100vw - 2 \* var\(--ss-rand\)\)\) \* 1\.25 \+ 128px\); \}/.test(block),
-  'Karten: Name und „Versand“ mit Treffer ≥ 44 px (ohne höhere Zeilen), Platz für die Karten während des Ladens (kein Sprung)');
+  'Karten: Name (über der Zeile „formsam-Entwurf“) und „Versand“ mit Treffer ≥ 44 px (ohne höhere Zeilen), Platz für die Karten während des Ladens (kein Sprung)');
+  check(/const setLuecke = \(\) => \(matchMedia\('\(max-width: 700px\)'\)\.matches \? '\\u00a0' : ' '\);/.test(js) && /\$\{n\}\$\{setLuecke\(\)\}Vasen/.test(js) && /join\(`\$\{setLuecke\(\)\}·\$\{setLuecke\(\)\}`\)/.test(js),
+    'Set-Zeile am Handy: „passen. · 2 Vasen“ mit geschützten Leerzeichen (kein „·“ am Zeilenrand, kein „2 | Vasen“), ab 701 px unverändert');
   check(/#entwuerfe \.ew-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[^}]*overflow: visible; scroll-snap-type: none; \}/.test(block)
     && /@media \(max-width: 359px\) \{\s*body\.ss #entwuerfe \.ew-grid \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css)
     && /#entwuerfe \.ew-sort \.pattern-btn \{ flex: 0 0 auto; min-height: var\(--ss-ziel\); \}/.test(block) && /#entwuerfe \.ew-btns \{ flex-direction: column; align-items: stretch; \}/.test(block)

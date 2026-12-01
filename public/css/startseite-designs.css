@@ -208,8 +208,9 @@ body.ss #geld-verdienen .geld-fuss a { color: var(--ss-tinte); }
   body.ss .ss-d-bild { aspect-ratio: 4 / 5; }
   body.ss .ss-d-badge { left: 10px; top: 10px; }
   body.ss .ss-d-name { margin: 14px 0 4px; }
-  /* Treffer ≥ 44 px ohne höhere Zeilen: Name (23 px) und „Versand“ (15 px) mit Innenabstand, den ein negativer Rand ausgleicht */
-  body.ss .ss-d-name button { display: inline-block; min-width: var(--ss-ziel); padding-block: 11px; margin-block: -11px; }
+  /* Treffer ≥ 44 px ohne höhere Zeilen: Name (23 px) und „Versand“ (15 px) mit Innenabstand, den ein negativer Rand ausgleicht; der Name
+     liegt über der Zeile „formsam-Entwurf“ darunter (sonst deckte sie die unteren 7 px seines Treffers ab: 38 statt 45 px) */
+  body.ss .ss-d-name button { position: relative; z-index: 1; display: inline-block; min-width: var(--ss-ziel); padding-block: 11px; margin-block: -11px; }
   body.ss :is(.ss-d-versand, .ss-d-set-fuss small) a { display: inline-block; padding-block: 14px; margin-block: -14px; }
   body.ss .ss-d-preis { margin-bottom: 6px; }
 

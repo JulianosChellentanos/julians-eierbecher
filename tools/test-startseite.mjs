@@ -241,9 +241,10 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   const schwach = paare.filter(([a, b]) => !(t(a) && t(b) && k(t(a), t(b)) >= 4.5));
   check(!schwach.length, 'Text-Tokens ≥ 4,5:1 auf ihren Flächen', schwach);
   // Zusammenführung der vier Bereiche
-  const mh = lies('public/js/mobile-home.js'), sk = lies('public/js/ss-konfigurator.js'), srv = lies('server.js');
-  check(/panel\.insertBefore\(det, panel\.querySelector\(':scope > \.m-angebot, :scope > \.m-reset-row'\)\)/.test(mh) && !/panel\.appendChild\(det\)/.test(mh),
-    'Handy: „Für Trockenblumen“ steht vor „Sonderwunsch?“/„Zurücksetzen“, egal ob studio.js (import()) vor oder nach initMobileShell läuft');
+  // (Handy: die Kapsel „Für Trockenblumen“ setzt seit der Handy-Fassung js/ss-handy-konfigurator.js — geprüft in test-startseite-konfigurator)
+  const hk = lies('public/js/ss-handy-konfigurator.js'), sk = lies('public/js/ss-konfigurator.js'), srv = lies('server.js');
+  check(/panel\.insertBefore\(det, panel\.querySelector\(':scope > \.m-angebot, :scope > \.m-reset-row'\)\)/.test(hk) && !/panel\.appendChild\(det\)/.test(hk),
+    'Handy: „Für Trockenblumen“ steht vor „Sonderwunsch?“/„Zurücksetzen“, egal ob es vor oder nach initMobileShell läuft (ss-handy-konfigurator.js)');
   check(/id="ss-k-formen" data-bilder="an"/.test(html) && /<a class="ss-b-kachel" href="\/entwuerfe" data-ss-alle-designs>/.test(html) && /<a class="ss-btn ss-btn-umriss" href="#ss-designs">Beliebte Designs<\/a>/.test(html),
     'Form-Kacheln mit gerenderten Mini-Vasen; Kachel „Beliebte Designs“ → alle Entwürfe, Hero-Knopf → Karussell');
   check(/export function ohneEmoji\(el\)/.test(lies('public/js/startseite-daten.js')) && /ohneEmoji \} from '\.\/startseite-daten\.js'/.test(sk) && /\$\('#print-badge'\)/.test(sk)
@@ -301,8 +302,11 @@ console.log('\n— Handy-Gerüst (bis 700 px): Token, Leiste, Kopf, Menü-Blatt,
     && /classList\.add\('ss-menue-offen'\)/.test(mb) && /ev\.target === blatt/.test(mb) && /matchMedia\('\(min-width: 701px\)'\)/.test(mb),
   'Menü-Blatt: modal, Navigation hinein und zurück, Zurück-Taste über eigenen Verlaufseintrag, Abdunklung schließt, Aktion erst nach dem Schließen, ab 701 px zu');
   check(/#ss-menue-blatt #ss-entdecken-menue\[hidden\] \{ display: block !important; \}/.test(block) && /body\.ss #ss-menue-blatt \.ss-entdecken-knopf \{ display: none; \}/.test(block)
-    && /body\.ss #ss-menue-blatt \{[^}]*position: fixed;[^}]*width: min\(88vw, 360px\);/.test(block) && /body\.ss\.ss-menue-offen \{ overflow: hidden; \}/.test(block),
-  'Menü-Blatt: von links, höchstens 360 px breit, Entdecken-Liste immer offen (ihr hidden bleibt für den Desktop), Seite scrollt nicht mit');
+    && /body\.ss #ss-menue-blatt \{[^}]*position: fixed;[^}]*width: min\(88vw, 360px\);/.test(block) && /body\.ss\.ss-menue-offen \{ overflow: hidden; \}/.test(block)
+    && /html:has\(> body\.ss:is\(\.ss-menue-offen, \.no-scroll\)\) \{ overflow: hidden; \}/.test(block)
+    && /@media \(max-width: 700px\) \{\s*html:has\(> body\.ss dialog\[open\]:modal\) \{ overflow: hidden; \}/.test(lies('public/css/startseite-dialoge.css').replace(/\/\*[\s\S]*?\*\//g, ''))
+    && /body\.ss \.ss-h-blatt-fuss \{\s*position: sticky; bottom: 0;/.test(block) && !/#ss-konto \{ display: none; \}/.test(ss),
+  'Menü-Blatt: von links, höchstens 360 px breit, Entdecken-Liste immer offen (ihr hidden bleibt für den Desktop), Seite scrollt nicht mit (Sperre an <html>, auch hinter Bottom-Sheets und Vollbild), Konto-Zeile klebt unten, Konto auch unter 360 px im Kopf');
   const su = fn('sucheHandy');
   check(/classList\.toggle\('ss-suche-offen', an\)/.test(su) && /feld\.focus\(\)/.test(su) && /ev\.key === 'Escape'/.test(su) && /addEventListener\('blur'/.test(su)
     && /body\.ss:not\(\.ss-suche-offen\) \.ss-kopf \.ss-suche \{ display: none; \}/.test(block) && /body\.ss \.ss-suche \{\s*position: absolute; top: 100%; left: 0; right: 0;/.test(block)
@@ -337,8 +341,15 @@ console.log('\n— Handy-Gerüst (bis 700 px): Token, Leiste, Kopf, Menü-Blatt,
     'Fuß am Handy: „Uhren“ und „Coming soon“ werden nicht mitten im Wort getrennt (320 px), der Hinweis rückt ganz in die nächste Zeile');
   check(/body\.ss \.ss-hero-meta \{ flex-wrap: wrap; gap: 4px 25px;[^}]*clip-path: inset\(-24px 0 -24px 0\); \}/.test(block)
     && /body\.ss \.ss-hero-meta > span:not\(\[hidden\]\) \+ span::before \{ position: absolute; left: -13px;/.test(block)
-    && /body\.ss \.ss-hero-meta \.ss-b-hero-preis a \{ display: inline-block; padding-block: 14px; margin-block: -14px; \}/.test(block) && !/body\.ss \.ss-hero-meta a \{/.test(block),
-    'Hero-Zeile am Handy: umbrochen beginnt keine Zeile mit dem Trennstrich; der 44-px-Treffer gilt nur „Versand“, nicht der Bewertungszeile (sonst kein Abstand zu den Sternen)');
+    && /body\.ss \.ss-hero-meta \.ss-b-hero-preis a \{ display: inline-block; padding-block: 14px; margin-block: -14px; \}/.test(block) && !/body\.ss \.ss-hero-meta a \{/.test(block)
+    && /body\.ss \.ss-hero \.ss-hero-meta \{ display: grid; grid-template-rows: minmax\(22px, auto\) auto;/.test(block) && /body\.ss \.ss-hero-meta > :last-child \{ grid-row: 2; \}/.test(block),
+    'Hero-Zeile am Handy: zwei feste Zeilen (Preis bzw. Bewertung, darunter „Made in Germany“ — kein Rutschen beim Laden), kein Trennstrich am Zeilenanfang; der 44-px-Treffer gilt nur „Versand“, nicht der Bewertungszeile');
+  check(/<p class="ss-fuss-recht"><span>© <span id="ss-jahr">2026<\/span> formsam<\/span> <span class="ss-fuss-punkt" aria-hidden="true">·<\/span>/.test(html)
+    && /body\.ss \.ss-fuss-recht \{ display: flex; flex-wrap: wrap; gap: 4px 22px; clip-path: inset\(-24px 0 -24px 0\); \}/.test(block) && /body\.ss \.ss-fuss-recht > \.ss-fuss-punkt \{ display: none; \}/.test(block),
+    'Fuß-Zeile am Handy: „© … · Preise … · Versandinformationen“ ohne Trennpunkt am Zeilenanfang (Punkt in der Lücke, am Rand abgeschnitten)');
+  check(/if \(!document\.body\.classList\.contains\('ss'\)\) document\.querySelectorAll\('meta\[name="theme-color"\]'\)/.test(lies('public/js/app.js'))
+    && (html.match(/<meta name="theme-color" content="#ffffff"/g) || []).length === 2,
+    'theme-color bleibt zur Laufzeit Weiß (app.js überschreibt es auf der Startseite nicht mehr mit dem Grund der alten Seite)');
   check(/body\.ss \.ss-unsichtbar \{ font-family: var\(--ss-inter\); \}/.test(block), 'Unsichtbare Überschriften am Handy ohne Serifenschrift — Fraunces wird dort nicht geladen');
   check(/<picture><source srcset="data:image\/gif;base64,[A-Za-z0-9+/=]+"><img class="hero-fallback" src="\/img\/studio\/fdm-collection\.webp"/.test(html),
     'altes Hero-Bild (190 KB, ausgeblendeter Abschnitt) lädt auf keiner Breite (Platzhalter-Quelle ohne media)');

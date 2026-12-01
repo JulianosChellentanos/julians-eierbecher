@@ -1139,10 +1139,18 @@ function codeSig(code) {
 /** Einträge außer den abgelehnten (und außer ohneId), die dieselbe Vase zeigen — ein Design steht höchstens einmal in der Galerie */
 const galerieGleiche = (sig, ohneId = null) => galerie.filter((x) => x.id !== ohneId && x.status !== 'abgelehnt' && codeSig(x.code) === sig);
 const galerieWer = (x) => (x.ownerUserId ? `von ${x.alias || 'einem Konto'}` : 'formsam-Entwurf');
-/** Bild einer Formenkarte in der 700-px-Fassung (wie studio.js), falls vorhanden */
 /** Handy-Fassung eines Galerie-Fotos: galerie-x.jpg → galerie-x-700.webp (vom Admin im Browser erzeugt, PUT /api/admin/gallery/<name>/klein) */
-const GALERIE_KLEIN_RE = /-700\.webp$/i;
 const galerieKleinName = (f) => String(f).replace(/\.(jpe?g|png|webp)$/i, '') + '-700.webp';
+/**
+ * Die Handy-Fassungen unter den Dateinamen alle (Set): nur Dateien, zu denen es das Original gibt (gleicher Name ohne „-700.webp“ als
+ * .jpg/.jpeg/.png/.webp) — ein hochgeladenes Foto, dessen Name zufällig auf „-700.webp“ endet („wohnzimmer-700.webp“), bleibt ein eigenes
+ * Foto (sonst fehlte es in Admin, „Zuhause“ und bei den Produktfotos und ließe sich nicht mehr löschen)
+ */
+function galerieKleine(alle) {
+  const namen = new Set(alle.map(galerieKleinName));
+  return new Set(alle.filter((f) => namen.has(f)));
+}
+/** Bild einer Formenkarte in der 700-px-Fassung (wie studio.js), falls vorhanden */
 const galerieStudioBild = (src) => { const klein = String(src).replace(/\.webp$/, '-700.webp'); return existsSync(path.join(PUBLIC, klein)) ? klein : src; };
 /** Schriftfarbe, die der Konfigurator ohne Auswahl setzt (app.js: „tiefschwarz“, sonst die erste aktive Farbe nach Finish) */
 function standardSchriftfarbe() {
@@ -7016,7 +7024,7 @@ async function anfrageBearbeiten(req, res) {
       const dir = path.join(PUBLIC, 'img', 'gallery');
       if (!existsSync(dir)) return send(res, 200, []);
       const alle = (await readdir(dir)).filter((f) => /\.(jpe?g|png|webp)$/i.test(f));
-      const klein = new Set(alle.filter((f) => GALERIE_KLEIN_RE.test(f)));
+      const klein = galerieKleine(alle);
       return send(res, 200, alle.filter((f) => !klein.has(f)).sort().map((f) => {
         const k = galerieKleinName(f);
         return {
@@ -7035,7 +7043,9 @@ async function anfrageBearbeiten(req, res) {
     if (req.method === 'PUT' && mKlein) {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
       const name = mKlein[1];
-      if (!/^galerie-[a-zA-Z0-9._-]+\.(jpe?g|png|webp)$/i.test(name) || GALERIE_KLEIN_RE.test(name) || !existsSync(path.join(PUBLIC, 'img', 'gallery', name))) return send(res, 404, { ok: false, error: 'Foto nicht gefunden' });
+      const galDir = path.join(PUBLIC, 'img', 'gallery');
+      if (!/^galerie-[a-zA-Z0-9._-]+\.(jpe?g|png|webp)$/i.test(name) || !existsSync(path.join(galDir, name))
+        || galerieKleine(await readdir(galDir)).has(name)) return send(res, 404, { ok: false, error: 'Foto nicht gefunden' });
       const body = await readBody(req, 2 * 1024 * 1024);
       if (body.length < 100 || body.toString('latin1', 0, 4) !== 'RIFF' || body.toString('latin1', 8, 12) !== 'WEBP') return send(res, 400, { ok: false, error: 'Nur WebP' });
       await writeFile(path.join(PUBLIC, 'img', 'gallery', galerieKleinName(name)), body);
@@ -7057,10 +7067,12 @@ async function anfrageBearbeiten(req, res) {
     }
     if (req.method === 'DELETE' && mImg) {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
-      const file = path.join(PUBLIC, 'img', 'gallery', mImg[1]);
+      const galDir = path.join(PUBLIC, 'img', 'gallery'), file = path.join(galDir, mImg[1]);
+      // Handy-Fassung mit weg — außer die gelöschte Datei ist selbst eine (dann bleibt das Original); vor dem Löschen geprüft
+      const istKlein = existsSync(galDir) && galerieKleine(await readdir(galDir)).has(mImg[1]);
       if (existsSync(file)) await rm(file);
-      const klein = path.join(PUBLIC, 'img', 'gallery', galerieKleinName(mImg[1]));   // Handy-Fassung mit weg
-      if (!GALERIE_KLEIN_RE.test(mImg[1]) && existsSync(klein)) await rm(klein);
+      const klein = path.join(galDir, galerieKleinName(mImg[1]));
+      if (!istKlein && existsSync(klein)) await rm(klein);
       return send(res, 200, { ok: true });
     }
 
