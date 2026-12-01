@@ -909,7 +909,7 @@ in `admin.html`), Bedingungen auf `/mitmachen`. Tests: `node tools/test-empfehlu
   (Feld `partner` fehlt) mit **aktivem Link behalten ihn** — sie gelten als freigeschaltet mit Rabatt 0 (`partner.bestand: true`) und als
   zugestimmt (Zeitpunkt der Teilnahme); beendete und aktive **ohne gültigen Code** (hatten nie einen Link) bekommen `partner: null`.
   Kaputte Felder werden normalisiert: `partner` ohne gültiges `seit` und ohne `bestand` (etwa `{}`) → `null`, ein **Rabatt außerhalb
-  0–50 → 0 %** (nie der Höchstwert), je mit Warnung im Protokoll; eine Teilnahme, die kein einfaches Objekt ist (Liste, Text), wird mit
+  0–50 → 0 %** (nie der Höchstwert; „mit Aktion kombinierbar“ gilt nur mit Rabatt), je mit Warnung im Protokoll; eine Teilnahme, die kein einfaches Objekt ist (Liste, Text), wird mit
   Warnung `null` (`server.js teilnahmeVon` schließt sie überall aus — sonst ginge eine Freischaltung darauf beim Speichern verloren); der
   Überlauf alter Codes geht als Prüfsumme in die Datei; idempotent (neue Teilnahmen schreiben `partner: null` ausdrücklich). Protokoll „🤝 Empfehlungsprogramm: N
   Teilnahme(n) von vor den Partner-Links übernommen – ihr Link bleibt (freigeschaltet, Rabatt 0 %)“. Ältere Bestellungen ohne `quelle` gelten

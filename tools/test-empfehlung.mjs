@@ -160,6 +160,8 @@ console.log('\n— Zwei Stufen: Freischaltung, Bestand, Link-Provision (lib/empf
   r = E.teilnahmeLaden({ ...bestand, partner: { seit: null, bestand: true, rabatt: 0 } });
   check(r.e.partner?.bestand === true && r.warnungen.length === 0, 'Bestand ohne seit bleibt (Migration von vor den Partner-Links)', r.e);
   check(E.partnerNorm({}) === null && E.partnerNorm([]) === null && E.partnerNorm({ seit: JETZT })?.rabatt === 0, 'partnerNorm: {} und [] sind keine Freischaltung');
+  check(E.partnerNorm({ seit: JETZT, rabatt: 0, mitAktion: true }).mitAktion === false && E.partnerNorm({ seit: JETZT, rabatt: 10, mitAktion: true }).mitAktion === true
+    && E.partnerNorm({ seit: JETZT, rabatt: 1e9, mitAktion: true }).mitAktion === false, 'partnerNorm: „mit Aktion kombinierbar“ nur mit Rabatt (auch nach einem auf 0 % gesetzten Rabatt)');
   r = E.teilnahmeLaden({ ...bestand, code: null }, { jetzt: JETZT });
   check(r.e.partner === null && r.uebernommen === 0, 'aktive Teilnahme ohne gültigen Code (hatte nie einen Link) → kein Bestand', r.e);
   r = E.teilnahmeLaden({ ...bestand, code: 'x' }, { jetzt: JETZT });

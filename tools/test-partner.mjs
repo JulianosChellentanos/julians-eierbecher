@@ -238,8 +238,8 @@ async function main() {
   // Beschädigte Daten: nie der Höchstrabatt, {} ist keine Freischaltung, Liste/Text ist keine Teilnahme, ohne Code kein Bestand
   const jana = empfVon('u-j-rabatt'), jo = empfVon('u-j-leer');
   const pJana = (await pruef('JFNFQR2')).json, qJana = (await quote([item(1)], 'JFNFQR2')).json;
-  check(jana?.partner?.rabatt === 0 && jana.partner.seit === ALT && /Konto u-j-rabatt: Rabatt der Freischaltung unlesbar \(1000000000\) – auf 0 % gesetzt/.test(logText)
-    && pJana?.gueltig === true && pJana.rabatt === 0 && qJana?.coupon === null && qJana.empfehlung?.code === 'JFNFQR2' && qJana.empfehlung.rabatt === 0,
+  check(jana?.partner?.rabatt === 0 && jana.partner.mitAktion === false && jana.partner.seit === ALT && /Konto u-j-rabatt: Rabatt der Freischaltung unlesbar \(1000000000\) – auf 0 % gesetzt/.test(logText)
+    && pJana?.gueltig === true && pJana.rabatt === 0 && pJana.mitAktion === false && qJana?.coupon === null && qJana.empfehlung?.code === 'JFNFQR2' && qJana.empfehlung.rabatt === 0,
   'Rabatt 1e9 → 0 % mit Warnung (Kasse: nur Zuordnung, kein Abzug — nie 50 %)', { jana: jana?.partner, pJana, coupon: qJana?.coupon });
   check(jo?.partner === null && /Konto u-j-leer: Freischaltung unlesbar/.test(logText) && (await pruef('JVIERQ2')).json?.gueltig === false, 'partner {} → keine Freischaltung (Warnung), Code ungültig', jo);
   check(empfVon('u-j-liste') === null && empfVon('u-j-text') === null && /Konto u-j-liste: Teilnahme unlesbar \(Liste\) – entfernt/.test(logText) && /Konto u-j-text: Teilnahme unlesbar \(string\) – entfernt/.test(logText),
