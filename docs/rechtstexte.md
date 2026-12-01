@@ -1,6 +1,6 @@
 # formsam – Rechtstexte: Notiz für Julian
 
-Stand: 26.11.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand`
+Stand: 01.12.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand`
 
 > **Keine Rechtsberatung.** Die Texte sind sorgfältig nach dem tatsächlichen Verhalten des Shops geschrieben
 > (Code gelesen: `server.js`, `lib/mailer.js`, `lib/mail-templates.js`, `public/js/*`, `public/sw.js`),
@@ -275,6 +275,51 @@ Stand: 26.11.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
     - **„Ich sage dir Bescheid“ (§ 9):** Beim Beenden einer Freischaltung schickt der Admin auf Wunsch (Haken, Vorgabe an) die Mail
       „Dein Empfehlungslink gilt nicht mehr“, beim Code-Wechsel die Mail mit dem neuen Code und dem Satz, dass der alte nicht mehr
       gilt. Ist der Versand aus (wie derzeit produktiv) oder der Haken weg, erinnert der Admin daran, selbst Bescheid zu sagen.
+    - **Provisionssätze nur einmal nennen (01.12.2026):** Sind Link- und Galerie-Satz gleich (Standard 10 % / 10 %, ein eigener Satz gilt
+      ohnehin für beides), nennen /mitmachen § 4 („Derzeit sind es 10 % – für Bestellungen deiner Galerie-Entwürfe ebenso wie für
+      Bestellungen über deinen persönlichen Link oder Code. Einen eigenen Satz kann ich mit dir vereinbaren; er gilt dann für beides.“),
+      Konto, Startseite, Freischaltungs-Mail und Admin-Hinweise den Satz nur einmal; sind sie verschieden, stehen beide da
+      (`lib/empfehlung.js` `gleicherSatz`/`provisionSatz`, im Browser dieselbe Regel in `public/js/empfehlung.js`). Inhaltlich ändert
+      sich nichts.
+    - **Fassung bleibt 2026-12-01:** Die Änderungen dieses Tages an /mitmachen (§ 4 Sätze, § 7 Moderation und Gravur) stehen ohne neue
+      `BEDINGUNGEN_FASSUNG` und ohne neues `LEGAL_STAND` im Text. Die Fassung 2026-12-01 ging in der Nacht zum 01.12.2026 live; der
+      Produktivshop steht im Wartungsmodus und hat 0 Teilnehmende – zugestimmt hat ihr noch niemand. **Ab der ersten Zustimmung** braucht
+      jede inhaltliche Änderung eine neue Fassung (Datum in `BEDINGUNGEN_FASSUNG` und `LEGAL_STAND`) und, wenn sie benachteiligt, die
+      Mail nach § 10.
+- **Galerie: Moderation und Gravuren (01.12.2026, nach deiner Durchsicht):**
+  - **/mitmachen § 7** sagt jetzt ausdrücklich: Ich sehe mir jeden Entwurf selbst an und **entscheide frei**, welche ich zeige; ich kann
+    jeden ablehnen – auch ohne Verstoß, z. B. weil er gestalterisch nicht in den Shop passt oder Titel, Beschreibung oder Gravur eine
+    politische oder religiöse Aussage enthalten. **Kein Anspruch** darauf, veröffentlicht zu werden oder zu bleiben; freigegebene
+    Entwürfe kann ich aus denselben Gründen wieder ausblenden oder entfernen. Neuer Absatz **„Gravur in der Galerie“**: Eine Gravur wird
+    öffentlich gezeigt und mitbestellt, deshalb nur allgemeine Texte – keine Namen, Datumsangaben oder Kontaktangaben, keine Werbung, keine
+    Botschaften an bestimmte Personen. Derselbe Hinweis steht im Einreichen-Dialog (`index.html` `#ew-ein-gravur`), und die Moderation
+    (Admin → Galerie-Entwürfe) zeigt die Gravur eines wartenden Entwurfs hervorgehoben mit „vor der Freigabe prüfen“.
+  - **Warum der kurze Grund bleibt:** Wer Inhalte von Nutzerinnen speichert und öffentlich zeigt, ist Hosting-Diensteanbieter im Sinne
+    des Digital Services Act. **Art. 17 DSA** verlangt eine klare, spezifische Begründung, wenn so ein Inhalt abgelehnt, entfernt oder
+    ausgeblendet wird, weil er rechtswidrig ist oder nicht zu den Bedingungen passt – ohne Ausnahme für Kleinst- und Kleinunternehmen.
+    **Art. 14 DSA** verlangt, dass die Bedingungen die Moderation beschreiben (hier: jeder Entwurf wird von dir selbst angesehen, ohne
+    automatische Filter). Die freie Auswahl verträgt sich damit: Der Grund darf genau das sagen („passt gestalterisch nicht in den
+    Shop“). Darum: **Ablehnen** nur mit Grund (der Admin verlangt ihn, die Mail geht automatisch); beim **Verstecken oder Löschen** eines
+    Kunden-Entwurfs erinnert der Admin daran, der Einreicherin selbst kurz zu schreiben (dafür gibt es keine automatische Mail) – § 7
+    verspricht das („Ich sage dir dann kurz, warum, in der Regel per E-Mail“).
+  - **AGB § 5 (Bestellungen):** Ich sehe mir jede Gravur vor dem Druck an; nicht gedruckt werden Gravuren mit rechtswidrigem,
+    beleidigendem, diskriminierendem, pornografischem oder gewaltverherrlichendem Inhalt oder mit Kennzeichen verfassungswidriger
+    Organisationen – dann wie bisher Rücktritt mit voller Erstattung. Bewusst **konkrete Gründe statt „anstößig“** und **kein freies
+    Ablehnungsrecht** für Bestellungen: Der Vertrag steht mit der Bestellbestätigung (§ 3); ein Recht, sich ohne sachlichen, im Vertrag
+    genannten Grund zu lösen, wäre gegenüber Verbrauchern unwirksam (§ 308 Nr. 3 BGB), vage Begriffe gefährden die Klausel
+    (Transparenzgebot, § 307 Abs. 1 Satz 2 BGB). Neuer Absatz: Mit einer Bestellung wird ein Design nicht öffentlich – in die Galerie
+    kommt es nur über Einreichen und Freigabe nach den Teilnahmebedingungen, ohne Anspruch auf Veröffentlichung.
+  - **AGB § 6 (Set-Preise):** „Mengenrabatte, Set-Preise und laufende Aktionen rechnet der Shop automatisch ein.“ – deckt Set-Rabatte
+    bzw. feste Set-Preise (wenn alle Designs eines Sets im Warenkorb liegen). **Bitte prüfen, sobald Set-Preise live sind:** Die
+    Grundlage der Versandfrei-Grenze (§ 6 „nach Aktions- und Mengenrabatten“) und der Provision (/mitmachen § 4 „nach Aktions- und
+    Mengenrabatt“) nennt Sets noch nicht – mindert ein Set-Preis diese Beträge, gehört „Set-Preis“ dort ergänzt.
+  - **Stand-Datum:** Auch diese AGB-Änderungen stehen ohne neues `LEGAL_STAND` (bleibt „1. Dezember 2026“, Tag des Live-Gangs).
+    Sollte zwischen dem Live-Gang und dem Einspielen eine Bestellung eingegangen sein, `LEGAL_STAND` auf den Tag des Einspielens setzen.
+- **„Gedruckt wird erst, wenn du bestellst“ (01.12.2026):** Als Werbesatz durch positive Sätze ersetzt (Startseite, FAQ, Kasse,
+  Bestellbestätigung, Rechnung, Seite „Versand & Zahlung“: „Einzeln auf Bestellung gedruckt“), Bedeutung gleich (Fertigung auf
+  Bestellung, nichts auf Vorrat – weiterhin keine allgemeinen Umweltaussagen). In **AGB § 7** („Gedruckt wird erst, wenn du bestellst.
+  Die Lieferzeit beträgt …“) und § 10 („… die erst nach deiner Bestellung für dich gedruckt werden“) bleibt der Wortlaut, weil er dort die
+  Lieferzeit bzw. den Ausschluss des Widerrufsrechts begründet.
 - **Datenschutz – Empfehlungsprogramm und Galerie** (Abschnitte `#empfehlung`, `#galerie`, dazu „Speicherung in deinem Browser“,
   Speicherdauer, Empfänger): Teilnahmedaten am Konto (solange das Konto besteht), Zuordnung und Provision an der Bestellung (so lange
   wie die Bestellung; nach dem Löschen des Kontos nur mit interner Kennung und Code, ggf. mit Sperrvermerk; Kontoinhaber und

@@ -188,6 +188,27 @@ check(agbT.includes(FREI) && versT.includes(FREI) && !/nach allen Rabatten und G
 check(agbT.includes(MENGE) && versT.includes(MENGE) && agbT.includes('zahlst du nie mehr als ohne Aktion'), 'AGB § 6 und Versandseite: Mengenrabatt je Design, Aktion nie teurer');
 check(agbT.includes('ein Ablaufdatum oder eine begrenzte Zahl an Einlösungen') && agbT.includes('oder die Aktion deine Bestellung nicht günstiger macht') && agbT.includes('Es deckt auch die Versandkosten und lässt die Versandkostenfreiheit unberührt'), 'AGB § 14: Bedingungen, Kombination mit Aktion, Guthaben als Zahlungsmittel');
 check(/innerhalb von 14 Tagen nach Vertragsschluss/.test(agbT) && /innerhalb von 14 Tagen nach Vertragsschluss/.test(versT), 'Zahlungsfrist 14 Tage nach Vertragsschluss (lib/lieferfrist.js) in AGB § 8 und Versandseite');
+console.log('Gravur und Galerie (AGB § 5, /mitmachen § 7), Set-Preise (AGB § 6), Provisionssätze (/mitmachen § 4), Versandseite');
+check(agbT.includes('Ich sehe mir jede Gravur vor dem Druck an.') && agbT.includes('Gravuren mit rechtswidrigem, beleidigendem, diskriminierendem, pornografischem oder gewaltverherrlichendem Inhalt oder mit Kennzeichen verfassungswidriger Organisationen drucke ich nicht.')
+  && agbT.includes('kann vom Vertrag zurücktreten. Was du schon bezahlt hast, erstatte ich dir unverzüglich und vollständig.') && !/jede(s|n)? (Bestellung|Design) ablehnen/.test(agbT),
+'AGB § 5: Gravur vor dem Druck geprüft, konkrete Gründe, Rücktritt mit Erstattung — kein freies Ablehnungsrecht für Bestellungen');
+check(/Mit deiner Bestellung wird dein Design nicht öffentlich\. In die Galerie kommt es nur, wenn du es einreichst und ich es freigebe – ohne Anspruch darauf \( ?Teilnahmebedingungen ?\)\./.test(agbT)
+  && agbSeite.includes('<a href="/mitmachen#galerie">Teilnahmebedingungen</a>'), 'AGB § 5: Bestellen ≠ Veröffentlichen, kein Anspruch, Link auf /mitmachen § 7');
+check(agbT.includes('Mengenrabatte, Set-Preise und laufende Aktionen rechnet der Shop automatisch ein.'), 'AGB § 6: Set-Preise genannt');
+check(!/erst, wenn du bestellst/.test(versT) && versT.includes('Einzeln auf Bestellung gedruckt.') && versT.includes('Ich drucke jede Vase auf Bestellung – einzeln für dich, Schicht für Schicht.'),
+  'Versandseite: positiv („Einzeln auf Bestellung gedruckt“) statt „Gedruckt wird erst, wenn du bestellst“');
+const mitT = norm(text((await req('GET', '/mitmachen')).text));
+check(mitT.includes('Gravur in der Galerie: Eine Gravur wird mit dem Entwurf öffentlich gezeigt, und wer ihn bestellt, bekommt sie mit. Sie muss deshalb ein allgemeiner Text sein')
+  && mitT.includes('keine Namen, Datumsangaben oder Kontaktangaben, keine Werbung und keine Botschaften an bestimmte Personen'), '/mitmachen § 7: Gravur in der Galerie nur als allgemeiner Text');
+check(mitT.includes('und entscheide frei, welche Entwürfe ich in der Galerie zeige. Ich kann jeden Entwurf ablehnen – auch wenn er nicht gegen diese Bedingungen verstößt')
+  && mitT.includes('Einen Anspruch darauf, dass ein Entwurf veröffentlicht wird oder veröffentlicht bleibt, gibt es nicht.') && mitT.includes('Lehne ich einen Entwurf ab, nenne ich dir per E-Mail einen kurzen Grund.')
+  && mitT.includes('aus den Gründen, aus denen ich einen Entwurf ablehnen kann. Ich sage dir dann kurz, warum'), '/mitmachen § 7: freie Auswahl, kein Anspruch (auch nicht aufs Bleiben), kurzer Grund (Art. 17 DSA)');
+const empfSet = (prozent, prozentGalerie) => norm(text(renderLegalPage('mitmachen', { settings: { ...settingsJetzt, empfehlung: { ...settingsJetzt.empfehlung, aktiv: true, prozent, prozentGalerie } }, baseUrl: 'https://shop.example.test' })));
+const m10 = empfSet(10, 10), m8 = empfSet(8, 12.5);
+check(mitT.includes('Derzeit sind es 10 % – für Bestellungen deiner Galerie-Entwürfe ebenso wie für Bestellungen über deinen persönlichen Link oder Code. Einen eigenen Satz kann ich mit dir vereinbaren; er gilt dann für beides.')
+  && m10.includes('Derzeit sind es 10 % – für Bestellungen') && !/10 % für Bestellungen deiner Galerie-Entwürfe und 10 %/.test(m10), '/mitmachen § 4: gleicher Satz nur einmal genannt');
+check(m8.includes('Derzeit sind es 12,5 % für Bestellungen deiner Galerie-Entwürfe und 8 % für Bestellungen über deinen persönlichen Link oder Code. Einen eigenen Satz kann ich mit dir vereinbaren; er gilt dann für beides.'),
+  '/mitmachen § 4: verschiedene Sätze beide genannt', m8.match(/Derzeit sind es[^.]*\./)?.[0]);
 const dsT = norm(text((await req('GET', '/datenschutz')).text));
 check(dsT.includes('spätestens nach 90 Tagen') && dsT.includes('nach 48 Stunden') && dsT.includes('nach 14 Tagen') && /\/64/.test(dsT) && dsT.includes('Konto unter „Mein Konto“ jederzeit selbst löschen'), 'Datenschutz: 90 Tage Mail-Inhalte, abgebrochene Kasse, /64-Bremsen, Konto selbst löschen');
 
@@ -205,7 +226,12 @@ if (b.orderId) {
   check(o.beschaffenheitFassung === BESCHAFFENHEIT_FASSUNG && !!o.beschaffenheitBestaetigt, 'order.json: Zeitpunkt und Fassung der Vereinbarung', { f: o.beschaffenheitFassung });
   const re = norm(readFileSync(path.join(ORDERS, b.orderId, 'rechnung.html'), 'utf8'));
   check(re.includes('Offene Muster (Voronoi, Pos. 1) halten kein Wasser') && re.includes('Für frei gestaltete Formen (Pos. 2) sage ich keine Standfestigkeit zu') && re.includes(norm(HINWEIS.wasser)), 'Rechnung: Produkthinweise je Position', (re.match(/Produkthinweise:[^<]*/) || [])[0]);
+  check(re.includes('Danke für deine Bestellung! <span class="akzent">Ich drucke jedes Stück einzeln für dich</span> – Schicht für Schicht.') && !/erst, wenn du bestellst/.test(re), 'Rechnung: Dank positiv („Ich drucke jedes Stück einzeln für dich“)');
 }
+// Werbesatz positiv statt „Gedruckt wird erst, wenn du bestellst“ (Startseite, FAQ, Kasse, Fuß); AGB § 7 behält ihn als Begründung der Lieferzeit
+check(!/erst,? wenn du bestellst/i.test(idx + JSON.stringify(content)) && norm(idx).includes('Ich drucke deine Vase einzeln für dich, damit jedes Stück ein Unikat wird.')
+  && content.hinweise.checkout.startsWith('Jedes Stück drucke ich einzeln für dich, Schicht für Schicht.'), 'Startseite und content.json: positiv formuliert (Hero, Story, FAQ, Kasse, Fuß)');
+check(agbT.includes('Gedruckt wird erst, wenn du bestellst. Die Lieferzeit beträgt'), 'AGB § 7: Satz zur Lieferzeit unverändert');
 
 console.log('Wartungsmodus');
 r = await admin('POST', '/api/admin/settings', { wartung: { kennwort: 'pruef-kennwort-1', aktiv: true } });

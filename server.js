@@ -4238,7 +4238,7 @@ function invoiceHTML(order) {
   </table>
   <p class="steuer">${steuerNote}</p>
   <div class="zahlung">${payNote}</div>
-  <p class="dank">Danke für deine Bestellung! <span class="akzent">Gedruckt wird erst, wenn du bestellst</span> – jedes Stück entsteht individuell für dich.<br>Lieferzeit:&nbsp;${einheitNbsp(esc(bestellLieferzeitText(order, settings)))}. ${einheitNbsp(esc(fristBeginnKurz(order.payment)))}</p>
+  <p class="dank">Danke für deine Bestellung! <span class="akzent">Ich drucke jedes Stück einzeln für dich</span> – Schicht für Schicht.<br>Lieferzeit:&nbsp;${einheitNbsp(esc(bestellLieferzeitText(order, settings)))}. ${einheitNbsp(esc(fristBeginnKurz(order.payment)))}</p>
   <p class="klein">Produkthinweise: ${einheitNbsp(esc(produktHinweise(order.lines).join(' ')))}</p>`;
   return belegSeite({ title: `Rechnung ${order.invoiceNo} · ${BRAND}`, co, body, pdf: 'rechnung.pdf' });
 }

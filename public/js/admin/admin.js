@@ -1595,7 +1595,7 @@ function gaItemHTML(e) {
           ${e.status === 'frei' ? ` · <a href="${esc(e.teilenUrl)}" target="_blank" rel="noopener">Teilen-Seite</a>` : ''}</div>
         ${merkmale ? `<div class="ga-merkmale"><b>${merkmale}</b>${e.ownerUserId && e.bildAt && !e.bild ? ' <span class="muted">– das Bild stammt aus dem Browser der Einreicherin: bitte mit dem Design vergleichen (Design-Code öffnen)</span>' : ''}</div>` : ''}
         ${e.beschreibung ? `<div class="wr-msg">${esc(e.beschreibung)}</div>` : ''}
-        ${gravur ? `<div class="ga-gravur">✒️ Gravur (wird öffentlich gezeigt): <b>„${esc(gravur)}“</b></div>` : ''}
+        ${gravur ? `<div class="ga-gravur${e.status === 'wartet' ? ' pruefen' : ''}">✒️ Gravur (wird öffentlich gezeigt und mitbestellt): <b>„${esc(gravur)}“</b>${e.status === 'wartet' ? ' – vor der Freigabe prüfen: nur allgemeine Texte, keine Namen, Datumsangaben, Kontaktangaben, Werbung oder Botschaften an bestimmte Personen (/mitmachen § 7)' : ''}</div>` : ''}
         ${!e.bildUrl ? '<div class="ga-warn">⚠️ Noch kein Bild – vor der Freigabe unter „Bearbeiten“ eines wählen oder das Vorschaubild des Design-Codes übernehmen.</div>' : ''}
         ${gleich ? `<div class="ga-warn">⚠️ Gleicher Entwurf wie ${gleich} – ein Design steht nur einmal in der Galerie; ist es ein fremdes Design, ablehnen.</div>` : ''}
         ${gleicheForm ? `<div class="ga-warn">⚠️ Gleiche Form wie ${gleicheForm}, nur in anderer Farbe – ein bloß umgefärbter fremder oder formsam-Entwurf ist kein eigener Entwurf (ablehnen).</div>` : ''}
@@ -1641,7 +1641,8 @@ async function gaKlick(id, akt) {
   if (akt === 'zu') { GA_OFFEN = { id: '', was: '' }; return renderGalerieAdmin(); }
   if (akt === 'ablehnen' || akt === 'bearbeiten') { GA_OFFEN = { id, was: akt }; renderGalerieAdmin(); return $(`#${akt === 'ablehnen' ? 'ga-grund' : 'ga-t'}-${CSS.escape(id)}`)?.focus(); }
   if (akt === 'freigeben') { if (await gaAktion(id, 'freigeben')) toast(`„${e.titel}“ ist in der Galerie${e.ownerUserId && e.status === 'wartet' ? ' – Mail an die Einreicherin ist unterwegs' : ''}`, 'ok'); return; }
-  if (akt === 'verstecken') { if (await gaAktion(id, 'verstecken')) toast(`„${e.titel}“ ist versteckt`, 'ok'); return; }
+  // Ausblenden eines Kunden-Entwurfs: kurz begründen (/mitmachen § 7, Art. 17 DSA) — der Shop schickt dafür keine Mail
+  if (akt === 'verstecken') { if (await gaAktion(id, 'verstecken')) toast(`„${e.titel}“ ist versteckt${e.ownerUserId ? ' – sag der Einreicherin bitte kurz, warum (/mitmachen § 7)' : ''}`, 'ok'); return; }
   if (akt === 'hervorheben') { if (await gaAktion(id, 'bearbeiten', { hervorgehoben: !e.hervorgehoben })) toast(e.hervorgehoben ? 'Nicht mehr hervorgehoben' : 'Hervorgehoben – steht im Shop vorn', 'ok'); return; }
   if (akt === 'ablehnen-senden') {
     const grund = $(`#ga-grund-${CSS.escape(id)}`)?.value.trim() || '';
@@ -1656,7 +1657,7 @@ async function gaKlick(id, akt) {
     return;
   }
   if (akt === 'loeschen') {
-    if (!confirm(`„${e.titel}“ endgültig aus der Galerie löschen? Herzen gehen verloren, Bestellungen bleiben.${e.ownerUserId ? ' Die Einreicherin bekommt keine Mail.' : ''}`)) return;
+    if (!confirm(`„${e.titel}“ endgültig aus der Galerie löschen? Herzen gehen verloren, Bestellungen bleiben.${e.ownerUserId ? ' Die Einreicherin bekommt keine Mail – sag ihr bitte kurz, warum (/mitmachen § 7).' : ''}`)) return;
     if (await gaAktion(id, 'loeschen')) toast('Gelöscht', 'ok');
   }
 }

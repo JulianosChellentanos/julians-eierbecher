@@ -23,9 +23,13 @@ Du entwirfst die Form, Julian druckt sie mit Sorgfalt. Das Wort klingt, als gäb
 | **Sorgsam geformt. Auf dich zugeschnitten.** | Claim | unter/neben dem Logo, Seitentitel, Kopf jeder E-Mail, Social-Vorschau, Profil-Bio |
 | **Deine Idee. Deine Form.** | Shop-Headline | Startseite, direkt über dem Konfigurator |
 | **Du entwirfst, ich drucke.** | Haltung | Story/Über formsam, Paketbeileger, Instagram |
-| **Gedruckt wird erst, wenn du bestellst.** | Versprechen | neben der Lieferzeit, in der Bestellbestätigung, im Checkout |
+| **Einzeln für dich gedruckt.** | Versprechen | Startseite, neben der Lieferzeit, in der Bestellbestätigung, im Checkout, auf der Rechnung |
 
-Die Sätze werden wörtlich verwendet — nicht umformulieren, nicht mit Ausrufezeichen versehen.
+Die Sätze werden wörtlich verwendet — nicht umformulieren, nicht mit Ausrufezeichen versehen. Nur das Versprechen darf als ganzer Satz
+in eigenen Worten stehen, positiv und ohne Einschränkung: „Ich drucke deine Vase einzeln für dich, damit jedes Stück ein Unikat wird.“
+(Startseite), „Auf Bestellung gedruckt. Jede Vase einzeln für dich, nichts auf Vorrat.“ (Story), „Ich drucke deine Vase jetzt einzeln
+für dich.“ (Bestellbestätigung). Bis zum 01.12.2026 hieß es „Gedruckt wird erst, wenn du bestellst.“ — das las sich wie eine
+Einschränkung; nur die AGB (§ 7) behalten den Satz als Begründung der Lieferzeit.
 
 ## Tonalität
 
@@ -39,7 +43,7 @@ Julian spricht als **„ich“**, nie als „wir“. Ehrlich bis ins Kleingedruc
 | Imprägniert und in der Regel wasserdicht — eine Garantie gebe ich darauf nicht. | 100 % wasserdicht! |
 | Ich prüfe jede Datei vor dem Druck. | Wir garantieren höchste Qualität. |
 
-**Umweltaussagen** (UWG seit 27.09.2026, EU-Richtlinie 2024/825): nur konkret, wahr und belegbar — z. B. „Gedruckt wird erst, wenn du bestellst“,
+**Umweltaussagen** (UWG seit 27.09.2026, EU-Richtlinie 2024/825): nur konkret, wahr und belegbar — z. B. „Auf Bestellung gedruckt – nichts auf Vorrat“,
 „PLA aus Maisstärke oder Zuckerrohr“, „Gedruckt in Deutschland, verschickt an Adressen in Deutschland“. Nie allgemein: ~~nachhaltig~~,
 ~~umweltfreundlich~~, ~~klimafreundlich~~, ~~grün~~, ~~öko~~, ~~klimaneutral~~, ~~CO₂-sparend~~, ~~biologisch abbaubar~~, ~~kompostierbar~~,
 ~~plastikfrei~~, ~~ressourcenschonend~~ — auch nicht in Überschriften, Bildtexten oder Social Media. Vorbild: Story „Über formsam“ auf der Startseite.

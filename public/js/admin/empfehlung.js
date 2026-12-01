@@ -35,6 +35,9 @@ const EMPF_ART = { guthaben: 'Guthaben-Code', ueberweisung: 'Überweisung', payp
 const EMPF_AUS_STATUS = { offen: 'angefordert', ausgezahlt: 'ausgezahlt', abgelehnt: 'abgelehnt' };
 const EMPF_PROV_STATUS = { vorgemerkt: 'vorgemerkt', wartet: 'Haltefrist', auszahlbar: 'auszahlbar', entfaellt: 'entfällt' };
 const empfPct = (v) => `${(Number(v) || 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`;
+/** Standardsätze kurz: „10 % für beides“ bei gleichem Satz, sonst „10 % Link/Code, 15 % Galerie“ (wie Konto und /mitmachen) */
+const empfStandard = (e) => (Math.round((Number(e.prozent) || 0) * 100) === Math.round((Number(e.prozentGalerie) || 0) * 100)
+  ? `${empfPct(e.prozent)} für beides` : `${empfPct(e.prozent)} Link/Code, ${empfPct(e.prozentGalerie)} Galerie`);
 // Code lesbar wie lib/empfehlung.js codeLesbar: Zufallscode „7DY-6VTW“ (7 Zeichen aus dem Zufalls-Alphabet), eigene Codes wie „MIA10“ unverändert
 const empfCode = (c, eigen = false) => { const s = String(c || ''); return !eigen && /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{7}$/.test(s) ? `${s.slice(0, 3)}-${s.slice(3)}` : s; };
 /** Code in Normalform (Groß-/Kleinschreibung, Leerzeichen und Bindestriche zählen nicht) — nur für den Vergleich im Dialog */
@@ -168,7 +171,7 @@ function empfTeilnehmerHTML(liste, e) {
     const rabatt = t.partner ? `<small>Rabatt <b>${esc(empfPct(t.partner.rabatt))}</b>${t.partner.rabatt > 0 ? ` · ${t.partner.mitAktion ? 'mit Aktion kombinierbar' : 'nicht mit Aktion'}` : ' (nur Zuordnung)'}</small><br>` : '';
     const satz = t.geloescht ? '<span class="muted">—</span>'
       : !empfInhaber() ? `${rabatt}<small>Satz ${t.prozent === null || t.prozent === undefined ? 'Standard' : esc(empfPct(t.prozent))}</small>`
-      : `${rabatt}<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="number" min="0" max="50" step="0.5" style="width:76px" data-empf-satz="${id}" value="${t.prozent ?? ''}" placeholder="${esc(e.prozent)}" title="Eigener Satz für Link/Code und Galerie – leer = Standard (${esc(empfPct(e.prozent))} Link, ${esc(empfPct(e.prozentGalerie))} Galerie)" aria-label="Eigener Satz in Prozent"><button class="mini ghost" onclick="empfSatz('${id}')">OK</button></div>`;
+      : `${rabatt}<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="number" min="0" max="50" step="0.5" style="width:76px" data-empf-satz="${id}" value="${t.prozent ?? ''}" placeholder="${esc(e.prozent)}" title="Eigener Satz für Link/Code und Galerie – leer = Standard (${esc(empfStandard(e))})" aria-label="Eigener Satz in Prozent"><button class="mini ghost" onclick="empfSatz('${id}')">OK</button></div>`;
     const kannFrei = !t.geloescht && !t.gesperrt && !t.partner;
     const knoepfe = !empfInhaber() || t.geloescht ? [] : [
       t.partner && t.aktiv ? `<button class="mini" onclick="empfPartnerOeffnen('${id}')">Ändern …</button>` : '',
@@ -372,7 +375,7 @@ async function empfPartnerOeffnen(userId) {
   const pz = $('#dlg-pa-prozent');
   pz.value = t?.prozent ?? '';
   pz.placeholder = String(e.prozent ?? '');
-  $('#dlg-pa-prozent-hint').textContent = `Leer = Standard. Gilt für Link/Code und Galerie-Entwürfe (Standard ${empfPct(e.prozent)} Link/Code, ${empfPct(e.prozentGalerie)} Galerie).`;
+  $('#dlg-pa-prozent-hint').textContent = `Leer = Standard. Gilt für Link/Code und Galerie-Entwürfe (Standard ${empfStandard(e)}).`;
   $('#dlg-pa-rabatt').value = aendern ? String(t.partner.rabatt ?? 0) : '0';
   $('#dlg-pa-aktion').checked = aendern ? t.partner.mitAktion === true : false;
   $('#dlg-pa-mail').checked = !aendern;

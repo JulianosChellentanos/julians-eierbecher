@@ -230,6 +230,11 @@ function vorlagen() {
   check(/wird dir zugeordnet – am Preis ändert das für die Bestellenden nichts/.test(f0) && !/Rabatt auf den Preis/.test(f0) && !/\(nach dem Rabatt\)/.test(f0)
     && /sobald die Bestellung bezahlt und versendet ist/.test(f0) && !/Bevor ich dir etwas auszahlen kann/.test(f0), 'Rabatt 0: nur Zuordnung; Haltefrist 0: „sobald … bezahlt und versendet“; Zustimmung erledigt → kein Satz', f0.slice(0, 500));
   check(!/nicht zusammen mit einer laufenden Aktion/.test(nb(fs({ mitAktion: true }).text)) && /1 Tag nach dem Versand/.test(nb(fs({ halteTage: 1 }).text)), 'mit Aktion kombinierbar: kein Aktions-Satz; 1 Tag (Einzahl)');
+  // Gleicher Satz für Link und Galerie (Standard 10/10, eigener Satz gilt für beides): einmal genannt statt „10 % … und 10 % …“
+  const fgl = fs({ satzLink: 10, satzGalerie: 10 }), tgl = nb(fgl.text);
+  check(tgl.includes('Du bekommst 10 % vom Preis der Vasen – für jede Bestellung über deinen Link oder Code (nach dem Rabatt) ebenso wie für jede bestellte Vase deiner Galerie-Entwürfe, jeweils ohne Versand.')
+    && (tgl.match(/\b10 %/g) || []).length === 2 && fgl.html.includes('Du bekommst 10&nbsp;% vom Preis der Vasen – für jede Bestellung'),
+  'Freischaltung mit gleichem Satz: der Satz steht einmal (dazu nur der Rabatt „10 %“)', tgl.match(/Du bekommst[^\n]*/)?.[0]);
   const fg = fs({ geaendert: true, code: 'MIA20', codeAnzeige: 'MIA20', link: `${BASE}/?ref=MIA20` });
   // Anzeigename erst nach der Zustimmung (Prüfroute und Kasse nennen ihn vorher nicht); Code-Wechsel: der bisherige gilt nicht mehr
   check(/Sobald du zugestimmt hast, sehen Bestellende in Warenkorb und Kasse „Empfohlen von Mia <i>“ – bis dahin nur deinen Code\./.test(t1)

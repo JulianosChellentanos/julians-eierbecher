@@ -3,7 +3,7 @@
 // Konten), Moderation samt Mails, Herzen, Liste/Sortierung, öffentliche Felder, Teilen-Seite (og-Tags, Maskierung), line.galerie in der
 // Bestellung (nur unverändert und freigegeben), Zähler „bestellt“ (bezahlt, ohne Storno und Eigenbestellungen), eigenes Bild je Eintrag (nicht
 // über das Vorschaubild des Codes austauschbar), ein Design nur einmal, Herzen nur mit bestätigter Adresse, Zurückziehen, Konto löschen,
-// beschädigte Datei.
+// beschädigte Datei, Moderationskarte im Admin (Gravur vor der Freigabe prüfen).
 //   node tools/test-galerie.mjs   → Exit 0/1
 //
 // Teil 1 ohne Server: public/js/galerie-regel.js (Vergleich), lib/galerie.js (Texte, öffentliche Felder, Sortierung, Teilen-Seite),
@@ -117,6 +117,28 @@ console.log('\n— Mail-Vorlagen');
   const n = T.galerieEntscheidung({ eintrag: e, user: { name: '' }, ergebnis: 'abgelehnt', settings: SET, baseUrl: 'https://formsam.example' });
   check(n.subject === 'Zu deinem Entwurf für die formsam-Galerie' && n.text.startsWith('Hallo!') && n.text.includes('Grund: Bitte ohne <Markenname>') && n.html.includes('Bitte ohne &lt;Markenname&gt;'),
     'Ablehnung: Grund im Text, im HTML maskiert, ohne Namen „Hallo!“');
+}
+
+console.log('\n— Moderation (public/js/admin/admin.js gaItemHTML in einer VM): Gravur vor der Freigabe prüfen');
+{
+  const vm = await import('node:vm');
+  const aj = readFileSync(path.join(ROOT, 'public/js/admin/admin.js'), 'utf8');
+  const quelle = aj.slice(aj.indexOf('function gaItemHTML(e) {'), aj.indexOf('\nfunction renderGalerieAdmin() {'));
+  const zeile = (name) => aj.match(new RegExp(`^const ${name} = .*$`, 'm'))?.[0] || '';
+  const ctx = { esc: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+    GA_OFFEN: { id: '', was: '' }, PRESETS: {}, PATTERNS: {}, colors: [], fmtDT: () => '01.12.26', gaBildOptionen: () => '' };
+  vm.runInNewContext(`${zeile('GA_STATUS')}\n${zeile('gaCode')}\n${quelle}\nthis.gaItemHTML = gaItemHTML;`, ctx);
+  const karte = (o) => ctx.gaItemHTML({ id: 'ABCDEFGH', code: 'K7P3QX', titel: 'Wiese', alias: 'Anna', ownerUserId: 'u1', konto: { name: 'Anna', email: 'anna@example.invalid', bestaetigt: true },
+    status: 'wartet', bildUrl: '/x.jpg', config: { text: 'Für Oma <Erika>' }, ...o });
+  const w = karte({}), f = karte({ status: 'frei', teilenUrl: '/e/ABCDEFGH' }), ohne = karte({ config: {} });
+  check(/<div class="ga-gravur pruefen">✒️ Gravur \(wird öffentlich gezeigt und mitbestellt\): <b>„Für Oma &lt;Erika&gt;“<\/b> – vor der Freigabe prüfen: nur allgemeine Texte, keine Namen/.test(w),
+    'wartend: Gravur hervorgehoben mit „vor der Freigabe prüfen“ (maskiert)', w.match(/<div class="ga-gravur[\s\S]*?<\/div>/)?.[0]);
+  check(/<div class="ga-gravur">✒️ Gravur/.test(f) && !/vor der Freigabe prüfen/.test(f) && !/ga-gravur/.test(ohne), 'freigegeben: Gravur ohne Prüf-Hinweis; ohne Gravur keine Zeile');
+  check(/\.ga-gravur\.pruefen \{/.test(readFileSync(path.join(ROOT, 'public/admin.html'), 'utf8')) && /sag der Einreicherin bitte kurz, warum \(\/mitmachen § 7\)/.test(aj),
+    'admin.html: Stil für die Prüf-Zeile; Verstecken erinnert an die kurze Begründung');
+  const ix = readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+  check(ix.includes('Bitte nur allgemeine Texte – keine Namen, Datumsangaben, Kontaktangaben, Werbung oder Botschaften an bestimmte Personen; entferne sie sonst vorher im Konfigurator.')
+    && ix.includes('Ich sehe mir jeden Entwurf an und entscheide, ob er erscheint.'), 'Einreichen-Dialog: Gravur-Regel wie /mitmachen § 7, „entscheide, ob er erscheint“');
 }
 
 // ---------------------------------------------------------------------------

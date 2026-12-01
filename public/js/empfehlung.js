@@ -44,6 +44,18 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const euro = (v) => (Number(v) || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 const prozent = (v) => `${(Number(v) || 0).toLocaleString('de-DE', { maximumFractionDigits: 2 })} %`;
+/** Satz fett für die Texte unten */
+const pzB = (v) => `<b>${esc(prozent(v))}</b>`;
+/** Gleicher Satz für Link/Code und Galerie (auf Hundertstel)? Dann nennen Konto und Startseite ihn nur einmal statt „10 % … 10 % …“
+ *  (wie lib/empfehlung.js gleicherSatz — ein eigener Satz gilt immer für beides) */
+const gleicherSatz = (a, b) => Math.round((Number(a) || 0) * 100) === Math.round((Number(b) || 0) * 100);
+/** „Du bekommst … vom Preis der Vasen …“ mit persönlichem Link — derselbe Wortlaut wie die Mail (lib/empfehlung.js provisionSatz) */
+function provisionSatz({ link, galerie, nachRabatt = false }) {
+  const r = nachRabatt ? ' (nach dem Rabatt)' : '';
+  return gleicherSatz(link, galerie)
+    ? `Du bekommst ${pzB(link)} vom Preis der Vasen – für jede Bestellung über deinen Link oder Code${r} ebenso wie für jede bestellte Vase deiner Galerie-Entwürfe, jeweils ohne Versand.`
+    : `Du bekommst ${pzB(link)} vom Preis der Vasen jeder Bestellung über deinen Link oder Code${r} und ${pzB(galerie)} für jede bestellte Vase deiner Galerie-Entwürfe – jeweils ohne Versand.`;
+}
 const datum = (iso) => (iso ? new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 /** Code lesbar wie lib/empfehlung.js codeLesbar: Zufallscode „7DY-6VTW“, alles andere (eigene Codes wie „MIA10“) unverändert */
 const codeLesbar = (c) => { const s = String(c || ''); return ZUFALL_RE.test(s) ? `${s.slice(0, 3)}-${s.slice(3)}` : s; };
@@ -446,8 +458,11 @@ function kontoZeigen() {
   const kopf = `<summary>🤝 Empfehlen &amp; verdienen${bestaetigen ? ' <span class="empf-sum">· bitte bestätigen</span>' : s && s.verfuegbar > 0 ? ` <span class="empf-sum">· ${euro(s.verfuegbar)} auszahlbar</span>` : ''}</summary>`;
   let inhalt;
   if (!t) {
-    inhalt = `<p class="tiny left">Mit formsam Geld verdienen: Bestellt jemand deine Entwürfe aus der Galerie, bekommst du <b>${esc(prozent(pr.prozentGalerie))}</b> vom Preis dieser Vasen (ohne Versand) – als Guthaben für den Shop oder per Überweisung/PayPal.
-      ${pr.linkFuerAlle ? `Für alles andere, was über deinen persönlichen Link bestellt wird – auch über den Teilen-Link deiner Entwürfe –, bekommst du <b>${esc(prozent(pr.prozent))}</b>.` : PARTNER_SATZ}</p>
+    // Mit „Link für alle“ und gleichen Sätzen: der Satz einmal für Entwürfe und Link
+    inhalt = `<p class="tiny left">${pr.linkFuerAlle && gleicherSatz(pr.prozent, pr.prozentGalerie)
+      ? `Mit formsam Geld verdienen: Du bekommst ${pzB(pr.prozentGalerie)} vom Preis der Vasen (ohne Versand), wenn jemand deine Entwürfe aus der Galerie bestellt – und ebenso für alles andere, was über deinen persönlichen Link oder den Teilen-Link deiner Entwürfe bestellt wird. Ausgezahlt wird als Guthaben für den Shop oder per Überweisung/PayPal.`
+      : `Mit formsam Geld verdienen: Bestellt jemand deine Entwürfe aus der Galerie, bekommst du ${pzB(pr.prozentGalerie)} vom Preis dieser Vasen (ohne Versand) – als Guthaben für den Shop oder per Überweisung/PayPal.
+      ${pr.linkFuerAlle ? `Für alles andere, was über deinen persönlichen Link bestellt wird – auch über den Teilen-Link deiner Entwürfe –, bekommst du ${pzB(pr.prozent)}.` : PARTNER_SATZ}`}</p>
       <p class="tiny left">Für die Bestellenden ändert sich am Preis nichts. Alle Regeln stehen in den ${bedingungenLink(pr)}.</p>${startHTML(r)}`;
   } else if (t.gesperrt) {
     inhalt = `<p class="tiny left">⚠️ Deine Teilnahme ist gesperrt – eine Auszahlung kannst du gerade nicht selbst anfordern. Schreib mir bitte: Provisionen, die nicht auf dem Verstoß beruhen, zahle ich dir nach Klärung aus.</p>${zahlenHTML(s)}${auszahlungenHTML(r.auszahlungen)}`;
@@ -477,7 +492,7 @@ function kontoZeigen() {
       <div class="coupon-row empf-link"><input type="text" id="empf-link" readonly value="${esc(t.link)}" aria-label="Dein Empfehlungslink"><button type="button" class="btn btn-ghost" id="empf-copy">Kopieren</button><button type="button" class="btn btn-ghost" id="empf-share">Teilen</button></div>
       ${codeZeile}
       <p class="tiny left">${rabattText}</p>
-      <p class="tiny left">Du bekommst <b>${esc(prozent(t.satz))}</b> vom Preis der Vasen jeder Bestellung über deinen Link oder Code${rabatt > 0 ? ' (nach dem Rabatt)' : ''} und <b>${esc(prozent(t.satzGalerie))}</b> für jede bestellte Vase deiner Galerie-Entwürfe – jeweils ohne Versand. Reichst du Entwürfe in der Galerie ein, tragen auch ihr Teilen-Link und deine Seite unter „Meine Entwürfe“ deinen Code. Weil du für Empfehlungen Geld bekommst, ist das Werbung: Kennzeichne Beiträge bitte deutlich, zum Beispiel mit „Anzeige“ – mehr in den ${bedingungenLink(pr)}.</p>
+      <p class="tiny left">${provisionSatz({ link: t.satz, galerie: t.satzGalerie, nachRabatt: rabatt > 0 })} Reichst du Entwürfe in der Galerie ein, tragen auch ihr Teilen-Link und deine Seite unter „Meine Entwürfe“ deinen Code. Weil du für Empfehlungen Geld bekommst, ist das Werbung: Kennzeichne Beiträge bitte deutlich, zum Beispiel mit „Anzeige“ – mehr in den ${bedingungenLink(pr)}.</p>
       ${zahlenHTML(s, { link: true })}${auszahlungHTML(r)}${auszahlungenHTML(r.auszahlungen)}
       ${endeHTML(`Dein Link und dein Code gelten dann sofort nicht mehr${p ? ' – auch die Freischaltung endet' : ''}.`)}`;
   }
@@ -587,13 +602,15 @@ function geldAbschnitt() {
   const s = programmAn() ? getPricing()?.empfehlungSaetze : null;
   const ok = !!s && Number.isFinite(Number(s.galerie)) && Number.isFinite(Number(s.link));
   if (ok && s.linkFuerAlle === true) {
-    $('#geld-saetze').innerHTML = `<b>${esc(prozent(s.galerie))}</b> auf deine Entwürfe, <b>${esc(prozent(s.link))}</b> auf alles andere über deinen Link – vom Preis der Vasen, ohne Versand.`;
+    $('#geld-saetze').innerHTML = gleicherSatz(s.galerie, s.link)
+      ? `${pzB(s.galerie)} Provision – auf deine Entwürfe und auf alles, was über deinen Link bestellt wird. Vom Preis der Vasen, ohne Versand.`
+      : `${pzB(s.galerie)} auf deine Entwürfe, ${pzB(s.link)} auf alles andere, was über deinen Link bestellt wird – vom Preis der Vasen, ohne Versand.`;
     const steps = $('#geld-steps');
     if (steps) steps.innerHTML = GELD_LINK_SCHRITTE.map(([h, p], i) => `<div class="step"><div class="step-num">${i + 1}</div><h3>${h}</h3><p>${p}</p></div>`).join('');
     const satz = $('#geld-fuss-satz');
     if (satz) satz.textContent = 'Teilst du deinen Link oder deine Entwürfe in sozialen Netzwerken, kennzeichne den Beitrag bitte als Werbung (z. B. „Anzeige“).';
   } else if (ok) {
-    $('#geld-saetze').innerHTML = `<b>${esc(prozent(s.galerie))}</b> vom Preis jeder bestellten Vase deiner Entwürfe – ohne Versand. Persönliche Empfehlungslinks vergebe ich an ausgewählte Partnerinnen und Partner.`;
+    $('#geld-saetze').innerHTML = `${pzB(s.galerie)} vom Preis jeder bestellten Vase deiner Entwürfe – ohne Versand. Persönliche Empfehlungslinks vergebe ich an ausgewählte Partnerinnen und Partner.`;
   }
   sek.hidden = !ok;
 }

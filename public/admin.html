@@ -207,6 +207,7 @@
   .ga-item > .ga-ohne-bild { width: 96px; height: 96px; border-radius: 10px; border: 1.5px dashed var(--red); background: #fdf3f3; color: var(--red); display: grid; place-items: center; text-align: center; font-size: .72rem; font-weight: 600; line-height: 1.25; padding: 6px; }
   .ga-warn { margin-top: 6px; font-size: .82rem; color: var(--red); }
   .ga-gravur { margin-top: 6px; font-size: .82rem; }
+  .ga-gravur.pruefen { background: #fbe9e0; border: 1px solid #e9b9a3; border-radius: 8px; padding: 6px 9px; }
   .ga-merkmale { margin-top: 4px; font-size: .82rem; }
   @media (max-width: 640px) { .ga-item { grid-template-columns: 64px minmax(0, 1fr); } .ga-item > img, .ga-item > .ga-ohne-bild { width: 64px; height: 64px; } }
   .wr-alert { background: #fbe9e0; border: 1px solid #e9b9a3; border-left: 6px solid var(--accent); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; font-size: .86rem; }
@@ -633,7 +634,7 @@
 
       <!-- 🌟 Galerie-Entwürfe („Entwürfe zum Nachbestellen“ im Shop, js/admin/admin.js Abschnitt „Galerie-Entwürfe“) -->
       <section id="pane-galerie" class="pane" hidden>
-        <div class="pane-head"><div><h1>Galerie-Entwürfe</h1><p>„Entwürfe zum Nachbestellen“ auf der Startseite. Entwürfe aus Kundenkonten erscheinen erst nach deiner Freigabe; Freigabe und Ablehnung (mit Grund) gehen als kurze Mail an die Konto-Adresse. Im Shop stehen hervorgehobene vorn (untereinander nach „Reihenfolge“, kleine Zahl zuerst), danach nach Herzen bzw. „Neu“.</p></div><button class="ghost" onclick="loadGalerieAdmin()">↻ Neu laden</button></div>
+        <div class="pane-head"><div><h1>Galerie-Entwürfe</h1><p>„Entwürfe zum Nachbestellen“ auf der Startseite. Entwürfe aus Kundenkonten erscheinen erst nach deiner Freigabe – du entscheidest frei, welche du zeigst (/mitmachen § 7); Freigabe und Ablehnung (mit Grund) gehen als kurze Mail an die Konto-Adresse. Im Shop stehen hervorgehobene vorn (untereinander nach „Reihenfolge“, kleine Zahl zuerst), danach nach Herzen bzw. „Neu“.</p></div><button class="ghost" onclick="loadGalerieAdmin()">↻ Neu laden</button></div>
         <div class="card">
           <div class="chips" id="ga-filter"></div>
           <div id="ga-list" style="margin-top:12px"><p class="empty">Lade …</p></div>

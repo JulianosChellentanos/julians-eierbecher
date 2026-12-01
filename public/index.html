@@ -196,7 +196,7 @@
       <div class="ss-hero-text">
         <p class="ss-eyebrow">3D-gedruckt in Deutschland</p>
         <h1 class="ss-h1" id="ss-hero-titel">Deine Idee.<br>Deine Form.</h1>
-        <p class="ss-hero-sub">Wähle Form, Oberfläche und Farbe. Ich drucke deine Vase einzeln für dich – erst, wenn du bestellst.</p>
+        <p class="ss-hero-sub">Wähle Form, Oberfläche und Farbe. Ich drucke deine Vase einzeln für dich, damit jedes Stück ein&nbsp;Unikat&nbsp;wird.</p>
         <div class="ss-knopfreihe">
           <a class="ss-btn ss-btn-primaer" href="#gestalten">Jetzt gestalten</a>
           <a class="ss-btn ss-btn-umriss" href="#ss-designs">Beliebte Designs</a>
@@ -472,7 +472,7 @@
           <button class="btn btn-ghost" id="btn-download" title="STL-Datei herunterladen – druckfertig in mm, slicebar in Bambu Studio, PrusaSlicer &amp; Co.">⬇ STL</button>
         </div>
         <!-- Druckdatei-Download abschaltbar (Admin → System): app.js applyDownloadSchalter tauscht den Satz und blendet die Knöpfe aus -->
-        <div class="tiny"><span class="stl-an">Druckfertige STL in Millimetern – direkt slicebar in Bambu Studio, PrusaSlicer &amp; Co.</span><span class="stl-aus" hidden>Gedruckt wird erst, wenn du bestellst – einzeln, Schicht für Schicht, nur für dich.</span><br>
+        <div class="tiny"><span class="stl-an">Druckfertige STL in Millimetern – direkt slicebar in Bambu Studio, PrusaSlicer &amp; Co.</span><span class="stl-aus" hidden>Einzeln für dich gedruckt – Schicht für Schicht, genau nach deinem Design.</span><br>
           <button class="linkbtn" data-open-code="show">🔖 Design-Code anzeigen</button> · <button class="linkbtn" data-open-code="enter">Code eingeben</button><span class="angebot-kurz"> · <button class="linkbtn" data-anfrage="angebot" title="Sonderwunsch? Andere Größe, Stückzahl, Farbe oder eigene Form – frag mich nach einem individuellen Angebot.">💬 Sonderwunsch?<span class="ak-lang"> Individuelles Angebot</span></button></span></div>
         <!-- Hinweis auf individuelle Angebote: am Desktop als kurzer Link in der Zeile darüber, nur so lang, wie er dort noch Platz hat
              (app.js initAngebotKurz: ganz, „💬 Sonderwunsch?“ oder ausgeblendet — die Zeile bekommt nie eine Zeile mehr, Preis und Kaufknopf
@@ -567,7 +567,7 @@
           <h2 class="ss-h2" id="ss-story-titel">Schicht für Schicht, nur für dich.</h2>
           <p class="ss-text">Angefangen hat alles mit Eierbechern aus dem <span class="nw">3D-Drucker</span>. Daraus wurde formsam: Du bestimmst Form, Oberfläche, Farbe und Gravur, und gedruckt wird genau dieses Design – eine feine Linie auf die nächste, Schicht für Schicht.</p>
           <ul class="ss-b-fakten">
-            <li><b>Gedruckt wird erst, wenn du bestellst.</b> Jede Vase einzeln, nichts auf Vorrat.</li>
+            <li><b>Auf Bestellung gedruckt.</b> Jede Vase einzeln für dich, nichts auf Vorrat.</li>
             <li><b>PLA aus Maisstärke oder Zuckerrohr.</b> Der Grundstoff deiner Vase stammt aus Pflanzen, nicht aus Erdöl.</li>
             <li><b>Gedruckt in Deutschland.</b> Verschickt an Adressen in <span data-liefergebiet>Deutschland</span>.</li>
           </ul>
@@ -677,7 +677,7 @@
       <p>Angefangen hat alles mit Eierbechern aus dem <span class="nw">3D-Drucker</span>. Daraus wurde die Idee, Vasen anzubieten, die du selbst gestaltest: Du bestimmst Silhouette, Oberfläche, Farbe und Gravur, und ich drucke genau dieses Design für dich – eine hauchdünne Linie auf die nächste, Schicht für Schicht.</p>
       <!-- Umweltaspekte nur konkret und belegbar (UWG seit 27.09.2026, EU-Richtlinie 2024/825): keine allgemeinen Aussagen wie „nachhaltig“, „umweltfreundlich“, „klimaneutral“ -->
       <ul class="story-facts">
-        <li><b>Gedruckt wird erst, wenn du bestellst.</b> Jede Vase einzeln, nichts auf Vorrat: keine Überproduktion, keine Restposten.</li>
+        <li><b>Auf Bestellung gedruckt.</b> Jede Vase entsteht einzeln für dich, nichts auf Vorrat: keine Überproduktion, keine Restposten.</li>
         <li><b>PLA aus Maisstärke oder Zuckerrohr.</b> Der Grundstoff deiner Vase stammt aus Pflanzen, nicht aus Erdöl.</li>
         <li><b>Kurze Wege.</b> Gedruckt in Deutschland, verschickt an Adressen in <span data-liefergebiet>Deutschland</span> – direkt von mir zu dir.</li>
       </ul>
@@ -1021,14 +1021,15 @@
   <form id="ew-ein-form" class="co-wrap anf-wrap" novalidate>
     <div class="cart-head co-head"><h2 id="ew-ein-titel">🖼️ In der Galerie zeigen</h2><button type="button" class="btn btn-ghost" id="ew-ein-close" aria-label="Schließen">✕</button></div>
     <div class="ew-ein-kopf"><img id="ew-ein-bild" alt="Vorschau deines aktuellen Designs" width="88" height="88" hidden>
-      <p class="dc-lead">Zeig dein aktuelles Design bei den „Entwürfen zum Nachbestellen“: Andere können ihm ein Herz geben und es direkt bestellen. Ich sehe mir jeden Entwurf an, bevor er erscheint.</p></div>
+      <p class="dc-lead">Zeig dein aktuelles Design bei den „Entwürfen zum Nachbestellen“: Andere können ihm ein Herz geben und es direkt bestellen. Ich sehe mir jeden Entwurf an und entscheide, ob er erscheint.</p></div>
     <div class="co-grid">
       <label class="wide">Titel <input type="text" id="ew-ein-t" required minlength="2" maxlength="60" placeholder="z. B. Sommerwiese" autocomplete="off" enterkeyhint="next"></label>
       <label class="wide">Beschreibung (optional) <textarea id="ew-ein-b" maxlength="200" rows="2" placeholder="Was macht deine Vase besonders?"></textarea></label>
       <label class="wide">Anzeigename <input type="text" id="ew-ein-a" required minlength="2" maxlength="30" autocomplete="nickname" enterkeyhint="done"></label>
     </div>
-    <!-- Gravur des Entwurfs (js/galerie.js): wird mit ihm öffentlich — deshalb hier sichtbar und im Häkchen genannt -->
-    <p class="note-box ew-ein-gravur" id="ew-ein-gravur" hidden>✒️ Deine Gravur <b id="ew-ein-gravur-text"></b> ist Teil des Entwurfs und wird in der Galerie öffentlich gezeigt. Bitte keine Namen, Daten oder anderen persönlichen Angaben – entferne sie sonst vorher im Konfigurator.</p>
+    <!-- Gravur des Entwurfs (js/galerie.js): wird mit ihm öffentlich und mitbestellt — deshalb hier sichtbar und im Häkchen genannt;
+         Regel wie /mitmachen § 7 „Gravur in der Galerie“ (nur allgemeine Texte) -->
+    <p class="note-box ew-ein-gravur" id="ew-ein-gravur" hidden>✒️ Deine Gravur <b id="ew-ein-gravur-text"></b> ist Teil des Entwurfs: Sie wird in der Galerie öffentlich gezeigt, und wer ihn bestellt, bekommt sie mit. Bitte nur allgemeine Texte – keine Namen, Datumsangaben, Kontaktangaben, Werbung oder Botschaften an bestimmte Personen; entferne sie sonst vorher im Konfigurator.</p>
     <!-- Wortlaut = lib/galerie.js EINWILLIGUNG_TEXT (Fassung EINWILLIGUNG_FASSUNG wird mit dem Eintrag gespeichert) -->
     <label class="co-check"><input type="checkbox" id="ew-ein-ok"><span>Ich habe die <a href="/mitmachen" target="_blank" rel="noopener">Teilnahmebedingungen</a> gelesen und bin einverstanden, dass formsam diesen Entwurf mit Titel, Anzeigenamen und allen Merkmalen – auch einer Gravur – öffentlich zeigt und auf Bestellung druckt. Es ist mein eigener Entwurf.</span></label>
     <p class="co-legal">Provisionen für Bestellungen über deinen Entwurf laufen über „Empfehlen &amp; verdienen“ in deinem Konto. Zurückziehen kannst du ihn dort jederzeit.</p>

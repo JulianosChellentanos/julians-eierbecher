@@ -87,6 +87,12 @@ check(/if \(!empfInhaber\(\)\) return '<div class="card"><h2>🤝 Person freisch
 check(/data-copy="\$\{esc\(p\.link\)\}">Link kopieren/.test(ae) && /Code kopieren/.test(ae) && /ist unterwegs\./.test(ae) && /gib Link und Code selbst weiter/.test(ae), 'Ergebnis: Link/Code kopieren, Mailstatus');
 check(/Gilt für Link\/Code und Galerie-Entwürfe/.test(ae) && /selbst beendet – frag sie bitte vorher/.test(ae) && /\/mitmachen § 10/.test(ae), 'Hinweise: ein Satz für beides, Wiederaufnahme, § 10 beim Bestand');
 check(/em\.quelle === 'code'/.test(ae) && /Über Link oder Teilen-Link/.test(ae), 'Drawer: Herkunft Code bzw. Link');
+{ // Standardsatz im Hinweis von Dialog und Tabelle: bei gleichem Satz einmal („10 % für beides“)
+  const q = ae.slice(ae.indexOf('const empfPct = '), ae.indexOf('Galerie`);', ae.indexOf('const empfStandard = ')) + 'Galerie`);'.length);
+  const std = vm.runInNewContext(`${q}\nempfStandard`);
+  check(std({ prozent: 10, prozentGalerie: 10 }) === '10 % für beides' && std({ prozent: 12.5, prozentGalerie: 15 }) === '12,5 % Link/Code, 15 % Galerie'
+    && /Standard \$\{empfStandard\(e\)\}/.test(ae) && /leer = Standard \(\$\{esc\(empfStandard\(e\)\)\}\)/.test(ae), 'Admin: Standardsatz „10 % für beides“, verschieden beide', [std({ prozent: 10, prozentGalerie: 10 }), std({ prozent: 12.5, prozentGalerie: 15 })]);
+}
 const iFrei = aj.indexOf("closest?.('[data-empf-frei]')"), iMail = aj.indexOf("const em = e.target.closest?.('[data-email]')");
 check(iFrei > 0 && iMail > 0 && iFrei < iMail, 'admin.js: data-empf-frei vor dem Zeilenklick [data-email]');
 check(/o\.empfehlung\?\.code, o\.empfehlung\?\.code && /.test(aj) && /function kundeEmpfHTML\(c\)/.test(aj) && /if \(!istInhaber\(\) \|\| typeof empfPartnerOeffnen !== 'function'/.test(aj),
@@ -247,6 +253,46 @@ elemente['#acc-empfehlung'].innerHTML = '';
 kh = await kontoZeigenMit(kontoStand({ aktiv: false, linkOk: false, code: null, codeAnzeige: null, link: null, partner: null, beendetAt: heute }, { wartet: 2.4 }));
 check(/id="empf-zustimmung"/.test(kh) && /bitte bestätigen/.test(kh) && !/Bis dahin sehen Bestellende/.test(kh) && /sobald du oben den Teilnahmebedingungen zugestimmt hast/.test(kh),
   'beendet mit offener Provision: Kasten bleibt (Auszahlung braucht die Zustimmung)', kh.slice(0, 600));
+
+console.log('\n— empfehlung.js: Provisionssatz nur einmal, wenn Link- und Galerie-Satz gleich sind (Konto, Startseite)');
+const pz = (n) => `${n} %`;
+elemente['#acc-empfehlung'].innerHTML = '';
+kh = await kontoZeigenMit(kontoStand({}));
+check(kh.includes(`Du bekommst <b>${pz(10)}</b> vom Preis der Vasen – für jede Bestellung über deinen Link oder Code (nach dem Rabatt) ebenso wie für jede bestellte Vase deiner Galerie-Entwürfe, jeweils ohne Versand.`)
+  && !kh.includes(`und <b>${pz(10)}</b> für jede bestellte Vase`), 'Konto mit Link, Satz 10/10: einmal genannt', kh.match(/Du bekommst[^.]*\./)?.[0]);
+elemente['#acc-empfehlung'].innerHTML = '';
+kh = await kontoZeigenMit(kontoStand({ satz: 12.5, satzGalerie: 15, partner: { seit: heute, rabatt: 0, mitAktion: false } }));
+check(kh.includes(`Du bekommst <b>${pz('12,5')}</b> vom Preis der Vasen jeder Bestellung über deinen Link oder Code und <b>${pz(15)}</b> für jede bestellte Vase deiner Galerie-Entwürfe – jeweils ohne Versand.`),
+  'Konto mit Link, verschiedene Sätze (12,5/15, ohne Rabatt): beide genannt', kh.match(/Du bekommst[^.]*\./)?.[0]);
+const nichtDabei = (prozent, prozentGalerie, linkFuerAlle) => { const r = kontoStand({}); return { ...r, teilnahme: null, programm: { ...r.programm, prozent, prozentGalerie, linkFuerAlle } }; };
+elemente['#acc-empfehlung'].innerHTML = '';
+kh = await kontoZeigenMit(nichtDabei(10, 10, true));
+check(kh.includes(`Du bekommst <b>${pz(10)}</b> vom Preis der Vasen (ohne Versand), wenn jemand deine Entwürfe aus der Galerie bestellt – und ebenso für alles andere, was über deinen persönlichen Link oder den Teilen-Link deiner Entwürfe bestellt wird.`)
+  && (kh.match(/<b>10 %<\/b>/g) || []).length === 1, 'Konto, nicht dabei, „Link für alle“, 10/10: ein Satz für Entwürfe und Link', kh.slice(0, 700));
+elemente['#acc-empfehlung'].innerHTML = '';
+kh = await kontoZeigenMit(nichtDabei(8, 10, true));
+check(/bekommst du <b>10 %<\/b> vom Preis dieser Vasen/.test(kh) && /deiner Entwürfe –, bekommst du <b>8 %<\/b>\./.test(kh), 'Konto, nicht dabei, „Link für alle“, 8/10: beide Sätze', kh.slice(0, 700));
+elemente['#acc-empfehlung'].innerHTML = '';
+kh = await kontoZeigenMit(nichtDabei(10, 10, false));
+check(/bekommst du <b>10 %<\/b> vom Preis dieser Vasen/.test(kh) && /Persönliche Empfehlungslinks und -codes vergebe ich an ausgewählte Partnerinnen und Partner\./.test(kh), 'Konto, nicht dabei, ohne „Link für alle“: nur der Galerie-Satz', kh.slice(0, 500));
+// Startseite (geldAbschnitt) in einer VM — Hilfen als einzeilige Konstanten aus empfehlung.js, $ und getPricing als Attrappen
+const einzeiler = (name) => ej.match(new RegExp(`^const ${name} = .*$`, 'm'))?.[0] || '';
+const geldQuelle = ej.slice(ej.indexOf('const GELD_LINK_SCHRITTE'), ej.indexOf("document.addEventListener('click', (e) => {\n  const a = e.target.closest?.('[data-geld-konto]')"));
+const geld3 = (saetze) => {
+  const els = { '#geld-verdienen': { hidden: true }, '#geld-saetze': { innerHTML: '' }, '#geld-steps': { innerHTML: '' }, '#geld-fuss-satz': { textContent: '' } };
+  vm.runInNewContext(`${['esc', 'prozent', 'pzB', 'gleicherSatz'].map(einzeiler).join('\n')}\nconst programmAn = () => getPricing()?.empfehlung === true;\n${geldQuelle}\ngeldAbschnitt();`,
+    { $: (s) => els[s] || null, getPricing: () => ({ empfehlung: true, empfehlungSaetze: saetze }) });
+  return els;
+};
+let gs = geld3({ galerie: 10, link: 10, linkFuerAlle: true });
+check(gs['#geld-saetze'].innerHTML === `<b>${pz(10)}</b> Provision – auf deine Entwürfe und auf alles, was über deinen Link bestellt wird. Vom Preis der Vasen, ohne Versand.` && gs['#geld-verdienen'].hidden === false,
+  'Startseite, „Link für alle“, 10/10: „10 % Provision – auf deine Entwürfe und auf alles, was über deinen Link bestellt wird“', gs['#geld-saetze'].innerHTML);
+gs = geld3({ galerie: 15, link: 10, linkFuerAlle: true });
+check(gs['#geld-saetze'].innerHTML === `<b>${pz(15)}</b> auf deine Entwürfe, <b>${pz(10)}</b> auf alles andere, was über deinen Link bestellt wird – vom Preis der Vasen, ohne Versand.`,
+  'Startseite, „Link für alle“, 15/10: beide Sätze', gs['#geld-saetze'].innerHTML);
+gs = geld3({ galerie: 10, link: 10, linkFuerAlle: false });
+check(gs['#geld-saetze'].innerHTML.startsWith(`<b>${pz(10)}</b> vom Preis jeder bestellten Vase deiner Entwürfe – ohne Versand.`) && gs['#geld-steps'].innerHTML === '',
+  'Startseite ohne „Link für alle“: nur der Galerie-Satz, Schritte aus index.html', gs['#geld-saetze'].innerHTML);
 angemeldet = null;
 elemente['#acc-empfehlung'].innerHTML = '';
 globalThis.fetch = fetchEcht;
