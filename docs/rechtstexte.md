@@ -271,9 +271,10 @@ Stand: 01.12.2026 · Code: `lib/legal.js`, `lib/produkthinweise.js` · Seiten: `
     - **Prüfsumme gelöschter Codes:** HMAC-SHA-256 mit einem zufälligen Schlüssel in `data/empfehlung-codes-alt.json`, ohne Namen und
       Konto; Datenschutz `#empfehlung`/Speicherdauer nennen sie mit lit. f („solange der Shop Empfehlungscodes vergibt“). Kurze Codes
       sind damit pseudonym, nicht anonym – wer Datei und Schlüssel hat, kann einen geratenen Code prüfen.
-    - **Bremse gegen Code-Raten:** 60 ungültige Codes je IP/Stunde (dazu je IPv6-/48 und insgesamt). Hinter einem Mobilfunk-NAT teilen
-      sich viele Handys eine IP – gültige Codes zählen nie, Gutscheine wirken weiter; bei Beschwerden Grenze in `server.js`
-      (`EMPF_FEHL_IP_MAX`) anheben.
+    - **Bremse gegen Code-Raten:** 60 ungültige Codes je IP/Stunde (dazu je IPv6-/48 und insgesamt), für Partner-Codes und Gutscheine,
+      auch bei ausgeschaltetem Programm. Hinter einem Mobilfunk-NAT teilen sich viele Handys eine IP – gültige Codes zählen nie; ist die
+      Grenze erreicht, wertet die Kasse von dort eine Stunde lang gar keinen Code mehr aus (auch keinen gültigen Gutschein, sonst ginge
+      das Raten darüber weiter). Bei Beschwerden Grenze in `server.js` (`EMPF_FEHL_IP_MAX`) anheben.
     - **Freischaltung vor der Zustimmung:** Link und Code gelten ab der Freischaltung, die Person stimmt den Bedingungen erst im Konto
       zu. Bis dahin gibt es keinen Vertrag nach den Teilnahmebedingungen. Darum: Schalte nur nach Absprache mit der Person frei
       (so steht es in Datenschutz `#empfehlung`, /mitmachen § 2 und im Admin). Der Shop zeigt Bestellenden ihren Anzeigenamen erst

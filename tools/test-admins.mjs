@@ -387,8 +387,38 @@ async function main() {
     r = await speicher(sAnna, patch);
     check(r.status === 403 && r.json?.code === 'rolle', `Admin: ${label} ändern → 403, nichts gespeichert`, r.json);
   }
+  // Bankverbindung (Ziel jeder Vorkasse-Überweisung) und Absender-/Meldeadressen: nur der Inhaber — sonst ließen sich Zahlungen und
+  // Bestellmeldungen still umleiten (auch nach dem Deaktivieren des Zugangs, die Einstellung bliebe)
+  const firma = { ...st.company };
+  for (const [label, patch] of [['IBAN', { company: { ...firma, iban: 'DE89 3704 0044 0532 0130 00' } }], ['BIC', { company: { ...firma, bic: 'COBADEFFXXX' } }],
+    ['Bank', { company: { ...firma, bank: 'Fremdbank' } }], ['Inhaber:in (Empfänger)', { company: { ...firma, owner: 'Fremdes Konto' } }],
+    ['IBAN als Objekt', { company: { ...firma, iban: { toString: 1 } } }], ['E-Mail-Adresse des Shops (Ersatz für die Admin-Adresse, Widerruf)', { company: { ...firma, email: 'kontakt@boese.example' } }],
+    ['Admin-Adresse', { mail: { ...st.mail, pass: '', adminTo: 'mitarbeiter@boese.example' } }], ['Admin-Adresse zusätzlich', { mail: { ...st.mail, pass: '', adminTo: 'admin@shop.example, mitlesen@boese.example' } }],
+    ['Reply-To', { mail: { ...st.mail, pass: '', replyTo: 'antwort@boese.example' } }], ['Absender-Adresse', { mail: { ...st.mail, pass: '', from: 'shop@boese.example' } }],
+    ['Absender-Name', { mail: { ...st.mail, pass: '', fromName: 'Fremdshop' } }]]) {
+    r = await speicher(sAnna, patch);
+    check(r.status === 403 && r.json?.code === 'rolle' && /nur der Inhaber/.test(r.json.error), `Admin: ${label} ändern → 403, nichts gespeichert`, r.json);
+  }
+  r = await speicher(sAnna, { ...ui(), company: { ...firma, iban: String(firma.iban).toLowerCase().replace(/\s+/g, ''), name: 'formsam Werkstatt' } });
+  check(r.status === 200 && leseJson('settings.json').company.name === 'formsam Werkstatt', 'Admin: übrige Firmenangaben mit unveränderter Bankverbindung (IBAN anders geschrieben) → 200', r.json);
+  r = await speicher(sAnna, { ...ui(), mail: { ...st.mail, pass: '', adminTo: ' admin@shop.example ', adminCopy: true } });
+  check(r.status === 200 && leseJson('settings.json').mail.adminCopy === true, 'Admin: „Kopie an mich“ umschalten mit derselben Adresse (mit Leerzeichen) → 200', r.json);
   const st1 = leseJson('settings.json');
   check(st1.mail.host === '127.0.0.1' && st1.mail.pass === 'smtp-geheim' && st1.paypal.clientId === 'PPCLIENT' && st1.mail.publicUrl === ORIGIN && !st1.wartung?.hash, 'Zugangsdaten unverändert');
+  check(st1.company.iban === firma.iban && st1.company.owner === 'Paula Probe' && st1.company.email === 'chef@shop.example' && st1.mail.adminTo === 'admin@shop.example' && !st1.mail.replyTo && st1.mail.from === 'shop@shop.example' && st1.mail.fromName === 'formsam',
+    'Bankverbindung und Mail-Adressen unverändert', { c: st1.company, m: st1.mail });
+  // Inhaber (frische Sitzung): IBAN und Admin-Adresse ändern → Hinweis an alle Inhaber und an die BISHERIGE Admin-Adresse
+  const vorHinweis = smtp.got.length;
+  r = await speicher(sInh, { company: { ...firma, iban: 'de89 3704 0044 0532 0130 00' }, mail: { ...st.mail, pass: '', adminTo: 'neu@shop.example' } });
+  check(r.status === 200 && leseJson('settings.json').company.iban === 'DE89 3704 0044 0532 0130 00' && leseJson('settings.json').mail.adminTo === 'neu@shop.example', 'Inhaber: IBAN und Admin-Adresse ändern → 200', r.json);
+  let hinweis = null;
+  await warte(() => (hinweis = smtp.got.slice(vorHinweis).find((m) => /geändert/.test(m.subject))));
+  check(hinweis && hinweis.rcpts.includes('chef@shop.example') && hinweis.rcpts.includes('admin@shop.example') && !hinweis.rcpts.includes('neu@shop.example')
+    && /IBAN: DE00 … 0000 → DE89 … 3000/.test(hinweis.text) && /admin@shop\.example → neu@shop\.example/.test(hinweis.text) && /Inhaber/.test(hinweis.text) && !/0532 0130/.test(hinweis.text + hinweis.html),
+    'Hinweis-Mail an den Inhaber und die bisherige Admin-Adresse (nicht die neue): alt → neu, IBAN maskiert, wer', hinweis && { rcpts: hinweis.rcpts, subject: hinweis.subject, text: hinweis.text.slice(0, 600) });
+  check(await imLog(/🏦 Einstellungen: IBAN, Admin-Adresse \(Kopien und Meldungen\) geändert von „Inhaber“/), 'Protokoll: Bankverbindung/Admin-Adresse geändert, ohne Werte');
+  r = await speicher(sInh, { mail: { ...st.mail, pass: '' } });
+  check(r.status === 200 && leseJson('settings.json').mail.adminTo === 'admin@shop.example', 'Inhaber: Admin-Adresse zurück → 200');
   check((await speicher(sAnna, { adminKey: 'admin-passwort-neu' })).status === 400, 'adminKey über die Einstellungen mit einer Sitzung → 400 (Mein Zugang)');
   r = await speicher(sInh, { mail: { ...st.mail, pass: '', fromName: 'formsam Shop' }, paypal: { ...ui().paypal, clientId: 'PPCLIENT2' } });
   check(r.status === 200 && leseJson('settings.json').paypal.clientId === 'PPCLIENT2', 'Inhaber: PayPal-Client-ID ändern → 200');
@@ -667,6 +697,16 @@ async function main() {
   check((await A(sAlt20, 'GET', '/api/admin/data')).status === 200 && (await A(sAlt20, 'POST', '/api/admin/ich/passkey/umbenennen', { id: pkInh.rs.id, name: 'RSA-Schlüssel' })).status === 200,
     'sonst arbeitet die Sitzung normal');
   check((await A(PW, 'POST', '/api/admin/ich/passkey/start', {}, neueIp())).status === 200, 'Kopf-Passwort gilt immer als frisch (Werkzeuge)');
+  // Bankverbindung und Meldeadressen wie Zugangsdaten: ein älteres Token (gestohlen?) kann sie nicht still umstellen
+  {
+    const cur = (await A(sAlt20, 'GET', '/api/admin/data')).json.settings;
+    const rIban = await A(sAlt20, 'POST', '/api/admin/settings', { baseRev: cur.rev, company: { ...cur.company, iban: 'DE02 1203 0000 0000 2020 51' } });
+    const rMail = await A(sAlt20, 'POST', '/api/admin/settings', { baseRev: cur.rev, mail: { ...cur.mail, pass: '', adminTo: 'weg@boese.example', replyTo: 'weg@boese.example' } });
+    const rSonst = await A(sAlt20, 'POST', '/api/admin/settings', { baseRev: cur.rev, shop: { lieferzeit: '5–8 Werktage' }, company: { ...cur.company }, mail: { ...cur.mail, pass: '' } });
+    check(rIban.status === 403 && rIban.json?.code === 'bestaetigen' && /Bankverbindung/.test(rIban.json.error) && rMail.status === 403 && rMail.json?.code === 'bestaetigen'
+      && leseJson('settings.json').company.iban !== 'DE02 1203 0000 0000 2020 51' && leseJson('settings.json').mail.adminTo !== 'weg@boese.example' && rSonst.status === 200,
+    'Inhaber-Sitzung 20 Minuten alt: IBAN bzw. Admin-Adresse ändern → 403 „bestätigen“, übrige Einstellungen → 200', [rIban.json, rMail.json, rSonst.status]);
+  }
   r = await A(sAlt20, 'POST', '/api/admin/ich/bestaetigen', { alt: 'falsch-falsch' });
   check(r.status === 400 && r.json.feld === 'alt' && (await A(sAlt20, 'POST', '/api/admin/ich/passkey/start', {})).status === 403, 'Bestätigung mit falschem Passwort → 400, bleibt gesperrt');
   r = await A(sAlt20, 'POST', '/api/admin/ich/bestaetigen', { alt: PW });

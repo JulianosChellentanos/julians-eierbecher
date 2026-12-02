@@ -21,9 +21,10 @@ export const OCCASIONS = {
   sonstiges: { label: 'Sonstiges', icon: '📋' },
 };
 
-/** Listen-Code lesbar: LK7P3QX → L-K7P-3QX */
+/** Listen-Code lesbar: LK7P3QX → L-K7P-3QX, LK7P3QXM4A → L-K7P-3QX-M4A */
 export const formatListCode = (c) => c ? `L-${String(c).slice(1).replace(/(.{3})(?=.)/g, '$1-')}` : '';
-export const isListCode = (c) => /^L[A-Z0-9]{6}$/.test(normalizeCode(c));
+// Listen-Codes: L + 9 Zeichen (seit 12/2026), ältere L + 6 Zeichen bleiben gültig — Anzeige in Dreiergruppen (L-ABC-DEF-GHI)
+export const isListCode = (c) => /^L(?:[A-Z0-9]{6}|[A-Z0-9]{9})$/.test(normalizeCode(c));
 export const listLink = (code) => `${location.origin}${location.pathname}?l=${code}`;
 
 // --- eigene Listen (Code + Token) -------------------------------------------
@@ -103,7 +104,7 @@ function renderHome() {
     </div>
     <div class="ls-open">
       <label class="dc-enter-label" for="ls-code">Liste per Code öffnen</label>
-      <div class="dc-enter-row"><input id="ls-code" placeholder="z. B. L-K7P-3QX" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn btn-ghost" id="ls-openbtn">Öffnen</button></div>
+      <div class="dc-enter-row"><input id="ls-code" placeholder="z. B. L-K7P-3QX-M4A" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn btn-ghost" id="ls-openbtn">Öffnen</button></div>
       <div class="tiny err-msg" id="ls-err"></div>
     </div>
     <h3 class="ls-h3">Meine Listen</h3>

@@ -109,7 +109,7 @@ async function loadFromInput() {
   const btn = $('#dc-load'); btn.disabled = true;
   try {
     const raw = normalizeCode($('#dc-input').value);
-    if (/^L[A-Z0-9]{6}$/.test(raw) && onListCode) { // Listen-Code → Liste öffnen
+    if (/^L(?:[A-Z0-9]{6}|[A-Z0-9]{9})$/.test(raw) && onListCode) { // Listen-Code (L + 6, neu L + 9 Zeichen) → Liste öffnen
       // Dialog erst nach dem Laden schließen — sonst stünde ein Fehler (Liste unbekannt, kein Netz) im geschlossenen Dialog
       try { await onListCode(raw); } catch (e) {
         throw apiFehler(e?.status ?? 0, e?.status ? e.message : 'Die Liste ließ sich gerade nicht laden – bitte versuch es gleich noch einmal.');
