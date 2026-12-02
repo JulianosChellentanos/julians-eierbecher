@@ -16,10 +16,16 @@
 // Betrugsfilter) und INSTRUMENT_DECLINED → 502 „abgelehnt – nichts abgebucht“, nichts gespeichert, ID verbraucht, Gutschein-Platz frei;
 // PENDING → Bestellung offen mit paypalAusstehend (Rechnung, Bestätigung, Danke-Ansicht ohne Überweisung, Druckzettel, Finanzen „offen“,
 // Verlauf), „Zahlung eingegangen“ bucht sie; auch über die Nachfrage nach einem Einzug ohne Antwort.
+// Unklarer Einzug (Gegenprüfung j14-int, Problem 3): PayPal zieht ein und antwortet 500 → Nachfrage → bezahlt; scheitert auch die
+// Nachfrage (bzw. Zeitlimit + Nachfrage 503) → 502 code 'unklar' ohne „versuch es noch einmal“, Admin-Hinweis und Mail mit der
+// PayPal-ID, derselbe Einzug noch einmal → 422 ORDER_ALREADY_CAPTURED → Nachfrage → bezahlt; anderer 4xx → 'fehler' ohne Nachfrage.
+// Kasse (cart.js paypalEinziehen in einer VM): bei 'unklar' bzw. ohne Antwort dieselbe ID noch einmal, „Zahlung prüfen“, nie eine
+// neue Zahlung; eindeutige Ablehnungen geben die Kasse frei.
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,7 +40,10 @@ const aufrufe = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split(
 
 // Attrappe: ersetzt fetch für PayPal-Hosts (kein Netz), andere Ziele unverändert; je Aufruf eine Zeile in PP_LOG
 const ATTRAPPE = `import { appendFileSync } from 'node:fs';
-const echt = globalThis.fetch, LOG = process.env.PP_LOG, haengt = process.env.PP_MODUS === 'haengt';
+const echt = globalThis.fetch, LOG = process.env.PP_LOG, modus = process.env.PP_MODUS || '', haengt = modus === 'haengt';
+// PP_MODUS=cap500: PayPal zieht ein und antwortet trotzdem 500; nichtfrei: 422 ORDER_NOT_APPROVED (nichts eingezogen).
+// PP_GET_FEHLER=n: die ersten n Nachfragen (GET …/orders/<ID>) antworten 503
+let getFehler = Number(process.env.PP_GET_FEHLER || 0);
 // Status des Einzugs: COMPLETED (Standard), PENDING, DECLINED, FAILED (Order trotzdem COMPLETED) oder INSTRUMENT_DECLINED (422, kein Einzug).
 // Antwort des Einzugs wie bei PayPal: vollständig nur mit „Prefer: return=representation“, sonst kurz (id, status, links — ohne
 // purchase_units); PP_ANTWORT=minimal: immer kurz (darauf, dass PayPal den Kopf beachtet, verlässt sich der Shop nicht)
@@ -63,6 +72,8 @@ globalThis.fetch = async (url, opts = {}) => {
   if (m) {
     if (haengt) await new Promise((_, nein) => opts.signal?.addEventListener('abort', () => nein(new Error('Zeitlimit'))));
     if (eingezogen.has(m[1])) return json(422, { details: [{ issue: 'ORDER_ALREADY_CAPTURED' }] });
+    if (modus === 'nichtfrei') return json(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'ORDER_NOT_APPROVED' }] });
+    if (modus === 'cap500') { eingezogen.add(m[1]); return json(500, { name: 'INTERNAL_SERVER_ERROR', message: 'An internal server error has occurred.' }); }
     if (capStatus === 'INSTRUMENT_DECLINED') return json(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] });
     eingezogen.add(m[1]);
     await new Promise((r) => setTimeout(r, 300));
@@ -72,6 +83,7 @@ globalThis.fetch = async (url, opts = {}) => {
   m = u.match(/\\/v2\\/checkout\\/orders\\/([A-Z0-9]+)$/);
   // Nachfrage: eine erstattete Zahlung bleibt als Order COMPLETED, nur der Einzug steht auf REFUNDED (wie bei PayPal, Orders v2)
   const betragJ = { value: (m && angelegt.get(m[1])) || process.env.PP_BETRAG, currency_code: 'EUR' };
+  if (m && getFehler > 0) { getFehler--; return json(503, { name: 'SERVICE_UNAVAILABLE' }); }
   if (m) return json(200, { id: m[1], status: eingezogen.has(m[1]) || haengt ? 'COMPLETED' : 'APPROVED', purchase_units: [{ amount: betragJ, payments: { captures: [{ id: 'CAP' + m[1], status: erstattet.has(m[1]) ? 'REFUNDED' : capStatus, ...details, amount: betragJ }],
     ...(erstattet.has(m[1]) ? { refunds: [{ id: 'REF' + m[1], status: 'COMPLETED', amount: betragJ }] } : {}) } }] });
   return json(404, {});
@@ -84,20 +96,20 @@ const KUNDE = { name: 'Paula PayPal', email: 'paula@example.invalid', street: 'T
 const items = [{ product: 'vase', qty: 1, saucer: false, config: VASE, color: VASE.color, colorName: 'Elfenbein', code: null }];
 
 let srv = null;
-async function starte({ modus = 'ok', paypal = true, betrag = '29.80', eingezogen = [], erstattet = [], vorher = null, capStatus = 'COMPLETED', capGrund = '', coupons = undefined, antwort = '' } = {}) {
+async function starte({ modus = 'ok', paypal = true, betrag = '29.80', eingezogen = [], erstattet = [], vorher = null, capStatus = 'COMPLETED', capGrund = '', coupons = undefined, antwort = '', getFehler = 0, shopMail = '' } = {}) {
   if (srv) { const weg = new Promise((r) => srv.once('exit', r)); srv.kill('SIGTERM'); await weg; }
   rmSync(DIR, { recursive: true, force: true });
   mkdirSync(path.join(DIR, 'data'), { recursive: true }); mkdirSync(path.join(DIR, 'orders'), { recursive: true });
   writeFileSync(STUB, ATTRAPPE);
   writeFileSync(LOG, '');
   writeFileSync(path.join(DIR, 'data', 'settings.json'), JSON.stringify({ adminKey: 'test-paypal-admin', mail: { enabled: false }, ...(coupons ? { coupons, empfehlung: { aktiv: false } } : {}),
-    company: { iban: 'DE89 3704 0044 0532 0130 00', owner: 'Paula Probe', bic: 'COBADEFFXXX', bank: 'Probebank' },
+    company: { iban: 'DE89 3704 0044 0532 0130 00', owner: 'Paula Probe', bic: 'COBADEFFXXX', bank: 'Probebank', ...(shopMail ? { email: shopMail } : {}) },
     paypal: { enabled: paypal, sandbox: true, clientId: 'ATTRAPPE-CLIENT', secret: 'ATTRAPPE-SECRET' } }));
   if (vorher) vorher(path.join(DIR, 'data'), path.join(DIR, 'orders'));
   const port = await freierPort();
   let out = '';
   srv = spawn(process.execPath, ['--import', STUB, 'server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(DIR, 'data'), ORDERS_DIR: path.join(DIR, 'orders'), PP_LOG: LOG, PP_MODUS: modus, PP_BETRAG: betrag, PP_EINGEZOGEN: eingezogen.join(','), PP_ERSTATTET: erstattet.join(','), PP_CAP_STATUS: capStatus, PP_CAP_GRUND: capGrund, PP_ANTWORT: antwort, PAYPAL_TIMEOUT_MS: '2000' } });
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(DIR, 'data'), ORDERS_DIR: path.join(DIR, 'orders'), PP_LOG: LOG, PP_MODUS: modus, PP_BETRAG: betrag, PP_EINGEZOGEN: eingezogen.join(','), PP_ERSTATTET: erstattet.join(','), PP_CAP_STATUS: capStatus, PP_CAP_GRUND: capGrund, PP_ANTWORT: antwort, PP_GET_FEHLER: String(getFehler), PAYPAL_TIMEOUT_MS: '2000' } });
   srv.stdout.on('data', (d) => { out += d; }); srv.stderr.on('data', (d) => { out += d; });
   for (let i = 0; i < 100 && !/PAYPAL-ATTRAPPE AKTIV/.test(out); i++) await sleep(50);
   if (!/PAYPAL-ATTRAPPE AKTIV/.test(out)) { srv.kill('SIGKILL'); throw new Error('PayPal-Attrappe nicht geladen – Abbruch vor der ersten Anfrage'); }
@@ -304,6 +316,107 @@ try {
   r = await s.req('POST', `/api/paypal/capture/${hP.json?.id}`);
   check(r.status === 200 && r.json?.ausstehend === true && capsDatei()[hP.json?.id]?.status === 'PENDING' && capsDatei()[hP.json?.id]?.grund === 'ECHECK',
     'Einzug ohne Antwort, Nachfrage: Einzug PENDING → 200 { ausstehend: true }, gespeichert mit Grund', { st: r.status, j: r.json, c: capsDatei()[hP.json?.id] });
+
+  // Unklarer Einzug — die Kundin darf nie zu einer neuen Zahlung aufgefordert werden (Geld ohne Bestellung, doppelt bezahlt)
+  const b3 = Number(betrag).toFixed(2);
+  const kasseMit = (s2, id) => s2.req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'paypal', paypalOrderId: id, couponCode: null, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: Number(betrag) });
+  const hinweise = async (s2) => JSON.stringify((await s2.req('GET', '/api/admin/data', null, ADMIN)).json?.hinweise || []);
+  // A10: PayPal zieht ein und antwortet 500 → Nachfrage → eingezogen (bisher: kein Nachfragen, „bitte versuch es noch einmal“)
+  s = await starte({ modus: 'cap500', betrag: b3 });
+  const u1 = await anlegen(s);
+  r = await s.req('POST', `/api/paypal/capture/${u1.json?.id}`);
+  check(r.status === 200 && JSON.stringify(r.json) === '{"ok":true}' && capsDatei()[u1.json?.id]?.status === 'COMPLETED' && aufrufe().some((l) => l.startsWith(`GET /v2/checkout/orders/${u1.json?.id} `))
+    && /PayPal \S+: Einzug mit HTTP 500 – frage den Stand nach/.test(s.log()),
+  'PayPal zieht ein und antwortet 500 → Nachfrage bei PayPal → 200, gespeichert', { st: r.status, j: r.json, a: aufrufe() });
+  // … und auch die Nachfrage scheitert (503): unklar — Meldung ohne „versuch es noch einmal“, Admin-Hinweis und Mail mit der ID
+  s = await starte({ modus: 'cap500', betrag: b3, getFehler: 1, shopMail: 'shop@example.invalid' });
+  const u2 = await anlegen(s);
+  const u2a = await s.req('POST', `/api/paypal/capture/${u2.json?.id}`);
+  check(u2a.status === 502 && u2a.json?.code === 'unklar' && /nicht sicher feststellen, ob PayPal abgebucht hat/.test(u2a.json?.error || '') && /schau kurz in dein PayPal-Konto/.test(u2a.json?.error || '')
+    && /nicht mit einer neuen Zahlung/.test(u2a.json?.error || '') && /„Zahlung prüfen“/.test(u2a.json?.error || '') && !/bitte versuch es noch einmal/i.test(u2a.json?.error || '')
+    && !capsDatei()[u2.json?.id] && new RegExp(`❓ PayPal ${u2.json?.id}: Einzug unklar`).test(s.log()),
+  'Einzug 500 und Nachfrage 503 → 502 code „unklar“: „nicht sicher feststellen … schau in dein PayPal-Konto … nicht mit einer neuen Zahlung … „Zahlung prüfen““, nichts gespeichert', { st: u2a.status, j: u2a.json });
+  const h1 = await hinweise(s);
+  await sleep(300);
+  const outbox = existsSync(path.join(DIR, 'data', 'mail-outbox.json')) ? readFileSync(path.join(DIR, 'data', 'mail-outbox.json'), 'utf8') : '';
+  check(h1.includes(u2.json?.id) && /Einzug unklar/.test(h1) && /in deinem PayPal-Konto nachsehen/.test(h1) && outbox.includes('PayPal-Einzug unklar') && outbox.includes(u2.json?.id),
+    'Admin: Hinweis „Einzug unklar … bitte in deinem PayPal-Konto nachsehen“ mit der PayPal-ID, Mail „❓ PayPal-Einzug unklar“ an den Shop', { h1, outbox: outbox.slice(0, 400) });
+  const capVorher = aufrufe().filter((l) => l.startsWith(`POST /v2/checkout/orders/${u2.json?.id}/capture`)).length;
+  const u2b = await s.req('POST', `/api/paypal/capture/${u2.json?.id}`);
+  const u2k = await kasseMit(s, u2.json?.id);
+  const u2o = u2k.json?.orderId ? lies('orders', u2k.json.orderId, 'order.json') : {};
+  const h2 = await hinweise(s);
+  check(u2b.status === 200 && aufrufe().filter((l) => l.startsWith(`POST /v2/checkout/orders/${u2.json?.id}/capture`)).length === capVorher + 1 && capsDatei()[u2.json?.id]?.status === 'COMPLETED'
+    && u2k.status === 200 && u2o.paymentStatus === 'bezahlt' && !/Einzug unklar/.test(h2),
+  'dieselbe ID noch einmal einziehen („Zahlung prüfen“): 422 ORDER_ALREADY_CAPTURED → Nachfrage → 200, Bestellung bezahlt, Hinweis erledigt', { u2b: [u2b.status, u2b.json], u2k: u2k.json, h2 });
+  // A9: Zeitlimit und die Nachfrage scheitert (503) → unklar; derselbe Einzug später → bezahlt
+  s = await starte({ modus: 'haengt', betrag: b3, getFehler: 1 });
+  const u3 = await anlegen(s);
+  const u3a = await s.req('POST', `/api/paypal/capture/${u3.json?.id}`);
+  const u3b = await s.req('POST', `/api/paypal/capture/${u3.json?.id}`);
+  const u3k = await kasseMit(s, u3.json?.id);
+  check(u3a.status === 502 && u3a.json?.code === 'unklar' && u3b.status === 200 && u3k.status === 200 && lies('orders', u3k.json.orderId, 'order.json').paymentStatus === 'bezahlt',
+    'Zeitlimit beim Einzug, Nachfrage 503 → „unklar“; derselbe Einzug noch einmal → Nachfrage → 200, Bestellung bezahlt', [u3a.status, u3a.json, u3b.status, u3k.json]);
+  // Anderer 4xx (ORDER_NOT_APPROVED): sicher nichts eingezogen → code 'fehler' ohne Nachfrage, die ID bleibt
+  s = await starte({ modus: 'nichtfrei', betrag: b3 });
+  const u4 = await anlegen(s);
+  const u4a = await s.req('POST', `/api/paypal/capture/${u4.json?.id}`), u4b = await s.req('POST', `/api/paypal/capture/${u4.json?.id}`);
+  check(u4a.status === 502 && u4a.json?.code === 'fehler' && /es wurde nichts abgebucht/.test(u4a.json?.error || '') && !aufrufe().some((l) => l.startsWith('GET /v2/checkout/orders/'))
+    && u4b.status === 502 && aufrufe().filter((l) => /\/capture /.test(l)).length === 2,
+  '422 ORDER_NOT_APPROVED → 502 code „fehler“ „es wurde nichts abgebucht“ ohne Nachfrage; die ID bleibt einziehbar', [u4a.json, u4b.status, aufrufe()]);
+
+  // Kasse (cart.js): paypalEinziehen aus dem echten Quelltext in einer VM — Antworten des Shops vorgegeben, nichts geht ins Netz
+  {
+    const cj = readFileSync(path.join(ROOT, 'public', 'js', 'cart.js'), 'utf8');
+    const fnQuelle = (src, name) => { const m = new RegExp(`\\n(?:async )?function ${name}\\(`).exec(src); if (!m) throw new Error(`cart.js: ${name} fehlt`); return src.slice(m.index + 1, src.indexOf('\n}\n', m.index + 1) + 2); };
+    const zeile = (src, anfang) => { const i = src.indexOf(`\n${anfang}`); if (i < 0) throw new Error(`cart.js: ${anfang} fehlt`); return src.slice(i + 1, src.indexOf('\n', i + 1)); };
+    const els = {};
+    const el = (id) => (els[id] ||= { id, textContent: '', value: '', hidden: false, after(b) { els[b.id] = b; }, addEventListener(t, f) { this.klick = f; } });
+    let antworten = [];
+    const P = { anfragen: [], bestellt: [], meldungen: [], gutschein: 0 };
+    const ctx = {
+      console, Promise, String, encodeURIComponent, setTimeout: (f) => setTimeout(f, 1),
+      $: (sel) => (sel === '#co-paypal-pruefen' ? els['co-paypal-pruefen'] || null : el(sel.slice(1))),
+      document: { createElement: () => ({ hidden: false, addEventListener(t, f) { this.klick = f; } }) },
+      kassenAnfrage: async (url) => { P.anfragen.push(url); return { ...(antworten.shift() || { ok: false, netz: true }) }; },
+      submitOrder: async (payment, id) => { P.bestellt.push([payment, id]); },
+      kassenMeldung: (t) => { P.meldungen.push(t); },
+      applyCoupon: async () => { P.gutschein++; return true; },
+      offeneKasse: null, gutscheinOffen: () => false, gutscheinVorBestellen: async () => {},
+    };
+    vm.createContext(ctx);
+    vm.runInContext([zeile(cj, 'let paypalEinzugOffen'), zeile(cj, 'let paypalPruefungLaeuft'), fnQuelle(cj, 'paypalEinziehen'), fnQuelle(cj, 'zahlungPruefenKnopf'), fnQuelle(cj, 'bestellen'),
+      'globalThis.offen = () => paypalEinzugOffen;'].join('\n'), ctx, { filename: 'cart.js (Auszug)' });
+    const lauf = async (resp, f) => { antworten = resp; P.anfragen = []; P.bestellt = []; P.meldungen = []; await f(); };
+    const UNKLAR = { ok: false, code: 'unklar', httpStatus: 502, error: 'Ich konnte nicht sicher feststellen, ob PayPal abgebucht hat … „Zahlung prüfen“' };
+    await lauf([UNKLAR, { ok: true, httpStatus: 200 }], () => ctx.paypalEinziehen('PPKASSE0000001'));
+    check(P.anfragen.length === 2 && P.anfragen.every((u) => u === '/api/paypal/capture/PPKASSE0000001') && JSON.stringify(P.bestellt) === '[["paypal","PPKASSE0000001"]]' && ctx.offen() === null,
+      'Kasse: „unklar“ → nach kurzer Pause dieselbe ID noch einmal eingezogen → 200 → Bestellung mit dieser Zahlung', P);
+    await lauf([UNKLAR, UNKLAR], () => ctx.paypalEinziehen('PPKASSE0000002'));
+    const knopf = els['co-paypal-pruefen'];
+    check(P.anfragen.length === 2 && P.bestellt.length === 0 && P.meldungen.at(-1) === UNKLAR.error && ctx.offen() === 'PPKASSE0000002' && knopf && !knopf.hidden && knopf.textContent === 'Zahlung prüfen',
+      'Kasse: bleibt es unklar → Meldung des Shops, Knopf „Zahlung prüfen“, die Zahlung bleibt gemerkt (keine neue)', { P, offen: ctx.offen(), knopf });
+    await lauf([{ ok: true, httpStatus: 200 }], () => ctx.bestellen());
+    check(P.anfragen.length === 1 && P.anfragen[0] === '/api/paypal/capture/PPKASSE0000002' && JSON.stringify(P.bestellt) === '[["paypal","PPKASSE0000002"]]' && ctx.offen() === null && knopf.hidden,
+      'Kasse: „Zahlungspflichtig bestellen“ prüft dann dieselbe Zahlung (keine Vorkasse daneben) → eingezogen → Bestellung, Knopf weg', P);
+    await lauf([{ ok: false, netz: true }, { ok: false, kaputt: true, httpStatus: 504 }], () => ctx.paypalEinziehen('PPKASSE0000003'));
+    check(P.anfragen.length === 2 && ctx.offen() === 'PPKASSE0000003' && /schau in dein PayPal-Konto/.test(P.meldungen.at(-1) || '') && /nicht mit einer neuen Zahlung/.test(P.meldungen.at(-1) || '') && !knopf.hidden,
+      'Kasse: Verbindung zum Shop beim Einzug weg → derselbe Text-Weg („schau in dein PayPal-Konto … nicht mit einer neuen Zahlung“), Zahlung gemerkt', { P, offen: ctx.offen() });
+    await lauf([{ ok: true, httpStatus: 200 }], () => knopf.klick());
+    await sleep(20);
+    check(JSON.stringify(P.bestellt) === '[["paypal","PPKASSE0000003"]]' && ctx.offen() === null, 'Kasse: Knopf „Zahlung prüfen“ zieht dieselbe ID ein → Bestellung', P);
+    const GUT = { ok: false, code: 'gutschein', httpStatus: 409, error: 'Der Gutschein „EINER“ ist inzwischen vergeben – es wurde nichts abgebucht. Bitte starte die Bezahlung ohne ihn neu.' };
+    els['co-coupon'] = { value: 'EINER' };
+    const g0 = P.gutschein;
+    await lauf([GUT], () => ctx.paypalEinziehen('PPKASSE0000004'));
+    check(P.anfragen.length === 1 && P.meldungen.at(-1) === GUT.error && ctx.offen() === null && P.gutschein === g0 + 1 && P.bestellt.length === 0,
+      'Kasse: 409 „gutschein“ (eindeutig, nichts abgebucht) → kein zweiter Versuch, Meldung, Gutschein neu geprüft, Kasse frei', P);
+    await lauf([{ ok: false, code: 'fehler', httpStatus: 502, error: 'Die Zahlung wurde nicht abgeschlossen – es wurde nichts abgebucht.' }], () => ctx.paypalEinziehen('PPKASSE0000005'));
+    check(P.anfragen.length === 1 && ctx.offen() === null && /nichts abgebucht/.test(P.meldungen.at(-1) || ''), 'Kasse: „fehler“ (sicher nichts abgebucht) → Meldung, Kasse frei für eine neue Zahlung', P);
+    check(!/letztePaypalId|ersetzt:/.test(cj) && /if \(paypalEinzugOffen\) \{ paypalEinziehen\(paypalEinzugOffen, \{ nochmal: false \}\); return actions\.reject\(\); \}/.test(cj)
+      && /onApprove: \(data\) => paypalEinziehen\(data\.orderID\)/.test(cj),
+    'cart.js: keine ersetzte ID mehr; PayPal-Knopf prüft bei offenem Einzug dieselbe Zahlung statt eine neue zu beginnen; onApprove → paypalEinziehen');
+  }
 } catch (err) {
   fail++;
   console.log('❌ Abbruch:', err?.stack || err);

@@ -12,7 +12,7 @@ import { createMailer, baseUrlFor, mailSettings, addressList, keepStoredPass } f
 import { orderConfirmation, orderStatus, statusMailAllowed, STATUS_MAIL, welcome, passwordReset, adminNewOrder, customMessage, surchargeList, surchargeText, aktionText,
   aktionSummary, aktionScopeLabel, orderAktionen, setRabattZeilen, reklamationMail, REKLA_STATUS, REKLA_ART, REKLA_PHASES, RIM_LABELS,
   widerrufEingang, adminWiderruf, adminAnfrage, lieferzeitText, bestellLieferzeitText, fristBeginnKurz, emailBestaetigung, VERIFY_TAGE, adminPaypalKasse, zahlungserinnerung, passwortGeaendert, ZAHLUNGSFRIST_TAGE,
-  adminEinladung, EINLADUNG_STUNDEN, adminZielGeaendert, paypalPrueft, PAYPAL_PRUEFT_ADMIN } from './lib/mail-templates.js';
+  adminEinladung, EINLADUNG_STUNDEN, adminZielGeaendert, paypalPrueft, PAYPAL_PRUEFT_ADMIN, adminPaypalUnklar } from './lib/mail-templates.js';
 import { isEmail, emailLokalFehler, ohneFinish, kontoName, kontoAdresse, pruefeKonfig, pruefePositionen, KONFIG_LABEL } from './lib/eingaben.js';
 // Preisregel der Kasse (reine Rechnung ohne DOM) — der Server nimmt sie für den 30-Tage-Bezugspreis der Belege (aktionsBezug)
 import * as preisRegel from './public/js/pricing.js';
@@ -3892,13 +3892,14 @@ async function writeOrder(order) {
 const GUTHABEN_RESERVIERUNG_MS = 2 * 3600e3;
 // Gutscheine mit Höchstzahl (maxEinloesungen): eine offene Vorkasse-Kasse hält ihren Platz nur 30 Minuten (Checkout, Upload, Abschluss
 // dauern meist wenige Minuten; der Abschluss prüft ohnehin nach) — sonst hielten nie abgeschlossene Kassen mit Wegwerf-Adressen eine
-// „die ersten 50“-Aktion für alle anderen dauerhaft belegt. Laufende PayPal-Zahlungen halten ihn weiter 2 Stunden (bezahlt wird ohne
-// weitere Gutschein-Prüfung). Neue Kassen mit einem solchen Gutschein je IP und Code: HOECHSTZAHL_KASSE_IP_MAX je Stunde — eine
-// wiederholte PayPal-Anlage derselben Kasse (ihre ältere Zahlung wird gelöst, eigenePaypalZahlungen) zählt nicht noch einmal, solange
-// die ältere noch im Fenster lag (sie übernimmt deren Zeitpunkt: ohne neue Zählung höchstens 2 Stunden ab dem ersten Klick).
+// „die ersten 50“-Aktion für alle anderen dauerhaft belegt. Laufende PayPal-Zahlungen halten ihn 2 Stunden ab ihrem Klick, ab dem
+// Einzug fest (einzug, siehe paypalEinzugSperre). Neue Kassen mit einem solchen Gutschein je IP und Code: HOECHSTZAHL_KASSE_IP_MAX
+// verschiedene E-Mail-Adressen je Stunde (hoechstzahlGebremst) — wiederholte Klicks und die Vorkasse derselben Kundin zählen nie neu.
 const HOECHSTZAHL_RESERVIERUNG_MS = 30 * 60e3;
 const HOECHSTZAHL_KASSE_IP_MAX = 3;
-const couponUse = new Map();   // CODE (groß) → Map(orderId → { off, fest, at, email, ip? }) — ip nur bei PayPal-Reservierungen (paypalReservieren)
+// CODE (groß) → Map(orderId bzw. 'paypal:<ID>' → { off, fest, at, email, einzug? }) — einzug: PayPal-Zahlung eingezogen bzw. gerade im
+// Einzug (oder unklar): zählt wie eine feste Einlösung, bis die Bestellung sie übernimmt bzw. paypalPending sie aufräumt
+const couponUse = new Map();
 function trackCouponUse(order) {
   const id = order?.orderId;
   if (!id) return;
@@ -3952,52 +3953,63 @@ function mergeCoupons(alt, neu, loeschen) {
 }
 /** Gutschein aus den Einstellungen zu einem Code (ohne Groß/Klein, ohne active-Prüfung) oder null */
 const couponByCode = (code) => (settings.coupons || []).find((x) => String(x?.code || '').trim().toUpperCase() === String(code || '').trim().toUpperCase()) || null;
+/** Einlösung zählt fest: abgeschlossen bzw. bezahlt (fest) oder eine PayPal-Zahlung, die eingezogen ist bzw. gerade eingezogen wird (einzug) */
+const einloesungFest = (e) => !!(e.fest || e.einzug);
 /**
- * Restwert eines Guthaben-Gutscheins: Wert − Summe der zählenden Einlösungen (fest oder jünger als das Reservierungsfenster),
- * auf Cent, nie negativ. ohne = orderId, deren eigene Einlösung nicht mitzählt (Nachprüfung beim Abschluss).
- * email = Kundin der Kasse (Quote, Checkout, Abschluss): Ihre eigenen, nie abgeschlossenen Kassen (gleiche Adresse, nicht fest,
- * keine PayPal-Zahlung) zählen nicht — ein Abschluss ohne Antwort mit anschließender Änderung oder eine abgebrochene Kasse sperrte
- * ihr Guthaben sonst 2 Stunden. Doppelt einlösen kann sie es trotzdem nicht: Der Abschluss (einloesungGesperrt) zählt feste
- * Einlösungen, Kassen anderer Kundinnen und laufende PayPal-Zahlungen (auch eigene, die werden ohne Abschlussprüfung fest) und
- * vermerkt die eigene im selben Schritt als fest — die zweite eigene Kasse sieht sie dann. email = null (Admin, Storno aufheben): alle.
+ * Restwert eines Guthaben-Gutscheins: Wert − Summe der zählenden Einlösungen, auf Cent, nie negativ. Es zählen feste (einloesungFest)
+ * und offene Reservierungen (Kasse bzw. PayPal-Zahlung, jünger als GUTHABEN_RESERVIERUNG_MS) anderer Kundinnen — je E-Mail-Adresse
+ * höchstens EINMAL (die größte): Wer dreimal auf „Jetzt kaufen“ tippt, hält ihr Guthaben einmal, nicht dreimal. ohne = orderId bzw.
+ * 'paypal:<ID>', die nicht mitzählt (Nachprüfung beim Abschluss). email = Kundin der Kasse (Quote, Checkout, PayPal-Anlage, Abschluss):
+ * Ihre eigenen offenen Kassen und nicht eingezogenen PayPal-Zahlungen zählen für sie nicht — eine abgebrochene Kasse, ein geschlossenes
+ * PayPal-Fenster oder ein Gerätewechsel sperrte ihr Guthaben sonst 2 Stunden. Doppelt einlösen kann sie es trotzdem nicht: geprüft wird
+ * beim Geld — der Abschluss (einloesungGesperrt) und der PayPal-Einzug (paypalEinzugSperre) zählen feste Einlösungen und eingezogene
+ * bzw. gerade einziehende PayPal-Zahlungen, auch eigene, und vermerken die eigene im selben Schritt. email = null (Admin, Storno
+ * aufheben): alle.
  */
 function couponRest(c, { ohne = null, email = null } = {}) {
   const now = Date.now(), mail = String(email || '').trim().toLowerCase();
   let used = 0;
+  const offen = new Map();   // E-Mail-Adresse (sonst Kennung) → größte offene Reservierung
   for (const [id, e] of couponUse.get(String(c?.code || '').trim().toUpperCase()) || []) {
-    const eigeneOffene = !!mail && e.email === mail && !id.startsWith('paypal:');
-    if (id !== ohne && (e.fest || (now - e.at < GUTHABEN_RESERVIERUNG_MS && !eigeneOffene))) used += e.off;
+    if (id === ohne) continue;
+    if (einloesungFest(e)) { used += e.off; continue; }
+    if (now - e.at >= GUTHABEN_RESERVIERUNG_MS || (mail && e.email === mail)) continue;   // abgelaufen bzw. eigene offene
+    const wer = e.email || id;
+    offen.set(wer, Math.max(offen.get(wer) || 0, e.off));
   }
+  for (const off of offen.values()) used += off;
   return Math.max(0, Math.round(((Number(c?.value) || 0) - used) * 100) / 100);
 }
 /**
- * Zählende Einlösungen eines Codes für maxEinloesungen normaler Gutscheine: feste (abgeschlossen bzw. per PayPal bezahlt) und
- * Reservierungen offener Kassen anderer Kundinnen, jünger als HOECHSTZAHL_RESERVIERUNG_MS (laufende PayPal-Zahlungen:
- * GUTHABEN_RESERVIERUNG_MS). Reservierungen derselben E-Mail-Adresse
- * zählen nicht — eine eigene gescheiterte Kasse (Upload abgebrochen, Seite neu geladen, Adresse geändert) sperrte sonst 2 Stunden;
- * dass dieselbe Kundin den Code so nicht doppelt bekommt, prüft handleComplete beim Abschluss, bei PayPal schon /api/paypal/create
- * (paypalEigene, nachdem ihre älteren, nicht eingezogenen PayPal-Zahlungen gelöst sind). email = null (Vorschau /api/quote,
- * Kundin noch unbekannt): nur feste. ohne = orderId, die nicht mitzählt (Nachprüfung beim Abschluss).
+ * Zählende Einlösungen eines Codes für maxEinloesungen normaler Gutscheine: feste (einloesungFest: abgeschlossen, per PayPal bezahlt,
+ * PayPal-Zahlung eingezogen bzw. im Einzug) einzeln, dazu offene Reservierungen anderer Kundinnen — Vorkasse-Kassen jünger als
+ * HOECHSTZAHL_RESERVIERUNG_MS, PayPal-Zahlungen jünger als GUTHABEN_RESERVIERUNG_MS — je E-Mail-Adresse höchstens EIN Platz, egal wie
+ * oft sie klickt. Eigene offene Reservierungen (gleiche E-Mail-Adresse, auch nicht eingezogene PayPal-Zahlungen) zählen nicht — eine
+ * gescheiterte Kasse, ein geschlossenes PayPal-Fenster oder ein Gerätewechsel sperrte sonst ihren eigenen Gutschein; dass sie ihn so
+ * nicht doppelt bekommt, prüfen der Abschluss (einloesungGesperrt) und der PayPal-Einzug (paypalEinzugSperre). email = null (Vorschau
+ * /api/quote, Kundin noch unbekannt): nur feste. ohne = orderId bzw. 'paypal:<ID>', die nicht mitzählt (Nachprüfung beim Abschluss).
  */
-function couponEinloesungen(c, { ohne = null, email = null, paypalEigene = false } = {}) {
+function couponEinloesungen(c, { ohne = null, email = null } = {}) {
   const now = Date.now(), mail = String(email || '').trim().toLowerCase();
   let n = 0;
+  const offen = new Set();   // E-Mail-Adressen (sonst Kennung) mit offener Reservierung
   for (const [id, e] of couponUse.get(String(c?.code || '').trim().toUpperCase()) || []) {
-    // paypalEigene (Abschluss): auch eigene laufende PayPal-Zahlungen zählen — sie werden nach dem Einzug ohne weitere
-    // Gutschein-Prüfung zur Bestellung (Preisgarantie), eine eigene offene Vorkasse-Kasse dagegen nicht
+    if (id === ohne) continue;
+    if (einloesungFest(e)) { n++; continue; }
     const fenster = id.startsWith('paypal:') ? GUTHABEN_RESERVIERUNG_MS : HOECHSTZAHL_RESERVIERUNG_MS;
-    const offen = now - e.at < fenster && mail && (e.email !== mail || (paypalEigene && id.startsWith('paypal:')));
-    if (id !== ohne && (e.fest || offen)) n++;
+    if (!mail || e.email === mail || now - e.at >= fenster) continue;
+    offen.add(e.email || id);
   }
-  return n;
+  return n + offen.size;
 }
 /**
  * Darf diese Bestellung ihren Gutschein bzw. ihr Guthaben jetzt fest einlösen? → null oder { code, note, error } (409).
- * Guthaben: Rest ohne diese Bestellung reicht noch. Höchstzahl (maxEinloesungen): feste Einlösungen, offene Kassen anderer
- * Kundinnen und laufende PayPal-Zahlungen (auch eigene) — handleComplete prüft das unmittelbar vor der Rechnungsnummer und
- * vermerkt die Einlösung im selben Schritt als fest (trackCouponUse), damit ein gleichzeitiger Abschluss einer zweiten Kasse
- * sie schon sieht. Per PayPal bezahlte Bestellungen sind schon fest (Einzug nach der Prüfung in /api/paypal/create) — auch mit einem
- * Einzug, den PayPal noch prüft (zahlungFest).
+ * Guthaben: Rest ohne diese Bestellung reicht noch. Höchstzahl (maxEinloesungen): feste Einlösungen (auch eingezogene PayPal-Zahlungen)
+ * und offene Kassen anderer Kundinnen — handleComplete prüft das unmittelbar vor der Rechnungsnummer und vermerkt die Einlösung im
+ * selben Schritt als fest (trackCouponUse), damit ein gleichzeitiger Abschluss einer zweiten Kasse bzw. ein PayPal-Einzug sie schon
+ * sieht. Eigene nicht eingezogene PayPal-Zahlungen zählen nicht (Vorkasse nach geschlossenem PayPal-Fenster geht) — wird eine davon
+ * danach doch noch eingezogen, lehnt der Einzug ab, ohne abzubuchen (paypalEinzugSperre). Per PayPal bezahlte Bestellungen sind schon
+ * fest (geprüft beim Einzug) — auch mit einem Einzug, den PayPal noch prüft (zahlungFest).
  */
 function einloesungGesperrt(order) {
   if (!order.coupon || zahlungFest(order) || order.status === 'storniert') return null;
@@ -4017,7 +4029,7 @@ function einloesungGesperrt(order) {
       error: `Dein Guthaben „${gc.code}“ wurde inzwischen eingelöst – bitte starte die Kasse neu.` };
   }
   if (gc.maxEinloesungen > 0 && !order.invoiceNo
-    && couponEinloesungen(gc, { ohne: order.orderId, email: order.customer?.email, paypalEigene: true }) >= gc.maxEinloesungen) {
+    && couponEinloesungen(gc, { ohne: order.orderId, email: order.customer?.email }) >= gc.maxEinloesungen) {
     return { code: 'gutschein', note: `Kasse abgebrochen: Gutschein „${gc.code}“ ist inzwischen vergeben (höchstens ${gc.maxEinloesungen}-mal einlösbar)`,
       error: `Der Gutschein „${gc.code}“ ist inzwischen vergeben – bitte starte die Kasse neu.` };
   }
@@ -4029,8 +4041,20 @@ function partnerRabattGilt(order) {
   const e = uid ? empfehlerVon(uid, { link: true }) : null;
   return !!e && e.partner === true;
 }
-/** Neue Kasse mit einem Gutschein mit Höchstzahl: gebremst? (zählt sonst gleich mit — aufrufen erst, wenn die Kasse angelegt wird) */
-const hoechstzahlGebremst = (ip, c) => forgotLimited(`kasse-hoechstzahl:${ip}|${String(c.code || '').trim().toUpperCase()}`, HOECHSTZAHL_KASSE_IP_MAX, STUNDE_MS);
+/**
+ * Neue Kasse mit einem Gutschein mit Höchstzahl (Vorkasse-Checkout, PayPal-Anlage): gebremst? Gezählt werden VERSCHIEDENE E-Mail-Adressen
+ * je Anschluss und Code in der Stunde, nicht Klicks — dieselbe Kundin (wiederholte PayPal-Klicks, danach Vorkasse) zählt nie neu und
+ * wird nie gebremst; eine weitere Adresse nach HOECHSTZAHL_KASSE_IP_MAX schon (Wegwerf-Adressen halten so höchstens 3 Plätze je
+ * Anschluss). Zählt sonst gleich mit — aufrufen erst, wenn die Kasse angelegt wird.
+ */
+function hoechstzahlGebremst(ip, c, email) {
+  const k = `${ip}|${String(c.code || '').trim().toUpperCase()}`;
+  const kundin = `kasse-hoechstzahl-kundin:${k}|${String(email || '').trim().toLowerCase()}`;
+  if (rateLimitReached(kundin, 1, STUNDE_MS)) return false;   // diese Adresse zählt in dieser Stunde schon
+  if (forgotLimited(`kasse-hoechstzahl:${k}`, HOECHSTZAHL_KASSE_IP_MAX, STUNDE_MS)) return true;
+  forgotLimited(kundin, 1, STUNDE_MS);
+  return false;
+}
 const HOECHSTZAHL_GEBREMST = (c) => ({ ok: false, error: `Mit dem Gutschein „${c.code}“ wurden von deinem Anschluss gerade mehrere Bestellungen begonnen – bitte versuch es in einer Stunde noch einmal oder bestell ohne den Gutschein.` });
 /** Gutschein mit Höchstzahl ist ausgeschöpft (computeTotals, /api/paypal/create) */
 const gutscheinVergeben = (c) => `Gutschein „${c.code}“ ist bereits vergeben – er war ${c.maxEinloesungen === 1 ? 'nur einmal' : `nur ${c.maxEinloesungen}-mal`} einlösbar.`;
@@ -5016,56 +5040,74 @@ async function paypalRefund(order, amount) {
 // ---------------------------------------------------------------------------
 const MAX_POSITIONEN = 20;   // verschiedene Designs je Bestellung (Client begrenzt den Warenkorb genauso)
 const PAYPAL_PENDING_TTL = 3 * 3600e3;
-const paypalPending = new Map();   // PayPal-Order-ID → { hash, totals, lieferzeit, beschaffenheitAt, at }
-const paypalEinzug = new Map();    // PayPal-Order-ID → laufender Einzug (Promise → true/false)
+const paypalPending = new Map();   // PayPal-Order-ID → { hash, totals, lieferzeit, beschaffenheitAt, at, kunde: { name, email } }
+const paypalEinzug = new Map();    // PayPal-Order-ID → laufender Einzug (Promise → 'eingezogen' | 'abgelehnt' | 'fehler' | 'unklar')
+// Einzüge, deren Ausgang unklar blieb (PayPal 5xx bzw. ohne Antwort, und die Nachfrage klärt es nicht): PayPal-Order-ID → { seit,
+// betrag, waehrung, kunde } — Hinweis im Admin (paypalHinweise) und einmal eine Mail an den Shop, bis ein weiterer Einzug derselben
+// ID es klärt (im Speicher; die Mail bleibt)
+const paypalUnklar = new Map();
 const kasseHash = (items, couponCode) => sha256(JSON.stringify({ items, coupon: String(couponCode || '').trim().toUpperCase() }));
+/**
+ * Preisgarantie abgelaufen (PAYPAL_PENDING_TTL): Die Reservierung der Zahlung hält nichts mehr — nie eingezogen, kommt sie nicht mehr
+ * zustande (Einzug → 404); eingezogen, aber ohne Bestellung, prüft der Checkout ohne Garantie neu wie bei Vorkasse. Ein gerade
+ * laufender Einzug räumt am Ende selbst auf.
+ */
 function paypalPendingAufraeumen(now = Date.now()) {
   for (const [id, e] of paypalPending) {
     if (now - e.at <= PAYPAL_PENDING_TTL) continue;
     paypalPending.delete(id);
-    // nie eingezogen: die Zahlung kommt nicht mehr zustande (Einzug → 404) — ihre Reservierung hält nichts mehr
-    if (!paypalCaptures[id] && !paypalEinzug.has(id)) untrackCouponUse(`paypal:${id}`);
+    if (!paypalEinzug.has(id)) untrackCouponUse(`paypal:${id}`);
   }
 }
-/** Reservierung einer laufenden PayPal-Zahlung ('paypal:<ID>' bzw. vorläufig 'paypal:neu-…') wie eine offene Kasse — mit Anschluss (ip) */
-function paypalReservieren(key, { coupon, customer, seit, ip }) {
-  trackCouponUse({ orderId: key, coupon, status: 'neu', createdAt: seit, customer });
-  const e = couponUse.get(String(coupon?.code || '').trim().toUpperCase())?.get(key);
-  if (e) e.ip = ip;
-}
+// auch ohne PayPal-Verkehr: eine eingezogene Zahlung ohne Bestellung hält ihren Platz bzw. ihr Guthaben nicht länger als die Garantie
+setInterval(() => paypalPendingAufraeumen(), 10 * 60e3).unref();
+/** Reservierung einer PayPal-Zahlung ('paypal:<ID>' bzw. vorläufig 'paypal:neu-…') wie eine offene Kasse — immer mit eigenem Zeitpunkt (jetzt) */
+const paypalReservieren = (key, coupon, email) => trackCouponUse({ orderId: key, coupon, status: 'neu', createdAt: new Date().toISOString(), customer: { email } });
 /**
- * Neue PayPal-Anlage mit einem Gutschein bzw. Guthaben (Reservierung in couponUse): ältere, noch nicht eingezogene PayPal-Zahlungen
- * DERSELBEN Kasse mit demselben Code — gleiche E-Mail-Adresse und dazu die ID, die diese Kasse zuletzt angelegt hat (ersetzt, aus
- * cart.js), oder derselbe Anschluss (ip wie clientIp: IPv4, IPv6-/64; zweiter Tab, Seite neu geladen). E-Mail-Adresse und Code allein
- * reichen nie — sonst könnte jeder, der beides kennt, eine fremde laufende Zahlung abbrechen. Gelöst (Reservierung 'paypal:<ID>' weg,
- * ID aus paypalPending: ihr Einzug endet mit 404 ohne Aufruf bei PayPal, es wird nichts abgebucht) wird erst mit loesen(), wenn die
- * neue Anlage alle Prüfungen bestanden hat; bis dahin liegen sie nur beiseite (die Prüfung rechnet ein eigenes Guthaben ohne sie),
- * zurueck() stellt sie wieder hin — alles synchron, ohne await dazwischen. Je Kasse und Code ist so nur die jüngste PayPal-Zahlung
- * einziehbar; ein geschlossenes PayPal-Fenster hält kein Guthaben und keinen Platz mehr fest. Eingezogene und gerade laufende Einzüge
- * (paypalCaptures, paypalEinzug) bleiben — sie werden ohne weitere Gutschein-Prüfung zur Bestellung —, ebenso die vorläufige
- * Reservierung einer gleichzeitig laufenden Anlage ('paypal:neu-…').
- * seit = Zeitpunkt (ms) der ältesten gelösten Reservierung, die noch im Fenster lag (GUTHABEN_RESERVIERUNG_MS), sonst null: Die neue
- * Anlage übernimmt ihn und zählt dann in der Bremse je IP nicht als neue Kasse — ein Platz wird ohne neue Zählung so höchstens
- * GUTHABEN_RESERVIERUNG_MS ab dem ersten Klick gehalten, danach zählt der nächste Klick wieder.
+ * Doppelte Einlösung wird beim GELD verhindert, nicht beim Anlegen: Vor dem Einzug einer PayPal-Zahlung mit einem Gutschein mit
+ * Höchstzahl bzw. einem Guthaben — synchron, vor dem ersten await, damit zwei gleichzeitige Einzüge sich sehen — passt die Einlösung
+ * jetzt noch? Gezählt werden feste Einlösungen (Bestellungen) und andere eingezogene bzw. gerade einziehende PayPal-Zahlungen (einzug),
+ * auch eigene: zwei Tabs, Gerätewechsel, eine Vorkasse-Bestellung derselben Kundin, der letzte Platz an zwei Kundinnen gleichzeitig,
+ * eine Zahlung jenseits ihres 2-Stunden-Fensters. Offene Reservierungen zählen hier nicht (die hat /api/paypal/create berücksichtigt;
+ * sie sind kein Geld). → Meldung (dann nichts einziehen, PayPal nicht aufrufen) oder null — dann zählt die Reservierung 'paypal:<ID>'
+ * ab jetzt als einzug fest (auch über ihr Fenster hinaus: der Checkout bucht über die Preisgarantie ohne neue Prüfung), bis die
+ * Bestellung sie übernimmt, paypalPending sie aufräumt oder paypalEinzugFrei sie zurücknimmt.
  */
-function eigenePaypalZahlungen(email, code, { ip = null, ersetzt = null } = {}) {
-  const mail = String(email || '').trim().toLowerCase();
-  const reserviert = couponUse.get(String(code ?? '').trim().toUpperCase());
-  const vorige = typeof ersetzt === 'string' && PAYPAL_ID_RE.test(ersetzt) ? ersetzt : null;
-  const liste = [];
-  for (const [id, e] of (mail && reserviert) || []) {
-    const ppId = id.startsWith('paypal:') ? id.slice(7) : '';
-    if (e.email !== mail || e.fest || !PAYPAL_ID_RE.test(ppId) || paypalCaptures[ppId] || paypalEinzug.has(ppId)) continue;
-    if (ppId === vorige || (ip && e.ip === ip)) liste.push([id, e, ppId]);
+function paypalEinzugSperre(id, pend) {
+  const tc = pend?.totals?.coupon;
+  const gc = tc && !tc.empfehlung ? couponByCode(tc.code) : null;
+  const guthaben = isGuthaben(gc);
+  if (!gc || !(guthaben || gc.maxEinloesungen > 0)) return null;
+  const code = String(tc.code).trim().toUpperCase(), key = `paypal:${id}`;
+  let n = 0, used = 0;
+  for (const [k, e] of couponUse.get(code) || []) if (k !== key && einloesungFest(e)) { n++; used += e.off; }
+  if (guthaben && euro(gc.value) - used + 0.005 < euro(tc.off)) {
+    return `Dein Guthaben „${gc.code}“ wurde inzwischen anderweitig eingelöst – es wurde nichts abgebucht. Bitte starte die Bezahlung neu, die Kasse zeigt dir, was vom Guthaben noch übrig ist.`;
   }
-  const now = Date.now(), imFenster = liste.map(([, e]) => e.at).filter((at) => now - at < GUTHABEN_RESERVIERUNG_MS);
-  let geloest = false;
-  return {
-    seit: imFenster.length ? Math.min(...imFenster) : null,
-    beiseite: () => { for (const [id] of liste) reserviert.delete(id); },
-    zurueck: () => { if (!geloest) for (const [id, e] of liste) reserviert.set(id, e); },
-    loesen: () => { geloest = true; for (const [, , ppId] of liste) paypalPending.delete(ppId); },
-  };
+  if (!guthaben && n >= gc.maxEinloesungen) return `Der Gutschein „${gc.code}“ ist inzwischen vergeben – es wurde nichts abgebucht. Bitte starte die Bezahlung ohne ihn neu.`;
+  if (!couponUse.has(code)) couponUse.set(code, new Map());
+  const e = couponUse.get(code).get(key);
+  if (e) e.einzug = true;
+  else couponUse.get(code).set(key, { off: Number(tc.off) || 0, fest: false, einzug: true, at: Date.now(), email: pend.kunde?.email || null });
+  return null;
+}
+/** Einzug sicher nicht erfolgt ('fehler'): Die Reservierung zählt wieder wie vor dem Einzug (offen, in ihrem Fenster) */
+const paypalEinzugFrei = (id) => { for (const m of couponUse.values()) { const e = m.get(`paypal:${id}`); if (e) e.einzug = false; } };
+// Antwort, wenn nicht feststeht, ob PayPal abgebucht hat — nie zu einer neuen Zahlung raten: dieselbe ID noch einmal einziehen
+// (cart.js „Zahlung prüfen“; schon eingezogen → 422 ORDER_ALREADY_CAPTURED → Nachfrage → eingezogen)
+const PAYPAL_UNKLAR = 'Ich konnte nicht sicher feststellen, ob PayPal abgebucht hat. Bitte schau kurz in dein PayPal-Konto und versuch es nicht mit einer neuen Zahlung – tipp stattdessen auf „Zahlung prüfen“: Dann sehe ich mit derselben Zahlung noch einmal nach, es wird nichts doppelt abgebucht. Klärt sich das nicht, melde ich mich bei dir und ordne die Zahlung zu oder erstatte sie.';
+/** Einzug unklar: einmal je Zahlung im Protokoll, als Admin-Hinweis und per Mail an den Shop melden (mit PayPal-ID zum Nachsehen) */
+function paypalUnklarMelden(id, pend) {
+  if (paypalUnklar.has(id)) return;
+  const u = { seit: new Date().toISOString(), betrag: pend.totals.total.toFixed(2), waehrung: settings.pricing.currency, kunde: { name: pend.kunde?.name || '', email: pend.kunde?.email || '' } };
+  paypalUnklar.set(id, u);
+  console.warn(`❓ PayPal ${id}: Einzug unklar (${u.betrag} ${u.waehrung}, ${u.kunde.email || 'ohne Adresse'}) – bitte im PayPal-Konto nachsehen`);
+  (async () => {
+    const admins = adminEmpfaenger();
+    if (!admins.length) return;
+    const m = adminPaypalUnklar({ p: { id, amount: u.betrag, currency: u.waehrung, seit: u.seit, customer: u.kunde }, settings, baseUrl: baseUrlFor(settings) });
+    await mailer.queue({ to: admins, replyTo: antwortAn(u.kunde.email), subject: m.subject, text: m.text, html: m.html, kind: 'admin-paypal', ref: id });
+  })().catch((err) => console.error(`PayPal ${id}: Meldung an den Shop fehlgeschlagen:`, err?.message || err));
 }
 /**
  * Unsichtbare Formatzeichen (Unicode Cf: Bidi-Marken und -Einbettungen, Null-Breiten-Zeichen, weiches Trennzeichen, BOM …) entfernen
@@ -5244,9 +5286,14 @@ async function paypalKasseWieder(orderId, ppId, email) {
 }
 /** Admin-Hinweise: eingezogene PayPal-Zahlungen der letzten 30 Tage ohne Bestellung und ohne Erstattung (älter als 15 Minuten) */
 function paypalHinweise(now = Date.now()) {
-  return Object.entries(paypalCaptures)
-    .filter(([, c]) => c && !c.usedBy && !c.erstattet && Number.isFinite(Date.parse(c.capturedAt)) && now - Date.parse(c.capturedAt) > 15 * 60e3 && now - Date.parse(c.capturedAt) < 30 * TAG_MS)
-    .map(([id, c]) => `PayPal-Zahlung ${id} über ${c.amount} ${c.currency} vom ${dateDE(c.capturedAt)}${paypalCaptureAusstehend(c) ? ' (bei PayPal noch in Prüfung)' : ''} gehört zu keiner Bestellung${c.problem ? ` (automatische Erstattung fehlgeschlagen: ${c.problem.fehler})` : ''} – bitte in PayPal prüfen und erstatten.`);
+  return [
+    ...Object.entries(paypalCaptures)
+      .filter(([, c]) => c && !c.usedBy && !c.erstattet && Number.isFinite(Date.parse(c.capturedAt)) && now - Date.parse(c.capturedAt) > 15 * 60e3 && now - Date.parse(c.capturedAt) < 30 * TAG_MS)
+      .map(([id, c]) => `PayPal-Zahlung ${id} über ${c.amount} ${c.currency} vom ${dateDE(c.capturedAt)}${paypalCaptureAusstehend(c) ? ' (bei PayPal noch in Prüfung)' : ''} gehört zu keiner Bestellung${c.problem ? ` (automatische Erstattung fehlgeschlagen: ${c.problem.fehler})` : ''} – bitte in PayPal prüfen und erstatten.`),
+    // Einzug unklar geblieben (noch nicht geklärt): ob das Geld da ist, weiß nur PayPal
+    ...[...paypalUnklar].filter(([id, u]) => !paypalCaptures[id] && now - Date.parse(u.seit) < 30 * TAG_MS)
+      .map(([id, u]) => `PayPal-Zahlung ${id} über ${u.betrag} ${u.waehrung}${u.kunde.email ? ` (${u.kunde.email})` : ''} vom ${dateDE(u.seit)}: Einzug unklar – PayPal hat nicht eindeutig geantwortet. Bitte in deinem PayPal-Konto nachsehen; ist sie dort abgebucht, aber ohne Bestellung, bitte erstatten oder der Kundschaft schreiben.`),
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -6412,6 +6459,10 @@ async function handleCheckout(req, res) {
     // Preisgarantie: gleicher Warenkorb + Gutschein wie bei „Jetzt kaufen“ und genau der damals berechnete Betrag eingezogen
     const pend = paypalPending.get(ppId);
     if (pend && pend.hash === kasseHash(data.items, data.couponCode) && paypalCap.amount === pend.totals.total.toFixed(2) && paypalCap.currency === settings.pricing.currency) garantie = pend;
+    // Die Reservierung dieser Zahlung (seit dem Einzug fest) geht hier auf die Bestellung über bzw. endet mit der Erstattung — ohne
+    // Garantie (anderer Warenkorb, Garantie abgelaufen) zählte sie bei der neuen Prüfung sonst gegen sich selbst. Bis zur Bestellung
+    // unten kein await: ein gleichzeitiger Einzug sieht den Platz nie frei.
+    untrackCouponUse(`paypal:${ppId}`);
   }
   // Konto vor der Prüfung: ein eigener Partner-Code gilt nicht (Empfehlungsprogramm). Eine bezahlte PayPal-Kasse wird auch bei der
   // Code-Suche nie gebremst (bremseIp null) — sonst würde eine schon eingezogene Zahlung wegen der Bremse erstattet
@@ -6431,8 +6482,8 @@ async function handleCheckout(req, res) {
   if (gc && isGuthaben(gc) && !paypalCap && couponRest(gc, { email: customer.email }) + 0.005 < totals.coupon.off) {
     return send(res, 400, { ok: false, code: 'gutschein', error: `Gutschein „${gc.code}“ wurde inzwischen eingelöst – bitte prüf den Betrag in der Kasse.` });
   }
-  // Gutschein mit Höchstzahl: höchstens HOECHSTZAHL_KASSE_IP_MAX neue Kassen je IP und Code und Stunde (jede hält einen Platz)
-  if (!paypalCap && gc?.maxEinloesungen > 0 && !isGuthaben(gc) && hoechstzahlGebremst(clientIp(req), gc)) return send(res, 429, HOECHSTZAHL_GEBREMST(gc));
+  // Gutschein mit Höchstzahl: höchstens HOECHSTZAHL_KASSE_IP_MAX neue Kundinnen (E-Mail-Adressen) je IP und Code und Stunde
+  if (!paypalCap && gc?.maxEinloesungen > 0 && !isGuthaben(gc) && hoechstzahlGebremst(clientIp(req), gc, customer.email)) return send(res, 429, HOECHSTZAHL_GEBREMST(gc));
   if (!paypalCap) forgotLimited(kasseKey, KASSE_IP_MAX, STUNDE_MS);
   // neue Nummer, die es noch nicht gibt (synchron geprüft — ein vorhandener Ordner würde sonst überschrieben)
   let orderId;
@@ -6442,7 +6493,6 @@ async function handleCheckout(req, res) {
   // 'offen' mit order.paypalAusstehend — nicht in der Druckwarteschlange, nicht im Umsatz, bis der Admin „Zahlung eingegangen“ bucht
   const ausstehend = paypalCaptureAusstehend(paypalCap);
   const bezahlt = !!paypalCap && !ausstehend;
-  if (paypalCap) untrackCouponUse(`paypal:${ppId}`);   // Reservierung aus /api/paypal/create geht auf die Bestellung über
   if (totals.coupon) trackCouponUse({ orderId, coupon: totals.coupon, status: 'neu', createdAt, paymentStatus: bezahlt ? 'bezahlt' : 'offen', customer });
   if (paypalCap) { paypalCap.usedBy = orderId; paypalVerbraucht.add(ppId); paypalPending.delete(ppId); await saveCaptures(); }
   await mkdir(path.join(ORDERS, orderId), { recursive: true });
@@ -8117,43 +8167,25 @@ async function anfrageBearbeiten(req, res) {
       let data; try { data = jsonAusAnfrage(await readBody(req)); } catch { data = null; }
       if (!data || typeof data !== 'object' || Array.isArray(data)) return send(res, 400, { ok: false, error: 'Ungültige Anfrage' });
       const ip = clientIp(req);
-      // Je Kasse und Code ist nur die jüngste PayPal-Zahlung einziehbar: ältere, noch nicht eingezogene derselben Kasse (PayPal-Fenster
-      // geschlossen, zweiter Tab — eigenePaypalZahlungen: gleiche E-Mail-Adresse und die ersetzte ID oder derselbe Anschluss) liegen
-      // während der Prüfung beiseite (ein eigenes Guthaben wäre sonst noch belegt) und werden erst gelöst, wenn diese Anlage alles
-      // bestanden hat — eine ungültige, gebremste oder fremde Anfrage ändert an laufenden Zahlungen nichts
-      const vorige = eigenePaypalZahlungen(kundeAus(data.customer).email, data.couponCode, { ip, ersetzt: data.ersetzt });
-      let k, t, gcH;
-      vorige.beiseite();
-      try {
-        // Vor der Zahlung genau die Prüfungen des Checkouts (Adresse, 1–20 Positionen, Sperren, Vereinbarung, Gutschein, angezeigter
-        // Betrag) — sonst wäre bezahlt, die Bestellung aber abgelehnt
-        k = pruefeKasse(data, { accountId: userFromReq(req)?.id || null, bremseIp: ip });
-        if (k.error) return send(res, k.status, { ok: false, error: k.error, ...(k.code ? { code: k.code, total: k.total } : {}), ...(k.lieferzeit ? { lieferzeit: k.lieferzeit } : {}), ...(k.feld ? { feld: k.feld } : {}) });
-        if (forgotLimited(`kasse:${ip}`, KASSE_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());   // wie /api/checkout
-        t = k.totals;
-        // 0 € (Gutschein/Guthaben deckt alles): PayPal nimmt keine Zahlung über 0,00 € an — die Kasse bestellt dann ohne Zahlung
-        if (!(t.total > 0)) return send(res, 400, { ok: false, error: 'Es ist nichts zu zahlen – bitte bestell über „Zahlungspflichtig bestellen“ ohne PayPal.' });
-        gcH = t.coupon && !t.coupon.guthaben ? couponByCode(t.coupon.code) : null;   // Höchstzahl: wie /api/checkout (hält 2 Stunden einen Platz)
-        if (gcH?.maxEinloesungen > 0) {
-          // Auch eigene laufende PayPal-Zahlungen zählen — ohne die beiseitegelegten nur noch eine schon eingezogene, die gerade zur
-          // Bestellung wird (ohne weitere Gutschein-Prüfung), oder die eines anderen Anschlusses: zwei Tabs derselben Kundin bekommen
-          // einen Gutschein mit Höchstzahl so nicht doppelt
-          if (couponEinloesungen(gcH, { email: k.customer.email, paypalEigene: true }) >= gcH.maxEinloesungen) return send(res, 400, { ok: false, code: 'gutschein', error: gutscheinVergeben(gcH) });
-          // Bremse je IP und Code wie /api/checkout — eine wiederholte Anlage derselben Kasse, deren ältere Zahlung noch im Fenster lag,
-          // ist keine neue Kasse (sie übernimmt deren Zeitpunkt, unten seit)
-          if (!vorige.seit && hoechstzahlGebremst(ip, gcH)) return send(res, 429, HOECHSTZAHL_GEBREMST(gcH));
-        }
-        vorige.loesen();
-      } finally {
-        vorige.zurueck();   // nicht gelöst (Anfrage abgelehnt oder Ausnahme): wieder wie vorher
-      }
+      // Vor der Zahlung genau die Prüfungen des Checkouts (Adresse, 1–20 Positionen, Sperren, Vereinbarung, Gutschein, angezeigter
+      // Betrag) — sonst wäre bezahlt, die Bestellung aber abgelehnt. Gutschein mit Höchstzahl bzw. Guthaben: eigene, nicht eingezogene
+      // PayPal-Zahlungen zählen für die Kundin nicht (Fenster geschlossen, zweiter Tab, anderes Gerät), fremde je E-Mail-Adresse einmal
+      // (couponEinloesungen/couponRest) — doppelt eingelöst wird trotzdem nie: das prüft der Einzug (paypalEinzugSperre)
+      const k = pruefeKasse(data, { accountId: userFromReq(req)?.id || null, bremseIp: ip });
+      if (k.error) return send(res, k.status, { ok: false, error: k.error, ...(k.code ? { code: k.code, total: k.total } : {}), ...(k.lieferzeit ? { lieferzeit: k.lieferzeit } : {}), ...(k.feld ? { feld: k.feld } : {}) });
+      if (forgotLimited(`kasse:${ip}`, KASSE_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());   // wie /api/checkout
+      const t = k.totals;
+      // 0 € (Gutschein/Guthaben deckt alles): PayPal nimmt keine Zahlung über 0,00 € an — die Kasse bestellt dann ohne Zahlung
+      if (!(t.total > 0)) return send(res, 400, { ok: false, error: 'Es ist nichts zu zahlen – bitte bestell über „Zahlungspflichtig bestellen“ ohne PayPal.' });
+      // Höchstzahl: Bremse je IP und Code wie /api/checkout (verschiedene E-Mail-Adressen — wiederholte Klicks derselben Kundin zählen nicht)
+      const gcH = t.coupon && !t.coupon.guthaben ? couponByCode(t.coupon.code) : null;
+      if (gcH?.maxEinloesungen > 0 && hoechstzahlGebremst(ip, gcH, k.customer.email)) return send(res, 429, HOECHSTZAHL_GEBREMST(gcH));
       // Guthaben bzw. Platz sofort reservieren, vor dem ersten await (vorläufige Kennung): Sonst sähen zwei gleichzeitige Kassen den letzten
       // Platz bzw. den Rest eines Guthabens beide noch frei, solange PayPal antwortet. Nach der Antwort gilt die Reservierung für die
-      // PayPal-Order-ID (wie eine offene Kasse, für die Dauer der Zahlung); scheitert die Anlage (auch paypalToken), wird sie gelöst.
-      // seit: Zeitpunkt der ersetzten Zahlung derselben Kasse (noch im Fenster), sonst jetzt
-      const at = new Date().toISOString(), seit = vorige.seit ? new Date(vorige.seit).toISOString() : at;
-      let vorlaeufig = t.coupon?.guthaben || gcH?.maxEinloesungen ? `paypal:neu-${crypto.randomBytes(8).toString('hex')}` : null;
-      if (vorlaeufig) paypalReservieren(vorlaeufig, { coupon: t.coupon, customer: k.customer, seit, ip });
+      // PayPal-Order-ID (wie eine offene Kasse, 2 Stunden ab jetzt); scheitert die Anlage (auch paypalToken), wird sie gelöst.
+      const at = new Date().toISOString();
+      let vorlaeufig = t.coupon?.guthaben || gcH?.maxEinloesungen > 0 ? `paypal:neu-${crypto.randomBytes(8).toString('hex')}` : null;
+      if (vorlaeufig) paypalReservieren(vorlaeufig, t.coupon, k.customer.email);
       try {
         const token = await paypalToken();
         const r = await paypalFetch(`/v2/checkout/orders`, {
@@ -8168,11 +8200,13 @@ async function anfrageBearbeiten(req, res) {
         if (!r.ok || !j?.id) return send(res, 500, { ok: false, error: j?.message || 'PayPal-Fehler' });
         // Preisgarantie ab hier (siehe paypalPending)
         paypalPendingAufraeumen();
-        // lieferzeit: wie die Summen ab hier garantiert (die Kasse hat sie so angezeigt) — order.lieferzeit nach dem Einzug
-        paypalPending.set(String(j.id), { hash: kasseHash(k.items, data.couponCode), totals: t, lieferzeit: k.lieferzeit, beschaffenheitAt: at, at: Date.now() });
+        // lieferzeit: wie die Summen ab hier garantiert (die Kasse hat sie so angezeigt) — order.lieferzeit nach dem Einzug; kunde für
+        // die Reservierung beim Einzug und die Meldung eines unklaren Einzugs
+        paypalPending.set(String(j.id), { hash: kasseHash(k.items, data.couponCode), totals: t, lieferzeit: k.lieferzeit, beschaffenheitAt: at, at: Date.now(),
+          kunde: { name: k.customer.name, email: k.customer.email } });
         if (vorlaeufig) {
           untrackCouponUse(vorlaeufig);
-          paypalReservieren(`paypal:${j.id}`, { coupon: t.coupon, customer: k.customer, seit, ip });
+          paypalReservieren(`paypal:${j.id}`, t.coupon, k.customer.email);
           vorlaeufig = null;
         }
         return send(res, 200, { ok: true, id: j.id });
@@ -8182,13 +8216,17 @@ async function anfrageBearbeiten(req, res) {
     }
     // Zahlung einziehen: nur bei aktivem PayPal und nur für Zahlungen, die dieser Shop gerade angelegt hat (paypalPending, 3 Stunden,
     // /api/paypal/create ist je IP gebremst) — unbekannte IDs → 404 ohne Aufruf bei PayPal. Schon eingezogen → 200 ohne neuen Aufruf;
-    // gleichzeitige Aufrufe derselben ID teilen sich einen. Geht die Antwort verloren (Zeitlimit) oder meldet PayPal „schon
-    // eingezogen“, wird bei PayPal nachgesehen — eingezogenes Geld darf nicht unbemerkt bleiben; ebenso, wenn PayPal die Order als
-    // COMPLETED meldet, die Antwort aber keinen Einzug enthält (kurze Antwort; der Einzug bittet mit „Prefer: return=representation“
-    // um die vollständige). Angenommen wird nur ein Einzug COMPLETED oder PENDING (paypalEinzugAus, Antwort ausstehend: true — die
-    // Bestellung entsteht, bleibt aber unbezahlt); nur einen Einzug, den PayPal ausdrücklich als nicht gültig meldet (DECLINED/FAILED,
-    // auch bei Order COMPLETED — paypalEinzugAbgelehnt) bzw. INSTRUMENT_DECLINED merkt sich der Shop nicht: 502 „nichts abgebucht“,
-    // die ID ist verbraucht, Reservierung lösen — die Kasse beginnt mit dem nächsten Klick eine neue Zahlung.
+    // gleichzeitige Aufrufe derselben ID teilen sich einen. Gutschein mit Höchstzahl bzw. Guthaben: passt die Einlösung nicht mehr
+    // (paypalEinzugSperre) → 409 code 'gutschein', PayPal wird nicht aufgerufen, nichts abgebucht, die ID ist verbraucht.
+    // Antwort von PayPal → Ergebnis:
+    //   Einzug COMPLETED/PENDING (paypalEinzugAus)                                    → 'eingezogen' (200, PENDING mit ausstehend: true)
+    //   Einzug DECLINED/FAILED bzw. erstattet (paypalEinzugAbgelehnt), INSTRUMENT_DECLINED → 'abgelehnt' (502, nichts abgebucht, ID verbraucht)
+    //   4xx sonst, Order nicht COMPLETED, kein Zugriffstoken (nichts an PayPal geschickt) → 'fehler' (502, sicher nichts abgebucht)
+    //   5xx, Zeitlimit/Netzfehler, unlesbare Antwort, ORDER_ALREADY_CAPTURED, Order COMPLETED ohne Einzug in der (kurzen) Antwort
+    //     → Nachfrage bei PayPal (verifyPaypalCapture, dieselbe Regel): eingezogen bzw. abgelehnt — bleibt es offen → 'unklar' (502
+    //     code 'unklar'): Die ID bleibt einziehbar, die Kasse zieht DIESELBE Zahlung noch einmal ein (nie eine neue), der Shop bekommt
+    //     einen Hinweis mit der PayPal-ID (paypalUnklarMelden). Der Einzug bittet mit „Prefer: return=representation“ um die
+    //     vollständige Antwort (PayPal-Standard ist die kurze ohne Einzug).
     const mCap = p.match(/^\/api\/paypal\/capture\/([A-Z0-9]+)$/i);
     if (req.method === 'POST' && mCap) {
       if (!paypalEnabled()) return send(res, 400, { ok: false, error: 'PayPal nicht aktiviert' });
@@ -8196,15 +8234,25 @@ async function anfrageBearbeiten(req, res) {
       const eingezogen = () => send(res, 200, { ok: true, ...(paypalCaptureAusstehend(paypalCaptures[id]) ? { ausstehend: true } : {}) });
       if (paypalCaptures[id]) return eingezogen();
       paypalPendingAufraeumen();
-      if (!PAYPAL_ID_RE.test(id) || !paypalPending.has(id)) {
-        return send(res, 404, { ok: false, error: 'Diese PayPal-Zahlung ist nicht (mehr) gültig – es wurde nichts abgebucht. Bitte starte die Bezahlung noch einmal.' });
-      }
+      const pend = PAYPAL_ID_RE.test(id) ? paypalPending.get(id) : null;
+      if (!pend) return send(res, 404, { ok: false, error: 'Diese PayPal-Zahlung ist nicht (mehr) gültig – es wurde nichts abgebucht. Bitte starte die Bezahlung noch einmal.' });
       let lauf = paypalEinzug.get(id);
       if (!lauf) {
-        // → 'eingezogen' | 'abgelehnt' | 'fehler' (unklar — die ID bleibt, ein neuer Versuch fragt wieder)
+        // Gutschein mit Höchstzahl bzw. Guthaben: passt die Einlösung jetzt noch? (synchron, vor dem ersten await) — sonst gar nicht einziehen
+        const sperre = paypalEinzugSperre(id, pend);
+        if (sperre) {
+          paypalPending.delete(id);
+          untrackCouponUse(`paypal:${id}`);
+          console.warn(`🎟️  PayPal ${id}: nicht eingezogen – ${sperre}`);
+          return send(res, 409, { ok: false, code: 'gutschein', error: sperre });
+        }
         lauf = (async () => {
+          let token;
+          try { token = await paypalToken(); } catch (err) {
+            console.error(`PayPal: Einzug ${id} ohne Zugriffstoken (${err?.message || err}) – nichts eingezogen`);
+            return 'fehler';
+          }
           try {
-            const token = await paypalToken();
             // Prefer: vollständige Antwort mit dem Einzug (PayPal-Standard ist return=minimal: nur id, status, links)
             const r = await paypalFetch(`/v2/checkout/orders/${id}/capture`, {
               method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
@@ -8226,18 +8274,29 @@ async function anfrageBearbeiten(req, res) {
               // Order COMPLETED, aber kein Einzug in der Antwort: PayPal hat womöglich eingezogen → nachfragen (GET liefert die ganze Order)
               if (j.status !== 'COMPLETED') return 'fehler';
               console.warn(`PayPal ${id}: Order COMPLETED ohne Einzug in der Antwort – frage den Stand nach`);
+            } else if (r.ok || r.status >= 500) {
+              // Serverfehler bei PayPal (bzw. Antwort nicht lesbar): Der Einzug kann trotzdem durch sein → nachfragen
+              console.warn(`PayPal ${id}: Einzug mit HTTP ${r.status}${r.ok ? ' ohne lesbare Antwort' : ''} – frage den Stand nach`);
             } else {
               const issue = j?.details?.[0]?.issue;
               if (issue === 'INSTRUMENT_DECLINED') return 'abgelehnt';
-              if (issue !== 'ORDER_ALREADY_CAPTURED') return 'fehler';
+              if (issue !== 'ORDER_ALREADY_CAPTURED') { console.warn(`PayPal ${id}: Einzug mit HTTP ${r.status}${issue ? ` (${issue})` : ''} – nichts eingezogen`); return 'fehler'; }
             }
           } catch (err) { console.error(`PayPal: Einzug ${id} ohne Antwort (${err?.message || err}) – frage den Stand nach`); }
-          try { await verifyPaypalCapture(id); await saveCaptures(); return 'eingezogen'; } catch (err) { return err?.abgelehnt ? 'abgelehnt' : 'fehler'; }
+          try { await verifyPaypalCapture(id); await saveCaptures(); return 'eingezogen'; } catch (err) {
+            if (err?.abgelehnt) return 'abgelehnt';
+            console.error(`❓ PayPal ${id}: Einzug unklar – auch die Nachfrage klärt ihn nicht (${err?.message || err})`);
+            return 'unklar';
+          }
         })();
         paypalEinzug.set(id, lauf);
-        lauf.finally(() => paypalEinzug.delete(id));
+        lauf.finally(() => {
+          paypalEinzug.delete(id);
+          if (!paypalPending.has(id)) untrackCouponUse(`paypal:${id}`);   // währenddessen aufgeräumt (Preisgarantie abgelaufen)
+        });
       }
       const erg = await lauf;
+      if (erg !== 'unklar') paypalUnklar.delete(id);
       if (erg === 'eingezogen') return eingezogen();
       if (erg === 'abgelehnt') {
         // Diese Zahlung kommt nicht mehr zustande: ID verbraucht (ein weiterer Einzug → 404), Guthaben bzw. Platz eines Gutscheins frei
@@ -8245,7 +8304,14 @@ async function anfrageBearbeiten(req, res) {
         untrackCouponUse(`paypal:${id}`);
         return send(res, 502, { ok: false, code: 'abgelehnt', error: 'PayPal hat die Zahlung abgelehnt – es wurde nichts abgebucht. Bitte versuch es noch einmal (in PayPal z. B. mit einer anderen Zahlungsquelle) oder bezahl per Überweisung.' });
       }
-      return send(res, 502, { ok: false, error: 'Die Zahlung wurde nicht abgeschlossen – bitte versuch es noch einmal.' });
+      if (erg === 'unklar') {
+        // Das Geld kann da sein: ID bleibt einziehbar, die Reservierung bleibt fest (einzug) — bis ein weiterer Einzug es klärt
+        paypalUnklarMelden(id, pend);
+        return send(res, 502, { ok: false, code: 'unklar', error: PAYPAL_UNKLAR });
+      }
+      // 'fehler': sicher nicht eingezogen — die Reservierung zählt wieder wie vorher; ein neuer Versuch darf neu beginnen
+      paypalEinzugFrei(id);
+      return send(res, 502, { ok: false, code: 'fehler', error: 'Die Zahlung wurde nicht abgeschlossen – es wurde nichts abgebucht. Bitte versuch es noch einmal oder bezahl per Überweisung.' });
     }
 
     // --- Admin-API

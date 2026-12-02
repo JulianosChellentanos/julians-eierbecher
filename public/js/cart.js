@@ -363,9 +363,11 @@ function renderCart() {
 // Checkout
 // ---------------------------------------------------------------------------
 let paypalReady = false;
-// Zuletzt in dieser Kasse angelegte PayPal-Zahlung (/api/paypal/create): Der nächste Klick auf „Jetzt kaufen“ (Fenster geschlossen) schickt
-// sie als ersetzt mit — der Server löst sie dann (ihr Platz bzw. Guthaben ist sofort frei); E-Mail-Adresse und Code allein reichen dafür nicht
-let letztePaypalId = null;
+// PayPal-Zahlung, deren Einzug offen blieb (Server: code 'unklar', oder keine bzw. keine lesbare Antwort, Wartung, zu viele Anfragen):
+// Ob abgebucht wurde, steht nicht fest — nie eine neue Zahlung beginnen. „Zahlung prüfen“, der PayPal-Knopf und „Zahlungspflichtig
+// bestellen“ ziehen DIESELBE Zahlung noch einmal ein (schon eingezogen → der Server findet sie), bis der Server eindeutig antwortet
+let paypalEinzugOffen = null;
+let paypalPruefungLaeuft = false;
 // { code, off, guthaben, sig, partner?: { alias, rabatt }, auto? } — vom Server bestätigt, sig = Warenkorb, für den er gerechnet wurde;
 // partner: Code einer freigeschalteten Person mit Rabatt für Bestellende (Empfehlungsprogramm, wie ein %-Gutschein)
 let coupon = null;
@@ -695,9 +697,11 @@ function setupPayPal() {
       // wäre bezahlt, aber die Bestellung könnte nicht angelegt werden. Ist eine bezahlte Bestellung noch nicht abgeschlossen
       // (Upload fehlgeschlagen), setzt der Klick dort fort, statt ein zweites Mal zu kassieren.
       onClick: async (data, actions) => {
-        if (kasseLaeuft) return actions.reject();   // die Kasse läuft schon (Upload/Abschluss) — nichts Neues beginnen
+        if (kasseLaeuft || paypalPruefungLaeuft) return actions.reject();   // die Kasse läuft schon (Einzug/Upload/Abschluss) — nichts Neues beginnen
         kassenMeldung('');
         if (offeneKasse?.paypalOrderId) { submitOrder('paypal', offeneKasse.paypalOrderId); return actions.reject(); }
+        // Einzug der letzten Zahlung ungeklärt: dieselbe Zahlung prüfen, keine zweite beginnen
+        if (paypalEinzugOffen) { paypalEinziehen(paypalEinzugOffen, { nochmal: false }); return actions.reject(); }
         // Überweisungs-Bestellung von eben, deren Abschluss ohne Antwort blieb: ist sie schon da, gilt sie (keine Zahlung per PayPal)
         if (offeneKasse?.abschlussUnklar) {
           const st = await offeneKlaeren();
@@ -716,30 +720,76 @@ function setupPayPal() {
         const r = await kassenAnfrage('/api/paypal/create', {
           // mit Konto: der Server erkennt einen eigenen Empfehlungscode wie beim Checkout
           method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-          body: JSON.stringify({ ...kassenDaten('paypal'), ersetzt: letztePaypalId }),
+          body: JSON.stringify(kassenDaten('paypal')),
         });
         if (!r.ok) {
           if (r.code === 'preis' || r.code === 'lieferzeit') await preisNeu();
           kassenMeldung(r.netz ? `${KEINE_VERBINDUNG} und versuch es noch einmal – es wurde nichts bezahlt.` : r.kaputt ? 'PayPal ist gerade nicht erreichbar – bitte versuch es gleich noch einmal oder bezahl per Überweisung.' : (r.error || 'PayPal ist gerade nicht erreichbar.'), r.feld);
           throw new Error(r.error || 'PayPal');
         }
-        letztePaypalId = r.id;
         return r.id;
       },
-      onApprove: async (data) => {
-        const r = await kassenAnfrage(`/api/paypal/capture/${data.orderID}`, { method: 'POST' });
-        if (!r.ok) {
-          kassenMeldung(r.netz || r.kaputt
-            ? 'Die Verbindung zum Shop ist während der PayPal-Zahlung abgebrochen. Bitte schau in dein PayPal-Konto: Wurde schon abgebucht, versuch es nicht noch einmal – ich melde mich bei dir und ordne die Zahlung zu oder erstatte sie.'
-            : r.error || 'Die Zahlung mit PayPal hat nicht geklappt – es wurde nichts abgebucht. Bitte versuch es noch einmal oder bezahl per Überweisung.');
-          return;
-        }
-        await submitOrder('paypal', data.orderID);
-      },
+      onApprove: (data) => paypalEinziehen(data.orderID),
       onError: (err) => console.warn('PayPal:', err?.message || err),
     }).render('#paypal-buttons');
   };
   document.head.appendChild(s);
+}
+
+/**
+ * Freigegebene PayPal-Zahlung einziehen (/api/paypal/capture), danach die Bestellung anlegen (submitOrder). Bleibt offen, ob PayPal
+ * abgebucht hat (paypalEinzugOffen — siehe dort), zieht die Kasse nach kurzer Pause einmal von selbst dieselbe Zahlung noch einmal ein
+ * (nochmal) und zeigt sonst die Meldung mit „Zahlung prüfen“ — nie den Rat zu einer neuen Zahlung. Eine eindeutige Ablehnung (nichts
+ * abgebucht: abgelehnt, Gutschein inzwischen vergeben, Zahlung ungültig) gibt die Kasse für eine neue Zahlung frei.
+ */
+async function paypalEinziehen(id, { nochmal = true } = {}) {
+  if (paypalPruefungLaeuft) return;
+  paypalPruefungLaeuft = true;
+  const prog = $('#co-progress');
+  let r;
+  try {
+    prog.textContent = 'Zahlung wird bei PayPal abgeschlossen …';
+    r = await kassenAnfrage(`/api/paypal/capture/${encodeURIComponent(id)}`, { method: 'POST' });
+    const offen = !r.ok && (r.code === 'unklar' || r.netz || r.kaputt || r.httpStatus === 429 || r.httpStatus === 503);
+    if (offen && nochmal) {
+      prog.textContent = 'Ich frage bei PayPal noch einmal nach …';
+      await new Promise((ok) => setTimeout(ok, 4000));
+      r = await kassenAnfrage(`/api/paypal/capture/${encodeURIComponent(id)}`, { method: 'POST' });
+    }
+  } finally {
+    paypalPruefungLaeuft = false;
+    prog.textContent = '';
+  }
+  if (r.ok) {
+    paypalEinzugOffen = null;
+    zahlungPruefenKnopf(false);
+    return submitOrder('paypal', id);
+  }
+  if (r.code === 'unklar' || r.netz || r.kaputt || r.httpStatus === 429 || r.httpStatus === 503) {
+    paypalEinzugOffen = id;
+    const pruefen = 'Bitte schau in dein PayPal-Konto und versuch es nicht mit einer neuen Zahlung – tipp stattdessen auf „Zahlung prüfen“, dann sehe ich mit derselben Zahlung nach, es wird nichts doppelt abgebucht. Klärt sich das nicht, melde ich mich bei dir und ordne die Zahlung zu oder erstatte sie.';
+    kassenMeldung(r.code === 'unklar' ? r.error || `Ich konnte nicht sicher feststellen, ob PayPal abgebucht hat. ${pruefen}`
+      : r.netz || r.kaputt ? `Die Verbindung zum Shop ist während der PayPal-Zahlung abgebrochen. ${pruefen}`
+        : `${String(r.error || 'Der Shop ist gerade nicht erreichbar').replace(/[.!\s]+$/, '')}. Deine PayPal-Zahlung ist freigegeben – bitte bezahl nicht noch einmal, sondern tipp in ein paar Minuten auf „Zahlung prüfen“.`);
+    zahlungPruefenKnopf(true);
+    return;
+  }
+  // Eindeutig, es wurde nichts abgebucht: die nächste Zahlung beginnt neu (Gutschein bzw. Guthaben neu prüfen, damit die Kasse den Stand zeigt)
+  paypalEinzugOffen = null;
+  zahlungPruefenKnopf(false);
+  if (['gutschein', 'guthaben'].includes(r.code) && $('#co-coupon').value.trim()) await applyCoupon().catch(() => {});
+  kassenMeldung(r.error || 'Die Zahlung mit PayPal hat nicht geklappt – es wurde nichts abgebucht. Bitte versuch es noch einmal oder bezahl per Überweisung.');
+}
+/** Knopf „Zahlung prüfen“ unter der Meldung der Kasse (nur solange ein Einzug offen ist; legt ihn beim ersten Mal an) */
+function zahlungPruefenKnopf(zeigen) {
+  let b = $('#co-paypal-pruefen');
+  if (!b && zeigen && $('#co-error')) {
+    b = document.createElement('button');
+    b.type = 'button'; b.id = 'co-paypal-pruefen'; b.className = 'btn btn-primary'; b.textContent = 'Zahlung prüfen';
+    b.addEventListener('click', () => { if (paypalEinzugOffen) paypalEinziehen(paypalEinzugOffen, { nochmal: false }); });
+    $('#co-error').after(b);
+  }
+  if (b) b.hidden = !zeigen;
 }
 
 function cartPayload() {
@@ -803,6 +853,8 @@ async function bestellen() {
   // Schon per PayPal bezahlt, Bestellung aber noch nicht abgeschlossen (z. B. danach auf Überweisung gewechselt): mit dieser Zahlung
   // weiter — nie zusätzlich eine Vorkasse-Bestellung
   if (offeneKasse?.paypalOrderId) return submitOrder('paypal', offeneKasse.paypalOrderId);
+  // Einzug einer PayPal-Zahlung ungeklärt: erst dieselbe Zahlung prüfen — nie daneben eine Vorkasse-Bestellung (es kann abgebucht sein)
+  if (paypalEinzugOffen) return paypalEinziehen(paypalEinzugOffen, { nochmal: false });
   if (gutscheinOffen()) { await gutscheinVorBestellen(); return; }
   await submitOrder('vorkasse');
 }
