@@ -129,7 +129,7 @@ function finKpis() {
   const fixAn = (FIN.einstellungen?.fixkostenMonat || 0) > 0;
   const karte = (k) => `<div class="fin-kpi">
     <div class="k-l"><span>${esc(k.label)}</span></div><div class="k-d">${esc(finZr(k.von, k.bis))}</div>
-    <div class="k-u${k.umsatz < 0 ? ' neg' : ''}">${money(k.umsatz)}<small>Umsatz</small></div>
+    <div class="k-u${k.umsatz < 0 ? ' neg' : ''}">${money(k.umsatz)}<small>Umsatz nach Erstattungen</small></div>
     <div class="k-g"><span class="${k.gewinn < 0 ? 'neg' : ''}">Gewinn <b>${money(k.gewinn)}</b></span><span>Marge <b>${finPct(k.marge)}</b></span><span>${k.bestellungen} ${k.bestellungen === 1 ? 'Bestellung' : 'Bestellungen'}</span></div>
     ${fixAn && k.ergebnis !== undefined ? `<div class="k-v">nach Fixkosten: <b class="${k.ergebnis < 0 ? 'neg' : ''}">${money(k.ergebnis)}</b></div>` : ''}
     ${k.vorjahr ? `<div class="k-v">Vorjahr bis ${esc(finTag(k.vorjahr.bis).slice(0, 6))}: ${money(k.vorjahr.umsatz)} · Gewinn ${money(k.vorjahr.gewinn)}</div>` : ''}
@@ -154,36 +154,41 @@ function finFilter() {
 }
 
 // --- Konsolidierte P&L (Zeilen = Posten, Spalten = Zeitraum gesamt + Zeiträume, neueste zuerst)
+// t = Erklärung: am Rechner als Tooltip, für alle (auch Handy/Tablet ohne Hover) sichtbar unter „Alle Posten erklärt“
 const FIN_PNL = [
-  { l: 'Bestellungen', w: (p) => String(p.bestellungen) },
-  { l: 'Stück', w: (p) => String(p.stueck) },
-  { l: 'Listenumsatz', t: 'Normalpreis × Menge, vor allen Rabatten', w: (p) => money(p.listenumsatz), cls: 'zw' },
-  { l: 'Aktion', w: (p) => finMinus(p.rabatte.aktion), cls: 'sub' },
-  { l: 'Mengenrabatt', w: (p) => finMinus(p.rabatte.menge), cls: 'sub' },
-  { l: 'Set-Rabatt', w: (p) => finMinus(p.rabatte.set), cls: 'sub' },
+  { l: 'Bestellungen', t: 'Bezahlte, nicht stornierte Bestellungen mit Bestelldatum im Zeitraum', w: (p) => String(p.bestellungen) },
+  { l: 'Stück', t: 'Verkaufte Stück (Summe der Mengen)', w: (p) => String(p.stueck) },
+  { l: 'Listenumsatz', t: 'Normalpreis × Menge – was die Vasen ohne jeden Rabatt gekostet hätten', w: (p) => money(p.listenumsatz), cls: 'zw' },
+  { l: 'Aktion', t: 'Preisnachlass laufender Aktionen (Normalpreis − Aktionspreis)', w: (p) => finMinus(p.rabatte.aktion), cls: 'sub' },
+  { l: 'Mengenrabatt', t: 'Rabatt ab mehreren Stück einer Position', w: (p) => finMinus(p.rabatte.menge), cls: 'sub' },
+  { l: 'Set-Rabatt', t: 'Preisvorteil der Sets von der Startseite', w: (p) => finMinus(p.rabatte.set), cls: 'sub' },
   { l: 'Gutscheine', t: 'Rabatt-Gutscheine (ein Guthaben aus einer Gutschrift ist eine Zahlung, kein Rabatt)', w: (p) => finMinus(p.rabatte.gutschein), cls: 'sub' },
   { l: 'Empfehlungscodes', t: 'Rabatt über einen Partner-/Empfehlungscode', w: (p) => finMinus(p.rabatte.empfehlung), cls: 'sub' },
-  { l: 'Rabatte gesamt', w: (p) => finMinus(p.rabatte.summe) },
-  { l: 'Warenumsatz', t: 'Verkaufspreise der Vasen nach allen Rabatten', w: (p) => money(p.warenumsatz), cls: 'zw' },
+  { l: 'Rabatte gesamt', t: 'Summe aller Rabatte darüber', w: (p) => finMinus(p.rabatte.summe) },
+  { l: 'Warenumsatz', t: 'Listenumsatz − Rabatte: die Verkaufspreise der Vasen', w: (p) => money(p.warenumsatz), cls: 'zw' },
   { l: 'Versanderlöse', t: 'Was die Kundschaft für den Versand gezahlt hat', w: (p) => finPlus(p.versanderloese), cls: 'sub' },
-  { l: 'Gesamtumsatz', w: (p) => money(p.gesamtumsatz), cls: 'zw' },
-  { l: 'Erstattungen', t: 'Erledigte Gutschriften/Erstattungen (Reklamation, kein Nachdruck) — zählen zum Bestelldatum', w: (p) => finMinus(p.erstattungen), cls: 'sub' },
-  { l: 'Umsatz nach Erstattungen', w: (p) => money(p.umsatz), cls: 'zw' },
+  { l: 'Gesamtumsatz', t: 'Warenumsatz + Versanderlöse = Summe der Rechnungen (bei Umsatzsteuer netto)', w: (p) => money(p.gesamtumsatz), cls: 'zw' },
+  { l: 'Erstattungen', t: 'Erledigte Gutschriften/Erstattungen (Reklamation, kein Nachdruck) – zählen zum Bestelldatum', w: (p) => finMinus(p.erstattungen), cls: 'sub' },
+  { l: 'Umsatz nach Erstattungen', t: 'Gesamtumsatz − Erstattungen: das Geld, das bleibt – der „Umsatz“ der Kennzahlen oben und der Positionen', w: (p) => money(p.umsatz), cls: 'zw' },
   { l: 'Material', t: 'Filament: Gramm × €/kg (Schätzung)', w: (p) => finMinus(p.material), cls: 'sub' },
   { l: 'Druck', t: 'Druckzeit × €/Stunde (Strom + Verschleiß, Schätzung)', w: (p) => finMinus(p.druck), cls: 'sub' },
-  { l: 'Arbeit & Gravur', w: (p) => finMinus(p.arbeit), cls: 'sub' },
-  { l: 'Verpackung', w: (p) => finMinus(p.verpackung), cls: 'sub' },
-  { l: 'Versandkosten', w: (p) => finMinus(p.versandkosten), cls: 'sub' },
-  { l: 'Zahlungsgebühren', w: (p) => finMinus(p.zahlung), cls: 'sub' },
+  { l: 'Arbeit & Gravur', t: 'Arbeit je Stück und Gravur-Aufwand je Stück mit Gravur', w: (p) => finMinus(p.arbeit), cls: 'sub' },
+  { l: 'Verpackung', t: 'Verpackung je Bestellung', w: (p) => finMinus(p.verpackung), cls: 'sub' },
+  { l: 'Versandkosten', t: 'Was der Versand dich je Bestellung kostet (Porto)', w: (p) => finMinus(p.versandkosten), cls: 'sub' },
+  { l: 'Zahlungsgebühren', t: 'PayPal-Gebühr bzw. Kosten einer Überweisung', w: (p) => finMinus(p.zahlung), cls: 'sub' },
   { l: 'Provisionen', t: 'Empfehlungsprogramm (wirksam: entfällt bei Storno, anteilig weniger bei Teilgutschrift)', w: (p) => finMinus(p.provision), cls: 'sub' },
-  { l: 'Kosten gesamt', w: (p) => finMinus(p.kosten) },
-  { l: 'Gewinn (Deckungsbeitrag)', t: 'Gewinn vor Steuern: Umsatz nach Erstattungen − Kosten', w: (p) => finVz(p.gewinn), cls: 'gewinn' },
-  { l: 'Marge', t: 'Gewinn ÷ Umsatz nach Erstattungen', w: (p) => finPct(p.marge), cls: 'marge' },
+  { l: 'Kosten gesamt', t: 'Summe der Kosten darüber', w: (p) => finMinus(p.kosten) },
+  { l: 'Gewinn (Deckungsbeitrag)', t: 'Umsatz nach Erstattungen − Kosten: was nach den Kosten der Bestellungen übrig bleibt, vor Steuern und vor Fixkosten', w: (p) => finVz(p.gewinn), cls: 'gewinn' },
+  { l: 'Marge', t: 'Gewinn ÷ Umsatz nach Erstattungen (in der Positions-Tabelle genauso)', w: (p) => finPct(p.marge), cls: 'marge' },
 ];
 const FIN_PNL_FIX = [
-  { l: 'Fixkosten (anteilig)', t: 'Fixkosten je Monat, angebrochene Monate nach Tagen bis heute (nur Monat, Jahr, YTD und Zeitraum)', w: (p) => (p.fixkosten === undefined ? '<span class="muted">·</span>' : finMinus(p.fixkosten)), cls: 'sub' },
-  { l: 'Ergebnis nach Fixkosten', w: (p) => (p.ergebnis === undefined ? '<span class="muted">·</span>' : finVz(p.ergebnis)), cls: 'gewinn' },
+  { l: 'Fixkosten (anteilig)', t: 'Fixkosten je Monat (Server, Software …), angebrochene Monate nach Tagen bis heute (nur Monat, Jahr, YTD und Zeitraum)', w: (p) => (p.fixkosten === undefined ? '<span class="muted">·</span>' : finMinus(p.fixkosten)), cls: 'sub' },
+  { l: 'Ergebnis nach Fixkosten', t: 'Gewinn − Fixkosten', w: (p) => (p.ergebnis === undefined ? '<span class="muted">·</span>' : finVz(p.ergebnis)), cls: 'gewinn' },
 ];
+/** Erklärungen als aufklappbare Liste (für Touch-Geräte ohne Tooltip) */
+const finErklaert = (titel, liste) => `<details class="fin-erkl"><summary>${esc(titel)}</summary><dl>${liste.filter((x) => x.t).map((x) => `<dt>${esc(x.l)}</dt><dd>${esc(x.t)}</dd>`).join('')}</dl></details>`;
+/** Angeschnittener Zeitraum (vom Filter gekürzt, z. B. „Diese Woche“ als Monat) → „nur 30.11.2026“ bzw. '' */
+const finTeil = (p) => (p?.teil ? `nur ${finZr(p.teil.von, p.teil.bis)}` : '');
 
 /** Spalten der P&L für die gewählte Art → { spalten: [{ kopf, sub, p, summe? }], chart: [{ label, kurz, umsatz, gewinn, marge }] (chronologisch), mehr } */
 function finPnlSpalten() {
@@ -197,8 +202,10 @@ function finPnlSpalten() {
   const z = FIN.zeitraum;
   return {
     spalten: [{ kopf: 'Zeitraum', sub: FIN_ZR === 'gesamt' ? `bis ${finTag(z.bis)}` : finZr(z.von, z.bis), p: FIN.summe, summe: true },
-      ...zeigen.map((p) => ({ kopf: FIN_ART === 'woche' ? p.kurz : FIN_ART === 'tag' ? p.label.slice(0, 2) + ' ' + p.kurz : p.label, sub: FIN_ART === 'woche' ? finZr(p.von, p.bis) : FIN_ART === 'tag' ? p.von.slice(0, 4) : '', p }))],
-    chart: liste.map((p) => ({ label: p.label, kurz: p.kurz, ...p })).reverse(),
+      ...zeigen.map((p) => ({ kopf: FIN_ART === 'woche' ? p.kurz : FIN_ART === 'tag' ? p.label.slice(0, 2) + ' ' + p.kurz : p.label,
+        sub: finTeil(p) || (FIN_ART === 'woche' ? finZr(p.von, p.bis) : FIN_ART === 'tag' ? p.von.slice(0, 4) : ''), teil: !!p.teil, p }))],
+    // ...p zuerst: label im Tooltip mit dem gezählten Teil eines angeschnittenen Zeitraums
+    chart: liste.map((p) => ({ ...p, label: p.teil ? `${p.label} – ${finTeil(p)}` : p.label, kurz: p.kurz })).reverse(),
     mehr: Math.max(0, liste.length - zeigen.length) + (FIN.gekuerzt?.[FIN_ART] ? 1 : 0),
   };
 }
@@ -216,11 +223,15 @@ function finPnl() {
     <div class="fin-legende" aria-hidden="true"><span><i style="background:${FIN_FARBE.umsatz}"></i>Umsatz nach Erstattungen</span><span><i style="background:${FIN_FARBE.gewinn}"></i>Gewinn (Deckungsbeitrag)</span></div>
     <div class="fin-chart" id="fin-chart"></div>`}
     <div class="tbl-wrap"><table class="fin fin-pnl">
-      <thead><tr><th>Posten</th>${spalten.map((s) => `<th class="num${s.summe ? ' summe' : ''}">${esc(s.kopf)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}</th>`).join('')}</tr></thead>
+      <thead><tr><th>Posten</th>${spalten.map((s) => `<th class="num${s.summe ? ' summe' : ''}">${esc(s.kopf)}${s.sub ? `<small${s.teil ? ' class="fin-teil"' : ''}>${esc(s.sub)}</small>` : ''}</th>`).join('')}</tr></thead>
       <tbody>${zeilen.map((r) => `<tr class="${r.cls || ''}"><td${r.t ? ` title="${esc(r.t)}"` : ''}>${esc(r.l)}</td>${spalten.map((s) => `<td class="num${s.summe ? ' summe' : ''}">${r.w(s.p)}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>
     ${mehr ? `<p class="muted" style="margin-top:8px">Die Tabelle zeigt die ${FIN_SPALTEN_MAX[FIN_ART]} neuesten Zeiträume – ältere über einen engeren Zeitraum oben (die Spalte „Zeitraum“ zählt alle).</p>` : ''}
+    <p class="fin-lesen"><b>So liest du die P&amp;L:</b> Listenumsatz − Rabatte = <b>Warenumsatz</b> · + Versanderlöse = <b>Gesamtumsatz</b> · − Erstattungen =
+      <b>Umsatz nach Erstattungen</b> (der „Umsatz“ der Kennzahlen) · − Kosten = <b>Gewinn</b> (Deckungsbeitrag) · Marge = Gewinn ÷ Umsatz nach Erstattungen${fixAn ? ' · − Fixkosten = <b>Ergebnis nach Fixkosten</b>' : ''}.</p>
+    ${finErklaert('Alle Posten erklärt', zeilen)}
     <ul class="fin-notiz">
+      ${spalten.some((s) => s.teil) ? '<li>„nur …“ unter einem Zeitraum: Er ist vom gewählten Filter angeschnitten – gezählt ist nur dieser Teil.</li>' : ''}
       <li>Gewinn = Umsatz nach Erstattungen − geschätzte Kosten (Material, Druck, Arbeit, Verpackung, Versand, Zahlungsgebühren, Provisionen) – <b>vor Steuern</b>${fixAn ? ' und vor Fixkosten (darunter „Ergebnis nach Fixkosten“)' : ''}.</li>
       <li>${FIN.kleinunternehmer ? 'Kleinunternehmer (§ 19 UStG): Umsätze ohne Umsatzsteuer – Brutto = Netto.' : 'Umsätze netto (ohne Umsatzsteuer, wie auf der Rechnung).'} Bestellungen mit Rechnung nach Regelbesteuerung sind immer netto gerechnet.</li>
       <li>Gezählt werden bezahlte, nicht stornierte Bestellungen am Bestelldatum (deutsche Zeit); Wochen = Kalenderwochen Mo–So. Erstattungen zählen zur Bestellung.</li>
@@ -303,11 +314,11 @@ const finTeile = (liste) => liste.filter(([, v]) => v).map(([k, v]) => `${k} ${f
 /** Spalten der Positions-Tabelle: geld(z) = Betrag (Summe in der Fußzeile), nur = 'alle' (nur mit „Alle Spalten“), detail = Zusatzzeile kompakt */
 const FIN_SPALTEN = [
   // kompakt: Bestellnummer unter dem Datum (die Tabelle passt so bei 1440 px ohne Scrollen); mit „Alle Spalten“ eigene Spalte
-  { key: 'datum', label: 'Bestelldatum', wert: (z) => z.zeit, zelle: (z) => `${esc(finTag(z.datum))}<small>${esc(finUhr(z.zeit))}</small>${FIN_ALLE ? ''
+  { key: 'datum', label: 'Bestelldatum', t: 'Bestelldatum in deutscher Zeit; darunter Bestellnummer (antippen öffnet die Bestellung) und Position', wert: (z) => z.zeit, zelle: (z) => `${esc(finTag(z.datum))}<small>${esc(finUhr(z.zeit))}</small>${FIN_ALLE ? ''
     : `<button class="link fin-nr" data-fin-order="${esc(z.orderId)}" title="Bestellung öffnen">${esc(shortId(z.orderId))}</button><small>Pos. ${esc(z.pos)}${z.zahlart === 'paypal' ? ' · PayPal' : ''}</small>`}` },
   { key: 'bestellung', label: 'Bestellung', nur: 'alle', wert: (z) => `${z.orderId}#${String(z.pos).padStart(3, '0')}`,
     zelle: (z) => `<button class="link" data-fin-order="${esc(z.orderId)}" title="Bestellung öffnen">${esc(shortId(z.orderId))}</button><small>Pos. ${esc(z.pos)}${z.zahlart === 'paypal' ? ' · PayPal' : ''}</small>` },
-  { key: 'code', label: 'Design-Code', wert: (z) => z.code || '', zelle: (z) => (z.code ? `<code>${esc(z.code)}</code>` : '<span class="muted">—</span>') },
+  { key: 'code', label: 'Design-Code', t: 'Code des Entwurfs (über ihn findet man das Design wieder)', wert: (z) => z.code || '', zelle: (z) => (z.code ? `<code>${esc(z.code)}</code>` : '<span class="muted">—</span>') },
   { key: 'produkt', label: 'Produkt / Form', wert: (z) => z.produkt, zelle: (z) => esc(z.produkt), cls: 'produkt' },
   { key: 'menge', label: 'Menge', num: true, wert: (z) => z.menge, zelle: (z) => esc(z.menge), stk: true },
   { key: 'listenpreis', label: 'Listen\u00adpreis', t: 'Normalpreis × Menge, vor allen Rabatten', geld: (z) => z.listenpreis },
@@ -318,22 +329,28 @@ const FIN_SPALTEN = [
   { key: 'r_set', label: 'Set-Rabatt', geld: (z) => z.rabatte.set, nur: 'alle' },
   { key: 'r_gutschein', label: 'Gutschein', geld: (z) => z.rabatte.gutschein, nur: 'alle', detail: (z) => (z.rabatte.gutschein ? z.gutscheinCode : '') },
   { key: 'r_empfehlung', label: 'Empfehlungs\u00adcode', geld: (z) => z.rabatte.empfehlung, nur: 'alle', detail: (z) => (z.rabatte.empfehlung ? z.gutscheinCode : '') },
-  { key: 'verkaufspreis', label: 'Verkaufs\u00adpreis', t: 'Nach allen Rabatten; bei Umsatzsteuer netto', geld: (z) => z.verkaufspreis, detail: (z) => (z.ust ? 'netto' : '') },
+  { key: 'verkaufspreis', label: 'Verkaufs\u00adpreis', t: 'Listenpreis − Rabatte: was die Kundschaft für die Position gezahlt hat (ohne Versand; bei Umsatzsteuer netto)', geld: (z) => z.verkaufspreis, detail: (z) => (z.ust ? 'netto' : '') },
   { key: 'produktion', label: 'Produktions\u00adkosten', t: 'Material + Druck + Arbeit/Gravur (Schätzung aus den Kostensätzen)', geld: (z) => z.produktion,
     detail: (z) => `${z.gramm} g · ${fmtDur(z.minuten)}` },
   { key: 'material', label: 'Material', geld: (z) => z.material, nur: 'alle', detail: (z) => `${z.gramm} g` },
   { key: 'druck', label: 'Druck', geld: (z) => z.druck, nur: 'alle', detail: (z) => fmtDur(z.minuten) },
   { key: 'arbeit', label: 'Arbeit & Gravur', geld: (z) => z.arbeit, nur: 'alle', detail: (z) => (z.gravur ? `Gravur ${money(z.gravur)}` : '') },
-  { key: 'sonstige', label: 'Sonstige Kosten', t: 'Anteilig je Bestellung: Verpackung, Versandkosten − Versanderlös, Zahlungsgebühr; Provision der Position', geld: (z) => z.sonstige,
-    detail: (z) => finTeile([['Verp.', z.verpackung], ['Versand', z.versandkosten - z.versanderloes], ['Gebühr', z.zahlung], ['Prov.', z.provision]]) },
+  // Versand: Kosten abzüglich des Versanderlöses der Bestellung (Anteil der Position) — die Zeilen darunter zeigen beides („Versand 5,49“,
+  // „− Erlös 4,90“), damit „0,59“ nicht als Versandkosten gelesen wird; ist der Versandsatz kleiner als der Erlös, wird der Betrag negativ
+  // (Gewinn am Versand). Zwei kurze Zeilen statt einer langen: die Tabelle passt bei 1440 px weiter ohne Scrollen
+  { key: 'sonstige', label: 'Sonstige Kosten', kopfSub: 'Versand nach Erlös', t: 'Anteilig je Bestellung: Verpackung, Versandkosten abzüglich des Versanderlöses (was die Kundschaft für den Versand gezahlt hat – kann den Betrag ins Minus drehen), Zahlungsgebühr; Provision der Position', geld: (z) => z.sonstige,
+    detail: (z) => [...finTeile([['Verp.', z.verpackung], ['Versand', z.versandkosten]]), ...(z.versanderloes ? [`− Erlös ${finBetrag(z.versanderloes)}`] : []),
+      ...finTeile([['Gebühr', z.zahlung], ['Prov.', z.provision]])] },
   { key: 'verpackung', label: 'Verpackung', geld: (z) => z.verpackung, nur: 'alle' },
   { key: 'versand', label: 'Versand (Kosten − Erlös)', geld: (z) => Math.round((z.versandkosten - z.versanderloes) * 100) / 100, nur: 'alle',
     detail: (z) => `${finBetrag(z.versandkosten)} − ${finBetrag(z.versanderloes)}` },
   { key: 'zahlung', label: 'Zahlungs\u00adgebühr', geld: (z) => z.zahlung, nur: 'alle' },
   { key: 'provision', label: 'Provision', geld: (z) => z.provision, nur: 'alle' },
   { key: 'erstattung', label: 'Erstattung', t: 'Anteil an einer erledigten Gutschrift/Erstattung', geld: (z) => z.erstattung, wennNoetig: true },
+  { key: 'umsatz', label: 'Umsatz nach Erstattung', t: 'Verkaufspreis + Versanderlös − Erstattung – Grundlage der Marge (Summe = „Umsatz nach Erstattungen“ der P&L)', geld: (z) => z.umsatz, nur: 'alle' },
   { key: 'profit', label: 'Profit', t: 'Verkaufspreis − Produktionskosten − sonstige Kosten − Erstattung (vor Steuern)', geld: (z) => z.profit, vz: true },
-  { key: 'marge', label: 'Marge', t: 'Profit ÷ Verkaufspreis', num: true, wert: (z) => (z.marge === null ? -Infinity : z.marge), zelle: (z) => finPct(z.marge) },
+  // Marge wie in der P&L (eine Definition): Profit ÷ Umsatz nach Erstattung — die Fußzeile ergibt so genau die Marge der P&L
+  { key: 'marge', label: 'Marge', t: 'Profit ÷ Umsatz der Position (Verkaufspreis + Versanderlös − Erstattung) – wie die Marge der P&L', num: true, wert: (z) => (z.marge === null ? -Infinity : z.marge), zelle: (z) => finPct(z.marge) },
   { key: 'gramm', label: 'Filament', num: true, nur: 'alle', wert: (z) => z.gramm, zelle: (z) => `${esc(z.gramm)} g` },
   { key: 'minuten', label: 'Druckzeit', num: true, nur: 'alle', wert: (z) => z.minuten, zelle: (z) => esc(fmtDur(z.minuten)) },
 ];
@@ -378,7 +395,7 @@ function finZeilenTabelle() {
   }
   const kopf = sp.map((s) => {
     const on = FIN_SORT.key === s.key;
-    return `<th class="${s.num || s.geld ? 'num' : ''}"${s.t ? ` title="${esc(s.t)}"` : ''}><button class="fin-sort${on ? ' on' : ''}" data-fin-sort="${s.key}" aria-label="Sortieren nach ${esc(s.label)}">${esc(s.label)}<span class="pf">${on ? (FIN_SORT.dir < 0 ? '▼' : '▲') : '↕'}</span></button></th>`;
+    return `<th class="${s.num || s.geld ? 'num' : ''}"${s.t ? ` title="${esc(s.t)}"` : ''}><button class="fin-sort${on ? ' on' : ''}" data-fin-sort="${s.key}" aria-label="Sortieren nach ${esc(s.label)}"><span>${esc(s.label)}${s.kopfSub ? `<small>${esc(s.kopfSub)}</small>` : ''}</span><span class="pf">${on ? (FIN_SORT.dir < 0 ? '▼' : '▲') : '↕'}</span></button></th>`;
   }).join('');
   const v0 = (s, z) => s.geld(z);
   const zelle = (s, z) => {
@@ -395,7 +412,7 @@ function finZeilenTabelle() {
     if (i === 0) return `<td>Summe<small>${liste.length} Pos.</small></td>`;
     if (s.geld) { const v = summe(s.geld); return `<td class="num">${s.vz ? finVz(v) : money(v)}</td>`; }
     if (s.stk) return `<td class="num">${liste.reduce((t, z) => t + z.menge, 0)}</td>`;
-    if (s.key === 'marge') { const vk = summe((z) => z.verkaufspreis); return `<td class="num">${finPct(vk > 0 ? summe((z) => z.profit) / vk : null)}</td>`; }
+    if (s.key === 'marge') { const u = summe((z) => z.umsatz); return `<td class="num">${finPct(u > 0 ? summe((z) => z.profit) / u : null)}</td>`; }
     return '<td></td>';
   }).join('');
   $('#fin-zeilen-tab').innerHTML = `<div class="tbl-wrap"><table class="fin fin-zeilen">
@@ -403,7 +420,8 @@ function finZeilenTabelle() {
       <tbody>${sichtbar.map((z) => `<tr>${sp.map((s) => zelle(s, z)).join('')}</tr>`).join('')}</tbody>
       <tfoot><tr>${fuss}</tr></tfoot>
     </table></div>
-    ${liste.length > sichtbar.length ? `<p style="margin-top:10px"><button class="ghost mini" data-fin-mehr>Weitere ${Math.min(FIN_SCHRITT, liste.length - sichtbar.length)} von ${liste.length - sichtbar.length} zeigen</button> <small class="muted">Die Summe zählt alle ${liste.length} Positionen.</small></p>` : ''}`;
+    ${liste.length > sichtbar.length ? `<p style="margin-top:10px"><button class="ghost mini" data-fin-mehr>Weitere ${Math.min(FIN_SCHRITT, liste.length - sichtbar.length)} von ${liste.length - sichtbar.length} zeigen</button> <small class="muted">Die Summe zählt alle ${liste.length} Positionen.</small></p>` : ''}
+    ${finErklaert('Alle Spalten erklärt', sp.map((s) => ({ l: s.label.replace(/\u00ad/g, ''), t: s.t })))}`;
 }
 
 function finOffen() {
@@ -454,7 +472,7 @@ function finKosten() {
     <ul class="fin-notiz">
       <li>Gramm und Druckzeit je Vase kommen aus ⚙️ System → Druck-Schätzwerte (Vase ${esc(pr.gramsVase)} g / ${esc(fmtDur(pr.minutesVase || 0))} bei ${esc(h0)} mm Höhe), skaliert mit Höhe und Breite – dieselbe Schätzung wie die Druckwarteschlange.</li>
       <li>Versandkosten und Verpackung gelten je Bestellung (ein Satz für Deutschland); die Versanderlöse (was die Kundschaft für den Versand zahlt) stehen in der P&amp;L als Umsatz.</li>
-      <li>PayPal-Gebühr: Prozent vom per PayPal gezahlten Betrag plus fester Betrag je Zahlung – die Standardwerte sind nur ein Anhaltspunkt, bitte mit deinem PayPal-Konto abgleichen. Überweisung: fester Betrag je Zahlung (meist 0).</li>
+      <li>PayPal-Gebühr: Prozent vom per PayPal gezahlten Betrag plus fester Betrag je Zahlung. Standard 2,99 % + 0,39 € (Preisliste von PayPal Deutschland für Zahlungen mit PayPal) – deine echte Gebühr steht in PayPal unter Aktivitäten → Zahlung öffnen → „Gebühr“; bitte damit abgleichen. Überweisung: fester Betrag je Zahlung (meist 0).</li>
       <li>Nicht als Kosten erfasst: Nachdrucke aus Reklamationen, Fehldrucke, Rücksendekosten, Steuern. Fixkosten (Server, Software …) zieht die P&amp;L auf Monats-, Jahres- und YTD-Ebene ab.</li>
     </ul>`;
   const el = fokus?.id ? document.getElementById(fokus.id) : null;
@@ -477,11 +495,13 @@ async function finKostenSpeichern() {
         finKosten();
         return toast(`${r.error} Deine Eingaben stehen noch im Formular – bitte prüfen und noch einmal speichern.`, 'err', 8000);
       }
-      return toast(`❌ ${r.error || 'Speichern fehlgeschlagen'}`, 'err', 7000);
+      // ungültiges Feld (feld vom Server): rot markieren und den Cursor hineinsetzen — die Meldung sagt, was fehlt
+      const feld = r.feld ? document.getElementById(`fin-k-${r.feld}`) : null;
+      if (feld) { feld.classList.add('fin-fehler'); feld.setAttribute('aria-invalid', 'true'); feld.focus(); try { feld.select(); } catch { /* Datumsfeld */ } }
+      return toast(`❌ ${r.error || 'Speichern fehlgeschlagen'}`, 'err', 8000);
     }
     FIN_KOSTEN_ENTWURF = null;
-    if (DATA?.settings) DATA.settings.finanzen = r.einstellungen;
-    FIN.einstellungen = r.einstellungen;
+    FIN.einstellungen = r.einstellungen;   // nur hier und in /api/admin/finanzen — /api/admin/data liefert die Kostensätze nicht (auch Mitarbeiter laden sie)
     toast('Kostensätze gespeichert – die Auswertung ist neu gerechnet.', 'ok');
     finLaden(true);
   } finally { if (knopf?.isConnected) knopf.disabled = false; }
@@ -542,6 +562,7 @@ $('#pane-finanzen')?.addEventListener('input', (e) => {
   const k = e.target.dataset?.finK;
   if (!k) return;
   FIN_KOSTEN_ENTWURF = { ...(FIN_KOSTEN_ENTWURF || {}), [k]: e.target.value };
+  if (e.target.classList.contains('fin-fehler')) { e.target.classList.remove('fin-fehler'); e.target.removeAttribute('aria-invalid'); }
   $('#fin-k-verwerfen').hidden = false; $('#fin-k-offen').hidden = false;   // ohne Neuzeichnen — Cursor bleibt, wo er ist
 });
 $('#pane-finanzen')?.addEventListener('keydown', (e) => {

@@ -10,7 +10,10 @@
 // „nicht in der Auswertung“), Tagesgrenzen in deutscher Zeit samt Sommerzeit, ISO-Wochen über Neujahr, YTD und Vorjahr, Fixkosten anteilig,
 // Abgleich Positionen = Zeiträume auf den Cent (auch mit Zufallsbestellungen), Kostensätze (strenge Prüfung), CSV; Server: Rollen (ohne
 // Anmeldung 401, Admin 403, Inhaber 200), Zeitraum, echte Bestellungen (Set + Gutschein + Mengenrabatt, Aktion, Erstattung, Storno, offen,
-// Umsatzsteuer), Schalter „nicht in der Auswertung“, Kostensätze speichern (400/409/200), CSV. Exit 0 = alles bestanden.
+// Umsatzsteuer), Schalter „nicht in der Auswertung“, Kostensätze speichern (400/409/200), CSV. Nachbesserung nach der Gegenprüfung:
+// Fixkosten bei „Gesamt“ wie bei „Vorjahr“/„YTD“ (erster Monat voll), eine Marge für Positionen, P&L und CSV, Kostensätze nicht in
+// /api/admin/data (Mitarbeiter), angeschnittene Zeiträume („nur …“), Meldung ohne Tausenderpunkt mit Feld, Steuerstatus älterer Rechnungen
+// einmal je Serverlauf, PayPal-Standard 2,99 % + 0,39 €, Testbestellungen auch in der Übersicht nicht im Umsatz. Exit 0 = alles bestanden.
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import { mkdirSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
@@ -117,6 +120,7 @@ function bestellung(id, createdAt, lines, { coupon = null, shipping = 0, ...rest
 const JETZT = '2026-12-02T15:00:00Z';
 const opts = (o = {}) => ({ einstellungen: KOSTEN, printing: DRUCK_STANDARD, normalHeight: { eierbecher: 58, vase: 150 }, jetzt: JETZT, ...o });
 const zeileVon = (a, id, pos) => a.zeilen.find((z) => z.orderId === id && z.pos === pos);
+const PERIODEN_OHNE_TEIL = (a) => F.PERIODEN_ARTEN.every((art) => a.perioden[art].every((p) => !p.teil));
 {
   // A: Mengenrabatt (3 Stück −15 %, mit Gravur), Aktion (−15 %) + Set-Rabatt, Mengenrabatt + Set-Rabatt; Gutschein 10 % am Warenwert; PayPal; Provision auf Position 3
   const A = bestellung('FS-261201-AAAAAA', '2026-12-01T10:00:00Z', [
@@ -155,6 +159,8 @@ const zeileVon = (a, id, pos) => a.zeilen.find((z) => z.orderId === id && z.pos 
   const za = [a1, a2, a3];
   check(sum(za, (z) => z.zahlung) === r2(Math.round(10696 * 249 / 10000) / 100 + 0.35) && sum(za, (z) => z.verpackung) === 1.5 && sum(za, (z) => z.versandkosten) === 5.49 && sum(za, (z) => z.versanderloes) === 0
     && JSON.stringify(za.map((z) => z.verpackung)) === '[0.8,0.29,0.41]', 'je Bestellung: PayPal 2,49 % + 0,35 € auf 106,96 €, Verpackung und Versand nach Verkaufspreis verteilt', za.map((z) => [z.verpackung, z.zahlung]));
+  check(za.every((z) => z.umsatz === r2(z.verkaufspreis + z.versanderloes - z.erstattung) && z.marge === Math.round((ct(z.profit) / ct(z.umsatz)) * 10000) / 10000),
+    'Marge je Position = Profit ÷ Umsatz nach Erstattung (Verkaufspreis + Versanderlös − Erstattung) — dieselbe Definition wie die P&L', za.map((z) => [z.umsatz, z.marge]));
   check(a3.provision === 2.5 && a1.provision === 0 && za.every((z) => r2(z.verkaufspreis - z.produktion - z.sonstige - z.erstattung) === z.profit)
     && za.every((z) => z.sonstige === r2(z.verpackung + z.versandkosten - z.versanderloes + z.zahlung + z.provision)), 'Provision an ihrer Position; Profit = Verkaufspreis − Produktion − sonstige − Erstattung');
   const b1 = zeileVon(a, B.orderId, 1);
@@ -173,6 +179,9 @@ const zeileVon = (a, id, pos) => a.zeilen.find((z) => z.orderId === id && z.pos 
   check(F.bestellArt({ invoiceNo: 'x', paymentStatus: 'bezahlt', status: 'versendet', storno: { nr: 'GS-1' } }) === 'storniert' && F.bestellArt({ invoiceNo: 'x', paymentStatus: 'bezahlt', status: 'abgeschlossen' }) === 'gezaehlt',
     'Stornorechnung zählt als storniert; abgeschlossen + bezahlt zählt');
   const p = a.summe;
+  const margeSumme = a.zeilen.reduce((s, z) => s + ct(z.profit), 0) / a.zeilen.reduce((s, z) => s + ct(z.umsatz), 0);
+  check(Math.round(margeSumme * 10000) / 10000 === p.marge && a.zeilen.reduce((s, z) => s + ct(z.umsatz), 0) === ct(p.umsatz) && c1.marge === Math.round((ct(c1.profit) / ct(c1.umsatz)) * 10000) / 10000,
+    'Σ Profit ÷ Σ Umsatz der Positionen = Marge der P&L (Fußzeile der Tabelle = P&L, auch mit Versanderlös und Erstattung)', [margeSumme, p.marge]);
   check(ct(p.gewinn) === a.zeilen.reduce((s, z) => s + ct(z.profit), 0) && ct(p.umsatz) === ct(p.gesamtumsatz) - ct(p.erstattungen)
     && ct(p.gewinn) === ct(p.umsatz) - ct(p.kosten) && ct(p.warenumsatz) === ct(p.listenumsatz) - ct(p.rabatte.summe) && p.bestellungen === 5,
   'P&L: Gewinn = Σ Profit = Umsatz nach Erstattungen − Kosten; Warenumsatz = Listenumsatz − Rabatte', p);
@@ -200,7 +209,10 @@ console.log('\n5) Zeiträume, KPI und Abgleich auf den Cent');
     'KW 53/2026 umfasst Silvester und Neujahr; Monat und Jahr trennen sie', [wo?.bestellungen, mo('2026-12')?.bestellungen]);
   check(a.kpi.ytd.von === '2027-01-01' && a.kpi.ytd.bestellungen === 2 && a.kpi.woche.von === '2027-01-04' && a.kpi.woche.bestellungen === 1 && a.kpi.heute.bestellungen === 0
     && a.ytd.vorjahr.von === '2026-01-01' && a.ytd.vorjahr.bis === '2026-01-05' && a.ytd.vorjahr.bestellungen === 1, 'YTD 2027, Woche ab Montag 04.01., Vorjahr bis zum gleichen Tag (05.01.2026)', a.kpi);
-  check(a.perioden.tag.length === 366 && a.perioden.tag[0].key === '2027-01-05' && a.perioden.tag.at(-1).key === '2026-01-05' && a.perioden.monat.length === 13, 'lückenlose Tage/Monate vom ersten Bestelltag bis heute (neueste zuerst)');
+  check(a.perioden.tag.length === 370 && a.perioden.tag[0].key === '2027-01-05' && a.perioden.tag.at(-1).key === '2026-01-01' && a.perioden.monat.length === 13 && a.zeitraum.von === '2026-01-01',
+    'lückenlose Tage/Monate bis heute (neueste zuerst) — mit Fixkosten ab dem 1. des Monats der ersten Bestellung', [a.perioden.tag.length, a.zeitraum]);
+  const a0 = F.finanzAuswertung(L, opts({ jetzt: '2027-01-05T10:00:00Z', einstellungen: { ...KOSTEN, fixkostenMonat: 0 } }));
+  check(a0.perioden.tag.length === 366 && a0.perioden.tag.at(-1).key === '2026-01-05' && a0.zeitraum.von === '2026-01-05', 'ohne Fixkosten: vom ersten Bestelltag an', a0.zeitraum);
   // Abgleich mit Zufallsbestellungen über zwei Jahre (Rabatte aller Art, Umsatzsteuer, Guthaben, Erstattung, PayPal, Provision, Altbestand)
   let seed = 42;
   const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
@@ -249,9 +261,13 @@ console.log('\n5) Zeiträume, KPI und Abgleich auf den Cent');
     }
     for (const z of r.zeilen) {
       if (ct(z.listenpreis) - ct(z.rabatte.summe) !== ct(z.verkaufspreis) || ct(z.profit) !== ct(z.verkaufspreis) - ct(z.produktion) - ct(z.sonstige) - ct(z.erstattung)) { ok = false; wo2 = `Zeile ${z.orderId}`; }
+      if (ct(z.umsatz) !== ct(z.verkaufspreis) + ct(z.versanderloes) - ct(z.erstattung)) { ok = false; wo2 = `Umsatz ${z.orderId}`; }
     }
+    // eine Marge: Σ Profit ÷ Σ Umsatz der Positionen (Fußzeile, CSV) = Marge der P&L
+    const uS = r.zeilen.reduce((s, z) => s + ct(z.umsatz), 0);
+    if (uS !== ct(r.summe.umsatz) || (uS > 0 && Math.round((r.zeilen.reduce((s, z) => s + ct(z.profit), 0) / uS) * 10000) / 10000 !== r.summe.marge)) { ok = false; wo2 = `Marge ${von}–${bis}`; }
   }
-  check(ok, '300 Zufallsbestellungen, vier Zeiträume: Σ Positionen = P&L = Σ Tage = Σ Wochen = Σ Monate = Σ Jahre (jedes Feld, ganze Cent), Fixkosten Σ Monate = Zeitraum; zwei Jahre in Tagen: als gekürzt gemeldet', wo2);
+  check(ok, '300 Zufallsbestellungen, vier Zeiträume: Σ Positionen = P&L = Σ Tage = Σ Wochen = Σ Monate = Σ Jahre (jedes Feld, ganze Cent), Fixkosten Σ Monate = Zeitraum, Marge der Positionen = P&L; zwei Jahre in Tagen: als gekürzt gemeldet', wo2);
   const r = F.finanzAuswertung(viele, opts({ jetzt: '2026-12-31T12:00:00Z' }));
   const ku = viele.filter((x) => F.bestellArt(x) === 'gezaehlt' && x.steuer.kleinunternehmer);
   check(ku.every((x) => { const zs = r.zeilen.filter((z) => z.orderId === x.orderId); return ct(x.total) + (x.coupon?.guthaben ? ct(x.coupon.off) : 0) === zs.reduce((s, z) => s + ct(z.verkaufspreis) + ct(z.versanderloes), 0); }),
@@ -262,18 +278,66 @@ console.log('\n5) Zeiträume, KPI und Abgleich auf den Cent');
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n5b) Fixkosten bei „Gesamt“ wie bei „Vorjahr“ und „YTD“; angeschnittene Zeiträume');
+{
+  // Gegenprüfung: Fixkosten 300 €/Monat, „Fixkosten ab“ leer, erste bezahlte Bestellung am 02.12.2025 — „Gesamt“ zählte den Dezember 2025
+  // nur ab dem 02.12. (290,32 €), „Vorjahr“ voll (300 €)
+  const o = (id, at, line) => bestellung(id, at, [{ product: 'vase', qty: 1, config: VASE(), uvp: line, unit: line, off: 0, line }], { shipping: 4.9 });
+  const L = [o('FS-251202-000001', '2025-12-02T10:00:00Z', 30), o('FS-260310-000002', '2026-03-10T10:00:00Z', 40), o('FS-261130-000003', '2026-11-30T10:00:00Z', 25),
+    o('FS-261202-000004', '2026-12-02T09:00:00Z', 35)];
+  const K = { ...KOSTEN, fixkostenMonat: 300 };
+  const mit = (o2) => F.finanzAuswertung(L, opts({ einstellungen: K, ...o2 }));
+  const g = mit({}), vj = mit({ von: '2025-01-01', bis: '2025-12-31' }), ytd = mit({ von: '2026-01-01', bis: '2026-12-02' });
+  const mon = (a, k) => a.perioden.monat.find((p) => p.key === k);
+  check(g.fixkostenAb === '2025-12-01' && g.zeitraum.von === '2025-12-01' && mon(g, '2025-12').fixkosten === 300 && mon(vj, '2025-12').fixkosten === 300
+    && g.perioden.jahr.find((p) => p.key === '2025').fixkosten === 300, '„Gesamt“: Dezember 2025 mit vollen 300 € Fixkosten wie bei „Vorjahr“ (Zeitraum ab 01.12.2025)', [g.zeitraum, mon(g, '2025-12')?.fixkosten]);
+  check(ct(g.summe.fixkosten) === ct(vj.summe.fixkosten) + ct(ytd.summe.fixkosten) && ct(g.summe.ergebnis) === ct(vj.summe.ergebnis) + ct(ytd.summe.ergebnis)
+    && g.perioden.monat.reduce((s, p) => s + ct(p.fixkosten), 0) === ct(g.summe.fixkosten) && ct(ytd.summe.fixkosten) === ct(ytd.kpi.ytd.fixkosten),
+  'Fixkosten „Gesamt“ = „Vorjahr“ + „YTD“ (und = Σ Monate, = Kennzahl YTD); Ergebnis nach Fixkosten ebenso', [g.summe.fixkosten, vj.summe.fixkosten, ytd.summe.fixkosten]);
+  const ab = F.finanzAuswertung(L, opts({ einstellungen: { ...K, fixkostenAb: '2025-10-15' } }));
+  const abVj = F.finanzAuswertung(L, opts({ einstellungen: { ...K, fixkostenAb: '2025-10-15' }, von: '2025-01-01', bis: '2025-12-31' }));
+  check(ab.zeitraum.von === '2025-10-15' && mon(ab, '2025-10').fixkosten === r2(Math.round(30000 * 17 / 31) / 100) && mon(ab, '2025-10').fixkosten === mon(abVj, '2025-10').fixkosten
+    && ct(ab.summe.fixkosten) === ct(abVj.summe.fixkosten) + ct(F.finanzAuswertung(L, opts({ einstellungen: { ...K, fixkostenAb: '2025-10-15' }, von: '2026-01-01', bis: '2026-12-02' })).summe.fixkosten),
+  '„Fixkosten ab“ vor der ersten Bestellung: „Gesamt“ beginnt dort (Oktober anteilig wie bei „Vorjahr“)', [ab.zeitraum, mon(ab, '2025-10')]);
+  check(PERIODEN_OHNE_TEIL(g) && PERIODEN_OHNE_TEIL(ab), '„Gesamt“: kein Zeitraum als angeschnitten markiert (vor dem Beginn liegt nichts)');
+  // angeschnitten: „Diese Woche“ (30.11.–02.12.) als Monat → November nur 30.11.; der laufende Dezember (bis heute) ist nicht „angeschnitten“
+  const w = mit({ von: '2026-11-30', bis: '2026-12-02' });
+  check(JSON.stringify(mon(w, '2026-11').teil) === '{"von":"2026-11-30","bis":"2026-11-30"}' && mon(w, '2026-11').label === 'November 2026' && mon(w, '2026-11').bestellungen === 1
+    && !mon(w, '2026-12').teil && mon(w, '2026-11').fixkosten === 10, 'Filter „Diese Woche“ als Monat: „November 2026“ mit teil 30.11.–30.11. (1 Bestellung, 10 € Fixkosten); Dezember bis heute ohne', [mon(w, '2026-11'), mon(w, '2026-12')?.teil]);
+  const y27 = F.finanzAuswertung([o('FS-270102-000001', '2027-01-02T10:00:00Z', 30)], opts({ jetzt: '2027-01-05T10:00:00Z', von: '2027-01-01', bis: '2027-01-05' }));
+  const kw53 = y27.perioden.woche.find((p) => p.key === '2026-W53');
+  check(kw53 && JSON.stringify(kw53.teil) === '{"von":"2027-01-01","bis":"2027-01-03"}' && kw53.label === 'KW 53/2026 (28.12.–03.01.)' && !y27.perioden.woche.find((p) => p.key === '2027-W01').teil,
+    'YTD 2027 in Wochen: KW 53/2026 nur 01.–03.01. (teil), KW 1/2027 läuft bis heute', kw53);
+  const v25 = mit({ von: '2025-01-01', bis: '2025-12-31' }).perioden.woche.find((p) => p.key === '2026-W01');
+  check(v25 && JSON.stringify(v25.teil) === '{"von":"2025-12-29","bis":"2025-12-31"}', 'Vorjahr 2025 in Wochen: KW 1/2026 nur 29.–31.12.2025 (teil)', v25);
+  const fj = lies('public/js/admin/finanzen.js'), ah = lies('public/admin.html');
+  check(/const finTeil = \(p\) => \(p\?\.teil \? `nur \$\{finZr\(p\.teil\.von, p\.teil\.bis\)\}` : ''\);/.test(fj) && /sub: finTeil\(p\) \|\|/.test(fj) && /label: p\.teil \? `\$\{p\.label\} – \$\{finTeil\(p\)\}` : p\.label/.test(fj)
+    && /\.fin-pnl th small\.fin-teil/.test(ah), 'Admin: Spaltenkopf „nur …“ (hervorgehoben) und Tooltip/Bezeichnung des Diagramms mit dem gezählten Teil');
+}
+
+// ---------------------------------------------------------------------------
 console.log('\n6) Kostensätze: strenge Prüfung');
 {
   const alt = F.einstellungenLaden(null);
   check(JSON.stringify({ ...alt, gespeichertAt: undefined, gespeichertVon: undefined }) === JSON.stringify({ ...F.FINANZ_STANDARD, gespeichertAt: undefined, gespeichertVon: undefined }) && alt.gespeichertAt === null,
-    'ohne gespeicherte Sätze: Standard-Schätzwerte (Filament 25 €/kg, Druck 0,30 €/h, Verpackung 1,50 €, Versand 5,49 €, PayPal 2,49 % + 0,35 €), noch nicht gespeichert');
+    'ohne gespeicherte Sätze: Standard-Schätzwerte (Filament 25 €/kg, Druck 0,30 €/h, Verpackung 1,50 €, Versand 5,49 €, PayPal 2,99 % + 0,39 €), noch nicht gespeichert');
+  check(F.FINANZ_STANDARD.paypalProzent === 2.99 && F.FINANZ_STANDARD.paypalFix === 0.39, 'PayPal-Standard wie die Händler-Preisliste von PayPal Deutschland: 2,99 % + 0,39 € (vorsichtig gerechnet)');
   check(F.einstellungenLaden({ filamentKg: -3, druckStunde: 'x', verpackung: 2, fixkostenAb: '2026-02-30' }).filamentKg === 25 && F.einstellungenLaden({ verpackung: 2 }).verpackung === 2
     && F.einstellungenLaden({ fixkostenAb: '2026-02-30' }).fixkostenAb === '', 'beim Laden: kaputte Werte → Standard');
   const neu = F.einstellungenAus({ filamentKg: '22,5', druckStunde: '0.45', arbeitStueck: 2, fixkostenMonat: '19,99', fixkostenAb: '2026-09-01' }, alt, { jetzt: '2026-12-02T10:00:00.000Z', von: 'Julian' });
   check(neu.filamentKg === 22.5 && neu.druckStunde === 0.45 && neu.arbeitStueck === 2 && neu.fixkostenMonat === 19.99 && neu.fixkostenAb === '2026-09-01' && neu.versand === 5.49
     && neu.gespeichertAt === '2026-12-02T10:00:00.000Z' && neu.gespeichertVon === 'Julian', 'gültig: „22,5“, „0.45“, Zahlen; fehlende Felder bleiben; gespeichert am/von');
   const fehler = (patch) => { try { F.einstellungenAus(patch, alt); return null; } catch (e) { return e.httpCode === 400 ? e.message : `kein 400: ${e.message}`; } };
-  check(fehler({ filamentKg: '1.000' }) === 'Filament: € je kg von 0 bis 1.000 (Zahl mit höchstens zwei Nachkommastellen, 0 = keine Kosten).' && /^Filament:/.test(fehler({ filamentKg: 1001 }) || '')
+  const feldVon = (patch) => { try { F.einstellungenAus(patch, alt); return null; } catch (e) { return e.feld; } };
+  check(fehler({ filamentKg: '1.000' }) === 'Filament: „1.000“ bitte ohne Tausenderpunkt eintragen (z. B. 1000) – € je kg von 0 bis 1000, höchstens zwei Nachkommastellen.'
+    && fehler({ fixkostenMonat: '1.200' }) === 'Fixkosten: „1.200“ bitte ohne Tausenderpunkt eintragen (z. B. 1200) – € je Monat von 0 bis 100000, höchstens zwei Nachkommastellen.'
+    && fehler({ fixkostenMonat: '1.200,50' })?.includes('(z. B. 1200,50)')
+    && fehler({ fixkostenMonat: 'abc' }) === 'Fixkosten: € je Monat von 0 bis 100000 – Zahl ohne Tausenderpunkt mit höchstens zwei Nachkommastellen (z. B. 1200 oder 1200,50; 0 = keine Kosten).'
+    && !/\d\.\d{3}/.test(fehler({ fixkostenMonat: 100001 }) || '') && fehler({ filamentKg: '0.300' })?.startsWith('Filament: € je kg von 0 bis 1000 – Zahl ohne Tausenderpunkt'),
+  'Tausenderpunkt: Meldung sagt „ohne Tausenderpunkt“ (mit Beispiel) und schreibt die Obergrenze selbst ohne Punkt („100000“)', [fehler({ filamentKg: '1.000' }), fehler({ fixkostenMonat: 'abc' })]);
+  check(feldVon({ fixkostenMonat: '1.200' }) === 'fixkostenMonat' && feldVon({ versand: -1 }) === 'versand' && feldVon({ fixkostenAb: '2026-02-30' }) === 'fixkostenAb' && feldVon({ quatsch: 1 }) === undefined,
+    'Fehler nennen das Feld (der Admin markiert es)');
+  check(/^Filament:/.test(fehler({ filamentKg: 1001 }) || '')
     && /^Druck \(Strom \+ Verschleiß\):/.test(fehler({ druckStunde: -1 }) || '') && /^Versandkosten:/.test(fehler({ versand: '' }) || '') && /^PayPal-Gebühr:/.test(fehler({ paypalProzent: 2.499 }) || '')
     && /^Arbeit:/.test(fehler({ arbeitStueck: true }) || '') && /^Verpackung:/.test(fehler({ verpackung: 'abc' }) || '') && /^Fixkosten:/.test(fehler({ fixkostenMonat: null }) || ''),
   'ungültig → 400 mit deutscher Meldung: Tausenderpunkt, über der Grenze, negativ, leer, drei Nachkommastellen, kein Betrag');
@@ -287,8 +351,17 @@ console.log('\n7) CSV');
   const a = F.finanzAuswertung([bestellung('FS-261201-CSV001', '2026-12-01T10:00:00Z', [{ product: 'vase', qty: 1, config: VASE(), code: '=HYPER', uvp: 2, unit: 2, off: 0, line: 2 }], { shipping: 0 })], opts());
   const csv = F.finanzenCsv(a.zeilen);
   const [kopf, zeile] = csv.slice(1).split('\n');
-  check(csv.startsWith('\ufeff') && kopf === F.CSV_KOPF.join(';') && kopf.startsWith('Bestelldatum;Bestellung;Position;Design-Code;Produkt;Menge') && kopf.includes('Mengenrabatt;Aktion;Set-Rabatt;Gutschein;Empfehlungscode'),
-    'UTF-8 mit BOM, Semikolon, Kopf mit Rabatt-Aufschlüsselung');
+  check(csv.startsWith('\ufeff') && kopf === F.CSV_KOPF.join(';') && kopf.startsWith('Bestelldatum;Bestellung;Position;Design-Code;Produkt;Menge') && kopf.includes('Mengenrabatt;Aktion;Set-Rabatt;Gutschein;Empfehlungscode')
+    && kopf.includes(';Erstattung;Umsatz nach Erstattung;Profit;Marge %;'), 'UTF-8 mit BOM, Semikolon, Kopf mit Rabatt-Aufschlüsselung und „Umsatz nach Erstattung“ (Grundlage der Marge)');
+  {
+    // Marge % der CSV = Profit ÷ Umsatz nach Erstattung (wie die P&L) — Bestellung mit Versanderlös und Erstattung
+    const b = F.finanzAuswertung([bestellung('FS-261201-CSV002', '2026-12-01T10:00:00Z', [{ product: 'vase', qty: 1, config: VASE(), code: 'MARGE1', uvp: 30, unit: 30, off: 0, line: 30 }],
+      { shipping: 4.9, reklamation: { status: 'erledigt', art: 'ueberweisung', betrag: 5 } })], opts());
+    const k = F.CSV_KOPF, z = F.finanzenCsv(b.zeilen).slice(1).split('\n')[1].split(';');
+    const zahl = (name) => Number(z[k.indexOf(name)].replace(',', '.'));
+    check(zahl('Umsatz nach Erstattung') === 29.9 && zahl('Marge %') === Math.round((zahl('Profit') / 29.9) * 1000) / 10 && zahl('Marge %') === Math.round(b.summe.marge * 1000) / 10,
+      'CSV: Umsatz nach Erstattung 30 + 4,90 − 5 = 29,90; Marge % = Profit ÷ Umsatz nach Erstattung = Marge der P&L', z);
+  }
   check(zeile.startsWith('"01.12.2026 11:00";"FS-261201-CSV001";1;"\'=HYPER";') && /;-?\d+,\d\d;/.test(zeile) && zeile.includes(';-') && !zeile.includes("'-"),
     'Datum in deutscher Zeit, Formel-Schutz für Text („\'=HYPER“), Zahlen mit Dezimalkomma — auch negative ohne Hochkomma', zeile);
 }
@@ -306,6 +379,25 @@ console.log('\n8) Admin-Oberfläche und Server (Quelltext)');
   check(/\.fin-kpis \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/.test(ah) && /#pane-finanzen \.chip, #pane-finanzen button:not\(\.fin-sort\):not\(\.link\), #pane-finanzen input, #pane-finanzen select \{ min-height: 44px; \}/.test(ah)
     && /<div class="tbl-wrap"><table class="fin fin-pnl">/.test(fj), 'Handy: Kennzahlen untereinander, Bedienelemente ≥ 44 px, Tabellen scrollen in ihrer Karte');
   check(/finDrawerHTML\(o\)/.test(aj) && /data-fin-aus-order/.test(fj), 'Bestell-Drawer: Schalter „nicht in der Auswertung“');
+  // Nachbesserung: eine Marge, Erklärungen sichtbar (Touch), feste erste Spalte, Versand-Detail, Feld-Fehler, keine Kostensätze in DATA
+  check(/if \(s\.key === 'marge'\) \{ const u = summe\(\(z\) => z\.umsatz\); return `<td class="num">\$\{finPct\(u > 0 \? summe\(\(z\) => z\.profit\) \/ u : null\)\}<\/td>`; \}/.test(fj)
+    && /key: 'umsatz', label: 'Umsatz nach Erstattung'/.test(fj) && !/Profit ÷ Verkaufspreis/.test(fj), 'Positions-Tabelle: Fußzeile „Marge“ = Σ Profit ÷ Σ Umsatz nach Erstattung (wie P&L), Spalte „Umsatz nach Erstattung“ unter „Alle Spalten“');
+  const pnlBlock = fj.slice(fj.indexOf('const FIN_PNL = ['), fj.indexOf('/** Erklärungen als aufklappbare Liste'));
+  const pnlZeilen = pnlBlock.split('\n').filter((l) => /^\s*\{ l: '/.test(l));
+  check(pnlZeilen.length === 26 && pnlZeilen.every((l) => /, t: '[^']{8,}'/.test(l)) && /\$\{finErklaert\('Alle Posten erklärt', zeilen\)\}/.test(fj) && /finErklaert\('Alle Spalten erklärt'/.test(fj)
+    && /<p class="fin-lesen"><b>So liest du die P&amp;L:<\/b> Listenumsatz − Rabatte = <b>Warenumsatz<\/b>/.test(fj) && /<small>Umsatz nach Erstattungen<\/small>/.test(fj)
+    && /#pane-finanzen summary \{ min-height: 44px; padding-block: 12px; \}/.test(ah), 'Erklärungen auch ohne Hover: jede P&L-Zeile erklärt, „So liest du die P&L“ sichtbar, „Alle Posten/Spalten erklärt“ zum Aufklappen (44 px), Kennzahl „Umsatz nach Erstattungen“', pnlZeilen.length);
+  check(/\.fin-zeilen th:first-child, \.fin-zeilen td:first-child \{ position: sticky; left: 0;/.test(ah) && /\.fin-zeilen tfoot td:first-child \{ background: #f6f0e6; \}/.test(ah),
+    'Positions-Tabelle: erste Spalte (Datum, Bestellnummer) bleibt beim Wischen stehen');
+  check(/\['Versand', z\.versandkosten\]\]\), \.\.\.\(z\.versanderloes \? \[`− Erlös \$\{finBetrag\(z\.versanderloes\)\}`\] : \[\]\)/.test(fj) && /kopfSub: 'Versand nach Erlös'/.test(fj)
+    && !/\['Versand', z\.versandkosten - z\.versanderloes\]/.test(fj), 'Sonstige Kosten: Detail „Versand 5,49“ + „− Erlös 4,90“ statt „Versand 0,59“, Kopf „Versand nach Erlös“');
+  check(/const feld = r\.feld \? document\.getElementById\(`fin-k-\$\{r\.feld\}`\) : null;/.test(fj) && /feld\.classList\.add\('fin-fehler'\)/.test(fj) && /input\.fin-fehler \{ border-color: var\(--red\)/.test(ah),
+    'Kostensätze: ungültiges Feld rot markiert, Cursor darin');
+  check(!/DATA\.settings\.finanzen/.test(fj) && !/DATA\.settings\.finanzen/.test(aj), 'finanzen.js/admin.js: keine Kostensätze in DATA.settings (kommen nur aus /api/admin/finanzen)');
+  check(/const umsatzBezahlt = \(o\) => !!o\.invoiceNo && o\.paymentStatus === 'bezahlt' && st\(o\) !== 'storniert' && o\.finanzenAus !== true;/.test(aj)
+    && /const offen = orders\.filter\(\(o\) => o\.invoiceNo && o\.paymentStatus !== 'bezahlt' && o\.finanzenAus !== true\);/.test(aj) && /istInhaber\(\) \? `<small class="kpi-note">brutto · <button class="link" onclick="show\('finanzen'\)">/.test(aj),
+  'Übersicht: Testbestellungen („nicht in der Auswertung“) zählen wie im Financial Deep Dive nicht zum Umsatz; „brutto“ und Weg zu netto & Gewinn (Inhaber)');
+  check(/2,99 % \+ 0,39 €/.test(fj) && /Aktivitäten → Zahlung öffnen → „Gebühr“/.test(fj), 'Kostensätze: PayPal-Hinweis nennt Standard und wo die echte Gebühr steht');
 }
 
 // ---------------------------------------------------------------------------
@@ -352,7 +444,8 @@ const freePort = () => new Promise((resolve, reject) => {
 async function start() {
   rmSync(TMP, { recursive: true, force: true });
   mkdirSync(DATA, { recursive: true }); mkdirSync(ORDERS, { recursive: true });
-  writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ adminKey: ADMIN }));
+  // Kostensätze wie von einer früheren Fassung beim Start mitgeschrieben (alter PayPal-Standard, nie vom Inhaber gespeichert)
+  writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ adminKey: ADMIN, finanzen: { ...F.FINANZ_STANDARD, paypalProzent: 2.49, paypalFix: 0.35, gespeichertAt: null } }));
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: DATA, ORDERS_DIR: ORDERS, TRUST_PROXY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -391,7 +484,12 @@ try {
   const leer = await als(sInh, 'GET', '/api/admin/finanzen');
   check(leer.status === 200 && leer.json.ok && leer.json.zeilen.length === 0 && leer.json.summe.gewinn === 0 && leer.json.einstellungen.gespeichertAt === null && leer.json.felder.length === 10,
     'Inhaber (Sitzung): 200, leerer Shop = leere Auswertung mit Standard-Kostensätzen', leer.json);
-  check(JSON.parse(readFileSync(path.join(DATA, 'settings.json'), 'utf8')).finanzen?.filamentKg === 25, 'settings.json: settings.finanzen beim Start mit Standardwerten angelegt');
+  const fin0 = JSON.parse(readFileSync(path.join(DATA, 'settings.json'), 'utf8')).finanzen;
+  check(fin0?.filamentKg === 25 && fin0.paypalProzent === 2.99 && fin0.paypalFix === 0.39 && leer.json.einstellungen.paypalProzent === 2.99,
+    'settings.json: Standardwerte beim Start — nie gespeicherte Sätze bekommen den aktuellen Standard (PayPal 2,99 % + 0,39 € statt der mitgeschriebenen 2,49 % + 0,35 €)', fin0);
+  const dAnna = (await als(sAnna, 'GET', '/api/admin/data')).json, dInh = (await als(sInh, 'GET', '/api/admin/data')).json;
+  check(dAnna?.ok && dAnna.settings && !('finanzen' in dAnna.settings) && dInh?.ok && !('finanzen' in dInh.settings),
+    'GET /api/admin/data ohne Kostensätze (Fixkosten, Material-, Versand-, Gebührensätze) — auch eine Mitarbeiterin bekommt sie dort nicht', Object.keys(dAnna?.settings || {}));
 
   console.log('\n10) Echte Bestellungen: Set + Gutschein + Mengenrabatt, Aktion, Erstattung, Storno, offen, Umsatzsteuer');
   const d0 = (await admin('GET', '/api/admin/data')).json;
@@ -461,6 +559,15 @@ try {
   a = await fin('zeitraum=ytd');
   check(!a.zeilen.some((z) => z.orderId === idAktion) && abgleich(a) && a.ytd.vorjahr.bestellungen >= (vj === '2025' ? 1 : 0), 'YTD ohne die Vorjahres-Bestellung, Abgleich stimmt');
   schreibOrder(alt);
+  // Steuerstatus älterer Rechnungen (ohne order.steuer): rechnung.html einmal je Serverlauf lesen, Warnung höchstens einmal
+  const oU = liesOrder(idUst), oR = liesOrder(idRekla);
+  delete oU.steuer; delete oR.steuer;
+  schreibOrder(oU); schreibOrder(oR);
+  writeFileSync(path.join(ORDERS, idRekla, 'rechnung.html'), '<html><body><p>Rechnung ohne Angaben zur Umsatzsteuer</p></body></html>');
+  for (let i = 0; i < 3; i++) x = await fin();
+  const warn = serverLog().split('\n').filter((l) => l.includes(`${idRekla}: Steuerstatus der Rechnung`)).length;
+  check(warn === 1 && x.zeilen.find((z) => z.orderId === idUst)?.ust === true && x.zeilen.find((z) => z.orderId === idRekla)?.ust === true && !('steuer' in liesOrder(idUst)),
+    'ältere Rechnung ohne order.steuer: Status aus rechnung.html (USt erkannt), nicht feststellbar → aktuelle Einstellung (seit Abschnitt 10 Regelbesteuerung), Warnung nur einmal bei drei Abrufen', warn);
   r = await admin('GET', '/api/admin/finanzen.csv?zeitraum=gesamt');
   const csvZeilen = r.text.replace(/^\ufeff/, '').split('\n');
   // BOM als Bytes prüfen (fetch().text() entfernt ihn)
@@ -476,7 +583,8 @@ try {
   console.log('\n13) Kostensätze speichern');
   const settingsVorher = readFileSync(path.join(DATA, 'settings.json'), 'utf8');
   r = await admin('POST', '/api/admin/finanzen/einstellungen', { einstellungen: { filamentKg: '1.000' } });
-  check(r.status === 400 && /^Filament:/.test(r.json?.error || '') && readFileSync(path.join(DATA, 'settings.json'), 'utf8') === settingsVorher, 'ungültig → 400 mit Meldung, nichts gespeichert', r.json);
+  check(r.status === 400 && /^Filament: „1\.000“ bitte ohne Tausenderpunkt/.test(r.json?.error || '') && r.json.feld === 'filamentKg' && readFileSync(path.join(DATA, 'settings.json'), 'utf8') === settingsVorher,
+    'ungültig → 400 mit Meldung und Feld, nichts gespeichert', r.json);
   check((await admin('POST', '/api/admin/finanzen/einstellungen', { einstellungen: { filamentKg: 20, quatsch: 1 } })).status === 400, 'unbekanntes Feld → 400');
   check((await admin('POST', '/api/admin/finanzen/einstellungen', { stand: '2020-01-01T00:00:00.000Z', einstellungen: { filamentKg: 20 } })).status === 409, 'veralteter Stand → 409');
   const NULL = { filamentKg: '0', druckStunde: '0', arbeitStueck: '0', gravurStueck: '0', verpackung: '0', versand: '0', paypalProzent: '0', paypalFix: '0', ueberweisung: '0', fixkostenMonat: '0', fixkostenAb: '' };
@@ -489,7 +597,11 @@ try {
   a = await fin();
   check(r.status === 200 && a.summe.material === r2(a.zeilen.reduce((s, z) => s + z.material, 0)) && a.summe.material > 0 && a.einstellungen.filamentKg === 30 && a.summe.fixkosten > 0
     && ct(a.summe.ergebnis) === ct(a.summe.gewinn) - ct(a.summe.fixkosten), 'mit aktuellem Stand gespeichert → wirkt sofort; Ergebnis nach Fixkosten');
-  check((await admin('GET', '/api/admin/data')).json.settings.finanzen?.filamentKg === 30, 'Admin-Daten enthalten die gespeicherten Kostensätze');
+  const ex = (await admin('GET', '/api/admin/export')).json, dat = (await admin('GET', '/api/admin/data')).json;
+  r = await setze({ baseRev: dat.settings.rev, shop: dat.settings.shop });
+  check(ex.settings.finanzen?.filamentKg === 30 && ex.settings.finanzen.gespeichertAt === a.einstellungen.gespeichertAt && !('finanzen' in dat.settings)
+    && r.status === 200 && !('finanzen' in r.json.settings) && JSON.parse(readFileSync(path.join(DATA, 'settings.json'), 'utf8')).finanzen.filamentKg === 30,
+  'Kostensätze im Export (nur Inhaber) mit gesichert, nicht in /api/admin/data und nicht in der Antwort der Einstellungen; Speichern dort lässt sie stehen', [ex.settings.finanzen, r.status]);
 } catch (err) {
   fail++;
   console.log('  ✗ Abbruch:', err?.stack || err);

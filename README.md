@@ -1204,27 +1204,42 @@ ganzen Bestellung verteilt `verteile()` nach dem größten Rest, Gleichstand: fr
 
 - **Kennzahlen** Heute, Diese Woche (ab Montag), Dieser Monat, YTD (mit Vorjahr bis zum gleichen Tag): Umsatz nach Erstattungen, Gewinn, Marge.
 - **Filter** Heute · Diese Woche · Dieser Monat · YTD · Vorjahr · Gesamt · Eigener Zeitraum — gilt für P&L, Positionen, „Offen“, CSV.
+  „Gesamt“ (bzw. nur „bis“) beginnt am ersten Bestelltag, laufen Fixkosten schon früher, ab deren Beginn — der erste Monat trägt so dieselben
+  Fixkosten wie mit „Vorjahr“/„YTD“ (Gesamt = Vorjahr + YTD). Ein vom Filter angeschnittener Zeitraum (z. B. „Diese Woche“ als Monat, KW 53
+  im YTD ab 01.01.) trägt „nur …“ unter dem Spaltenkopf und im Tooltip des Diagramms (`perioden[art][].teil = { von, bis }`); der laufende
+  Zeitraum bis heute nicht.
 - **Konsolidierte P&L** (Tag · Woche · Monat · Jahr · YTD): Spalte „Zeitraum“ + Zeiträume (neueste zuerst; Tabelle bis 31 Tage/26 Wochen/24 Monate)
   mit Bestellungen, Stück, Listenumsatz, Rabatten (Aktion, Mengenrabatt, Set-Rabatt, Gutscheine, Empfehlungscodes), Warenumsatz, Versanderlösen,
   Gesamtumsatz, Erstattungen, Material, Druck, Arbeit & Gravur, Verpackung, Versandkosten, Zahlungsgebühren, Provisionen, **Gewinn
   (Deckungsbeitrag, vor Steuern)**, Marge (Gewinn ÷ Umsatz nach Erstattungen); mit Fixkosten > 0 auf Monat/Jahr/YTD/Zeitraum „Ergebnis nach
   Fixkosten“ (angebrochene Monate nach Tagen bis heute, ab „Fixkosten ab“ bzw. dem Monat der ersten bezahlten Bestellung). Säulendiagramm
-  Umsatz/Gewinn (Inline-SVG, Tooltip).
+  Umsatz/Gewinn (Inline-SVG, Tooltip). Darunter sichtbar „So liest du die P&L“ (Listenumsatz − Rabatte = Warenumsatz, + Versanderlöse =
+  Gesamtumsatz, − Erstattungen = Umsatz nach Erstattungen, − Kosten = Gewinn) und zum Aufklappen „Alle Posten erklärt“ (dieselben Texte wie die
+  Tooltips — am Handy/Tablet gibt es keinen Hover); unter der Positions-Tabelle ebenso „Alle Spalten erklärt“.
 - **P&L je Position**: Bestelldatum, Bestellung, Design-Code, Produkt/Form, Menge, Listenpreis (Normalpreis × Menge), Rabatte (kompakt mit
   Aufschlüsselung, „Alle Spalten“ einzeln), Verkaufspreis, Produktionskosten (Material = g × €/kg, Druck = min × €/h, Arbeit, Gravur), sonstige
-  Kosten (anteilig Verpackung, Versandkosten − Versanderlös, Zahlungsgebühr; Provision der Position), Erstattung, Profit, Marge (Profit ÷
-  Verkaufspreis). Sortierbar, Suche nach Design-Code/Bestellnummer, Fußzeile = Summe der gefilterten Positionen, **⬇ CSV** (Semikolon,
-  Dezimalkomma, UTF-8 mit BOM, Formel-Schutz für Text).
+  Kosten (anteilig Verpackung, Versandkosten − Versanderlös, Zahlungsgebühr; Provision der Position — Detail „Versand 5,49“ / „− Erlös
+  4,90“), Erstattung, Profit, **Marge = Profit ÷ Umsatz nach Erstattung** (Verkaufspreis + Versanderlös − Erstattung; dieselbe Definition wie
+  in der P&L — die Fußzeile ergibt genau die Marge der P&L; „Umsatz nach Erstattung“ als Spalte unter „Alle Spalten“ und in der CSV).
+  Sortierbar, Suche nach Design-Code/Bestellnummer, Fußzeile = Summe der gefilterten Positionen, erste Spalte (Datum, Bestellnummer) bleibt
+  beim Wischen stehen, **⬇ CSV** (Semikolon, Dezimalkomma, UTF-8 mit BOM, Formel-Schutz für Text).
 - **Was zählt:** Rechnung + bezahlt (Überweisung erst mit „Zahlung eingegangen“) + nicht storniert, am **Bestelldatum** (`createdAt`, deutsche
   Zeit, Sommerzeit; Wochen = ISO-Kalenderwochen Mo–So). Offene Rechnungen stehen unter **„Offen (noch nicht bezahlt)“** mit möglichem
   Umsatz/Gewinn. Erstattungen (erledigte Gutschrift/Erstattung, kein Nachdruck) mindern den Umsatz der Bestellung (zu deren Datum). Ein
   Guthaben ist Zahlung, kein Rabatt. **„Nicht in der Auswertung“** (z. B. Testbestellung): Schalter im Bestell-Drawer unter „📈
-  Finanzauswertung“ (`order.finanzenAus`, Eintrag im Verlauf), Liste mit „Wieder aufnehmen“ im Bereich. Regelbesteuerte Rechnungen
-  (`order.steuer.kleinunternehmer === false`) netto wie auf der Rechnung; Kleinunternehmer: Brutto = Netto.
+  Finanzauswertung“ (`order.finanzenAus`, Eintrag im Verlauf), Liste mit „Wieder aufnehmen“ im Bereich — sie zählen auch in der Übersicht
+  (Umsatz gesamt/30 Tage, Kopfzeile, Kunden-Umsatz) nicht; die Übersicht rechnet brutto (Kachel „brutto · netto & Gewinn: 📈“ für den
+  Inhaber). Regelbesteuerte Rechnungen (`order.steuer.kleinunternehmer === false`) netto wie auf der Rechnung; Kleinunternehmer: Brutto =
+  Netto. Ältere Rechnungen ohne `order.steuer`: Status aus `rechnung.html` einmal je Serverlauf gelesen und gemerkt (Warnung „nicht
+  feststellbar“ höchstens einmal je Rechnung).
 - **Kostensätze** (`settings.finanzen`, im Bereich speichern, streng geprüft, 400 mit Meldung; Standard = Schätzwerte, deutlich markiert, bis
   zum ersten Speichern): Filament €/kg (25), Druck €/h Strom + Verschleiß (0,30), Arbeit €/Stück (0), Gravur-Aufwand €/Stück mit Gravur (0),
-  Verpackung €/Bestellung (1,50), Versandkosten €/Bestellung (5,49; ein Satz für Deutschland), PayPal % + fix (2,49 % + 0,35 € — **mit dem
-  eigenen PayPal-Konto abgleichen**), Überweisung €/Zahlung (0), Fixkosten €/Monat (0) und „Fixkosten ab“. Gramm und Minuten je Position aus
+  Verpackung €/Bestellung (1,50), Versandkosten €/Bestellung (5,49; ein Satz für Deutschland), PayPal % + fix (2,99 % + 0,39 € wie die
+  Händler-Preisliste von PayPal Deutschland — **mit dem eigenen PayPal-Konto abgleichen**: Aktivitäten → Zahlung → „Gebühr“), Überweisung
+  €/Zahlung (0), Fixkosten €/Monat (0) und „Fixkosten ab“. Noch nie gespeicherte Sätze (ohne `gespeichertAt`) bekommen beim Start den
+  aktuellen Standard. Ungültige Eingaben: 400 mit `feld` (der Admin markiert das Feld), „1.200“ → „bitte ohne Tausenderpunkt“. Die
+  Kostensätze stehen nicht in `/api/admin/data` (das lädt auch ein Mitarbeiter), nur in `/api/admin/finanzen` und im Export (beides nur
+  Inhaber). Gramm und Minuten je Position aus
   System → Druck-Schätzwerte über **`public/js/druck-schaetzung.js`** — dieselbe Schätzung wie Druckwarteschlange, Drawer und Filamentbedarf
   (admin.html lädt sie als Modul nach `window.druckSchaetzung`). Kleinunternehmer tragen Kosten brutto ein, sonst netto.
 - **Nicht erfasst:** Nachdrucke aus Reklamationen, Fehldrucke, Rücksendekosten, Steuern; Kosten sind Schätzungen.

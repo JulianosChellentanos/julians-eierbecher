@@ -79,8 +79,12 @@ function guthabenOff(o) {
 }
 /** Rechnungsbetrag (Gesamtbetrag der Rechnung): zu zahlen + Guthaben-Anteil — Guthaben ist eine Zahlung, kein Rabatt */
 const rechnungsbetrag = (o) => r2c(euro(o.total) + guthabenOff(o));
-/** Rechnung ausgestellt und bezahlt (Vorkasse nach Zahlungseingang, PayPal, 0-€-Bestellung), nicht storniert — zählt zum Umsatz */
-const umsatzBezahlt = (o) => !!o.invoiceNo && o.paymentStatus === 'bezahlt' && st(o) !== 'storniert';
+/**
+ * Rechnung ausgestellt und bezahlt (Vorkasse nach Zahlungseingang, PayPal, 0-€-Bestellung), nicht storniert — zählt zum Umsatz. Eine
+ * Bestellung „nicht in der Auswertung“ (order.finanzenAus, z. B. Testbestellung; Schalter des Inhabers im Drawer) zählt wie im
+ * 📈 Financial Deep Dive nicht — Übersicht, Kopfzeile und Kunden-Umsatz zeigen so dieselben Bestellungen (dort aber brutto)
+ */
+const umsatzBezahlt = (o) => !!o.invoiceNo && o.paymentStatus === 'bezahlt' && st(o) !== 'storniert' && o.finanzenAus !== true;
 /**
  * Umsatz einer Bestellung für Kennzahlen: nur bezahlte Rechnungen (umsatzBezahlt — nie abgeschlossene Kassen und offene
  * Vorkasse-Rechnungen zählen nicht), sonst Rechnungsbetrag minus erledigte Gutschrift/Erstattung — ein eingelöstes Guthaben
@@ -657,15 +661,17 @@ function renderDash() {
   // Erledigte Erstattungen/Gutschriften (kein Nachdruck) sind darin schon abgezogen — die Zeile darunter nennt sie
   const refunds = mitRechnung.reduce((s, o) => s + refundAmount(o), 0);
   const refunds30 = mitRechnung.filter(in30).reduce((s, o) => s + refundAmount(o), 0);
-  const offen = orders.filter((o) => o.invoiceNo && o.paymentStatus !== 'bezahlt');
+  const offen = orders.filter((o) => o.invoiceNo && o.paymentStatus !== 'bezahlt' && o.finanzenAus !== true);
   const offen30 = offen.filter(in30);
   const refundLine = (v, off) => (v > 0 ? `<small class="kpi-sub">− ${money(v)} Erstattungen</small>` : '') +
     (off.length ? `<small class="kpi-sub" title="Rechnungen, deren Zahlung noch aussteht — zählen erst nach dem Zahlungseingang">+ ${money(off.reduce((s, o) => s + rechnungsbetrag(o), 0))} offen</small>` : '');
   const open = all.filter((o) => ['neu', 'bezahlt', 'im-druck', 'gedruckt'].includes(st(o))).length;
   const printed = all.flatMap((o) => o.lines || []).filter((l) => l.print?.status === 'fertig').reduce((s, l) => s + (l.qty || 0), 0);
   const avg = mitRechnung.length ? mitRechnung.reduce((s, o) => s + rechnungsbetrag(o), 0) / mitRechnung.length : 0;   // Rechnungsbetrag vor Erstattungen
+  // Inhaber: Hinweis auf den Financial Deep Dive — dort netto (Rechnungen mit USt ohne Umsatzsteuer), mit Kosten und Gewinn
+  const finLink = istInhaber() ? `<small class="kpi-note">brutto · <button class="link" onclick="show('finanzen')">netto &amp; Gewinn: 📈</button></small>` : '';
   $('#kpis').innerHTML = `
-    <div class="kpi"><span>Umsatz gesamt</span><b>${money(rev)}</b>${refundLine(refunds, offen)}</div>
+    <div class="kpi"><span>Umsatz gesamt</span><b>${money(rev)}</b>${refundLine(refunds, offen)}${finLink}</div>
     <div class="kpi"><span>Umsatz 30 Tage</span><b>${money(rev30)}</b>${refundLine(refunds30, offen30)}</div>
     <div class="kpi"><span>Bestellungen</span><b>${all.length}</b></div>
     <div class="kpi"><span>Offen</span><b>${open}</b></div>

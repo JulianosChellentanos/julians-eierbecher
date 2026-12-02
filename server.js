@@ -561,8 +561,11 @@ function loadSettings() {
   settings.legal = sanitizeLegal(settings.legal, settings.rechtsangaben);
   // Empfehlungsprogramm: fehlt in älteren settings.json → aus, Standardsätze (lib/empfehlung.js EMPFEHLUNG_STANDARD)
   settings.empfehlung = empf.einstellungenLaden(settings.empfehlung);
-  // Finanzen: Kostensätze — fehlen in älteren settings.json → Standard-Schätzwerte (lib/finanzen.js FINANZ_STANDARD, gespeichertAt null)
-  settings.finanzen = finanzLib.einstellungenLaden(settings.finanzen);
+  // Finanzen: Kostensätze — fehlen in älteren settings.json → Standard-Schätzwerte (lib/finanzen.js FINANZ_STANDARD, gespeichertAt null).
+  // Noch nie vom Inhaber gespeichert (ohne gespeichertAt): die aktuellen Standardwerte statt der beim ersten Start mitgeschriebenen — ein
+  // geänderter Standard (z. B. die PayPal-Gebühr) gilt so auch dort
+  const finanzen0 = finanzLib.einstellungenLaden(settings.finanzen);
+  settings.finanzen = finanzen0.gespeichertAt ? finanzen0 : finanzLib.einstellungenLaden(null);
   // Desktop-Startseite: fehlt in älteren settings.json → alles leer (Abschnitte ausgeblendet), Sets = Startbestand (lib/startseite.js)
   settings.startseite = startseiteLib.startseiteLaden(settings.startseite, (m) => console.warn(`⚠️  ${m}`));
   for (const h of settingsHinweise()) console.warn(`⚠️  ${h}`);
@@ -2218,11 +2221,16 @@ const MAIL_KEYS = ['enabled', 'host', 'port', 'secure', 'user', 'pass', 'from', 
 // isEmail kommt aus lib/eingaben.js (wie der Mailversand, aber linear und höchstens 254 Zeichen)
 const customerAddress = (order) => ({ name: String(order.customer?.name || '').trim(), email: String(order.customer?.email || '').trim().toLowerCase() });
 const httpError = (code, message) => Object.assign(new Error(message), { httpCode: code });
-/** Einstellungen fürs Admin-UI/Export: Geheimnisse maskiert (leer + …Set) — SMTP-Passwort, PayPal-Secret und Admin-Passwort verlassen den Server nie. */
-const adminSettingsView = () => {
-  const { adminKey, adminKeyHash, adminKeyPlatzhalter, adminsSync, rechtsangaben, ...rest } = settings;
+/**
+ * Einstellungen fürs Admin-UI/Export: Geheimnisse maskiert (leer + …Set) — SMTP-Passwort, PayPal-Secret und Admin-Passwort verlassen den Server nie.
+ * Die Kostensätze des Financial Deep Dive (settings.finanzen: Fixkosten, Material-, Versand- und Gebührensätze) nur mit mitFinanzen — im
+ * Export (nur Inhaber); der Admin-Bereich lädt sie über /api/admin/finanzen (nur Inhaber), /api/admin/data sieht auch ein Mitarbeiter.
+ */
+const adminSettingsView = ({ mitFinanzen = false } = {}) => {
+  const { adminKey, adminKeyHash, adminKeyPlatzhalter, adminsSync, rechtsangaben, finanzen, ...rest } = settings;
   return {
     ...rest,
+    ...(mitFinanzen ? { finanzen } : {}),
     mail: { ...settings.mail, pass: '', passSet: !!settings.mail?.pass },
     paypal: { ...settings.paypal, secret: '', secretSet: !!settings.paypal?.secret },
     wartung: { aktiv: !!settings.wartung?.aktiv, kennwortGesetzt: !!settings.wartung?.hash }, // Hash/Schlüssel bleiben auf dem Server
@@ -6002,11 +6010,26 @@ function sendNichtGefunden(req, res, p, url) {
 // Steuerstatus je Rechnung (order.steuer, ältere Rechnungen aus rechnung.html — steuerDerRechnung; ohne Rechnung die aktuelle Einstellung),
 // Guthaben-Anteil (guthabenDerBestellung: Zahlungsmittel, kein Rabatt), Provision wirksam nach provisionStatus (Haltefrist des Programms).
 // ---------------------------------------------------------------------------
+/**
+ * Steuerstatus älterer Rechnungen ohne order.steuer (aus rechnung.html, steuerDerRechnung) je Serverlauf merken: Belege ändern sich nie,
+ * die Auswertung liest die Datei so einmal statt bei jedem Laden (synchron) — und warnt bei „nicht feststellbar“ nur einmal je Rechnung.
+ * Schlüssel orderId|invoiceNo → { kleinunternehmer, satz } bzw. null = nicht feststellbar (dann gilt jeweils die aktuelle Einstellung).
+ */
+const finanzSteuerGemerkt = new Map();
+function finanzSteuerVon(o) {
+  if (!o.invoiceNo) return steuerJetzt();
+  if (o.steuer && typeof o.steuer.kleinunternehmer === 'boolean') return steuerDerRechnung(o);
+  const k = `${o.orderId}|${o.invoiceNo}`;
+  if (finanzSteuerGemerkt.has(k)) return finanzSteuerGemerkt.get(k) || steuerJetzt();
+  const st = steuerDerRechnung(o);
+  finanzSteuerGemerkt.set(k, o.steuer?.quelle === 'rechnung.html' ? st : null);
+  return st;
+}
 async function finanzAuswertung({ von = '', bis = '' } = {}) {
   return finanzLib.finanzAuswertung(await listOrders(), {
     einstellungen: settings.finanzen, printing: settings.printing, normalHeight: NORMAL_HEIGHT, jetzt: new Date(), von, bis,
     kleinunternehmer: !!settings.company?.kleinunternehmer,
-    steuerVon: (o) => (o.invoiceNo ? steuerDerRechnung(o) : steuerJetzt()),
+    steuerVon: finanzSteuerVon,
     guthabenVon: (o) => guthabenDerBestellung(o)?.off || 0,
     provisionVon: (o, pr) => empf.provisionStatus(o, pr, { halteTage: settings.empfehlung?.halteTage }).betrag,
     bezeichnung: (l) => [finanzLib.kurzBezeichnung(l), oneLine(ohneFinish(String(l.colorName || '')), 40)].filter(Boolean).join(' · '),
@@ -8483,7 +8506,7 @@ async function anfrageBearbeiten(req, res) {
     if (p === '/api/admin/export') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
       // Backup ohne Geheimnisse (SMTP-Passwort, PayPal-Secret, Admin-Passwort, Zugriffsschlüssel der Belege) — die Datei landet im Download-Ordner
-      return send(res, 200, { exportedAt: new Date().toISOString(), settings: adminSettingsView(), orders: (await listOrders()).map(ohneSchluessel) });
+      return send(res, 200, { exportedAt: new Date().toISOString(), settings: adminSettingsView({ mitFinanzen: true }), orders: (await listOrders()).map(ohneSchluessel) });
     }
     if (p === '/api/admin/orders.csv') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
@@ -8560,7 +8583,8 @@ async function anfrageBearbeiten(req, res) {
           return send(res, 409, { ok: false, code: 'stand', error: 'Die Kostensätze wurden inzwischen geändert – bitte neu laden.', einstellungen: settings.finanzen });
         }
         let neu;
-        try { neu = finanzLib.einstellungenAus(body.einstellungen, settings.finanzen, { von: adminVon(req)?.name || '' }); } catch (err) { return send(res, err.httpCode || 400, { ok: false, error: err.message }); }
+        // feld: Schlüssel des ungültigen Felds — der Admin markiert es und setzt den Cursor hinein
+        try { neu = finanzLib.einstellungenAus(body.einstellungen, settings.finanzen, { von: adminVon(req)?.name || '' }); } catch (err) { return send(res, err.httpCode || 400, { ok: false, error: err.message, ...(err.feld ? { feld: err.feld } : {}) }); }
         settings.finanzen = neu;
         await saveSettings();
         console.log(`📈 Finanzen: Kostensätze von ${adminName(req)} gespeichert – ${finanzLib.FINANZ_FELDER.map((f) => `${f.label} ${neu[f.key]} ${f.einheit}`).join(', ')}${neu.fixkostenAb ? `, Fixkosten ab ${neu.fixkostenAb}` : ''}`);
