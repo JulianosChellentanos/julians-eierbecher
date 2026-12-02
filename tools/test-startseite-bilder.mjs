@@ -209,9 +209,9 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
     && /data-ss-szene="banner"/.test(banner) && /class="ss-szene ss-szene-dunkel/.test(banner), 'Banner: dunkle Szene, Überschrift, Knopf zum Konfigurator (Fokus ins Gravurfeld)');
   check(/data-ss-szene="banner" role="img" aria-label="[^"]*Gravur „Für Mia“[^"]*"/.test(banner) && !/data-ss-szene="banner"[^>]*aria-hidden/.test(banner)
     && SZENEN.banner.vasen[0].bild === 'banner-gravur', 'Banner-Szene zeigt die Vase mit Gravur und nennt sie im Namen (role="img", „Für Mia“)');
-  check(/Eierbechern aus dem/.test(story) && /<span class="ss-b-name">Julian<\/span><span class="ss-b-rolle">Gründer<\/span>/.test(story) && (story.match(/<li class="ss-tag">/g) || []).length === 3
+  check(/Eierbechern aus dem/.test(story) && /<span class="ss-b-name">Julian<\/span><span class="ss-b-rolle">Gründer<\/span>/.test(story) && /<span class="ss-b-name">Chris<\/span><span class="ss-b-rolle">Gründer<\/span>/.test(story) && (story.match(/<li class="ss-tag">/g) || []).length === 3
     && (story.match(/<li><b>/g) || []).length === 3 && /<details class="ss-b-mehr">\s*<summary class="ss-link">Mehr über <span class="nm">formsam<\/span><\/summary>/.test(story)
-    && /data-ss-szene="story" role="img" aria-label="[^"]+"/.test(story) && /<span data-liefergebiet>/.test(story), 'Story: Eierbecher-Geschichte, drei Fakten, Julian · Gründer, drei Tags, „Mehr über formsam“, Szene mit Namen');
+    && /data-ss-szene="story" role="img" aria-label="[^"]+"/.test(story) && /<span data-liefergebiet>/.test(story), 'Story: Eierbecher-Geschichte, drei Fakten, Julian und Chris · Gründer, drei Tags, „Mehr über formsam“, Szene mit Namen');
   const sichtbar = (hero + kacheln + banner + story).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ');
   check(!/\[[^\]]*\]/.test(sichtbar) && !/!/.test(sichtbar.replace(/&[a-z]+;/g, '')) && !/\b(beste[nrs]?|einzigartig\w*|perfekt\w*|nachhaltig\w*|umweltfreundlich\w*|klimaneutral\w*|OVJU|Manufaktur|Muster)\b/i.test(sichtbar)
     && !/\b(Bestseller|Kundenfavorit|Neu|NEU)\b|★|☆|Bewertungen\b/.test(sichtbar), 'Texte: keine Platzhalter, Ausrufezeichen, Superlative, Umwelt-Schlagworte, erfundene Labels oder Sterne; „Oberfläche“ statt „Muster“');

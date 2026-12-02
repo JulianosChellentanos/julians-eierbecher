@@ -150,7 +150,9 @@ body.ss .ss-b-fakten { margin: 20px 0 28px; padding: 0; list-style: none; }
 body.ss .ss-b-fakten li { position: relative; margin: 0 0 10px; padding-left: 20px; font: 400 15px/1.6 var(--ss-inter); color: var(--ss-sekundaer); }
 body.ss .ss-b-fakten li::before { content: ''; position: absolute; left: 0; top: .72em; width: 10px; height: 1px; background: var(--ss-tinte); }
 body.ss .ss-b-fakten b { font-weight: 600; color: var(--ss-tinte); }
-body.ss .ss-b-person { display: flex; align-items: center; gap: 16px; margin: 0 0 24px; }
+/* Gründer nebeneinander (Julian, Chris), wird es eng, untereinander */
+body.ss .ss-b-personen { display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 0 0 24px; }
+body.ss .ss-b-person { display: flex; align-items: center; gap: 16px; margin: 0; }
 body.ss .ss-b-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 60px; height: 60px; border-radius: 50%;
   background: var(--ss-greige); color: var(--ss-tinte); font: 300 24px/1 var(--ss-jost); }
 body.ss .ss-b-person p { margin: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -234,7 +236,7 @@ body.ss .ss-b-sets { --ss-tisch: 18%; }
   body.ss .ss-b-druck { --ss-b-druck-h: 96px; margin-bottom: 24px; }
   body.ss .ss-b-story-text .ss-h2 { margin-bottom: 16px; }
   body.ss .ss-b-fakten { margin: 16px 0 24px; }
-  body.ss .ss-b-person { margin-bottom: 20px; }
+  body.ss .ss-b-personen { gap: 16px 28px; margin-bottom: 20px; }
   body.ss .ss-b-avatar { width: 52px; height: 52px; font-size: 22px; }
   body.ss .ss-b-tags { gap: 8px; margin-bottom: 12px; }
   body.ss .ss-b-mehr summary { padding-block: 15px 14px; }   /* Treffer 44 px (inline-block: der Abstand vor „formsam“ bleibt) */
