@@ -747,6 +747,7 @@
           <h2>🎟️ Gutscheine</h2>
           <div class="tbl-wrap"><table id="coupons-table" class="cards"></table></div>
           <button class="ghost" style="margin-top:12px" onclick="addCoupon()">+ Gutschein anlegen</button>
+          <p class="muted" style="margin-top:10px">Codes aus Wörtern (z. B. FREUNDE) lassen sich erraten. Für hohe Rabatte, private Codes oder Aktionen mit Höchstzahl hängt 🎲 eine zufällige Endung an (z. B. FREUNDE-7KQ2) – dazu am besten „gültig bis“ und „max.“ setzen. Der Shop bremst das Raten: nach 60 ungültigen Codes in einer Stunde prüft die Kasse von diesem Anschluss keinen Code mehr.</p>
         </div>
       </section>
 
@@ -766,12 +767,12 @@
           <h2>🏢 Anbieter <small>— Impressum, Rechnung, Mail-Fußzeile</small></h2>
           <div class="grid">
             <label>Firmenname<input id="c-name" placeholder="formsam"></label>
-            <label>Inhaber:in<input id="c-owner" placeholder="Vor- und Nachname" autocomplete="name"></label>
+            <label>Inhaber:in<input id="c-owner" placeholder="Vor- und Nachname" autocomplete="name" data-zugang></label>
             <label>Straße &amp; Nr.<input id="c-street" autocomplete="street-address"></label>
             <label>PLZ<input id="c-zip" style="width:120px" inputmode="numeric" autocomplete="postal-code"></label>
             <label>Ort<input id="c-city" autocomplete="address-level2"></label>
             <label>Land<input id="c-country" placeholder="Deutschland" autocomplete="country-name"></label>
-            <label>E-Mail<input id="c-email" type="email" placeholder="hallo@formsam.com" autocomplete="email"></label>
+            <label>E-Mail<input id="c-email" type="email" placeholder="hallo@formsam.com" autocomplete="email" data-zugang></label>
             <label><span>Telefon <small>für Impressum &amp; Widerruf</small></span><input id="c-phone" type="tel" autocomplete="tel"></label>
           </div>
           <p class="muted" id="c-phone-hint" style="margin-top:10px" hidden>Ohne Telefonnummer fehlt eine Pflichtinformation für Online-Verträge (Art. 246a § 1 EGBGB). Trag eine ein, wenn du eine hast — sie steht dann im Impressum und in der Widerrufsbelehrung.</p>
@@ -791,11 +792,13 @@
         </div>
         <div class="card">
           <h2>🏦 Bankverbindung <small>— für Vorkasse, steht in Bestellbestätigung und Rechnung</small></h2>
+          <p class="hint" style="margin-bottom:12px" data-nur-admin>Bankverbindung, Inhaber:in (Empfänger der Überweisungen) und die E-Mail-Adresse des Shops ändert nur der Inhaber.</p>
           <div class="grid">
-            <label>IBAN<input id="c-iban" autocomplete="off" placeholder="DE12 3456 7890 1234 5678 90"></label>
-            <label>BIC<input id="c-bic" autocomplete="off"></label>
-            <label>Bank<input id="c-bank" autocomplete="off"></label>
+            <label>IBAN<input id="c-iban" autocomplete="off" placeholder="DE12 3456 7890 1234 5678 90" data-zugang></label>
+            <label>BIC<input id="c-bic" autocomplete="off" data-zugang></label>
+            <label>Bank<input id="c-bank" autocomplete="off" data-zugang></label>
           </div>
+          <p class="muted" style="margin-top:10px">Eine Änderung meldet der Shop per Mail an alle Inhaber und an die bisherige Admin-Adresse.</p>
         </div>
         <div class="card">
           <h2>📦 Shop-Angaben</h2>
@@ -870,11 +873,12 @@
         </div>
         <div class="card">
           <h2>✍️ Absender &amp; Empfänger</h2>
+          <p class="hint" style="margin-bottom:12px" data-nur-admin>Absender- und Empfänger-Adressen ändert nur der Inhaber.</p>
           <div class="grid">
-            <label>Absender-Adresse <small>muss zum SMTP-Konto gehören</small><input id="m-from" placeholder="shop@formsam.com"></label>
-            <label>Absender-Name<input id="m-fromname" placeholder="formsam"></label>
-            <label>Antwort-Adresse (Reply-To)<input id="m-replyto" placeholder="optional"></label>
-            <label>Admin-Adresse (Kopien an mich) <small>mehrere mit Komma trennen</small><input id="m-adminto" placeholder="ich@example.de"></label>
+            <label>Absender-Adresse <small>muss zum SMTP-Konto gehören</small><input id="m-from" placeholder="shop@formsam.com" data-zugang></label>
+            <label>Absender-Name<input id="m-fromname" placeholder="formsam" data-zugang></label>
+            <label>Antwort-Adresse (Reply-To)<input id="m-replyto" placeholder="optional" data-zugang></label>
+            <label>Admin-Adresse (Kopien an mich) <small>mehrere mit Komma trennen</small><input id="m-adminto" placeholder="ich@example.de" data-zugang></label>
             <label>Öffentliche Shop-Adresse <small>für Links und Logo in E-Mails</small><input id="m-publicurl" placeholder="https://www.formsam.com" data-zugang></label>
           </div>
           <p class="muted" style="margin-top:10px">Absender-Adresse: Gmail schreibt fremde Absender auf die Konto-Adresse um (außer verifizierte „Senden als“-Aliase); Strato, IONOS, GMX und WEB.DE lehnen Absender ab, die nicht zum Postfach gehören. Eigene Domain: SPF-Eintrag des Providers setzen und DKIM aktivieren, sonst landen Mails im Spam.</p>

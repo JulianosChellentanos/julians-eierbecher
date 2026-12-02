@@ -320,6 +320,16 @@ x = await login('pruef-kennwort-1');
 check(x.status === 303, 'nach der Pause kommt das richtige Kennwort durch', x.status);
 x = await login('falsch');
 check(x.status === 429 && Number(x.hd('Retry-After')) === BREMSE_S, 'nach Erfolg beginnt die Pause wieder bei der Grundpause', { s: x.status, ra: x.hd('Retry-After') });
+// scrypt läuft asynchron: parallel abgeschickte Fehlversuche einer Adresse zählen schon beim Start — 10 werden geprüft, der Rest wartet (429)
+const parallel = await Promise.all(Array.from({ length: 16 }, () => login('falsch-parallel', '/', { 'X-Forwarded-For': '198.51.100.23' })));
+const stP = parallel.map((y) => y.status);
+check(stP.filter((v) => v === 401).length === 10 && stP.filter((v) => v === 429).length === 6, '16 parallele Fehlversuche einer Adresse → 10 × 401, 6 × 429 (nicht an der Grenze vorbei)', stP);
+// … und halten den Shop nicht an: 40 Fehlversuche aus 40 Adressen, dazwischen antwortet /robots.txt sofort (früher scryptSync: ~25 ms je Versuch im Haupt-Thread)
+const flut = Promise.all(Array.from({ length: 40 }, (_, i) => login('falsch-flut', '/', { 'X-Forwarded-For': `198.51.100.${100 + i}` })));
+const proben = [];
+for (let i = 0; i < 8; i++) { const t0 = Date.now(); await roh('/robots.txt'); proben.push(Date.now() - t0); await new Promise((r) => setTimeout(r, 15)); }
+const flutSt = (await flut).map((y) => y.status);
+check(flutSt.every((v) => v === 401) && Math.max(...proben) < 250, `40 Fehlversuche aus 40 Adressen → alle 401, /robots.txt dazwischen höchstens ${Math.max(...proben)} ms`, { flutSt, proben });
 r = await admin('POST', '/api/admin/settings', { wartung: { aktiv: false } }, { cookie });
 check(r.status === 200 && (await req('GET', '/', null, { accept: 'text/html' })).status === 200, 'Wartung aus → Shop für alle');
 x = await req('GET', '/robots.txt');

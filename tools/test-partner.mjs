@@ -448,8 +448,9 @@ async function main() {
   const ipPP = '203.0.113.77';
   for (let i = 0; i < 61; i++) await quote([item(1)], `RATEN${String(i).padStart(3, '0')}`, { 'x-forwarded-for': ipPP });
   const qG = (await quote([item(1)], 'MIA10', { 'x-forwarded-for': ipPP })).json;
-  check(qG.coupon === null && /Zu viele ungültige Codes/.test(qG.couponError || '') && (await quote([item(1)], 'ZEHN', { 'x-forwarded-for': ipPP })).json?.coupon?.code === 'ZEHN',
-    'Bremse: nach 60 ungültigen Codes sucht die Kasse keine Partner-Codes mehr (Meldung) – Gutscheine wirken weiter', qG);
+  const qZ = (await quote([item(1)], 'ZEHN', { 'x-forwarded-for': ipPP })).json;
+  check(qG.coupon === null && /Zu viele ungültige Codes/.test(qG.couponError || '') && qZ?.coupon === null && qZ.couponValid === false && qZ.couponError === qG.couponError,
+    'Bremse: nach 60 ungültigen Codes wertet die Kasse gar keinen Code mehr aus – auch einen gültigen Gutschein nicht (gleiche Meldung, verrät nichts)', { qG, qZ });
   const qOk = (await quote([item(2)], 'MIA10')).json;
   await stop();
   const caps = existsSync(path.join(DATA, 'paypal-captures.json')) ? lies('paypal-captures.json') : {};
@@ -477,7 +478,7 @@ async function main() {
   const ipCo = '203.0.113.78';
   for (let i = 0; i < 60; i++) await quote([item(1)], `RATE2${String(i).padStart(3, '0')}`, { 'x-forwarded-for': ipCo });
   const xG = await kasse([item(1)], { couponCode: 'MIA10', headers: { 'x-forwarded-for': ipCo } });
-  check(xG.status === 400 && xG.json?.code === 'gutschein' && /Zu viele ungültige Codes/.test(xG.json.error), 'Vorkasse aus gebremster IP mit Partner-Code → 400 (normale Gutscheine gingen weiter)', xG.json);
+  check(xG.status === 400 && xG.json?.code === 'gutschein' && /Zu viele ungültige Codes/.test(xG.json.error), 'Vorkasse aus gebremster IP mit Partner-Code → 400', xG.json);
 
   console.log('\n— Konto: Zustimmung, Auszahlung, Link für alle, Teilnahme beenden');
   k = (await als(mia)('GET', '/api/auth/empfehlung')).json;

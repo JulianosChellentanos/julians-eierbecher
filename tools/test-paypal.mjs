@@ -7,9 +7,11 @@
 // Geprüft: PayPal aus → 400 ohne Aufruf; unbekannte/ungültige ID → 404 ohne Aufruf; gleichzeitige Einzüge derselben ID → ein
 // Aufruf; schon eingezogen → 200 ohne Aufruf; Zugriffstoken wird wiederverwendet; jeder Aufruf mit Zeitlimit; Einzug ohne Antwort
 // → nach dem Zeitlimit Nachfrage bei PayPal (COMPLETED → 200); Kasse mit eingezogener Zahlung legt die Bestellung an; mit Set-Rabatt
-// (Admin → Startseite → Sets) bekommt PayPal genau den Gesamtbetrag nach Set-Rabatt (ohne Aufschlüsselung).
+// (Admin → Startseite → Sets) bekommt PayPal genau den Gesamtbetrag nach Set-Rabatt (ohne Aufschlüsselung). Eine Zahlung gilt für genau
+// eine Bestellung: verbrauchte und erstattete IDs bleiben nach 500 neueren Einzügen im Speicher, eine PayPal-ID einer vorhandenen
+// Bestellung ohne Speicher-Eintrag wird ohne Nachfrage abgelehnt, eine bei PayPal erstattete (Order COMPLETED, Einzug REFUNDED) auch.
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +29,8 @@ const aufrufe = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split(
 // Attrappe: ersetzt fetch für PayPal-Hosts (kein Netz), andere Ziele unverändert; je Aufruf eine Zeile in PP_LOG
 const ATTRAPPE = `import { appendFileSync } from 'node:fs';
 const echt = globalThis.fetch, LOG = process.env.PP_LOG, haengt = process.env.PP_MODUS === 'haengt';
-const eingezogen = new Set();
+const eingezogen = new Set(String(process.env.PP_EINGEZOGEN || '').split(',').filter(Boolean));
+const erstattet = new Set(String(process.env.PP_ERSTATTET || '').split(',').filter(Boolean));
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
@@ -43,10 +46,13 @@ globalThis.fetch = async (url, opts = {}) => {
     if (eingezogen.has(m[1])) return json(422, { details: [{ issue: 'ORDER_ALREADY_CAPTURED' }] });
     eingezogen.add(m[1]);
     await new Promise((r) => setTimeout(r, 300));
-    return json(201, { id: m[1], status: 'COMPLETED', purchase_units: [{ payments: { captures: [{ id: 'CAP' + m[1], amount: { value: process.env.PP_BETRAG, currency_code: 'EUR' } }] } }] });
+    return json(201, { id: m[1], status: 'COMPLETED', purchase_units: [{ payments: { captures: [{ id: 'CAP' + m[1], status: 'COMPLETED', amount: { value: process.env.PP_BETRAG, currency_code: 'EUR' } }] } }] });
   }
   m = u.match(/\\/v2\\/checkout\\/orders\\/([A-Z0-9]+)$/);
-  if (m) return json(200, { id: m[1], status: eingezogen.has(m[1]) || haengt ? 'COMPLETED' : 'APPROVED', purchase_units: [{ amount: { value: process.env.PP_BETRAG, currency_code: 'EUR' }, payments: { captures: [{ id: 'CAP' + m[1], amount: { value: process.env.PP_BETRAG, currency_code: 'EUR' } }] } }] });
+  // Nachfrage: eine erstattete Zahlung bleibt als Order COMPLETED, nur der Einzug steht auf REFUNDED (wie bei PayPal, Orders v2)
+  const betragJ = { value: process.env.PP_BETRAG, currency_code: 'EUR' };
+  if (m) return json(200, { id: m[1], status: eingezogen.has(m[1]) || haengt ? 'COMPLETED' : 'APPROVED', purchase_units: [{ amount: betragJ, payments: { captures: [{ id: 'CAP' + m[1], status: erstattet.has(m[1]) ? 'REFUNDED' : 'COMPLETED', amount: betragJ }],
+    ...(erstattet.has(m[1]) ? { refunds: [{ id: 'REF' + m[1], status: 'COMPLETED', amount: betragJ }] } : {}) } }] });
   return json(404, {});
 };
 console.log('PAYPAL-ATTRAPPE AKTIV');
@@ -57,7 +63,7 @@ const KUNDE = { name: 'Paula PayPal', email: 'paula@example.invalid', street: 'T
 const items = [{ product: 'vase', qty: 1, saucer: false, config: VASE, color: VASE.color, colorName: 'Elfenbein', code: null }];
 
 let srv = null;
-async function starte({ modus = 'ok', paypal = true, betrag = '29.80' } = {}) {
+async function starte({ modus = 'ok', paypal = true, betrag = '29.80', eingezogen = [], erstattet = [], vorher = null } = {}) {
   if (srv) { const weg = new Promise((r) => srv.once('exit', r)); srv.kill('SIGTERM'); await weg; }
   rmSync(DIR, { recursive: true, force: true });
   mkdirSync(path.join(DIR, 'data'), { recursive: true }); mkdirSync(path.join(DIR, 'orders'), { recursive: true });
@@ -65,10 +71,11 @@ async function starte({ modus = 'ok', paypal = true, betrag = '29.80' } = {}) {
   writeFileSync(LOG, '');
   writeFileSync(path.join(DIR, 'data', 'settings.json'), JSON.stringify({ adminKey: 'test-paypal-admin', mail: { enabled: false },
     paypal: { enabled: paypal, sandbox: true, clientId: 'ATTRAPPE-CLIENT', secret: 'ATTRAPPE-SECRET' } }));
+  if (vorher) vorher(path.join(DIR, 'data'), path.join(DIR, 'orders'));
   const port = await freierPort();
   let out = '';
   srv = spawn(process.execPath, ['--import', STUB, 'server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(DIR, 'data'), ORDERS_DIR: path.join(DIR, 'orders'), PP_LOG: LOG, PP_MODUS: modus, PP_BETRAG: betrag, PAYPAL_TIMEOUT_MS: '2000' } });
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(DIR, 'data'), ORDERS_DIR: path.join(DIR, 'orders'), PP_LOG: LOG, PP_MODUS: modus, PP_BETRAG: betrag, PP_EINGEZOGEN: eingezogen.join(','), PP_ERSTATTET: erstattet.join(','), PAYPAL_TIMEOUT_MS: '2000' } });
   srv.stdout.on('data', (d) => { out += d; }); srv.stderr.on('data', (d) => { out += d; });
   for (let i = 0; i < 100 && !/PAYPAL-ATTRAPPE AKTIV/.test(out); i++) await sleep(50);
   if (!/PAYPAL-ATTRAPPE AKTIV/.test(out)) { srv.kill('SIGKILL'); throw new Error('PayPal-Attrappe nicht geladen – Abbruch vor der ersten Anfrage'); }
@@ -123,6 +130,39 @@ try {
   const anl = aufrufe().slice(vorSet).find((l) => /^POST \/v2\/checkout\/orders /.test(l)) || '';
   check(setR.status === 200 && gal.length === 3 && qs?.setRabatt > 0 && cs.status === 200 && anl.includes(` value=${qs.total.toFixed(2)} breakdown=false`)
     && Math.abs(qs.subtotal - qs.setRabatt + qs.shipping - qs.total) < 0.005, `Set-Rabatt: PayPal bekommt ${qs?.total} (Zwischensumme − Set-Rabatt + Versand, ohne Aufschlüsselung)`, { anl, qs, cs: cs.json });
+
+  // Eine Zahlung, eine Bestellung — auch nach 500 neueren Einzügen und nach einer Erstattung (kein Bezahl-Umweg mit alten IDs)
+  const ALT = 'PPALTERSTATTET01', VERBRAUCHT = 'PPALTVERBRAUCHT1', OHNE = 'PPALTOHNESPEICH1', ERST = 'PPALTREFUND00001';
+  const b2 = Number(betrag).toFixed(2), capAt = new Date(Date.now() - 864e5).toISOString();
+  s = await starte({ betrag: b2, eingezogen: [ALT, VERBRAUCHT, OHNE, ERST], erstattet: [ALT, ERST], vorher: (data, orders) => {
+    const caps = { [ALT]: { amount: b2, currency: 'EUR', capturedAt: capAt, usedBy: null, erstattet: { at: capAt, refundId: 'R1', status: 'COMPLETED', grund: 'Test' } },
+      [VERBRAUCHT]: { amount: b2, currency: 'EUR', capturedAt: capAt, usedBy: 'FS-261101-AAAAAA' } };
+    for (let i = 0; i < 500; i++) caps[`PPNEU${String(i).padStart(8, '0')}`] = { amount: b2, currency: 'EUR', capturedAt: capAt, usedBy: `FS-261102-${(0xA00000 + i).toString(16).toUpperCase()}` };
+    for (let i = 0; i < 520; i++) caps[`PPOFFEN${String(i).padStart(8, '0')}`] = { amount: b2, currency: 'EUR', capturedAt: capAt, usedBy: null };
+    writeFileSync(path.join(data, 'paypal-captures.json'), JSON.stringify(caps));
+    // Bestellung mit PayPal-ID, deren Speicher-Eintrag fehlt (vor dem Update gekürzt)
+    mkdirSync(path.join(orders, 'FS-261101-BBBBBB'), { recursive: true });
+    writeFileSync(path.join(orders, 'FS-261101-BBBBBB', 'order.json'), JSON.stringify({ orderId: 'FS-261101-BBBBBB', createdAt: capAt, completedAt: capAt, status: 'neu', payment: 'paypal',
+      paymentStatus: 'bezahlt', paypalOrderId: OHNE, customer: KUNDE, lines: [], subtotal: Number(b2), shipping: 0, total: Number(b2), history: [] }));
+  } });
+  const neu = await anlegen(s);
+  await s.req('POST', `/api/paypal/capture/${neu.json?.id}`);
+  const capsNach = JSON.parse(readFileSync(path.join(DIR, 'data', 'paypal-captures.json'), 'utf8'));
+  const ids = Object.keys(capsNach);
+  check(capsNach[ALT]?.erstattet && capsNach[VERBRAUCHT]?.usedBy && ids.filter((k) => k.startsWith('PPNEU')).length === 500
+    && ids.filter((k) => !capsNach[k].usedBy && !capsNach[k].erstattet).length === 500 && !capsNach.PPOFFEN00000000 && !!capsNach[neu.json?.id],
+  'Kürzen des Speichers: verbrauchte und erstattete Zahlungen bleiben, nur Einzüge ohne Bestellung höchstens 500 (älteste zuerst)', { n: ids.length });
+  const kasse = (id) => s.req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'paypal', paypalOrderId: id, couponCode: null, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: Number(b2) });
+  const vorAlt = aufrufe().length;
+  const kAlt = await kasse(ALT), kVerbr = await kasse(VERBRAUCHT), kOhne = await kasse(OHNE);
+  check(kAlt.status === 400 && /bereits erstattet/.test(kAlt.json?.error || '') && kVerbr.status === 400 && /bereits einer Bestellung zugeordnet/.test(kVerbr.json?.error || '')
+    && kOhne.status === 400 && /bereits einer Bestellung zugeordnet/.test(kOhne.json?.error || '') && !aufrufe().slice(vorAlt).some((l) => /orders\/PPALT/.test(l)),
+  'alte IDs nach 500 neueren Einzügen: erstattet → 400, verbraucht → 400, an einer Bestellung ohne Speicher-Eintrag → 400 (ohne Nachfrage bei PayPal)', [kAlt.json, kVerbr.json, kOhne.json, aufrufe().slice(vorAlt)]);
+  const kErst = await kasse(ERST);
+  check(kErst.status === 400 && /Zahlung nicht bestätigt/.test(kErst.json?.error || '') && aufrufe().some((l) => l.startsWith(`GET /v2/checkout/orders/${ERST} `))
+    && !JSON.parse(readFileSync(path.join(DIR, 'data', 'paypal-captures.json'), 'utf8'))[ERST],
+  'bei PayPal erstattete Zahlung ohne Speicher-Eintrag (Order COMPLETED, Einzug REFUNDED) → 400, nicht als bezahlt angenommen', kErst.json);
+  check(readdirSync(path.join(DIR, 'orders')).join() === 'FS-261101-BBBBBB', 'keine neue Bestellung aus alten Zahlungen', readdirSync(path.join(DIR, 'orders')));
 
   s = await starte({ modus: 'haengt', betrag: Number(betrag).toFixed(2) });
   const c3 = await anlegen(s);

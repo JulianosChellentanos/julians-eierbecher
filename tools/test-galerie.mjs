@@ -384,6 +384,11 @@ async function main() {
   let bi = await holeBild(ea.bild);
   check(gespeichert.bildAt && existsSync(bildDatei(ea.id)) && readFileSync(bildDatei(ea.id)).equals(BILD_A) && ea.bild.startsWith(`/api/galerie/${ea.id}/bild?v=`) && bi.status === 200 && bi.buf.equals(BILD_A) && /no-store/.test(bi.cache || ''),
     'eigenes Bild fest am Eintrag gespeichert (data/galerie-bilder), vor der Freigabe nicht zwischengespeichert', [ea.bild, bi.status, bi.cache]);
+  // Vor der Freigabe nur mit dem Bildschlüssel aus Konto bzw. Admin (&s=…) — ohne oder mit falschem Schlüssel 404
+  const ohneS = (u) => String(u).replace(/&s=[^&]*/, '');
+  check(/&s=[A-Za-z0-9_-]{16}$/.test(ea.bild) && (await holeBild(ohneS(ea.bild))).status === 404 && (await holeBild(`${ohneS(ea.bild)}&s=AAAAAAAAAAAAAAAA`)).status === 404
+    && !JSON.stringify((await oeffentlich('?anzahl=24')).eintraege).includes('&s='),
+  'wartender Entwurf: Bild nur mit Schlüssel aus dem Konto, ohne bzw. mit falschem Schlüssel 404; öffentliche Liste ohne Schlüssel', ea.bild);
   await warte(() => smtp.got.length > vorher && mailsAn('admin@formsam.example').some((m) => m.subject.includes('Sommerwiese')));
   const am = mailsAn('admin@formsam.example').find((m) => m.subject.includes('Sommerwiese'));
   check(am && am.subject === 'Neuer Entwurf für die Galerie · Sommerwiese' && am.headers['auto-submitted'] === 'auto-generated' && 'reply-to' in am.headers && am.text.includes('anna@formsam.example') && am.text.includes('/admin#galerie'),
@@ -438,8 +443,11 @@ async function main() {
   r = await admin('POST', '/api/admin/galerie', { id: ea.id, aktion: 'freigeben' });
   check(r.json?.ok && r.json.eintrag.status === 'frei' && r.json.eintrag.freigegebenAt, 'Freigeben → frei');
   check((await req('PUT', `/api/design/${ea.code}/thumb`, du(fakeJpeg(260, 260, 80, 99)))).status === 200, 'Vorschaubild des Codes ohne Anmeldung hochgeladen (Listen/Warenkorb)');
-  bi = await holeBild((await oeffentlich('?anzahl=24')).eintraege.find((e) => e.id === ea.id).bild);
+  const oeffBild = (await oeffentlich('?anzahl=24')).eintraege.find((e) => e.id === ea.id).bild;
+  bi = await holeBild(oeffBild);
   check(bi.status === 200 && bi.buf.equals(BILD_A) && /public/.test(bi.cache || ''), 'öffentliches Bild bleibt das eingereichte — nicht über /api/design/<CODE>/thumb austauschbar', bi.status);
+  check(!oeffBild.includes('&s=') && /max-age=3600\b/.test(bi.cache || ''), 'freigegeben: Bild ohne Schlüssel, höchstens 1 Stunde zwischengespeichert', bi.cache);
+  const kontoBildVorher = (await als(A)('GET', '/api/galerie/meine')).json.eintraege.find((e) => e.id === ea.id).bild;
   r = await einreichen(B, { color: VASE.color }, { titel: 'Abgekupfert' });
   check(r.status === 400 && r.json?.code === 'vorhanden' && r.json.error.includes('„Sommerwiese“, von Anna B.'), 'freigegebenen fremden Entwurf einreichen → 400 mit Titel', r.json);
   await warte(() => mailsAn('anna@formsam.example').length > mailsVorFreigabe);
@@ -451,6 +459,13 @@ async function main() {
   check(r.status === 400 && r.json?.feld === 'grund' && (await oeffentlich('?anzahl=24')).eintraege.some((e) => e.id === ea.id), 'Kunden-Entwurf verstecken ohne Grund → 400, bleibt öffentlich', r.json);
   r = await admin('POST', '/api/admin/galerie', { id: ea.id, aktion: 'verstecken', grund: 'Titel nennt eine Marke' });
   check(r.json?.eintrag?.status === 'versteckt' && !(await oeffentlich('?anzahl=24')).eintraege.some((e) => e.id === ea.id), 'Verstecken mit Grund → nicht mehr öffentlich');
+  // Bild nach dem Verstecken (z. B. Meldung nach Art. 16 DSA): die früher öffentliche Adresse (og:image, Startseite) und ein alter Konto-Link
+  // liefern 404 — der Schlüssel ist neu gewürfelt; Konto und Admin sehen das Bild mit dem neuen Schlüssel
+  const kontoBildNeu = (await als(A)('GET', '/api/galerie/meine')).json.eintraege.find((e) => e.id === ea.id).bild;
+  const vB = await holeBild(kontoBildNeu), aB = await holeBild(r.json.eintrag.bildUrl);
+  check((await holeBild(oeffBild)).status === 404 && (await holeBild(kontoBildVorher)).status === 404 && kontoBildNeu !== kontoBildVorher
+    && vB.status === 200 && vB.buf.equals(BILD_A) && /no-store/.test(vB.cache || '') && aB.status === 200 && r.json.eintrag.bildUrl === kontoBildNeu,
+  'versteckt: öffentliche Bildadresse und alter Konto-Link → 404, Konto und Admin mit neuem Schlüssel → 200 (nicht zwischengespeichert)', [kontoBildVorher, kontoBildNeu, vB.status, aB.status]);
   await warte(() => mailsAn('anna@formsam.example').some((m) => m.subject === 'Zu deinem Entwurf in der formsam-Galerie'));
   const vmail = mailsAn('anna@formsam.example').find((m) => m.subject === 'Zu deinem Entwurf in der formsam-Galerie');
   check(vmail && vmail.text.includes('zeige ich ab sofort nicht mehr in der Galerie') && vmail.text.includes('Grund: Titel nennt eine Marke')
@@ -468,6 +483,10 @@ async function main() {
   const nm = mailsAn('anna@formsam.example').find((m) => m.subject === 'Zu deinem Entwurf für die formsam-Galerie');
   check(nm && nm.text.includes('Grund: Bitte ohne Markennamen im Titel') && nm.headers['auto-submitted'] === 'auto-generated', 'Mail an die Einreicherin: abgelehnt mit Grund');
   check((await als(A)('GET', '/api/galerie/meine')).json.eintraege.find((e) => e.id === extra[0].id)?.ablehnGrund === 'Bitte ohne Markennamen im Titel', 'Konto zeigt den Ablehnungsgrund');
+  {
+    const abgBild = (await als(A)('GET', '/api/galerie/meine')).json.eintraege.find((e) => e.id === extra[0].id)?.bild;
+    check(!abgBild || ((await holeBild(abgBild)).status === 200 && (await holeBild(ohneS(abgBild))).status === 404), 'abgelehnt: Bild nur mit Schlüssel aus dem Konto', abgBild);
+  }
   r = await einreichen(A, { height: 161 }, { titel: 'Variante 1 neu' }, neueIp());
   check(r.status === 429, 'abgelehnten Entwurf neu einreichen zählt zur Tagesgrenze (hier schon erreicht)');
   // Löschen eines Kunden-Entwurfs: nur mit Grund — wartend → Ablehnungs-Mail, freigegeben → „entfernt“, schon abgelehnt → ohne Grund, ohne Mail

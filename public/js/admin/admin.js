@@ -1962,7 +1962,7 @@ function renderCoupons() {
       // und auch während einer Aktion (der Server erzwingt das, gutscheineAus) — änderbar ist nur „aktiv“
       const fest = c.guthaben ? ` readonly title="Guthaben aus einer Gutschrift — Code, Art und Wert stehen so auf dem Beleg"` : '';
       return `<tr>
-      <td data-l="Code"><input type="text" value="${esc(c.code)}" onchange="coupons[${i}].code=this.value.toUpperCase()" style="width:140px;text-transform:uppercase"${fest}></td>
+      <td data-l="Code"><input type="text" value="${esc(c.code)}" onchange="coupons[${i}].code=this.value.toUpperCase();renderCoupons()" style="width:140px;text-transform:uppercase"${fest}>${c.guthaben ? '' : ` <button type="button" class="ghost mini" onclick="couponEndung(${i})" title="Zufällige Endung anhängen (z. B. FREUNDE-7KQ2) – so lässt sich der Code nicht erraten">🎲</button>`}${couponErratbar(c) ? '<br><small class="muted" title="Codes aus Wörtern findet ein Wörterbuch schnell – für hohe Rabatte, Höchstzahl oder private Codes besser eine zufällige Endung (🎲)">⚠️ leicht zu erraten</small>' : ''}</td>
       <td data-l="Art"><select onchange="coupons[${i}].type=this.value"${c.guthaben ? ' disabled title="Guthaben: immer € Betrag"' : ''}><option value="percent" ${c.type === 'percent' ? 'selected' : ''}>% Rabatt</option><option value="fixed" ${c.type === 'fixed' ? 'selected' : ''}>€ Betrag</option></select></td>
       <td data-l="Wert"><input type="number" min="0" value="${c.value}" onchange="coupons[${i}].value=+this.value"${fest}>${couponRestHTML(c)}</td>
       <td data-l="Mindestwert">${c.guthaben ? '<span class="muted" title="Guthaben gilt ohne Mindestbestellwert">—</span>' : `<input type="number" min="0" value="${c.minOrder || 0}" onchange="coupons[${i}].minOrder=+this.value">`}</td>
@@ -1980,6 +1980,30 @@ function couponRestHTML(c) {
   return `<br><small class="muted" title="Gutschrift aus einer Reklamation: wird über mehrere Bestellungen aufgebraucht, gilt auch während einer Aktion">Guthaben · Rest ${rest != null ? money(rest) : '—'}</small>`;
 }
 function addCoupon() { coupons.push({ code: 'OSTERN10', type: 'percent', value: 10, minOrder: 0, active: true, mitAktion: false }); setDirty(true); renderCoupons(); }
+/**
+ * Gutschein leicht zu erraten? Hoher Rabatt (ab 30 % bzw. 30 €) oder Höchstzahl, und der Code endet nicht auf eine zufällige Endung
+ * aus Buchstaben und Ziffern (mind. 4 Zeichen nach - oder _) — der Server bremst das Raten (60 Fehlversuche je Anschluss und Stunde),
+ * ein Wörterbuch mit wenigen tausend Wörtern kommt über viele Anschlüsse trotzdem durch
+ */
+function couponErratbar(c) {
+  if (!c || c.guthaben) return false;
+  const hoch = (c.type === 'percent' && Number(c.value) >= 30) || (c.type === 'fixed' && Number(c.value) >= 30) || Number(c.maxEinloesungen) > 0;
+  const endung = /[-_](?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,}$/.test(String(c.code || '').toUpperCase());
+  return hoch && !endung;
+}
+/** Zufällige Endung (4 Zeichen ohne verwechselbare, mind. eine Ziffer und ein Buchstabe) an den Code hängen bzw. eine vorhandene ersetzen */
+function couponEndung(i) {
+  const c = coupons[i];
+  if (!c || c.guthaben) return;
+  const zeichen = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let endung = '';
+  do {
+    endung = Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) => zeichen[x % zeichen.length]).join('');
+  } while (!/\d/.test(endung) || !/[A-Z]/.test(endung));
+  const basis = String(c.code || '').toUpperCase().replace(/[-_][A-Z0-9]{4}$/, '').slice(0, 35) || 'CODE';
+  c.code = `${basis}-${endung}`;
+  setDirty(true); renderCoupons();
+}
 /** Gutschein entfernen; Guthaben nur nach Rückfrage und ausdrücklich (couponsLoeschen) — sonst behält der Server sie beim Speichern */
 function delCoupon(i) {
   const c = coupons[i];
@@ -2801,9 +2825,10 @@ async function saveSettings() {
   $('#save-btn').disabled = true;
   const aenderungenVorher = AENDERUNGEN;
   try {
-    // Zugangsdaten (SMTP, öffentliche Adresse, PayPal-Zugang, Wartungs-Kennwort) ändert der Inhaber nur mit frischer Anmeldung —
-    // sonst fragt der Server nach (code 'bestaetigen'): kurz Passwort oder Passkey bestätigen, dann wird derselbe Stand noch einmal gesendet
-    const r = await mitBestaetigung('Zugangsdaten ändern', () => api('/api/admin/settings', { method: 'POST', body: JSON.stringify(patch) }));
+    // Zugangsdaten (SMTP, öffentliche Adresse, PayPal-Zugang, Wartungs-Kennwort), Bankverbindung und Absender-/Meldeadressen ändert der
+    // Inhaber nur mit frischer Anmeldung — sonst fragt der Server nach (code 'bestaetigen'): kurz Passwort oder Passkey bestätigen, dann
+    // wird derselbe Stand noch einmal gesendet
+    const r = await mitBestaetigung('Zugangsdaten, Bankverbindung oder Mail-Adressen ändern', () => api('/api/admin/settings', { method: 'POST', body: JSON.stringify(patch) }));
     if (!r.ok && r.abgebrochen) { toast(r.error, 'info'); return; }
     if (!r.ok && r.code === 'stand') return einstellungenKonflikt(r);
     if (!r.ok) throw new Error(r.error || 'Speichern fehlgeschlagen');

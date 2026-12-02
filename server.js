@@ -12,7 +12,7 @@ import { createMailer, baseUrlFor, mailSettings, addressList, keepStoredPass } f
 import { orderConfirmation, orderStatus, statusMailAllowed, STATUS_MAIL, welcome, passwordReset, adminNewOrder, customMessage, surchargeList, surchargeText, aktionText,
   aktionSummary, aktionScopeLabel, orderAktionen, setRabattZeilen, reklamationMail, REKLA_STATUS, REKLA_ART, REKLA_PHASES, RIM_LABELS,
   widerrufEingang, adminWiderruf, adminAnfrage, lieferzeitText, bestellLieferzeitText, fristBeginnKurz, emailBestaetigung, VERIFY_TAGE, adminPaypalKasse, zahlungserinnerung, passwortGeaendert, ZAHLUNGSFRIST_TAGE,
-  adminEinladung, EINLADUNG_STUNDEN } from './lib/mail-templates.js';
+  adminEinladung, EINLADUNG_STUNDEN, adminZielGeaendert } from './lib/mail-templates.js';
 import { isEmail, emailLokalFehler, ohneFinish, kontoName, kontoAdresse, pruefeKonfig, pruefePositionen, KONFIG_LABEL } from './lib/eingaben.js';
 // Preisregel der Kasse (reine Rechnung ohne DOM) — der Server nimmt sie für den 30-Tage-Bezugspreis der Belege (aktionsBezug)
 import * as preisRegel from './public/js/pricing.js';
@@ -965,10 +965,12 @@ const LISTS_FILE = path.join(DATA, 'lists.json');
 let lists = {};
 function loadLists() { lists = ladeDatei(LISTS_FILE, { pruefe: nurObjekt }) || {}; }
 const saveLists = speicherKette(LISTS_FILE, () => JSON.stringify(lists));
+// Neue Listen-Codes: L + 9 Zeichen (31^9 ≈ 2,6 · 10^13 — nicht zu erraten, angezeigt als L-ABC-DEF-GHI); ältere mit 6 Zeichen bleiben gültig
+const LISTE_CODE_LAENGE = 9;
 function newListCode() {
   for (;;) {
     let c = 'L';
-    for (let i = 0; i < 6; i++) c += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
+    for (let i = 0; i < LISTE_CODE_LAENGE; i++) c += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
     if (!lists[c]) return c;
   }
 }
@@ -1005,7 +1007,8 @@ function publicList(l) {
 //   { id, code (Design-Code), titel, beschreibung, alias (Anzeigename), ownerUserId (null = vom Shop kuratiert),
 //     status: wartet|frei|abgelehnt|versteckt, ablehnGrund, hervorgehoben, sort, bild (optional, Pfad unter /img/), likes, bestellt,
 //     createdAt, freigegebenAt, einverstandenAt (Zeitpunkt des Häkchens beim Einreichen), einverstandenFassung (Wortlaut des Häkchens,
-//     lib/galerie.js EINWILLIGUNG_FASSUNG), bildAt (eigenes Bild data/galerie-bilder/<ID>.jpg vorhanden, Zeitpunkt) }
+//     lib/galerie.js EINWILLIGUNG_FASSUNG), bildAt (eigenes Bild data/galerie-bilder/<ID>.jpg vorhanden, Zeitpunkt), bildSchluessel (Zugang
+//     zum eigenen Bild, solange der Eintrag nicht freigegeben ist — nur Konto und Admin, siehe galerieBildPrivat) }
 // und data/galerie-likes.json = { <Eintrag-ID>: [Konto-ID, …] } (je Konto höchstens ein Herz je Eintrag, keine IP). Beide atomar über
 // speicherKette wie users/designs. Fehlt galerie.json (oder ist sie leer), legt der Start einmal die Entwürfe der Formenwelt
 // (public/js/studio-designs.js) als freigegebene Shop-Entwürfe an; eine leere Liste [] (alles gelöscht) bleibt leer. Eine beschädigte
@@ -1040,6 +1043,18 @@ function newGalerieId() {
   }
 }
 const isoOderNull = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null);
+// Eigenes Bild eines Eintrags, der nicht (mehr) öffentlich ist (wartet, abgelehnt, versteckt): nur mit ?s=<bildSchluessel> — den kennen
+// nur Konto (galerieMein) und Admin (galerieAdminSicht), nie die öffentlichen Ansichten. Beim Verstecken bzw. Ablehnen eines freigegebenen
+// Eintrags wird er neu gewürfelt: eine früher öffentliche Bildadresse (og:image, Messenger-Vorschau, Startseite) liefert dann 404.
+const BILD_SCHLUESSEL_RE = /^[A-Za-z0-9_-]{16}$/;
+const neuerBildSchluessel = () => crypto.randomBytes(12).toString('base64url');
+/** Bildadresse für Konto und Admin: eigenes Bild mit &s=<Schlüssel> (gilt auch, solange der Eintrag nicht freigegeben ist) */
+function galerieBildPrivat(e) {
+  const u = galerieLib.galerieBild(e);
+  return u && u.startsWith('/api/galerie/') && e.bildSchluessel ? `${u}&s=${e.bildSchluessel}` : u;
+}
+/** Passt ?s= zum Bildschlüssel des Eintrags? (konstante Zeit über SHA-256) */
+const bildSchluesselPasst = (e, s) => typeof s === 'string' && !!s && typeof e?.bildSchluessel === 'string' && crypto.timingSafeEqual(sha256Buf(s), sha256Buf(e.bildSchluessel));
 /** Gespeicherten Eintrag in Form bringen (Bestand, Handbearbeitung) — Unbrauchbares (ohne Kennung oder Code) fällt weg */
 function galerieNormal(e) {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return null;
@@ -1058,6 +1073,7 @@ function galerieNormal(e) {
     ...(isoOderNull(e.freigabeMailAt) ? { freigabeMailAt: e.freigabeMailAt } : {}),
     ...(typeof e.einverstandenFassung === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.einverstandenFassung) ? { einverstandenFassung: e.einverstandenFassung } : {}),
     ...(isoOderNull(e.bildAt) ? { bildAt: e.bildAt } : {}),
+    ...(typeof e.bildSchluessel === 'string' && BILD_SCHLUESSEL_RE.test(e.bildSchluessel) ? { bildSchluessel: e.bildSchluessel } : {}),
     // optionales Label des Inhabers für die Karten der Desktop-Startseite (z. B. „Signature“) — nur gesetzt, wenn es stimmt
     ...(typeof e.label === 'string' && galerieLib.labelAus(e.label).text ? { label: galerieLib.labelAus(e.label).text } : {}),
   };
@@ -1076,6 +1092,10 @@ function loadGalerie() {
   }
   // Eigenes Bild weg (Handarbeit, Sicherung ohne den Ordner) → gilt als ohne Bild
   for (const e of galerie) if (e.bildAt && !existsSync(galerieBildDatei(e.id))) delete e.bildAt;
+  // Bestand ohne Bildschlüssel (von vor dem Schlüssel): einmal anlegen
+  let ohneSchluessel = 0;
+  for (const e of galerie) if (e.bildAt && !e.bildSchluessel) { e.bildSchluessel = neuerBildSchluessel(); ohneSchluessel++; }
+  if (ohneSchluessel && !leer) saveGalerie().catch(speicherFehler('galerie.json'));
   galerieWaisenEntfernen();
   if (leer) galerieStartbestand();
   erstellerKennungenNachholen();
@@ -1113,6 +1133,7 @@ async function galerieBilderNachholen() {
 async function galerieBildSchreiben(e, jpeg) {
   await writeFileAtomic(galerieBildDatei(e.id), jpeg);
   e.bildAt = new Date().toISOString();
+  e.bildSchluessel ||= neuerBildSchluessel();
 }
 /** Vorschaubild des Design-Codes als eigenes Bild kopieren (Stand jetzt; spätere Änderungen am Vorschaubild ändern den Eintrag nicht) → true/false */
 async function galerieBildVomCode(e) {
@@ -1231,7 +1252,7 @@ const galerieFuerAlle = (e, u = null, { mitRef = false } = {}) => galerieLib.gal
 /** Eintrag aus Sicht der Einreicherin (Konto): mit Status und Grund (abgelehnt bzw. ausgeblendet), Teilen-Adresse nur freigegeben (relativ, der Browser setzt seine Adresse davor) */
 const galerieMein = (e) => ({
   id: e.id, code: e.code, titel: e.titel, beschreibung: e.beschreibung, alias: e.alias, status: e.status, statusText: galerieLib.STATUS_LABEL[e.status] || e.status,
-  ablehnGrund: e.status === 'abgelehnt' || e.status === 'versteckt' ? e.ablehnGrund : '', likes: e.likes, bestellt: e.bestellt, bild: galerieLib.galerieBild(e), createdAt: e.createdAt,
+  ablehnGrund: e.status === 'abgelehnt' || e.status === 'versteckt' ? e.ablehnGrund : '', likes: e.likes, bestellt: e.bestellt, bild: galerieBildPrivat(e), createdAt: e.createdAt,
   freigegebenAt: e.freigegebenAt, teilenUrl: e.status === 'frei' ? `/e/${e.id}` : null,
 });
 /** Bilder, die der Admin für einen Eintrag wählen kann: Formenkarten/Kampagnenbilder (700-px-Fassungen) und Fotos der Foto-Galerie */
@@ -1388,7 +1409,7 @@ const galerieAdminSicht = (e) => {
   const form = designs[e.code] ? formSig(designs[e.code].config) : null;
   const gleicheForm = form ? galerie.filter((x) => x.id !== e.id && x.status !== 'abgelehnt' && designs[x.code] && codeSig(x.code) !== codeSig(e.code) && formSig(designs[x.code].config) === form)
     .map((x) => ({ id: x.id, titel: x.titel, status: x.status, wer: galerieWer(x) })) : [];
-  return { ...e, bildUrl: galerieLib.galerieBild(e), ki: galerieLib.kiBild(e.bild), config: designs[e.code]?.config || null, teilenUrl: `/e/${e.id}`, gleich, gleicheForm,
+  return { ...e, bildUrl: galerieBildPrivat(e), ki: galerieLib.kiBild(e.bild), config: designs[e.code]?.config || null, teilenUrl: `/e/${e.id}`, gleich, gleicheForm,
     konto: e.ownerUserId ? (u ? { name: u.name, email: u.email, bestaetigt: !!u.emailVerifiedAt } : { geloescht: true }) : null };
 };
 
@@ -1481,14 +1502,16 @@ async function galerieRoute(req, res, p, url) {
   if (m) {
     const id = galerieIdAus(m[1]);
     const e = id && galerie.find((x) => x.id === id);
-    // Eigenes Bild des Eintrags (auch wartend: Admin und Konto zeigen es; die Kennung ist zufällig) — öffentlich zwischengespeichert
-    // nur bei freigegebenen, die Adresse trägt ?v=<Zeitpunkt des Bildes>
+    // Eigenes Bild des Eintrags: freigegeben für alle (öffentlich zwischengespeichert, höchstens 1 Stunde — ein versteckter Eintrag
+    // verschwindet so bald auch aus Zwischenspeichern; die Adresse trägt ?v=<Zeitpunkt des Bildes>), sonst (wartet, abgelehnt, versteckt)
+    // nur mit ?s=<Bildschlüssel> aus Konto bzw. Admin — ohne passenden Schlüssel 404 wie ohne Bild
     if (m[2] === 'bild') {
       if (!lesen) return methodeFalsch(res, 'GET, HEAD');
       let jpeg = null;
-      if (e?.bildAt) { try { jpeg = await readFile(galerieBildDatei(e.id)); } catch { /* fehlt */ } }
+      const darf = galerieSichtbar(e) || bildSchluesselPasst(e, url.searchParams.get('s'));
+      if (e?.bildAt && darf) { try { jpeg = await readFile(galerieBildDatei(e.id)); } catch { /* fehlt */ } }
       if (!jpeg) { res.writeHead(404, { 'Cache-Control': 'no-cache' }); return res.end(); }
-      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': jpeg.length, 'Cache-Control': galerieSichtbar(e) ? 'public, max-age=86400' : 'private, no-store' });
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': jpeg.length, 'Cache-Control': galerieSichtbar(e) ? 'public, max-age=3600' : 'private, no-store' });
       return res.end(req.method === 'HEAD' ? undefined : jpeg);
     }
     const u = userFromReq(req);
@@ -1590,6 +1613,8 @@ async function galerieRoute(req, res, p, url) {
       }
       default: return send(res, 400, { ok: false, error: 'Unbekannte Aktion (freigeben | ablehnen | verstecken | bearbeiten | loeschen)' });
     }
+    // Freigegeben → versteckt/abgelehnt: neuer Bildschlüssel — alte Bildadressen (auch mit früherem ?s=) gelten nicht mehr
+    if (vorher === 'frei' && e.status !== 'frei' && e.bildAt) e.bildSchluessel = neuerBildSchluessel();
     await saveGalerie();
     if (e.status !== vorher) console.log(`🖼️  Galerie: Eintrag ${e.id} von ${adminName(req)} ${{ frei: 'freigegeben', abgelehnt: 'abgelehnt', versteckt: 'versteckt' }[e.status] || e.status}`);
     else if (b.aktion === 'bearbeiten') console.log(`🖼️  Galerie: Eintrag ${e.id} von ${adminName(req)} bearbeitet`);
@@ -1999,10 +2024,20 @@ const DESIGN_IP_KNAPP = 30;
 const THUMB_IP_MAX = 600;       // Vorschaubilder je IP und Stunde
 const LISTE_IP_MAX = 30;        // neue Listen je IP und Stunde
 const LISTE_AENDERN_IP_MAX = 600;   // Listen ändern/löschen je IP und Stunde
+const CODE_FEHL_MAX = 60;       // unbekannte Design- bzw. Listen-Codes je IP in 15 Minuten (Tippfehler bleiben weit darunter)
 const UPLOAD_IP_BYTES = 4e9;    // Modelldateien je IP und Stunde (Bytes) — 20 Positionen der größten Konfiguration ≈ 2,5 GB
 const LOGIN_GEBREMST = { ok: false, error: 'Zu viele Fehlversuche – bitte in 15 Minuten noch einmal versuchen oder „Passwort vergessen?“ nutzen.' };
 const LOGIN_VIELE = { ok: false, error: 'Sehr viele Anmeldungen von deinem Anschluss – bitte in 15 Minuten noch einmal versuchen.' };
 const GEBREMST = (wann = 'in einer Stunde') => ({ ok: false, error: `Zu viele Anfragen von deinem Anschluss – bitte ${wann} noch einmal versuchen.` });
+/**
+ * Unbekannter Design- bzw. Listen-Code (art 'design' | 'liste'): Fehlgriff je IP zählen (wie ORDER_MISS_MAX bei Bestellnummern) →
+ * 404 mit fehler (null = ohne Inhalt, Vorschaubild), ab CODE_FEHL_MAX in 15 Minuten 429 — bekannte Codes zählen nie.
+ */
+function codeFehlgriff(req, res, art, fehler) {
+  if (forgotLimited(`${art}-fehl:${clientIp(req)}`, CODE_FEHL_MAX)) return send(res, 429, GEBREMST('in 15 Minuten'));
+  if (fehler === null) { res.writeHead(404, { 'Cache-Control': 'no-cache' }); return res.end(); }
+  return send(res, 404, { ok: false, error: fehler });
+}
 
 // ---------------------------------------------------------------------------
 // Wartungsmodus (settings.wartung): vor dem ganzen Shop steht eine Seite mit Zugangskennwort. Wer es kennt, bekommt ein
@@ -2055,11 +2090,24 @@ function wartungHash(kennwort) {
   const salt = crypto.randomBytes(16).toString('hex');
   return `scrypt$${salt}$${crypto.scryptSync(String(kennwort), salt, 32).toString('hex')}`;
 }
-function wartungKennwortStimmt(kennwort) {
+/**
+ * Kennwort am Tor prüfen → true | false | 'ueberlast'. scrypt asynchron über die gemeinsame Prüf-Warteschlange (pruefPlatz je
+ * Anschluss bzw. /48, scryptAsync mit SCRYPT_PARALLEL) — scryptSync hielt je Versuch rund 25 ms den ganzen Shop an, viele Adressen
+ * konnten so auch Rechtsseiten und Widerruf lahmlegen. Über 200 Zeichen (gesetzt werden höchstens 100) → falsch ohne Rechnung.
+ */
+async function wartungKennwortStimmt(kennwort, ip) {
   const [art, salt, hex] = String(settings.wartung?.hash || '').split('$');
   if (art !== 'scrypt' || !salt || !hex) return false;
-  const a = crypto.scryptSync(String(kennwort), salt, 32), b = Buffer.from(hex, 'hex');
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (String(kennwort).length > 200) return false;
+  const platz = await pruefPlatz(ip);
+  if (!platz) return 'ueberlast';
+  try {
+    const a = await scryptAsync(String(kennwort), salt, 32, true), b = Buffer.from(hex, 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch (err) {
+    if (err?.code === 'ueberlast') return 'ueberlast';
+    throw err;
+  } finally { platz(); }
 }
 // HTTPS direkt oder hinter dem eigenen Reverse-Proxy (TRUST_PROXY) → Cookie mit Secure
 const istHttps = (req) => !!req.socket?.encrypted || (TRUST_PROXY > 0 && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase() === 'https');
@@ -2080,9 +2128,13 @@ function wartungZiel(z) {
 // die mit jeder Prüfung wächst (30 s, 60 s, 120 s … höchstens 5 Minuten; vergessen nach einer Stunde Ruhe oder beim richtigen
 // Kennwort). Raten bleibt so etwa so langsam wie mit fester Sperre, wer das richtige Kennwort hat (z. B. hinter derselben
 // Adresse wie ein Rater), kommt nach kurzer Wartezeit trotzdem hinein. WARTUNG_BREMSE_S ändert die Grundpause (nur für Prüfskripte).
+// Dieselbe Sperre auch je IPv6-/48 (WARTUNG_FEHL_48) — und liegen insgesamt WARTUNG_FEHL_GESAMT Fehlversuche im Fenster (verteiltes
+// Raten aus vielen Netzen), hat jede IP vor der Sperre nur noch einen Versuch. Jede Prüfung wird schon beim Start gezählt (bremsePlatz)
+// und bei richtigem Kennwort wieder freigegeben: parallel abgeschickte Versuche kommen so nicht an der Grenze vorbei.
 const WARTUNG_BREMSE_MS = (Math.max(1, parseInt(process.env.WARTUNG_BREMSE_S || '30', 10) || 30)) * 1000;
 const WARTUNG_BREMSE_MAX_MS = 10 * WARTUNG_BREMSE_MS;   // 5 Minuten
 const WARTUNG_BREMSE_RUHE_MS = 60 * 60 * 1000;
+const WARTUNG_FEHL_IP = 10, WARTUNG_FEHL_48 = 30, WARTUNG_FEHL_GESAMT = 300;   // je 15 Minuten
 const wartungGeprueft = new Map();   // Schlüssel wartung:<IP> → { t: letzte Prüfung während der Sperre, n: Zahl dieser Prüfungen }
 /** Pause nach der n-ten Prüfung während der Sperre */
 const wartungPause = (n) => Math.min(WARTUNG_BREMSE_MS * 2 ** Math.max(0, n - 1), WARTUNG_BREMSE_MAX_MS);
@@ -2129,7 +2181,7 @@ ${fehler ? `<p class="err" role="alert">${esc(fehler)}</p>` : ''}
 </main></body></html>`;
   res.writeHead(code, {
     'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
-    'X-Formsam-Wartung': '1', ...(code === 503 ? { 'Retry-After': '3600' } : warten > 0 ? { 'Retry-After': String(warten) } : {}),
+    'X-Formsam-Wartung': '1', ...(code === 503 ? { 'Retry-After': String(warten > 0 ? warten : 3600) } : warten > 0 ? { 'Retry-After': String(warten) } : {}),
   });
   res.end(html);
 }
@@ -2148,9 +2200,13 @@ async function wartungTor(req, res, p, url) {
   if (p === '/__wartung' && req.method === 'POST') {
     const body = new URLSearchParams((await readBody(req, 8 * 1024)).toString('utf8'));
     const ziel = wartungZiel(body.get('ziel'));
-    const key = `wartung:${clientIp(req)}`;
-    const gesperrt = rateLimitReached(key, 10);
+    const ip = clientIp(req), key = `wartung:${ip}`, n48 = netz48(ip), k48 = n48 ? `wartung-48:${n48}` : null;
+    const breit = rateLimitReached('wartung-alle', WARTUNG_FEHL_GESAMT), maxIp = breit ? 1 : WARTUNG_FEHL_IP;
+    const gesperrt = rateLimitReached(key, maxIp) || (!!k48 && rateLimitReached(k48, WARTUNG_FEHL_48));
     let pause = 0;
+    // Plätze vorab belegen (frei = richtiges Kennwort bzw. nicht geprüft → zurückgeben); während der Sperre zählt die Pause
+    const belegt = gesperrt ? [] : [[key, bremsePlatz(key, maxIp)], ...(k48 ? [[k48, bremsePlatz(k48, WARTUNG_FEHL_48)]] : []), ['wartung-alle', bremsePlatz('wartung-alle', WARTUNG_FEHL_GESAMT)]];
+    const freigeben = () => { for (const [k, t] of belegt) bremseFrei(k, t); };
     if (gesperrt) {
       const jetzt = Date.now();
       let g = wartungGeprueft.get(key);
@@ -2162,12 +2218,21 @@ async function wartungTor(req, res, p, url) {
       if (wartungGeprueft.size > 5000) wartungGeprueft.delete(wartungGeprueft.keys().next().value);
       pause = Math.ceil(wartungPause(g.n) / 1000);
     }
-    if (!wartungKennwortStimmt(body.get('kennwort') || '')) {
-      forgotLimited(key, 10); // nur Fehlgriffe zählen
+    let stimmt;
+    try { stimmt = await wartungKennwortStimmt(body.get('kennwort') || '', ip); } catch (err) { freigeben(); throw err; }
+    if (stimmt === 'ueberlast') {   // nicht geprüft → kein Fehlversuch
+      freigeben();
+      wartungSeite(res, 503, { fehler: 'Gerade ist sehr viel los – bitte versuch es in einer Minute noch einmal.', ziel, warten: 60 });
+      return true;
+    }
+    if (!stimmt) {
+      // nur Fehlgriffe zählen (außerhalb der Sperre schon vorab belegt)
+      if (gesperrt) { forgotLimited(key, maxIp); if (k48) forgotLimited(k48, WARTUNG_FEHL_48); forgotLimited('wartung-alle', WARTUNG_FEHL_GESAMT); }
       if (gesperrt) wartungSeite(res, 429, { fehler: `Das Kennwort stimmt nicht. Nach vielen Fehlversuchen geht der nächste Versuch erst in ${wartungDauer(pause)}.`, ziel, warten: pause });
       else wartungSeite(res, 401, { fehler: 'Das Kennwort stimmt nicht.', ziel });
       return true;
     }
+    freigeben();
     wartungGeprueft.delete(key);
     res.writeHead(303, {
       Location: ziel, 'Cache-Control': 'no-store',
@@ -2764,9 +2829,13 @@ const setsFuerPreise = () => startseiteLib.setsMitPreis(settings.startseite?.set
  *   Rabatt 0 → kein Gutschein, kein Fehler, nur empfehlung (das Gutscheinfeld bleibt frei für einen normalen Gutschein)
  *   eigener Code (accountId = Konto der Kasse, selbstMail = E-Mail-Adresse der Kasse) → couponError, keine Zuordnung; selbstEigen =
  *     'konto' | 'mail' (die Bremse zählt Treffer über die E-Mail-Adresse)
- *   unbekannt → codeUnbekannt (der Aufrufer zählt die Bremse); partnerSuche false (gebremst) → couponError, normale Gutscheine wirken weiter.
+ *   unbekannt → codeUnbekannt (der Aufrufer zählt die Bremse).
+ * Bremse gegen Code-Raten (EMPF_FEHL_*, unabhängig vom Empfehlungsprogramm): codeUnbekannt = weder ein aktiver Gutschein noch ein
+ * Partner-Code (auch ein inaktiver Gutschein zählt — sonst schiene seine Existenz durch; Programm aus → jeder Partner-Code ist unbekannt).
+ * codePruefung false (Anschluss gebremst) → gar kein Code wird mehr ausgewertet, auch kein gültiger Gutschein: couponError — die Antwort
+ * ist für jeden Code gleich und verrät nichts mehr.
  */
-function computeTotals(items, couponCode, { email = null, accountId = null, selbstMail = null, partnerSuche = true, setListe = null } = {}) {
+function computeTotals(items, couponCode, { email = null, accountId = null, selbstMail = null, codePruefung = true, setListe = null } = {}) {
   const aks = aktiveAktionen();
   const lines = items.map((it) => ({ ...it, ...priceItem(it, aks) }));
   const subtotal = Math.round(lines.reduce((s, l) => s + l.line, 0) * 100) / 100;
@@ -2796,27 +2865,27 @@ function computeTotals(items, couponCode, { email = null, accountId = null, selb
   let coupon = null;
   let couponError = null;
   let empfehlung = null, codeUnbekannt = false, selbstEigen = null;
-  if (couponCode) {
+  // Anschluss gebremst (zu viele ungültige Codes): keinen Code mehr nachsehen — gleiche Meldung für gültige und ungültige
+  if (couponCode && !codePruefung) couponError = 'Zu viele ungültige Codes von deinem Anschluss – bitte versuch es in einer Stunde noch einmal.';
+  else if (couponCode) {
     let c = settings.coupons.find((x) => x.active && String(x.code || '').trim().toLowerCase() === String(couponCode).trim().toLowerCase());
     // Partner-Code (Empfehlungsprogramm) — nur, wenn es keinen Gutschein mit diesem Code gibt (auch keinen inaktiven)
     if (!c && empfehlungAktiv() && typeof couponCode === 'string' && !couponByCode(couponCode)) {
-      if (!partnerSuche) couponError = 'Zu viele ungültige Codes von deinem Anschluss – bitte versuch es in einer Stunde noch einmal.';
-      else {
-        const pk = partnerFuerKasse(couponCode, { accountId, email: selbstMail });
-        if (!pk) codeUnbekannt = true;
-        else if (pk.eigener) {
-          selbstEigen = pk.perMail ? 'mail' : 'konto';
-          couponError = pk.perMail ? 'Dieser Code gilt nicht für Bestellungen der Person, der er gehört.' : `„${pk.code}“ ist dein eigener Empfehlungscode – für deine eigenen Bestellungen gilt er nicht.`;
-        } else {
-          empfehlung = { code: pk.code, userId: pk.userId, alias: pk.alias, rabatt: pk.rabatt, mitAktion: pk.mitAktion };
-          if (pk.rabatt > 0) {
-            if (aktion && !pk.mitAktion) couponError = `Der Rabatt von „${pk.code}“ gilt nicht zusammen mit der Aktion „${aktion.name}“.`;
-            // wie ein %-Gutschein (derselbe Zweig unten — gleiche Rundung wie ein normaler 10-%-Gutschein)
-            else c = { code: pk.code, type: 'percent', value: pk.rabatt, minOrder: 0, active: true, mitAktion: true, empfehlung: true };
-          }
+      const pk = partnerFuerKasse(couponCode, { accountId, email: selbstMail });
+      if (pk?.eigener) {
+        selbstEigen = pk.perMail ? 'mail' : 'konto';
+        couponError = pk.perMail ? 'Dieser Code gilt nicht für Bestellungen der Person, der er gehört.' : `„${pk.code}“ ist dein eigener Empfehlungscode – für deine eigenen Bestellungen gilt er nicht.`;
+      } else if (pk) {
+        empfehlung = { code: pk.code, userId: pk.userId, alias: pk.alias, rabatt: pk.rabatt, mitAktion: pk.mitAktion };
+        if (pk.rabatt > 0) {
+          if (aktion && !pk.mitAktion) couponError = `Der Rabatt von „${pk.code}“ gilt nicht zusammen mit der Aktion „${aktion.name}“.`;
+          // wie ein %-Gutschein (derselbe Zweig unten — gleiche Rundung wie ein normaler 10-%-Gutschein)
+          else c = { code: pk.code, type: 'percent', value: pk.rabatt, minOrder: 0, active: true, mitAktion: true, empfehlung: true };
         }
       }
     }
+    // Weder aktiver Gutschein noch Partner-Code (auch: inaktiver Gutschein, Programm aus) → zählt in der Bremse gegen Code-Raten
+    if (!c && !empfehlung && !selbstEigen) codeUnbekannt = true;
     // Mindestbestellwert nicht (mehr) erreicht — z. B. Menge im Warenkorb verringert: mit Meldung statt still ohne Gutschein
     // abrechnen (die Kasse zeigt sie, der Checkout lehnt mit 400 ab). Guthaben gilt ohne Mindestbestellwert (AGB § 14).
     // Optionale Grenzen normaler Codes: gueltigBis (Datum, deutsche Zeit, einschließlich) und maxEinloesungen (Bestellungen, die
@@ -3480,7 +3549,8 @@ const adminFrisch = (req) => { const info = adminAnfragen.get(req); return !!inf
 const adminVon = (req) => adminAnfragen.get(req)?.admin || null;
 const isInhaber = (req) => adminVon(req)?.rolle === 'inhaber';
 // Routen nur für den Inhaber — zentral oben im Request-Handler geprüft (403 für die Rolle „admin“). Neue Admin-Routen mit
-// Zugangsdaten, Benutzern oder Komplett-Exporten von Kundendaten hier eintragen (Felder der Einstellungen: adminZugangsdatenGeaendert)
+// Zugangsdaten, Benutzern, Komplett-Exporten von Kundendaten oder Geld- und Finanzauswertungen (Gewinn, Marge, Kosten — z. B. ein Reiter
+// „Financial Deep Dive“) hier eintragen; alles andere steht der Rolle „admin“ offen (Felder der Einstellungen: adminZugangsdatenGeaendert)
 // Empfehlungsprogramm: Einstellungen (Sätze), Auszahlungen (erledigen, Guthaben-Code, selbst anlegen), ihr CSV-Export und das Freischalten
 // persönlicher Links/Codes (mit Rabatt) sind Geld und Bankdaten → nur der Inhaber; eigene Sätze, Sperren und Änderungen an einer
 // Freischaltung prüft die Route /api/admin/empfehlung/teilnehmer selbst (den Anzeigenamen ändern darf auch ein Admin, wie die Galerie-Moderation)
@@ -3491,20 +3561,38 @@ const NUR_INHABER_FEHLER = { ok: false, code: 'rolle', error: 'Das darf nur der 
  * Einstellungen speichern mit Rolle „admin“: ändert der (geprüfte) Patch Zugangsdaten? → Bereich als Text, sonst ''.
  * Geschützt: SMTP-Zugang (Host, Port, Verschlüsselung, Benutzer, Passwort, selbstsignierte Zertifikate) und die öffentliche
  * Shop-Adresse (Links in Mails samt Einladungs- und Reset-Links, Passkey-Domain), PayPal-Zugang (Client-ID, Secret, Sandbox),
- * Wartungs-Kennwort. Schalter wie „E-Mail-Versand aktiv“, „PayPal anbieten“ oder „Wartungsmodus an/aus“ bleiben erlaubt.
+ * Wartungs-Kennwort — und, weil sie Geld bzw. Meldungen still umleiten könnten, die Bankverbindung des Shops (IBAN, BIC, Bank,
+ * Inhaber:in = Empfänger jeder Vorkasse-Überweisung auf Rechnung, Bestätigung und Danke-Ansicht) sowie Absender- und Meldeadressen der
+ * Shop-Mails (Admin-Adresse für Kopien neuer Bestellungen, Widerrufe und Anfragen, Reply-To, Absender-Adresse und -Name; die E-Mail-
+ * Adresse des Shops — Impressum, Widerruf per Mail, Ersatz für eine leere Admin-Adresse). Schalter wie
+ * „E-Mail-Versand aktiv“, „Kopie an mich“, „PayPal anbieten“ oder „Wartungsmodus an/aus“ bleiben erlaubt. Der Inhaber braucht für
+ * all das eine frische Sitzung (adminFrisch); eine geänderte Bankverbindung oder Meldeadresse meldet zielAenderungMelden.
  */
+// Vergleichsformen: IBAN/BIC ohne Leerzeichen in Großbuchstaben, Adressen ohne Groß/Klein (adminTo als Liste), Namen getrimmt
+const ohneLeer = (v) => String(v ?? '').replace(/\s+/g, '').toUpperCase();
+const adressListe = (v) => String(v ?? '').split(/[,;]/).map((x) => x.trim().toLowerCase()).filter(Boolean).join(',');
+const BANK_FELDER = { iban: ohneLeer, bic: ohneLeer, bank: (v) => String(v ?? '').trim(), owner: (v) => String(v ?? '').trim() };
+// E-Mail-Adresse des Shops: Impressum, Widerrufsbelehrung (Widerruf per Mail) und Ersatz für die Admin-Adresse (adminEmpfaenger)
+const FIRMA_MAIL_FELDER = { email: (v) => String(v ?? '').trim().toLowerCase() };
+const FIRMA_MAIL_BEREICH = 'E-Mail-Adresse des Shops';
+const MAIL_ZIEL_FELDER = { adminTo: adressListe, replyTo: (v) => String(v ?? '').trim().toLowerCase(), from: (v) => String(v ?? '').trim().toLowerCase(), fromName: (v) => String(v ?? '').trim() };
+const BANK_BEREICH = 'Bankverbindung', MAIL_ZIEL_BEREICH = 'Absender- und Meldeadressen der Shop-Mails';
 /** Vorprüfung am rohen Patch (vor allen anderen Prüfungen — sonst käme z. B. „SMTP-Passwort neu eingeben“ statt der Rollen-Meldung) */
 function adminZugangImPatch(patch) {
   // Objekte/Listen (aus JSON) gelten als Änderung — String()/Number() darauf könnten werfen ({"toString":1})
   const obj = (v) => v !== null && typeof v === 'object';
   const t = (v) => (obj(v) ? '\u0000' : String(v ?? '').trim()), url = (v) => t(v).replace(/\/+$/, '');
-  const m = patch.mail, pp = patch.paypal, w = patch.wartung;
+  const anders = (felder, neu, alt) => Object.entries(felder).some(([k, f]) => neu[k] !== undefined && (obj(neu[k]) || f(neu[k]) !== f(alt?.[k])));
+  const m = patch.mail, pp = patch.paypal, w = patch.wartung, co = patch.company;
   if (m && typeof m === 'object') {
     const cur = mailSettings(settings.mail);
     if ((m.pass !== undefined && m.pass !== '') || ['host', 'user', 'secure'].some((k) => m[k] !== undefined && t(m[k]) !== t(cur[k]))
       || (m.port !== undefined && (obj(m.port) || Number(m.port) !== Number(cur.port))) || (m.allowSelfSigned !== undefined && !!m.allowSelfSigned !== !!cur.allowSelfSigned)) return 'E-Mail-Zugang (SMTP)';
     if (m.publicUrl !== undefined && url(m.publicUrl) !== url(cur.publicUrl)) return 'Öffentliche Shop-Adresse';
+    if (anders(MAIL_ZIEL_FELDER, m, cur)) return MAIL_ZIEL_BEREICH;
   }
+  if (co && typeof co === 'object' && anders(BANK_FELDER, co, settings.company)) return BANK_BEREICH;
+  if (co && typeof co === 'object' && anders(FIRMA_MAIL_FELDER, co, settings.company)) return FIRMA_MAIL_BEREICH;
   if (pp && typeof pp === 'object') {
     const cur = settings.paypal || {};
     if ((pp.secret !== undefined && pp.secret !== '') || (pp.clientId !== undefined && t(pp.clientId) !== t(cur.clientId))
@@ -3513,13 +3601,18 @@ function adminZugangImPatch(patch) {
   if (w && typeof w === 'object' && w.kennwort !== undefined && w.kennwort !== '') return 'Wartungs-Kennwort';
   return '';
 }
-function adminZugangsdatenGeaendert({ mailNeu, paypalNeu, wartungNeu }) {
+/** Nach der Prüfung aller Felder: geprüfte neue Stände (null = nicht im Patch) gegen die gespeicherten → Bereich als Text, sonst '' */
+function adminZugangsdatenGeaendert({ mailNeu, paypalNeu, wartungNeu, companyNeu = null }) {
+  const anders = (felder, neu, alt) => Object.entries(felder).some(([k, f]) => f(neu?.[k]) !== f(alt?.[k]));
   if (mailNeu) {
     const vorher = mailSettings(settings.mail);
     for (const k of ['host', 'port', 'secure', 'user', 'pass', 'allowSelfSigned', 'publicUrl']) {
       if (String(mailNeu[k] ?? '') !== String(vorher[k] ?? '')) return k === 'publicUrl' ? 'Öffentliche Shop-Adresse' : 'E-Mail-Zugang (SMTP)';
     }
+    if (anders(MAIL_ZIEL_FELDER, mailNeu, vorher)) return MAIL_ZIEL_BEREICH;
   }
+  if (companyNeu && anders(BANK_FELDER, companyNeu, settings.company || {})) return BANK_BEREICH;
+  if (companyNeu && anders(FIRMA_MAIL_FELDER, companyNeu, settings.company || {})) return FIRMA_MAIL_BEREICH;
   if (paypalNeu) {
     const vorher = settings.paypal || {};
     if (String(paypalNeu.clientId ?? '') !== String(vorher.clientId ?? '').trim() || String(paypalNeu.secret ?? '') !== String(vorher.secret ?? '')
@@ -3527,6 +3620,30 @@ function adminZugangsdatenGeaendert({ mailNeu, paypalNeu, wartungNeu }) {
   }
   if (wartungNeu && wartungNeu.hash !== settings.wartung?.hash) return 'Wartungs-Kennwort';
   return '';
+}
+/** IBAN für Hinweis-Mails und Protokoll: Länderkennung, Prüfziffern und die letzten 4 Zeichen */
+const ibanMaskiert = (v) => { const c = ohneLeer(v); return c ? `${c.slice(0, 4)} … ${c.slice(-4)}` : ''; };
+/**
+ * Nach dem Speichern der Einstellungen: Bankverbindung oder Absender-/Meldeadressen geändert → Protokollzeile und Hinweis-Mail an
+ * alle aktiven Inhaber (ihre eigene Admin-E-Mail) und an die bisherige Admin-Adresse (vorher.empfaenger) — nicht nur an die neue.
+ */
+async function zielAenderungMelden(vorher, wer) {
+  const aenderungen = [];
+  const label = { iban: 'IBAN', bic: 'BIC', bank: 'Bank', owner: 'Inhaber:in (Empfänger der Überweisungen)', email: 'E-Mail-Adresse des Shops (Impressum, Widerruf)', adminTo: 'Admin-Adresse (Kopien und Meldungen)', replyTo: 'Antwort-Adresse (Reply-To)', from: 'Absender-Adresse', fromName: 'Absender-Name' };
+  for (const [k, f] of Object.entries({ ...BANK_FELDER, ...FIRMA_MAIL_FELDER })) {
+    if (f(vorher.company[k]) !== f(settings.company?.[k])) aenderungen.push([label[k], k === 'iban' ? ibanMaskiert(vorher.company[k]) : vorher.company[k], k === 'iban' ? ibanMaskiert(settings.company?.[k]) : settings.company?.[k]]);
+  }
+  const mailJetzt = mailSettings(settings.mail);
+  for (const [k, f] of Object.entries(MAIL_ZIEL_FELDER)) if (f(vorher.mail[k]) !== f(mailJetzt[k])) aenderungen.push([label[k], vorher.mail[k], mailJetzt[k]]);
+  if (!aenderungen.length) return;
+  const name = wer ? `„${wer.name}“ (${wer.rolle === 'inhaber' ? 'Inhaber' : 'Admin'})` : 'unbekannt';
+  console.warn(`🏦 Einstellungen: ${aenderungen.map(([k]) => k).join(', ')} geändert von ${name}`);
+  const an = new Map();
+  for (const a of admins) if (a.aktiv && a.rolle === 'inhaber' && isEmail(a.email || '')) an.set(String(a.email).toLowerCase(), { name: kontoMailName(a.name), email: a.email });
+  for (const e of vorher.empfaenger) if (!an.has(e.email)) an.set(e.email, e);
+  if (!an.size) return;
+  const m = adminZielGeaendert({ aenderungen, wer: name, am: new Date().toISOString(), settings, baseUrl: baseUrlFor(settings) });
+  await mailer.queue({ to: [...an.values()], subject: m.subject, text: m.text, html: m.html, kind: 'admin-hinweis', ref: 'einstellungen' });
 }
 // Je Anfrage (AsyncLocalStorage um den Request-Handler): angemeldeter Admin-Benutzer — addHistory schreibt seinen Namen als „wer“
 const anfrageKontext = new AsyncLocalStorage();
@@ -3744,6 +3861,12 @@ async function writeOrder(order) {
 // Normale Rabattcodes (OSTERN10 …) bleiben unbegrenzt einlösbar.
 // ---------------------------------------------------------------------------
 const GUTHABEN_RESERVIERUNG_MS = 2 * 3600e3;
+// Gutscheine mit Höchstzahl (maxEinloesungen): eine offene Vorkasse-Kasse hält ihren Platz nur 30 Minuten (Checkout, Upload, Abschluss
+// dauern meist wenige Minuten; der Abschluss prüft ohnehin nach) — sonst hielten nie abgeschlossene Kassen mit Wegwerf-Adressen eine
+// „die ersten 50“-Aktion für alle anderen dauerhaft belegt. Laufende PayPal-Zahlungen halten ihn weiter 2 Stunden (bezahlt wird ohne
+// weitere Gutschein-Prüfung). Neue Kassen mit einem solchen Gutschein je IP und Code: HOECHSTZAHL_KASSE_IP_MAX je Stunde.
+const HOECHSTZAHL_RESERVIERUNG_MS = 30 * 60e3;
+const HOECHSTZAHL_KASSE_IP_MAX = 3;
 const couponUse = new Map();   // CODE (groß) → Map(orderId → { off, fest, at })
 function trackCouponUse(order) {
   const id = order?.orderId;
@@ -3812,7 +3935,8 @@ function couponRest(c, { ohne = null, email = null } = {}) {
 }
 /**
  * Zählende Einlösungen eines Codes für maxEinloesungen normaler Gutscheine: feste (abgeschlossen bzw. per PayPal bezahlt) und
- * Reservierungen offener Kassen anderer Kundinnen, jünger als GUTHABEN_RESERVIERUNG_MS. Reservierungen derselben E-Mail-Adresse
+ * Reservierungen offener Kassen anderer Kundinnen, jünger als HOECHSTZAHL_RESERVIERUNG_MS (laufende PayPal-Zahlungen:
+ * GUTHABEN_RESERVIERUNG_MS). Reservierungen derselben E-Mail-Adresse
  * zählen nicht — eine eigene gescheiterte Kasse (Upload abgebrochen, Seite neu geladen, Adresse geändert) sperrte sonst 2 Stunden;
  * dass dieselbe Kundin den Code so nicht doppelt bekommt, prüft handleComplete beim Abschluss. email = null (Vorschau /api/quote,
  * Kundin noch unbekannt): nur feste. ohne = orderId, die nicht mitzählt (Nachprüfung beim Abschluss).
@@ -3823,7 +3947,8 @@ function couponEinloesungen(c, { ohne = null, email = null, paypalEigene = false
   for (const [id, e] of couponUse.get(String(c?.code || '').trim().toUpperCase()) || []) {
     // paypalEigene (Abschluss): auch eigene laufende PayPal-Zahlungen zählen — sie werden nach dem Einzug ohne weitere
     // Gutschein-Prüfung zur Bestellung (Preisgarantie), eine eigene offene Vorkasse-Kasse dagegen nicht
-    const offen = now - e.at < GUTHABEN_RESERVIERUNG_MS && mail && (e.email !== mail || (paypalEigene && id.startsWith('paypal:')));
+    const fenster = id.startsWith('paypal:') ? GUTHABEN_RESERVIERUNG_MS : HOECHSTZAHL_RESERVIERUNG_MS;
+    const offen = now - e.at < fenster && mail && (e.email !== mail || (paypalEigene && id.startsWith('paypal:')));
     if (id !== ohne && (e.fest || offen)) n++;
   }
   return n;
@@ -3865,13 +3990,19 @@ function partnerRabattGilt(order) {
   const e = uid ? empfehlerVon(uid, { link: true }) : null;
   return !!e && e.partner === true;
 }
+/** Neue Kasse mit einem Gutschein mit Höchstzahl: gebremst? (zählt sonst gleich mit — aufrufen erst, wenn die Kasse angelegt wird) */
+const hoechstzahlGebremst = (ip, c) => forgotLimited(`kasse-hoechstzahl:${ip}|${String(c.code || '').trim().toUpperCase()}`, HOECHSTZAHL_KASSE_IP_MAX, STUNDE_MS);
+const HOECHSTZAHL_GEBREMST = (c) => ({ ok: false, error: `Mit dem Gutschein „${c.code}“ wurden von deinem Anschluss gerade mehrere Bestellungen begonnen – bitte versuch es in einer Stunde noch einmal oder bestell ohne den Gutschein.` });
 /** Heutiges Datum in deutscher Zeit als „JJJJ-MM-TT“ (Vergleich mit gueltigBis eines Gutscheins) */
 const heuteBerlin = (d = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(d);
 /** Restwerte aller Guthaben-Gutscheine { CODE: Rest } für den Admin */
 const guthabenRest = () => Object.fromEntries(settings.coupons.filter(isGuthaben).map((c) => [String(c.code).trim().toUpperCase(), couponRest(c)]));
-/** Beim Start: Guthaben-Einlösungen und vergebene Belegnummern aus allen Bestellungen einlesen */
+/** Beim Start: Guthaben-Einlösungen, vergebene Belegnummern und verbrauchte PayPal-Zahlungen aus allen Bestellungen einlesen */
 async function loadCouponUse() {
-  for (const o of await listOrders()) { trackCouponUse(o); merkeBelege(o); galerieBestellungMerken(o, { start: true }); }
+  for (const o of await listOrders()) {
+    trackCouponUse(o); merkeBelege(o); galerieBestellungMerken(o, { start: true });
+    if (typeof o.paypalOrderId === 'string' && o.paypalOrderId) paypalVerbraucht.add(o.paypalOrderId);   // PayPal-Zahlung verbraucht (handleCheckout)
+  }
   galerieBestelltNeuZaehlen();   // Entwürfe-Galerie: „x-mal bestellt“ aus den Bestellungen
 }
 function esc(s) {
@@ -4732,15 +4863,20 @@ const paypalEnabled = () => !!(settings.paypal?.enabled && settings.paypal?.clie
 const PAYPAL_ID_RE = /^[A-Z0-9]{10,30}$/;
 // Eingelöste Zahlungen (data/paypal-captures.json): PayPal-Order-ID → { amount, currency, capturedAt, usedBy }.
 // Der Checkout gilt nur als bezahlt, wenn die ID hier mit passendem Betrag liegt und noch keiner Bestellung zugeordnet ist.
+// Gekürzt (älteste zuerst, höchstens CAPTURES_MAX) werden nur Einzüge ohne Bestellung, Erstattung oder Problem — verbrauchte und
+// erstattete IDs bleiben für immer (wenige Bytes je Zahlung): Sonst nähme der Checkout eine alte ID nach 500 neueren Einzügen wieder an,
+// weil PayPal die Order auch nach einer Erstattung weiter als COMPLETED meldet. Zusätzlich kennt paypalVerbraucht jede PayPal-ID, die an
+// einer Bestellung hängt (beim Start aus allen Bestellungen, dann bei jeder neuen) — auch aus der Zeit, als die Datei noch alles kürzte.
 const CAPTURES_FILE = path.join(DATA, 'paypal-captures.json');
 const CAPTURES_MAX = 500;
 let paypalCaptures = {};
+const paypalVerbraucht = new Set();
 // Unlesbar beim Start → Startabbruch wie users.json (leer weiterzulaufen hieße, eine eingelöste Zahlung ein zweites Mal anzunehmen)
 function loadCaptures() { paypalCaptures = ladeDatei(CAPTURES_FILE, { pruefe: (v) => (v === null ? {} : nurObjekt(v)) }) || {}; }
 const capturesSchreiben = speicherKette(CAPTURES_FILE, () => JSON.stringify(paypalCaptures, null, 2));
 async function saveCaptures() {
-  const ids = Object.keys(paypalCaptures);
-  if (ids.length > CAPTURES_MAX) for (const id of ids.slice(0, ids.length - CAPTURES_MAX)) delete paypalCaptures[id];   // älteste zuerst (Einfügereihenfolge)
+  const offen = Object.keys(paypalCaptures).filter((id) => { const c = paypalCaptures[id]; return !c?.usedBy && !c?.erstattet && !c?.problem; });
+  if (offen.length > CAPTURES_MAX) for (const id of offen.slice(0, offen.length - CAPTURES_MAX)) delete paypalCaptures[id];   // älteste zuerst (Einfügereihenfolge)
   await capturesSchreiben();
 }
 /** Betrag/Währung aus einer PayPal-Order-Antwort (Capture bevorzugt, sonst purchase_unit) */
@@ -4750,8 +4886,10 @@ function paypalAmountOf(j) {
   return { amount: String(a.value ?? ''), currency: String(a.currency_code ?? '') };
 }
 /**
- * Zahlung zu einer PayPal-Order-ID bestätigen: aus dem Capture-Speicher, sonst Nachfrage bei PayPal
- * (status COMPLETED). Liefert den Eintrag oder wirft einen Fehler mit lesbarer Meldung.
+ * Zahlung zu einer PayPal-Order-ID bestätigen: aus dem Capture-Speicher, sonst Nachfrage bei PayPal. Bei der Nachfrage zählt nicht nur
+ * die Order (status COMPLETED — das bleibt sie auch nach einer Erstattung), sondern der Einzug selbst: captures[0] mit Status COMPLETED
+ * (oder PENDING, noch in Prüfung bei PayPal — wie beim direkten Einzug) und ohne Erstattungen; Betrag und Währung nur aus dem Einzug.
+ * Liefert den Eintrag oder wirft einen Fehler mit lesbarer Meldung.
  */
 async function verifyPaypalCapture(id) {
   let cap = paypalCaptures[id];
@@ -4759,8 +4897,10 @@ async function verifyPaypalCapture(id) {
     const token = await paypalToken();
     const r = await paypalFetch(`/v2/checkout/orders/${id}`, { headers: { Authorization: `Bearer ${token}` } });
     const j = r.ok ? await r.json() : null;
-    if (!j || j.status !== 'COMPLETED') throw new Error('Zahlung nicht bestätigt');
-    cap = { ...paypalAmountOf(j), capturedAt: new Date().toISOString(), usedBy: null };
+    const zahlung = j?.purchase_units?.[0]?.payments, einzug = zahlung?.captures?.[0];
+    const erstattet = Array.isArray(zahlung?.refunds) && zahlung.refunds.length > 0;
+    if (!j || j.status !== 'COMPLETED' || !einzug || !['COMPLETED', 'PENDING'].includes(einzug.status) || erstattet) throw new Error('Zahlung nicht bestätigt');
+    cap = { amount: String(einzug.amount?.value ?? ''), currency: String(einzug.amount?.currency_code ?? ''), capturedAt: new Date().toISOString(), usedBy: null };
     paypalCaptures[id] = cap;
   }
   return cap;
@@ -4885,7 +5025,7 @@ function pruefeKasse(data, { garantie = null, accountId = null, bremseIp = null 
     return { status: 400, error: 'Bitte bestätige die Vereinbarung zu Wasser und Standfestigkeit (Häkchen in der Kasse) – fehlt das Häkchen, lade die Seite bitte neu.', customer };
   }
   const gebremst = !!bremseIp && empfFehlGebremst(bremseIp);
-  const totals = computeTotals(items, data.couponCode, { email: customer.email, accountId, selbstMail: customer.email, partnerSuche: !gebremst });
+  const totals = computeTotals(items, data.couponCode, { email: customer.email, accountId, selbstMail: customer.email, codePruefung: !gebremst });
   // Bremse gegen Code-Raten: unbekannter Code und eigener Code, der nur über die E-Mail-Adresse erkannt wurde (sonst ließe sich
   // ausprobieren, welche Adresse zu einem öffentlichen Partner-Code gehört)
   if (bremseIp && (totals.codeUnbekannt || totals.selbstEigen === 'mail')) empfFehlZaehlen(bremseIp);
@@ -5235,11 +5375,13 @@ const AUSZAHLUNG_FILE = path.join(DATA, 'auszahlungen.json');
 const AUSZAHLUNG_ID_RE = /^AZ-\d{6}-[A-F0-9]{4}$/;
 const EMPF_PRUEF_IP_MAX = 300;       // Code-Prüfungen (?ref, GET /api/empfehlung/<CODE>) je IP und Stunde — großzügig, weil viele Handys
                                      // hinter einer Mobilfunk-IP stecken; der Browser prüft einen gemerkten Code höchstens einmal am Tag nach
-// Bremse gegen Code-Raten (merkfähige Partner-Codes wie „MIA10“): UNGÜLTIGE Codes je IP (IPv6: /64) und Stunde — gemeinsam für die
-// Prüfroute, ?ref an Teilen-/Ersteller-Seiten, /api/quote, /api/checkout und /api/paypal/create (nur bei laufendem Programm). Darüber:
-// Prüfroute 429, Teilen-Seiten prüfen ?ref nicht mehr (es gilt die Erstellerin), die Kasse sucht keine Partner-Codes mehr (Meldung) —
-// normale Gutscheine wirken weiter. Zusätzlich je IPv6-/48 und insgesamt (verteiltes Raten): Ist die Gesamtgrenze erreicht, steht
-// eine Warnung im Protokoll, und jede IP hat nur noch EMPF_FEHL_IP_KNAPP. Gültige Codes zählen nie.
+// Bremse gegen Code-Raten (merkfähige Partner-Codes wie „MIA10“, Gutscheine aus Wörtern wie „OSTERN10“): UNGÜLTIGE Codes je IP
+// (IPv6: /64) und Stunde — gemeinsam für die Prüfroute, ?ref an Teilen-/Ersteller-Seiten, /api/quote, /api/checkout und
+// /api/paypal/create, auch bei ausgeschaltetem Programm (dann ist jeder Code ohne aktiven Gutschein ungültig). Darüber: Prüfroute 429,
+// Teilen-Seiten prüfen ?ref nicht mehr (es gilt die Erstellerin), die Kasse wertet gar keinen Code mehr aus (Meldung „Zu viele
+// ungültige Codes …“, auch für gültige Gutscheine — sonst ginge das Raten über die Gutscheine weiter). Zusätzlich je IPv6-/48 und
+// insgesamt (verteiltes Raten): Ist die Gesamtgrenze erreicht, steht eine Warnung im Protokoll, und jede IP hat nur noch
+// EMPF_FEHL_IP_KNAPP. Gültige Codes zählen nie.
 const EMPF_FEHL_IP_MAX = 60;
 const EMPF_FEHL_48_MAX = 120;
 const EMPF_FEHL_ALLE_MAX = 3000;
@@ -5379,7 +5521,7 @@ function empfFehlZaehlen(ip) {
   if (n48) forgotLimited(`empf-fehl-48:${n48}`, EMPF_FEHL_48_MAX, STUNDE_MS);
   if (forgotLimited('empf-fehl-alle', EMPF_FEHL_ALLE_MAX, STUNDE_MS) && Date.now() - empfFehlGewarnt > STUNDE_MS) {
     empfFehlGewarnt = Date.now();
-    console.warn(`⚠️  Empfehlungsprogramm: über ${EMPF_FEHL_ALLE_MAX} ungültige Empfehlungs-/Kassen-Codes in einer Stunde – jemand rät womöglich Codes; je Anschluss jetzt nur noch ${EMPF_FEHL_IP_KNAPP} Fehlversuche`);
+    console.warn(`⚠️  Code-Raten: über ${EMPF_FEHL_ALLE_MAX} ungültige Gutschein-/Empfehlungscodes in einer Stunde – jemand rät womöglich Codes; je Anschluss jetzt nur noch ${EMPF_FEHL_IP_KNAPP} Fehlversuche`);
   }
 }
 /**
@@ -6106,6 +6248,9 @@ async function handleCheckout(req, res) {
   if (payment === 'paypal') {
     if (!paypalEnabled()) return send(res, 400, { ok: false, error: 'PayPal nicht aktiviert' });
     if (!PAYPAL_ID_RE.test(ppId)) return send(res, 400, { ok: false, error: 'Ungültige PayPal-Zahlungs-ID' });
+    // Hängt die Zahlung schon an einer Bestellung, ohne dass der Capture-Speicher sie noch kennt (gekürzt, vor diesem Update) → nie
+    // wieder annehmen, auch nicht nach einer Nachfrage bei PayPal (ohne Aufruf dort)
+    if (paypalVerbraucht.has(ppId) && !paypalCaptures[ppId]?.usedBy) return send(res, 400, { ok: false, error: 'Zahlung nicht bestätigt (bereits einer Bestellung zugeordnet)' });
     try { paypalCap = await verifyPaypalCapture(ppId); } catch (err) {
       console.error(`PayPal-Prüfung ${ppId} fehlgeschlagen:`, err?.message || err);
       return send(res, 400, { ok: false, error: 'Zahlung nicht bestätigt' });
@@ -6139,6 +6284,8 @@ async function handleCheckout(req, res) {
   if (gc && isGuthaben(gc) && !paypalCap && couponRest(gc, { email: customer.email }) + 0.005 < totals.coupon.off) {
     return send(res, 400, { ok: false, code: 'gutschein', error: `Gutschein „${gc.code}“ wurde inzwischen eingelöst – bitte prüf den Betrag in der Kasse.` });
   }
+  // Gutschein mit Höchstzahl: höchstens HOECHSTZAHL_KASSE_IP_MAX neue Kassen je IP und Code und Stunde (jede hält einen Platz)
+  if (!paypalCap && gc?.maxEinloesungen > 0 && !isGuthaben(gc) && hoechstzahlGebremst(clientIp(req), gc)) return send(res, 429, HOECHSTZAHL_GEBREMST(gc));
   if (!paypalCap) forgotLimited(kasseKey, KASSE_IP_MAX, STUNDE_MS);
   // neue Nummer, die es noch nicht gibt (synchron geprüft — ein vorhandener Ordner würde sonst überschrieben)
   let orderId;
@@ -6146,7 +6293,7 @@ async function handleCheckout(req, res) {
   const createdAt = new Date().toISOString();
   if (paypalCap) untrackCouponUse(`paypal:${ppId}`);   // Reservierung aus /api/paypal/create geht auf die Bestellung über
   if (totals.coupon) trackCouponUse({ orderId, coupon: totals.coupon, status: 'neu', createdAt, paymentStatus: paypalCap ? 'bezahlt' : 'offen', customer });
-  if (paypalCap) { paypalCap.usedBy = orderId; paypalPending.delete(ppId); await saveCaptures(); }
+  if (paypalCap) { paypalCap.usedBy = orderId; paypalVerbraucht.add(ppId); paypalPending.delete(ppId); await saveCaptures(); }
   await mkdir(path.join(ORDERS, orderId), { recursive: true });
   // Empfehlungsprogramm: Partner-Code im Gutscheinfeld (zuletzt bewusst eingegeben) geht vor dem gemerkten ?ref-Code; der ?ref-Code aus
   // dem Browser wird hier erneut geprüft (gültiger Link, nicht der Besteller selbst) → order.empfehlung = { code, userId, quelle }
@@ -7665,7 +7812,8 @@ async function anfrageBearbeiten(req, res) {
     if (req.method === 'GET' && mDesign) {
       const code = normalizeCode(mDesign[1]);
       const d = designs[code];
-      if (!d) return send(res, 404, { ok: false, error: 'Diesen Design-Code gibt es nicht – bitte prüfen (z. B. B statt 8).' });
+      // Fehlgriffe je IP (CODE_FEHL_MAX in 15 Minuten, dann 429): bremst das Durchprobieren von Codes (Gravurtexte); bekannte zählen nie
+      if (!d) return codeFehlgriff(req, res, 'design', 'Diesen Design-Code gibt es nicht – bitte prüfen (z. B. B statt 8).');
       d.loads = (d.loads || 0) + 1; d.lastLoad = Date.now();
       designZaehlerOffen = true;   // gespeichert wird gebündelt (DESIGN_ZAEHLER_MS)
       return send(res, 200, { ok: true, code, config: d.config });
@@ -7698,7 +7846,11 @@ async function anfrageBearbeiten(req, res) {
         return send(res, 200, { ok: true });
       }
       if (req.method === 'GET') {
-        if (!existsSync(file)) { res.writeHead(404); return res.end(); }
+        // Fehlgriff = unbekannter Code ohne Bild (wie GET /api/design/<CODE>); ein fehlendes Bild zu einem bekannten Code zählt nicht
+        if (!existsSync(file)) {
+          if (!designs[code]) return codeFehlgriff(req, res, 'design', null);
+          res.writeHead(404); return res.end();
+        }
         res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600' });
         return res.end(await readFile(file));
       }
@@ -7734,7 +7886,8 @@ async function anfrageBearbeiten(req, res) {
     if (mList) {
       const code = normalizeCode(mList[1]);
       const l = lists[code];
-      if (!l) return send(res, 404, { ok: false, error: 'Diese Liste gibt es nicht – bitte den Code prüfen.' });
+      // Listen tragen Namen und Notizen (Hochzeit, Ort, Datum): Fehlgriffe je IP zählen (CODE_FEHL_MAX in 15 Minuten, dann 429)
+      if (!l) return codeFehlgriff(req, res, 'liste', 'Diese Liste gibt es nicht – bitte den Code prüfen.');
       if (req.method === 'GET') return send(res, 200, { ok: true, list: publicList(l) });
       if (forgotLimited(`liste-aendern:${clientIp(req)}`, LISTE_AENDERN_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());
       const b = await readJson(req, 64 * 1024);
@@ -7771,7 +7924,7 @@ async function anfrageBearbeiten(req, res) {
       // Empfehlungsprogramm: Partner-Code im Gutscheinfeld — eigener Code nur über das angemeldete Konto erkannt (nicht über die E-Mail:
       // sonst verriete die Vorschau, welche Adresse zu einem öffentlichen Code gehört); unbekannte Codes zählen in der Bremse
       const ip = clientIp(req);
-      const t = computeTotals(Array.isArray(items) ? items : [], couponCode, { email, accountId: userFromReq(req)?.id || null, partnerSuche: !empfFehlGebremst(ip) });
+      const t = computeTotals(Array.isArray(items) ? items : [], couponCode, { email, accountId: userFromReq(req)?.id || null, codePruefung: !empfFehlGebremst(ip) });
       if (t.codeUnbekannt) empfFehlZaehlen(ip);
       return send(res, 200, {
         ok: true,
@@ -7814,6 +7967,8 @@ async function anfrageBearbeiten(req, res) {
       if (k.error) return send(res, k.status, { ok: false, error: k.error, ...(k.code ? { code: k.code, total: k.total } : {}), ...(k.lieferzeit ? { lieferzeit: k.lieferzeit } : {}), ...(k.feld ? { feld: k.feld } : {}) });
       if (forgotLimited(`kasse:${clientIp(req)}`, KASSE_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());   // wie /api/checkout
       const t = k.totals;
+      const gcH = t.coupon && !t.coupon.guthaben ? couponByCode(t.coupon.code) : null;   // Höchstzahl: wie /api/checkout (hält 2 Stunden einen Platz)
+      if (gcH?.maxEinloesungen > 0 && t.total > 0 && hoechstzahlGebremst(clientIp(req), gcH)) return send(res, 429, HOECHSTZAHL_GEBREMST(gcH));
       // 0 € (Gutschein/Guthaben deckt alles): PayPal nimmt keine Zahlung über 0,00 € an — die Kasse bestellt dann ohne Zahlung
       if (!(t.total > 0)) return send(res, 400, { ok: false, error: 'Es ist nichts zu zahlen – bitte bestell über „Zahlungspflichtig bestellen“ ohne PayPal.' });
       const token = await paypalToken();
@@ -7918,7 +8073,7 @@ async function anfrageBearbeiten(req, res) {
         const cfg = designs[e.code].config;
         items.push({ product: cfg.product || 'vase', qty: 1, saucer: false, color: cfg.color || null, config: cfg, galerieId: e.id });
       }
-      const t = computeTotals(items, null, { partnerSuche: false, setListe: [{ id: 'vorschau', name: 'Vorschau', preis, eintraege: ids }] });
+      const t = computeTotals(items, null, { setListe: [{ id: 'vorschau', name: 'Vorschau', preis, eintraege: ids }] });
       // gedeckelt: fester Setpreis spart mehr als SET_PROZENT_MAX % — die Rechnung gibt nur so viel (Tippfehler-Bremse, pricing.js setAbzug)
       return send(res, 200, { ok: true, einzeln: t.subtotal, setpreis: Math.round((t.subtotal - t.setRabatt) * 100) / 100, ersparnis: t.setRabatt, aktion: t.aktion ? t.aktion.name : null,
         ...(preisRegel.setFestGedeckelt(preis, t.subtotal) ? { gedeckelt: preisRegel.SET_PROZENT_MAX } : {}) });
@@ -8049,15 +8204,17 @@ async function anfrageBearbeiten(req, res) {
         if (neu.aktiv && !neu.hash) return send(res, 400, { ok: false, error: 'Wartungsmodus: bitte zuerst ein Zugangskennwort setzen' });
         wartungNeu = neu;
       }
-      // Rolle „admin“: keine Zugangsdaten (SMTP-Zugang und öffentliche Shop-Adresse, PayPal-Zugang, Wartungs-Kennwort) — unveränderte Werte
-      // gehen durch (die Oberfläche schickt alle Felder mit), jede Änderung daran → 403, nichts wird übernommen
+      // Rolle „admin“: keine Zugangsdaten (SMTP-Zugang und öffentliche Shop-Adresse, PayPal-Zugang, Wartungs-Kennwort), keine Bankverbindung
+      // und keine Absender-/Meldeadressen — unveränderte Werte gehen durch (die Oberfläche schickt alle Felder mit), jede Änderung daran
+      // → 403, nichts wird übernommen
       if (!isInhaber(req)) {
-        const zugang = adminZugangsdatenGeaendert({ mailNeu, paypalNeu, wartungNeu });
+        const zugang = adminZugangsdatenGeaendert({ mailNeu, paypalNeu, wartungNeu, companyNeu: company });
         if (zugang) return send(res, 403, { ok: false, code: 'rolle', error: `${zugang}: das darf nur der Inhaber – nichts gespeichert.` });
       } else {
-        // Inhaber: Zugangsdaten nur mit frischer Sitzung (wie Passkeys und Einladungen) — ein altes, gestohlenes Token kann so weder die
-        // öffentliche Adresse (Ziel künftiger Einladungs- und Reset-Links) noch den SMTP-Zugang umbiegen; die Oberfläche fragt dann nach
-        const zugang = adminZugangsdatenGeaendert({ mailNeu, paypalNeu, wartungNeu });
+        // Inhaber: Zugangsdaten, Bankverbindung und Meldeadressen nur mit frischer Sitzung (wie Passkeys und Einladungen) — ein altes,
+        // gestohlenes Token kann so weder die öffentliche Adresse (Ziel künftiger Einladungs- und Reset-Links) noch den SMTP-Zugang, das
+        // Konto für Vorkasse-Überweisungen oder die Admin-Kopien umbiegen; die Oberfläche fragt dann nach
+        const zugang = adminZugangsdatenGeaendert({ mailNeu, paypalNeu, wartungNeu, companyNeu: company });
         if (zugang && !adminFrisch(req)) {
           const a = adminVon(req);
           return send(res, 403, { ok: false, code: 'bestaetigen', error: `${zugang}: Bitte kurz bestätigen, dass du es bist (Passwort oder Passkey) – nichts gespeichert.`, hatPasswort: !!a?.pwHash, passkeys: a?.passkeys?.length || 0 });
@@ -8065,6 +8222,8 @@ async function anfrageBearbeiten(req, res) {
       }
       // Noch einmal unmittelbar vor der Übernahme (zwischendurch lief die Passwort-Prüfung): ein gleichzeitig gespeicherter Tab gewinnt
       if (veraltet()) return send(res, 409, { ok: false, code: 'stand', error: 'Inzwischen geändert – bitte neu laden', rev: settings.rev });
+      // Bankverbindung und Meldeadressen vor der Übernahme merken — geändert → Hinweis an die Inhaber und die bisherige Admin-Adresse
+      const zielVorher = { company: { ...(settings.company || {}) }, mail: mailSettings(settings.mail), empfaenger: adminEmpfaenger() };
       // Ab hier nur noch Übernahme geprüfter Werte (Gutscheine: mergeCoupons + gutscheineAus)
       if (pricingNeu) settings.pricing = pricingNeu;
       if (colorsNeu) settings.colors = colorsNeu;
@@ -8110,6 +8269,7 @@ async function anfrageBearbeiten(req, res) {
       // Protokoll: wer welche Bereiche gespeichert hat (ohne Werte)
       const bereiche = Object.keys(patch).filter((k) => /^[A-Za-z]{1,30}$/.test(k) && !['baseRev', 'adminKey'].includes(k)).slice(0, 30);
       console.log(`⚙️  Einstellungen gespeichert von ${adminName(req)} (Stand ${settings.rev}${bereiche.length ? `: ${bereiche.join(', ')}` : ''})`);
+      zielAenderungMelden(zielVorher, adminVon(req)).catch((err) => console.error('Hinweis „Bankverbindung/Mail-Adressen geändert“ nicht eingereiht:', err?.message || err));
       // Wartungsmodus gerade eingeschaltet oder neues Kennwort: der Admin sperrt sich nicht selbst aus — Freigabe-Cookie gleich mit
       if (wartungNeu && wartungAktiv()) res.setHeader('Set-Cookie', wartungCookie(req));
       // Preise, Farbaufpreise oder Aktionen geändert → Momentaufnahme für den 30-Tage-Tiefstpreis (§ 11 PAngV)
