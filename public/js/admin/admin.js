@@ -509,6 +509,13 @@ const kasseOffenBadge = (o) => (!kasseAbgebrochen(o) ? ''
   : Date.now() - Date.parse(o.createdAt) > 30 * 60e3
     ? '<br><span class="badge" title="Die Kasse wurde nie abgeschlossen: keine Rechnung, keine Bestätigungsmail, Druckdateien evtl. unvollständig — am besten stornieren">⚠️ Kasse abgebrochen</span>'
     : '<br><span class="badge" title="Die Kundschaft ist gerade in der Kasse (Druckdateien werden hochgeladen)">⏳ Kasse läuft</span>');
+/**
+ * Per PayPal bezahlt, aber PayPal prüft den Einzug noch (o.paypalAusstehend, Einzug PENDING) — Zahlung offen, nicht in der Druckwarteschlange,
+ * bis „Zahlung eingegangen“ gebucht ist (Spiegel von paypalPrueft/PAYPAL_PRUEFT_ADMIN in lib/mail-templates.js)
+ */
+const paypalPrueft = (o) => o.payment === 'paypal' && !!o.paypalAusstehend && o.paymentStatus !== 'bezahlt';
+const PAYPAL_PRUEFT = 'PayPal prüft die Zahlung noch – erst drucken, wenn sie in deinem PayPal-Konto als abgeschlossen steht, dann „Zahlung eingegangen“ markieren.';
+const paypalPrueftBadge = (o) => (paypalPrueft(o) ? `<br><span class="badge" title="${esc(PAYPAL_PRUEFT)}">⚠️ PayPal prüft noch</span>` : '');
 const docUrl = (o, file) => `/orders/${encodeURIComponent(o.orderId)}/${encodeURIComponent(file)}${o.accessKey ? `?k=${encodeURIComponent(o.accessKey)}` : ''}`;
 // download="<Dateiname>": der Name kommt so nicht aus der Adresse mit ?k=. Geladen wird mit dem Admin-Kopf (adminDatei) — ist der
 // Druckdatei-Download für Kunden abgeschaltet (System), gibt der Server Druckdateien nur noch so heraus
@@ -683,14 +690,15 @@ function renderDash() {
   const item = (o, extra = '') => `<div class="todo-item"><a href="#orders/${esc(o.orderId)}" onclick="event.preventDefault();openOrder('${esc(o.orderId)}')"><b>${esc(shortId(o.orderId))}</b></a><span class="who">${esc(custName(o))}</span>${extra}</div>`;
   // Nie abgeschlossene Kassen (kasseAbgebrochen) gehören nicht dazu: keine Rechnung, keine Zahlungspflicht — der Server lehnt
   // „bezahlt“ für sie ab; sie stehen mit Abzeichen in der Bestell-Liste (dort stornieren)
-  const unpaid = all.filter((o) => st(o) === 'neu' && o.payment !== 'paypal' && o.paymentStatus !== 'bezahlt' && !kasseAbgebrochen(o));
+  // PayPal nur, solange PayPal die Zahlung noch prüft (paypalPrueft) — sonst ist sie mit dem Einzug bezahlt
+  const unpaid = all.filter((o) => st(o) === 'neu' && (o.payment !== 'paypal' || paypalPrueft(o)) && o.paymentStatus !== 'bezahlt' && !kasseAbgebrochen(o));
   const toPrint = all.filter((o) => inQueue(o) && progress(o).done === 0 && progress(o).printing === 0);
   const printing = all.filter((o) => st(o) === 'im-druck' || (inQueue(o) && progress(o).printing > 0));
   const toShip = all.filter((o) => st(o) === 'gedruckt');
   const reklas = all.filter(reklaOpen).sort((a, b) => (b.reklamation.updatedAt || '').localeCompare(a.reklamation.updatedAt || ''));
   const col = (title, list, fn) => `<div class="todo-col"><h3>${title} <span class="badge">${list.length}</span></h3>${list.slice(0, 8).map(fn).join('') || '<p class="muted">Nichts offen.</p>'}${list.length > 8 ? `<p class="muted" style="margin-top:6px">+ ${list.length - 8} weitere</p>` : ''}</div>`;
   $('#todo').innerHTML =
-    col('💶 Zahlung ausstehend', unpaid, (o) => item(o, `<span class="age ${ageDays(o.createdAt) > 7 ? 'old' : ''}">${ageText(o.createdAt, true)}</span><button class="mini acc" onclick="markPaid('${esc(o.orderId)}')" title="Zahlung eingegangen">✓ bezahlt</button>`)) +
+    col('💶 Zahlung ausstehend', unpaid, (o) => item(o, `${paypalPrueft(o) ? `<span class="age" title="${esc(PAYPAL_PRUEFT)}">PayPal prüft</span>` : ''}<span class="age ${ageDays(o.createdAt) > 7 ? 'old' : ''}">${ageText(o.createdAt, true)}</span><button class="mini acc" onclick="markPaid('${esc(o.orderId)}')" title="Zahlung eingegangen">✓ bezahlt</button>`)) +
     col('🧱 Zu drucken', toPrint, (o) => item(o, `<span class="age">${pieces(o)} Stk.</span>`)) +
     col('🔥 Im Druck', printing, (o) => { const p = progress(o); return item(o, `<span class="age">${p.done}/${p.total}</span>`); }) +
     col('📮 Zu versenden', toShip, (o) => item(o, `<button class="mini ghost" onclick="openOrder('${esc(o.orderId)}')">Versand</button>`)) +
@@ -798,7 +806,7 @@ function renderOrders() {
         <td data-l="Datum"><small class="nowrap">${fmtDate(o.createdAt)}</small><br><small class="muted">${new Date(o.createdAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</small></td>
         <td data-l="Kunde">${esc(custName(o))}<br><small class="muted mail" title="${esc(custEmail(o))}">${esc(custEmail(o))}</small></td>
         <td data-l="Positionen"><span class="lines-short">${lines}</span></td>
-        <td data-l="Summe" class="num">${o.total != null ? money(o.total) : '—'}<br><small class="muted">${o.payment === 'paypal' ? 'PayPal' : 'Vorkasse'} ${o.paymentStatus === 'bezahlt' ? '<span title="bezahlt">✅</span>' : '<span title="offen">⏳</span>'}</small>${o.coupon ? `<br><small class="muted">🎟️ ${esc(o.coupon.code)}</small>` : ''}${Number(o.setRabatt) > 0 ? `<br><small class="muted" title="Set-Rabatt ${esc(money(o.setRabatt))}">🧺 ${esc((o.sets || []).map((x) => x.name).join(', '))}</small>` : ''}${orderAktionen(o).map((a) => `<br><small class="muted" title="Aktion${esc(orderAktionScope(a))} · Ersparnis ${esc(money(a.ersparnis))}">🔥 ${esc(a.name)} −${esc(a.prozent)} %</small>`).join('')}</td>
+        <td data-l="Summe" class="num">${o.total != null ? money(o.total) : '—'}<br><small class="muted">${o.payment === 'paypal' ? 'PayPal' : 'Vorkasse'} ${o.paymentStatus === 'bezahlt' ? '<span title="bezahlt">✅</span>' : '<span title="offen">⏳</span>'}</small>${paypalPrueftBadge(o)}${o.coupon ? `<br><small class="muted">🎟️ ${esc(o.coupon.code)}</small>` : ''}${Number(o.setRabatt) > 0 ? `<br><small class="muted" title="Set-Rabatt ${esc(money(o.setRabatt))}">🧺 ${esc((o.sets || []).map((x) => x.name).join(', '))}</small>` : ''}${orderAktionen(o).map((a) => `<br><small class="muted" title="Aktion${esc(orderAktionScope(a))} · Ersparnis ${esc(money(a.ersparnis))}">🔥 ${esc(a.name)} −${esc(a.prozent)} %</small>`).join('')}</td>
         <td data-l="Status"><span class="badge st-${st(o)}">${esc(stLabel(st(o)))}</span>${kasseOffenBadge(o)}${o.storno?.nr ? `<br><small class="muted" title="Stornorechnung zu ${esc(o.invoiceNo)}">↩ ${esc(o.storno.nr)}</small>` : ''}${o.reklamation ? `<br><span class="badge rk-${esc(o.reklamation.status)}" title="${esc(rkStLabel(o.reklamation.status))} · ${esc(rkArtLabel(o.reklamation.art))}">↩️ Reklamation</span>` : ''}${orderWiderrufe(o).length ? `<br><span class="badge wr-${orderWrOffen(o) ? 'offen' : 'erledigt'}" title="Widerruf über „Vertrag widerrufen“ eingegangen${orderWrOffen(o) ? '' : ' — erledigt'}">↩️ Widerruf</span>` : ''}${o.trackingNo ? `<br><small class="muted trk">📮 ${esc(o.trackingNo)}</small>` : ''}</td>
         <td data-l="Druck">${p.total ? `<span class="prog"><i style="--w:${Math.round(p.done / p.total * 100)}%"></i>${p.done}/${p.total}</span>` : '—'}</td>
       </tr>`;
@@ -883,8 +891,11 @@ function renderDrawer() {
   const vzweck = `<code>${esc(o.orderId)}</code>${/^OV-/.test(o.orderId || '') && o.invoiceNo ? ` <small class="muted">oder <code style="white-space:nowrap">${esc(o.invoiceNo)}</code> (alte Rechnung)</small>` : ''}`;
   // Lieferzeit, die die Bestellung beim Anlegen festgehalten hat (längste Position je nach Farbe; ältere Bestellungen ohne Feld: allgemeine)
   const lzZeile = o.lieferzeit ? `<dt>Lieferzeit</dt><dd>${esc(o.lieferzeit)}</dd>` : '';
+  // PayPal: „Zahlung eingegangen“ nur, solange PayPal die Zahlung noch prüft (paypalPrueft) — sonst ist sie mit dem Einzug bezahlt;
+  // danach (Fehlklick) zurück wie bei Vorkasse
+  const ppPruefung = paypalPrueft(o), ppGeprueft = o.payment === 'paypal' && !!o.paypalAusstehend && o.paymentStatus === 'bezahlt';
   const payBlock = o.payment === 'paypal'
-    ? `<dl class="kv"><dt>Zahlart</dt><dd>PayPal ${o.paymentStatus === 'bezahlt' ? '✅ bezahlt' : '⏳ offen'}</dd><dt>PayPal-ID</dt><dd><code>${esc(o.paypalOrderId || '—')}</code></dd>${o.paidAt ? `<dt>Bezahlt am</dt><dd>${fmtDT(o.paidAt)}</dd>` : ''}${lzZeile}</dl>`
+    ? `<dl class="kv"><dt>Zahlart</dt><dd>PayPal ${o.paymentStatus === 'bezahlt' ? '✅ bezahlt' : ppPruefung ? '⏳ offen – PayPal prüft noch' : '⏳ offen'}${ppPruefung && !kasseAbgebrochen(o) ? ` <button class="mini acc" style="margin-left:8px" onclick="markPaid('${esc(o.orderId)}')">✓ Zahlung eingegangen</button>` : ''}${ppGeprueft && undoable ? ` <button class="link mini" onclick="undoPaid('${esc(o.orderId)}')">↩ zurück auf Neu (Zahlung offen)</button>` : ''}</dd><dt>PayPal-ID</dt><dd><code>${esc(o.paypalOrderId || '—')}</code></dd>${o.paidAt ? `<dt>Bezahlt am</dt><dd>${fmtDT(o.paidAt)}</dd>` : ''}${o.paypalAusstehend?.grund ? `<dt>Grund (PayPal)</dt><dd><code>${esc(o.paypalAusstehend.grund)}</code></dd>` : ''}${lzZeile}</dl>`
     : `<dl class="kv"><dt>Zahlart</dt><dd>Vorkasse (Überweisung)</dd><dt>Betrag</dt><dd><b>${o.total != null ? money(o.total) : '—'}</b></dd><dt>Verwendungszweck</dt><dd>${vzweck}</dd>
        <dt>Status</dt><dd>${o.paymentStatus === 'bezahlt' ? `✅ bezahlt${o.paidAt ? ' am ' + fmtDT(o.paidAt) : ''} ${undoable ? `<button class="link mini" onclick="undoPaid('${esc(o.orderId)}')">↩ zurück auf Neu (Zahlung offen)</button>` : `<button class="link mini" onclick="setPayment('${esc(o.orderId)}','offen')">zurücksetzen</button>`}` : `⏳ offen seit ${ageText(o.createdAt)} ${kasseAbgebrochen(o) ? '' : `<button class="mini acc" style="margin-left:8px" onclick="markPaid('${esc(o.orderId)}')">✓ Zahlung eingegangen</button>`}${undoable ? ` <button class="link mini" onclick="undoPaid('${esc(o.orderId)}')">↩ zurück auf Neu</button>` : ''}`}</dd>${lzZeile}</dl>`;
 
@@ -895,7 +906,8 @@ function renderDrawer() {
   $('#drawer-body').innerHTML = `${konflikt}${widerrufCard(o)}
     <div class="sect">
       <h3>Status <span class="right">${fmtDT(o.createdAt)}${o.invoiceNo ? ` · <a href="${esc(docUrl(o, 'rechnung.html'))}" target="_blank">🧾 ${esc(o.invoiceNo)}</a> <a href="${esc(docUrl(o, 'rechnung.pdf'))}" target="_blank" title="Rechnung als PDF">PDF</a>` : ''}${o.storno?.nr ? ` · <a href="${esc(docUrl(o, 'storno.html'))}" target="_blank" title="Stornorechnung">↩ ${esc(o.storno.nr)}</a> <a href="${esc(docUrl(o, 'storno.pdf'))}" target="_blank" title="Stornorechnung als PDF">PDF</a>` : ''}</span></h3>
-      ${kasseAbgebrochen(o) ? `<p class="hint">${Date.now() - Date.parse(o.createdAt) > 30 * 60e3 ? `⚠️ Kasse abgebrochen: Die Bestellung wurde angelegt, aber nie abgeschlossen — keine Rechnung, keine Bestätigungsmail an die Kundschaft. ${o.paymentStatus === 'bezahlt' ? 'Sie ist schon bezahlt (PayPal): bitte stornieren und die Zahlung erstatten.' : 'Nichts zu tun: Der Shop löscht sie nach 14 Tagen selbst (Druckdateien nach 48 Stunden). Stornieren ist nicht nötig — es ginge ohne Mail an die Kundschaft, die Bestellung bliebe dann aber als Storno stehen.'}` : '⏳ Die Kundschaft ist gerade in der Kasse — die Druckdateien werden hochgeladen.'}</p>` : ''}
+      ${kasseAbgebrochen(o) ? `<p class="hint">${Date.now() - Date.parse(o.createdAt) > 30 * 60e3 ? `⚠️ Kasse abgebrochen: Die Bestellung wurde angelegt, aber nie abgeschlossen — keine Rechnung, keine Bestätigungsmail an die Kundschaft. ${o.paymentStatus === 'bezahlt' ? 'Sie ist schon bezahlt (PayPal): bitte stornieren und die Zahlung erstatten.' : paypalPrueft(o) ? 'Sie ist per PayPal bezahlt, PayPal prüft die Zahlung aber noch: bitte stornieren und die Zahlung in PayPal erstatten, sobald sie dort abgeschlossen ist.' : 'Nichts zu tun: Der Shop löscht sie nach 14 Tagen selbst (Druckdateien nach 48 Stunden). Stornieren ist nicht nötig — es ginge ohne Mail an die Kundschaft, die Bestellung bliebe dann aber als Storno stehen.'}` : '⏳ Die Kundschaft ist gerade in der Kasse — die Druckdateien werden hochgeladen.'}</p>` : ''}
+      ${paypalPrueft(o) && !kasseAbgebrochen(o) && s !== 'storniert' ? `<p class="hint">⚠️ <b>${esc(PAYPAL_PRUEFT)}</b>${o.paypalAusstehend.grund ? ` <small>(Grund laut PayPal: <code>${esc(o.paypalAusstehend.grund)}</code>)</small>` : ''}</p>` : ''}
       <div class="stepper">${stepper}</div>
       <div class="row" style="margin-top:10px">
         <button class="ghost mini" onclick="openDruckzettel('${esc(o.orderId)}')">🖨️ Druckzettel</button>
@@ -1003,7 +1015,9 @@ async function markPaid(id) {
   if (!o) return;
   // Rückfrage wie bei setStatus/cancelOrder — bucht Zahlung + Status und stößt die Bezahlt-Mail an
   const mailHint = st(o) === 'neu' && DATA.settings.mail?.enabled && DATA.settings.mail?.autoStatusMails !== false ? ' Der Kunde erhält eine Status-Mail.' : '';
-  if (!confirm(`Zahlung für ${id} (${o.total != null ? money(o.total) : '—'}) als eingegangen verbuchen?${mailHint}`)) return;
+  // PayPal in Prüfung: nur buchen, wenn PayPal die Zahlung im Konto als abgeschlossen zeigt (kann sonst noch abgelehnt werden)
+  const ppHint = paypalPrueft(o) ? ' Nur, wenn die PayPal-Zahlung in deinem PayPal-Konto als abgeschlossen steht.' : '';
+  if (!confirm(`Zahlung für ${id} (${o.total != null ? money(o.total) : '—'}) als eingegangen verbuchen?${ppHint}${mailHint}`)) return;
   const body = { paymentStatus: 'bezahlt' };
   if (st(o) === 'neu') body.status = 'bezahlt';
   const r = await bestellAendern(id, body);
@@ -2414,7 +2428,7 @@ function fillMail(m = {}) {
   // Der Server liefert das SMTP-Passwort nie aus (pass leer, passSet) — leer lassen = gespeichertes behalten
   $('#m-pass').placeholder = m.passSet ? GESPEICHERT_PLATZHALTER : '';
   $('#m-pass').title = m.passSet ? GESPEICHERT_TITEL : '';
-  $('#m-from').value = m.from || ''; $('#m-fromname').value = m.fromName || 'formsam'; $('#m-replyto').value = m.replyTo || '';
+  $('#m-from').value = m.from || ''; $('#m-fromname').value = m.fromName ?? 'formsam';   // leer bleibt leer (Platzhalter „formsam“, so versendet auch der Mailer) $('#m-replyto').value = m.replyTo || '';
   $('#m-adminto').value = m.adminTo || ''; $('#m-admincopy').checked = m.adminCopy !== false; $('#m-autostatus').checked = m.autoStatusMails !== false;
   $('#m-publicurl').value = m.publicUrl || '';
 }

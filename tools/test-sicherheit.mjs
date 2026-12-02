@@ -8,8 +8,12 @@
 //   2) Design- und Listen-Codes: Fehlgriffe je Anschluss (dann 429), bekannte Codes gehen weiter; neue Listen-Codes L + 9 Zeichen,
 //      alte mit 6 Zeichen bleiben lesbar
 //   3) Gutschein mit Höchstzahl: höchstens 3 neue Kassen je Anschluss und Code; eine offene Vorkasse-Kasse hält ihren Platz 30 Minuten
+//   4) … per PayPal (Attrappe statt PayPal, node --import — es geht nie eine Anfrage an PayPal): wiederholte Klicks derselben Kundin
+//      lösen ihre ältere Zahlung (Einzug → 404) und zählen nicht als neue Kasse — Vorkasse und Mitbewohner bleiben möglich; zwei Tabs
+//      derselben Kundin bekommen den Gutschein nicht doppelt; zwei gleichzeitige Kassen nicht beide den letzten Platz; scheitert die
+//      Anlage bei PayPal, ist der Platz wieder frei
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,24 +35,59 @@ const COUPONS = [
   { code: 'GEHEIM', type: 'percent', value: 90, minOrder: 0, active: false, mitAktion: true },
   { code: 'ERSTE3', type: 'percent', value: 20, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 50 },
   { code: 'ERSTE1', type: 'fixed', value: 5, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 1 },
+  { code: 'PAYPAL50', type: 'percent', value: 20, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 50 },
+  ...['TABS1', 'EINGEZOGEN1', 'LETZTER1', 'FEHLER1'].map((code) => ({ code, type: 'fixed', value: 5, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 1 })),
 ];
+// PayPal-Attrappe: ersetzt fetch für *.paypal.com (Zugriffstoken, Anlegen — mit PP_CREATE_DELAY verzögert —, Einzug, Nachfrage), je Aufruf
+// eine Zeile in PP_LOG; PP_MODUS=token: das Zugriffstoken scheitert (Anlage ohne PayPal-Order)
+const ATTRAPPE = `import { appendFileSync } from 'node:fs';
+const echt = globalThis.fetch, LOG = process.env.PP_LOG, verzoegerung = Number(process.env.PP_CREATE_DELAY || 0), modus = process.env.PP_MODUS || '';
+const angelegt = new Map(), eingezogen = new Set();
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+globalThis.fetch = async (url, opts = {}) => {
+  const u = String(url);
+  if (!/^https:\\/\\/[^/]*paypal\\.com\\//.test(u)) return echt(url, opts);
+  appendFileSync(LOG, (opts.method || 'GET') + ' ' + u.replace(/^https:\\/\\/[^/]+/, '') + '\\n');
+  if (/\\/v1\\/oauth2\\/token$/.test(u)) return modus === 'token' ? json(500, {}) : json(200, { access_token: 'TOKEN', expires_in: 32400 });
+  if (/\\/v2\\/checkout\\/orders$/.test(u)) {
+    if (verzoegerung) await new Promise((r) => setTimeout(r, verzoegerung));
+    const id = 'PPSICHER' + Math.random().toString(36).slice(2, 10).toUpperCase();
+    angelegt.set(id, JSON.parse(opts.body || '{}').purchase_units?.[0]?.amount?.value);
+    return json(201, { id, status: 'CREATED' });
+  }
+  let m = u.match(/\\/v2\\/checkout\\/orders\\/([A-Z0-9]+)\\/capture$/);
+  const einzug = (id) => ({ captures: [{ id: 'CAP' + id, status: 'COMPLETED', amount: { value: angelegt.get(id), currency_code: 'EUR' } }] });
+  if (m) { eingezogen.add(m[1]); return json(201, { id: m[1], status: 'COMPLETED', purchase_units: [{ payments: einzug(m[1]) }] }); }
+  m = u.match(/\\/v2\\/checkout\\/orders\\/([A-Z0-9]+)$/);
+  if (m) return json(200, { id: m[1], status: eingezogen.has(m[1]) ? 'COMPLETED' : 'APPROVED', purchase_units: [{ amount: { value: angelegt.get(m[1]), currency_code: 'EUR' }, ...(eingezogen.has(m[1]) ? { payments: einzug(m[1]) } : {}) }] });
+  return json(404, {});
+};
+console.log('PAYPAL-ATTRAPPE AKTIV');
+`;
+const PP_LOG = path.join(DIR, 'paypal-aufrufe.log');
+const ppAufrufe = () => (existsSync(PP_LOG) ? readFileSync(PP_LOG, 'utf8').trim().split('\n').filter(Boolean) : []);
 
 let srv = null, log = '', BASE = '';
-async function starte({ neu = false, vorher = null } = {}) {
+async function starte({ neu = false, vorher = null, paypal = false, ppEnv = {} } = {}) {
   if (srv) { const weg = new Promise((r) => srv.once('exit', r)); srv.kill('SIGTERM'); await weg; srv = null; }
   if (neu) {
     rmSync(DIR, { recursive: true, force: true });
     mkdirSync(DATA, { recursive: true }); mkdirSync(ORDERS, { recursive: true });
     writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ adminKey: 'test-sicherheit-admin', mail: { enabled: false }, coupons: COUPONS,
-      empfehlung: { aktiv: false } }));
+      empfehlung: { aktiv: false }, ...(paypal ? { paypal: { enabled: true, sandbox: true, clientId: 'ATTRAPPE-CLIENT', secret: 'ATTRAPPE-SECRET' } } : {}) }));
   }
   if (vorher) vorher();
+  if (paypal) { writeFileSync(path.join(DIR, 'paypal-attrappe.mjs'), ATTRAPPE); writeFileSync(PP_LOG, ''); }
   const port = await freierPort();
   log = '';
-  srv = spawn(process.execPath, ['server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: DATA, ORDERS_DIR: ORDERS, TRUST_PROXY: '1' } });
+  srv = spawn(process.execPath, [...(paypal ? ['--import', path.join(DIR, 'paypal-attrappe.mjs')] : []), 'server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: DATA, ORDERS_DIR: ORDERS, TRUST_PROXY: '1', PP_LOG, ...ppEnv } });
   srv.stdout.on('data', (d) => { log += d; }); srv.stderr.on('data', (d) => { log += d; });
   BASE = `http://127.0.0.1:${port}`;
+  if (paypal) {
+    for (let i = 0; i < 100 && !/PAYPAL-ATTRAPPE AKTIV/.test(log); i++) await sleep(50);
+    if (!/PAYPAL-ATTRAPPE AKTIV/.test(log)) { srv.kill('SIGKILL'); throw new Error('PayPal-Attrappe nicht geladen – Abbruch vor der ersten Anfrage'); }
+  }
   for (let i = 0; i < 150; i++) { try { if ((await fetch(`${BASE}/api/pricing`)).ok) return; } catch { /* startet noch */ } await sleep(100); }
   throw new Error(`Server startet nicht:\n${log.slice(-1500)}`);
 }
@@ -61,6 +100,14 @@ const von = (ip) => ({ 'x-forwarded-for': ip });
 const quote = (code, ip, extra = {}) => req('POST', '/api/quote', { items, couponCode: code, ...extra }, von(ip));
 const kasse = (code, ip, email, expectedTotal) => req('POST', '/api/checkout', { customer: kunde(email), items, payment: 'vorkasse', couponCode: code, beschaffenheit: true,
   mitSchluessel: true, kasseStand: 3, expectedTotal }, von(ip));
+// PayPal: „Jetzt kaufen“ (create), Einzug nach der Freigabe, Kasse mit der eingezogenen Zahlung
+const ppKasse = (code, ip, email, expectedTotal) => req('POST', '/api/paypal/create', { customer: kunde(email), items, payment: 'paypal', paypalOrderId: null, couponCode: code,
+  beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal }, von(ip));
+const einziehen = (id, ip) => req('POST', `/api/paypal/capture/${id}`, null, von(ip));
+const ppCheckout = (code, ip, email, expectedTotal, paypalOrderId) => req('POST', '/api/checkout', { customer: kunde(email), items, payment: 'paypal', paypalOrderId, couponCode: code,
+  beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal }, von(ip));
+const mitCode = (code) => readdirSync(ORDERS).filter((d) => existsSync(path.join(ORDERS, d, 'order.json')))
+  .map((d) => JSON.parse(readFileSync(path.join(ORDERS, d, 'order.json'), 'utf8'))).filter((o) => o.coupon?.code === code);
 
 try {
   await starte({ neu: true });
@@ -139,6 +186,58 @@ try {
   await starte({ vorher: setzeAlter(31) });
   const frei = (await quote('ERSTE1', '203.0.113.41', { email: 'zweite@example.test' })).json;
   check(frei.couponValid === true, 'nach 31 Minuten ist der Platz wieder frei (vorher 2 Stunden)', frei);
+
+  console.log('4) Gutschein mit Höchstzahl per PayPal');
+  await starte({ neu: true, paypal: true });
+  // Kundin schließt das PayPal-Fenster viermal und klickt wieder (falsches Konto, Login …) — jede Anlage löst ihre ältere Zahlung
+  const ipW = '203.0.113.50', qW = (await quote('PAYPAL50', ipW)).json;
+  const klicks = [];
+  for (let i = 0; i < 5; i++) klicks.push(await ppKasse('PAYPAL50', ipW, 'kundin@example.test', qW.total));
+  check(klicks.every((x) => x.status === 200 && /^PPSICHER/.test(x.json?.id || '')) && new Set(klicks.map((x) => x.json?.id)).size === 5,
+    'dieselbe Kundin klickt 5× auf „Jetzt kaufen“ (Fenster jeweils geschlossen) → jedes Mal 200, keine 429', klicks.map((x) => [x.status, x.json?.error]));
+  const vorAlt = ppAufrufe().length;
+  const alt = await einziehen(klicks[0].json.id, ipW), alt2 = await einziehen(klicks[3].json.id, ipW);
+  check(alt.status === 404 && alt2.status === 404 && /nichts abgebucht/.test(alt.json?.error || '') && ppAufrufe().length === vorAlt,
+    'ältere PayPal-Zahlungen derselben Kundin sind gelöst: Einzug → 404 „nichts abgebucht“, ohne Aufruf bei PayPal', [alt, alt2, ppAufrufe().slice(vorAlt)]);
+  const vk = await kasse('PAYPAL50', ipW, 'kundin@example.test', qW.total), mb = await kasse('PAYPAL50', ipW, 'mitbewohner@example.test', qW.total);
+  check(vk.status === 200 && mb.status === 200, 'danach Vorkasse derselben Kundin und ein Mitbewohner am selben Anschluss → 200 (die PayPal-Klicks zählten als eine Kasse)', [vk.json, mb.json]);
+  const neueKundin = await ppKasse('PAYPAL50', ipW, 'dritte@example.test', qW.total), neueVk = await kasse('PAYPAL50', ipW, 'vierte@example.test', qW.total);
+  check(neueKundin.status === 429 && neueVk.status === 429, 'jede weitere neue Kundin am selben Anschluss (PayPal wie Vorkasse) → 429 — die Bremse greift weiter', [neueKundin, neueVk]);
+  const jung = await einziehen(klicks[4].json.id, ipW);
+  const jungK = await ppCheckout('PAYPAL50', ipW, 'kundin@example.test', qW.total, klicks[4].json.id);
+  check(jung.status === 200 && jungK.status === 200 && mitCode('PAYPAL50').filter((o) => o.payment === 'paypal').length === 1, 'die jüngste PayPal-Zahlung der Kundin lässt sich einziehen und wird zur Bestellung', [jung.json, jungK.json]);
+
+  // Zwei Tabs derselben Kundin, nacheinander „Jetzt kaufen“ (max. 1): nur die jüngste Zahlung ist einziehbar
+  const ipT = '203.0.113.51', qT = (await quote('TABS1', ipT)).json;
+  const tab1 = await ppKasse('TABS1', ipT, 'carla@example.test', qT.total), tab2 = await ppKasse('TABS1', ipT, 'carla@example.test', qT.total);
+  const e1 = await einziehen(tab1.json?.id, ipT), e2 = await einziehen(tab2.json?.id, ipT);
+  const k1T = await ppCheckout('TABS1', ipT, 'carla@example.test', qT.total, tab1.json?.id), k2T = await ppCheckout('TABS1', ipT, 'carla@example.test', qT.total, tab2.json?.id);
+  check(tab1.status === 200 && tab2.status === 200 && e1.status === 404 && e2.status === 200 && k1T.status === 400 && k2T.status === 200 && mitCode('TABS1').length === 1,
+    'TABS1 (max. 1), zwei Tabs derselben Kundin: Tab 1 → Einzug 404 (nichts abgebucht), Tab 2 → bezahlt; genau eine Bestellung mit dem Gutschein', [tab1.status, tab2.status, e1.status, e2.status, k1T.json, k2T.json, mitCode('TABS1').length]);
+  const tab3 = await ppKasse('TABS1', ipT, 'carla@example.test', qT.total);
+  check(tab3.status === 400 && tab3.json?.code === 'gutschein', 'danach ein dritter Klick derselben Kundin → 400 „gutschein“ (vergeben)', tab3.json);
+  // Eigene Zahlung schon eingezogen, die Kasse dazu läuft noch: zählt mit — ein zweiter Tab bekommt den Gutschein nicht noch einmal
+  const ipG = '203.0.113.52', qG = (await quote('EINGEZOGEN1', ipG)).json;
+  const g1 = await ppKasse('EINGEZOGEN1', ipG, 'dora@example.test', qG.total);
+  const gCap = await einziehen(g1.json?.id, ipG);
+  const g2 = await ppKasse('EINGEZOGEN1', ipG, 'dora@example.test', qG.total);
+  const gK = await ppCheckout('EINGEZOGEN1', ipG, 'dora@example.test', qG.total, g1.json?.id);
+  check(g1.status === 200 && gCap.status === 200 && g2.status === 400 && g2.json?.code === 'gutschein' && /bereits vergeben/.test(g2.json?.error || '') && gK.status === 200 && mitCode('EINGEZOGEN1').length === 1,
+    'eigene PayPal-Zahlung schon eingezogen (Kasse läuft noch): zweiter Tab → 400 „gutschein“, die eingezogene wird zur Bestellung', [g1.status, gCap.status, g2.json, gK.json]);
+
+  // Letzter Platz: zwei Kundinnen gleichzeitig (PayPal antwortet erst nach 400 ms) — die Reservierung entsteht vor der Antwort
+  await starte({ paypal: true, ppEnv: { PP_CREATE_DELAY: '400' } });
+  const qL = (await quote('LETZTER1', '203.0.113.60')).json;
+  const [lA, lB] = await Promise.all([ppKasse('LETZTER1', '203.0.113.60', 'anna@example.test', qL.total), ppKasse('LETZTER1', '203.0.113.61', 'berta@example.test', qL.total)]);
+  const lOk = [lA, lB].filter((x) => x.status === 200), lNein = [lA, lB].filter((x) => x.status === 400);
+  check(lOk.length === 1 && lNein.length === 1 && lNein[0].json?.code === 'gutschein' && /bereits vergeben/.test(lNein[0].json?.error || ''),
+    'LETZTER1 (max. 1), zwei Kassen gleichzeitig: nur eine bekommt den Platz, die andere 400 „gutschein“', [lA.status, lA.json, lB.status, lB.json]);
+  // Anlage scheitert (Zugriffstoken bei PayPal) → vorläufige Reservierung gelöst, der Platz ist sofort wieder frei
+  await starte({ paypal: true, ppEnv: { PP_MODUS: 'token' } });
+  const qF = (await quote('FEHLER1', '203.0.113.70')).json;
+  const fA = await ppKasse('FEHLER1', '203.0.113.70', 'fiona@example.test', qF.total);
+  const fQ = (await quote('FEHLER1', '203.0.113.71', { email: 'gustav@example.test' })).json;
+  check(fA.status === 500 && fQ.couponValid === true && fQ.coupon?.code === 'FEHLER1', 'PayPal-Anlage scheitert (Zugriffstoken) → Platz von FEHLER1 wieder frei', [fA.status, fA.json, fQ]);
 } catch (err) {
   fail++;
   console.log('❌ Abbruch:', err?.stack || err);

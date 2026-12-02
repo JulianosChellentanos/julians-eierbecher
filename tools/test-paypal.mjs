@@ -10,6 +10,10 @@
 // (Admin → Startseite → Sets) bekommt PayPal genau den Gesamtbetrag nach Set-Rabatt (ohne Aufschlüsselung). Eine Zahlung gilt für genau
 // eine Bestellung: verbrauchte und erstattete IDs bleiben nach 500 neueren Einzügen im Speicher, eine PayPal-ID einer vorhandenen
 // Bestellung ohne Speicher-Eintrag wird ohne Nachfrage abgelehnt, eine bei PayPal erstattete (Order COMPLETED, Einzug REFUNDED) auch.
+// Status des Einzugs (PP_CAP_STATUS der Attrappe): COMPLETED → bezahlt wie bisher; DECLINED/FAILED (Order trotzdem COMPLETED, z. B.
+// Betrugsfilter) und INSTRUMENT_DECLINED → 502 „abgelehnt – nichts abgebucht“, nichts gespeichert, ID verbraucht, Gutschein-Platz frei;
+// PENDING → Bestellung offen mit paypalAusstehend (Rechnung, Bestätigung, Danke-Ansicht ohne Überweisung, Druckzettel, Finanzen „offen“,
+// Verlauf), „Zahlung eingegangen“ bucht sie; auch über die Nachfrage nach einem Einzug ohne Antwort.
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import net from 'node:net';
@@ -29,8 +33,12 @@ const aufrufe = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split(
 // Attrappe: ersetzt fetch für PayPal-Hosts (kein Netz), andere Ziele unverändert; je Aufruf eine Zeile in PP_LOG
 const ATTRAPPE = `import { appendFileSync } from 'node:fs';
 const echt = globalThis.fetch, LOG = process.env.PP_LOG, haengt = process.env.PP_MODUS === 'haengt';
+// Status des Einzugs: COMPLETED (Standard), PENDING, DECLINED, FAILED (Order trotzdem COMPLETED) oder INSTRUMENT_DECLINED (422, kein Einzug)
+const capStatus = process.env.PP_CAP_STATUS || 'COMPLETED', capGrund = process.env.PP_CAP_GRUND || '';
+const details = capGrund ? { status_details: { reason: capGrund } } : {};
 const eingezogen = new Set(String(process.env.PP_EINGEZOGEN || '').split(',').filter(Boolean));
 const erstattet = new Set(String(process.env.PP_ERSTATTET || '').split(',').filter(Boolean));
+const angelegt = new Map();   // ID → angelegter Betrag (eingezogen wird genau der; vorgegebene IDs: PP_BETRAG)
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
@@ -39,19 +47,24 @@ globalThis.fetch = async (url, opts = {}) => {
   const anlage = /\\/v2\\/checkout\\/orders$/.test(u) ? JSON.parse(opts.body || '{}').purchase_units?.[0]?.amount : null;
   appendFileSync(LOG, (opts.method || 'GET') + ' ' + u.replace(/^https:\\/\\/[^/]+/, '') + ' signal=' + !!opts.signal + (anlage ? ' value=' + anlage.value + ' breakdown=' + !!anlage.breakdown : '') + '\\n');
   if (/\\/v1\\/oauth2\\/token$/.test(u)) return json(200, { access_token: 'TOKEN-' + Date.now(), expires_in: 32400 });
-  if (/\\/v2\\/checkout\\/orders$/.test(u)) return json(201, { id: 'PPTEST' + Math.random().toString(36).slice(2, 10).toUpperCase(), status: 'CREATED' });
+  if (/\\/v2\\/checkout\\/orders$/.test(u)) {
+    const id = 'PPTEST' + Math.random().toString(36).slice(2, 10).toUpperCase();
+    angelegt.set(id, anlage?.value);
+    return json(201, { id, status: 'CREATED' });
+  }
   let m = u.match(/\\/v2\\/checkout\\/orders\\/([A-Z0-9]+)\\/capture$/);
   if (m) {
     if (haengt) await new Promise((_, nein) => opts.signal?.addEventListener('abort', () => nein(new Error('Zeitlimit'))));
     if (eingezogen.has(m[1])) return json(422, { details: [{ issue: 'ORDER_ALREADY_CAPTURED' }] });
+    if (capStatus === 'INSTRUMENT_DECLINED') return json(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] });
     eingezogen.add(m[1]);
     await new Promise((r) => setTimeout(r, 300));
-    return json(201, { id: m[1], status: 'COMPLETED', purchase_units: [{ payments: { captures: [{ id: 'CAP' + m[1], status: 'COMPLETED', amount: { value: process.env.PP_BETRAG, currency_code: 'EUR' } }] } }] });
+    return json(201, { id: m[1], status: 'COMPLETED', purchase_units: [{ payments: { captures: [{ id: 'CAP' + m[1], status: capStatus, ...details, amount: { value: angelegt.get(m[1]) || process.env.PP_BETRAG, currency_code: 'EUR' } }] } }] });
   }
   m = u.match(/\\/v2\\/checkout\\/orders\\/([A-Z0-9]+)$/);
   // Nachfrage: eine erstattete Zahlung bleibt als Order COMPLETED, nur der Einzug steht auf REFUNDED (wie bei PayPal, Orders v2)
-  const betragJ = { value: process.env.PP_BETRAG, currency_code: 'EUR' };
-  if (m) return json(200, { id: m[1], status: eingezogen.has(m[1]) || haengt ? 'COMPLETED' : 'APPROVED', purchase_units: [{ amount: betragJ, payments: { captures: [{ id: 'CAP' + m[1], status: erstattet.has(m[1]) ? 'REFUNDED' : 'COMPLETED', amount: betragJ }],
+  const betragJ = { value: (m && angelegt.get(m[1])) || process.env.PP_BETRAG, currency_code: 'EUR' };
+  if (m) return json(200, { id: m[1], status: eingezogen.has(m[1]) || haengt ? 'COMPLETED' : 'APPROVED', purchase_units: [{ amount: betragJ, payments: { captures: [{ id: 'CAP' + m[1], status: erstattet.has(m[1]) ? 'REFUNDED' : capStatus, ...details, amount: betragJ }],
     ...(erstattet.has(m[1]) ? { refunds: [{ id: 'REF' + m[1], status: 'COMPLETED', amount: betragJ }] } : {}) } }] });
   return json(404, {});
 };
@@ -63,35 +76,43 @@ const KUNDE = { name: 'Paula PayPal', email: 'paula@example.invalid', street: 'T
 const items = [{ product: 'vase', qty: 1, saucer: false, config: VASE, color: VASE.color, colorName: 'Elfenbein', code: null }];
 
 let srv = null;
-async function starte({ modus = 'ok', paypal = true, betrag = '29.80', eingezogen = [], erstattet = [], vorher = null } = {}) {
+async function starte({ modus = 'ok', paypal = true, betrag = '29.80', eingezogen = [], erstattet = [], vorher = null, capStatus = 'COMPLETED', capGrund = '', coupons = undefined } = {}) {
   if (srv) { const weg = new Promise((r) => srv.once('exit', r)); srv.kill('SIGTERM'); await weg; }
   rmSync(DIR, { recursive: true, force: true });
   mkdirSync(path.join(DIR, 'data'), { recursive: true }); mkdirSync(path.join(DIR, 'orders'), { recursive: true });
   writeFileSync(STUB, ATTRAPPE);
   writeFileSync(LOG, '');
-  writeFileSync(path.join(DIR, 'data', 'settings.json'), JSON.stringify({ adminKey: 'test-paypal-admin', mail: { enabled: false },
+  writeFileSync(path.join(DIR, 'data', 'settings.json'), JSON.stringify({ adminKey: 'test-paypal-admin', mail: { enabled: false }, ...(coupons ? { coupons, empfehlung: { aktiv: false } } : {}),
+    company: { iban: 'DE89 3704 0044 0532 0130 00', owner: 'Paula Probe', bic: 'COBADEFFXXX', bank: 'Probebank' },
     paypal: { enabled: paypal, sandbox: true, clientId: 'ATTRAPPE-CLIENT', secret: 'ATTRAPPE-SECRET' } }));
   if (vorher) vorher(path.join(DIR, 'data'), path.join(DIR, 'orders'));
   const port = await freierPort();
   let out = '';
   srv = spawn(process.execPath, ['--import', STUB, 'server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(DIR, 'data'), ORDERS_DIR: path.join(DIR, 'orders'), PP_LOG: LOG, PP_MODUS: modus, PP_BETRAG: betrag, PP_EINGEZOGEN: eingezogen.join(','), PP_ERSTATTET: erstattet.join(','), PAYPAL_TIMEOUT_MS: '2000' } });
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(DIR, 'data'), ORDERS_DIR: path.join(DIR, 'orders'), PP_LOG: LOG, PP_MODUS: modus, PP_BETRAG: betrag, PP_EINGEZOGEN: eingezogen.join(','), PP_ERSTATTET: erstattet.join(','), PP_CAP_STATUS: capStatus, PP_CAP_GRUND: capGrund, PAYPAL_TIMEOUT_MS: '2000' } });
   srv.stdout.on('data', (d) => { out += d; }); srv.stderr.on('data', (d) => { out += d; });
   for (let i = 0; i < 100 && !/PAYPAL-ATTRAPPE AKTIV/.test(out); i++) await sleep(50);
   if (!/PAYPAL-ATTRAPPE AKTIV/.test(out)) { srv.kill('SIGKILL'); throw new Error('PayPal-Attrappe nicht geladen – Abbruch vor der ersten Anfrage'); }
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 100; i++) { try { if ((await fetch(`${base}/api/pricing`)).ok) break; } catch { /* startet noch */ } await sleep(100); }
   const req = async (method, pfad, body, headers = {}) => {
-    const r = await fetch(base + pfad, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
-    let json = null; try { json = await r.json(); } catch { /* kein JSON */ }
-    return { status: r.status, json };
+    const bin = Buffer.isBuffer(body);
+    const r = await fetch(base + pfad, { method, headers: { ...(body ? { 'content-type': bin ? 'application/octet-stream' : 'application/json' } : {}), ...headers }, body: bin ? body : body ? JSON.stringify(body) : undefined });
+    const text = await r.text();
+    let json = null; try { json = JSON.parse(text); } catch { /* kein JSON */ }
+    return { status: r.status, json, text };
   };
   return { req, log: () => out };
 }
-async function anlegen(s) {
-  const q = await s.req('POST', '/api/quote', { items });
-  return s.req('POST', '/api/paypal/create', { customer: KUNDE, items, payment: 'paypal', paypalOrderId: null, couponCode: null, beschaffenheit: true, mitSchluessel: true, expectedTotal: q.json?.total });
+async function anlegen(s, { kunde = KUNDE, code = null } = {}) {
+  const q = await s.req('POST', '/api/quote', { items, couponCode: code });
+  return s.req('POST', '/api/paypal/create', { customer: kunde, items, payment: 'paypal', paypalOrderId: null, couponCode: code, beschaffenheit: true, mitSchluessel: true, expectedTotal: q.json?.total });
 }
+const stl = () => { const b = Buffer.alloc(134); b.writeUInt32LE(1, 80); return b; };
+const ADMIN = { 'x-admin-key': 'test-paypal-admin' };
+const EINER = [{ code: 'EINER', type: 'fixed', value: 5, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 1 }];
+const lies = (...teile) => JSON.parse(readFileSync(path.join(DIR, ...teile), 'utf8'));
+const capsDatei = () => (existsSync(path.join(DIR, 'data', 'paypal-captures.json')) ? lies('data', 'paypal-captures.json') : {});
 
 try {
   let s = await starte({ paypal: false });
@@ -110,6 +131,8 @@ try {
   const par = await Promise.all([1, 2, 3].map(() => s.req('POST', `/api/paypal/capture/${id}`)));
   const cap = aufrufe().filter((l) => /\/capture /.test(l));
   check(par.every((x) => x.status === 200) && cap.length === 1, '3 gleichzeitige Einzüge derselben ID → alle 200, ein Aufruf bei PayPal', { st: par.map((x) => x.status), cap });
+  check(par.every((x) => JSON.stringify(x.json) === '{"ok":true}') && capsDatei()[id]?.status === 'COMPLETED' && capsDatei()[id]?.amount === Number(betrag).toFixed(2),
+    'Einzug COMPLETED: Antwort { ok: true } wie bisher, gespeichert mit Status des Einzugs', { j: par.map((x) => x.json), c: capsDatei()[id] });
   const vorher = aufrufe().length;
   r = await s.req('POST', `/api/paypal/capture/${id}`);
   check(r.status === 200 && aufrufe().length === vorher, 'schon eingezogen → 200 ohne neuen Aufruf', aufrufe().slice(vorher));
@@ -120,6 +143,9 @@ try {
   const q = await s.req('POST', '/api/quote', { items });
   const co = await s.req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'paypal', paypalOrderId: id, couponCode: null, beschaffenheit: true, mitSchluessel: true, expectedTotal: q.json?.total });
   check(co.status === 200 && !!co.json?.orderId, 'Kasse mit eingezogener Zahlung legt die Bestellung an', co.json);
+  const oBez = co.json?.orderId ? lies('orders', co.json.orderId, 'order.json') : {};
+  check(oBez.payment === 'paypal' && oBez.paymentStatus === 'bezahlt' && oBez.paidAt === capsDatei()[id]?.capturedAt && oBez.paypalOrderId === id && !('paypalAusstehend' in oBez),
+    'Einzug COMPLETED: Bestellung bezahlt (paidAt = Einzug), ohne paypalAusstehend — wie bisher', oBez);
   // Set mit 10 % Set-Rabatt aus drei Galerie-Entwürfen: PayPal bekommt den Gesamtbetrag nach Set-Rabatt, ohne Aufschlüsselung
   const gal = (await s.req('GET', '/api/galerie?sort=beliebt&anzahl=3')).json?.eintraege || [];
   const setR = await s.req('POST', '/api/admin/settings', { startseite: { sets: [{ id: 'trio0001', name: 'Trio', beschreibung: '', label: '', eintraege: gal.map((e) => e.id), aktiv: true, preis: { art: 'prozent', wert: 10 } }] } }, { 'x-admin-key': 'test-paypal-admin' });
@@ -171,6 +197,86 @@ try {
   const ms = Date.now() - t0;
   check(r.status === 200 && ms >= 1900 && ms < 10000 && aufrufe().some((l) => /^GET \/v2\/checkout\/orders\/PPTEST/.test(l)) && /Einzug .* ohne Antwort/.test(s.log()),
     'Einzug ohne Antwort: nach dem Zeitlimit Nachfrage bei PayPal (COMPLETED → 200), Meldung im Protokoll', { st: r.status, ms, a: aufrufe() });
+
+  // Einzug abgelehnt (Betrugsfilter): Order COMPLETED, Einzug DECLINED — nie bezahlt, nichts gespeichert; der Platz eines Gutscheins
+  // mit Höchstzahl, den die Zahlung reserviert hatte, ist danach wieder frei
+  const ANNA = { ...KUNDE, name: 'Anna Abgelehnt', email: 'anna@example.invalid' }, BERTA = { ...KUNDE, name: 'Berta Bestellt', email: 'berta@example.invalid' };
+  s = await starte({ betrag: Number(betrag).toFixed(2), capStatus: 'DECLINED', capGrund: 'DECLINED_BY_RISK_FRAUD_FILTERS', coupons: EINER });
+  const qE = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER' })).json;
+  const dA = await anlegen(s, { kunde: ANNA, code: 'EINER' });
+  const qB = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER', email: BERTA.email })).json;
+  check(qE?.coupon?.code === 'EINER' && dA.status === 200 && /bereits vergeben/.test(qB?.couponError || ''), 'EINER (max. 1): die laufende PayPal-Zahlung von Anna hält den Platz', { qE, dA: dA.json, qB });
+  const vorD = aufrufe().length;
+  const dCap = await s.req('POST', `/api/paypal/capture/${dA.json?.id}`);
+  check(dCap.status === 502 && dCap.json?.code === 'abgelehnt' && /^PayPal hat die Zahlung abgelehnt – es wurde nichts abgebucht/.test(dCap.json?.error || '') && !capsDatei()[dA.json?.id]
+    && /⛔ PayPal \S+: Einzug DECLINED \(DECLINED_BY_RISK_FRAUD_FILTERS\)/.test(s.log()),
+  'Einzug DECLINED bei Order COMPLETED (Betrugsfilter) → 502 „PayPal hat die Zahlung abgelehnt – es wurde nichts abgebucht“, nichts in paypal-captures.json, Protokoll', { st: dCap.status, j: dCap.json, c: capsDatei() });
+  const dNochmal = await s.req('POST', `/api/paypal/capture/${dA.json?.id}`);
+  check(dNochmal.status === 404 && /nichts abgebucht/.test(dNochmal.json?.error || '') && aufrufe().slice(vorD).filter((l) => /\/capture /.test(l)).length === 1,
+    'die abgelehnte Zahlung ist verbraucht: erneuter Einzug → 404 ohne Aufruf bei PayPal', [dNochmal, aufrufe().slice(vorD)]);
+  const dKasse = await s.req('POST', '/api/checkout', { customer: ANNA, items, payment: 'paypal', paypalOrderId: dA.json?.id, couponCode: 'EINER', beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: qE?.total });
+  check(dKasse.status === 400 && /Zahlung nicht bestätigt/.test(dKasse.json?.error || '') && readdirSync(path.join(DIR, 'orders')).length === 0 && !capsDatei()[dA.json?.id],
+    'Kasse mit der abgelehnten Zahlung (Nachfrage: Einzug DECLINED) → 400, keine Bestellung, nichts gespeichert', dKasse.json);
+  const qB2 = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER', email: BERTA.email })).json;
+  check(qB2?.couponValid === true && qB2?.coupon?.code === 'EINER', 'nach der Ablehnung ist der Platz von EINER wieder frei (Reservierung gelöst)', qB2);
+  for (const st of ['FAILED', 'INSTRUMENT_DECLINED']) {
+    s = await starte({ betrag: Number(betrag).toFixed(2), capStatus: st });
+    const a = await anlegen(s);
+    const c = await s.req('POST', `/api/paypal/capture/${a.json?.id}`), c2 = await s.req('POST', `/api/paypal/capture/${a.json?.id}`);
+    check(c.status === 502 && c.json?.code === 'abgelehnt' && /nichts abgebucht/.test(c.json?.error || '') && !capsDatei()[a.json?.id] && c2.status === 404,
+      `Einzug ${st === 'FAILED' ? 'FAILED' : 'abgelehnt (422 INSTRUMENT_DECLINED)'} → 502 „abgelehnt“, nichts gespeichert, danach 404`, [c.status, c.json, c2.status]);
+  }
+
+  // Einzug PENDING (PayPal prüft noch): Bestellung entsteht, bleibt aber unbezahlt — keine Überweisungsaufforderung, kein Druck, kein Umsatz
+  s = await starte({ betrag: Number(betrag).toFixed(2), capStatus: 'PENDING', capGrund: 'PENDING_REVIEW', coupons: EINER });
+  const qP = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER' })).json;
+  const pA = await anlegen(s, { code: 'EINER' });
+  const pCap = await s.req('POST', `/api/paypal/capture/${pA.json?.id}`), pCap2 = await s.req('POST', `/api/paypal/capture/${pA.json?.id}`);
+  const pc = capsDatei()[pA.json?.id];
+  check(pCap.status === 200 && pCap.json?.ausstehend === true && pCap2.status === 200 && pCap2.json?.ausstehend === true && pc?.status === 'PENDING' && pc.grund === 'PENDING_REVIEW' && pc.amount === qP?.total?.toFixed(2),
+    'Einzug PENDING → 200 { ausstehend: true } (auch beim zweiten Aufruf), gespeichert mit Status und Grund', { pCap: pCap.json, pCap2: pCap2.json, pc });
+  const pK = await s.req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'paypal', paypalOrderId: pA.json?.id, couponCode: 'EINER', beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: qP?.total });
+  const pId = pK.json?.orderId, pKey = { 'x-order-key': pK.json?.accessKey };
+  let pO = pId ? lies('orders', pId, 'order.json') : {};
+  check(pK.status === 200 && pO.payment === 'paypal' && pO.paymentStatus === 'offen' && pO.paidAt === null && pO.paypalOrderId === pA.json?.id && pO.paypalAusstehend?.grund === 'PENDING_REVIEW'
+    && pO.paypalAusstehend.seit === pc?.capturedAt && pO.coupon?.code === 'EINER',
+  'Kasse mit PENDING-Einzug: Bestellung angelegt, Zahlung „offen“ mit paypalAusstehend { grund, seit }, Gutschein übernommen', pO);
+  const pUp = await s.req('PUT', `/api/order/${pId}/stl/0`, stl(), pKey);
+  const pFertig = await s.req('POST', `/api/order/${pId}/complete`, {}, pKey);
+  check(pUp.status === 200 && pFertig.status === 200 && pFertig.json?.paypalPruefung === true && !pFertig.json?.bank && !!pFertig.json?.invoiceNo,
+    'Abschluss (Gutschein mit Höchstzahl nicht abgebrochen): Rechnung, Danke-Ansicht mit paypalPruefung und ohne Bankverbindung', pFertig.json);
+  const reP = readFileSync(path.join(DIR, 'orders', pId, 'rechnung.html'), 'utf8');
+  check(/PayPal prüft deine Zahlung noch/.test(reP) && /Eine Überweisung ist nicht nötig/.test(reP) && !/Bitte überweise/.test(reP) && !/DE89|3704|Bezahlt per PayPal/.test(reP),
+    'Rechnung: „PayPal prüft deine Zahlung noch“, keine Überweisungsaufforderung, keine IBAN, nicht „bezahlt“', reP.match(/PayPal[^<]{0,160}/g));
+  const pMail = (await s.req('POST', '/api/admin/mail-preview', { orderId: pId, kind: 'bestaetigung' }, ADMIN)).json;
+  check(/PayPal prüft deine Zahlung noch – sobald sie bestätigt ist, lege ich los/.test(pMail?.text || '') && /sobald PayPal deine Zahlung bestätigt hat/.test(pMail?.text || '')
+    && /nichts überweisen/.test(pMail?.text || '') && !/Bitte überweise|IBAN|DE89|Verwendungszweck|bezahlt via PayPal/i.test(`${pMail?.text}${pMail?.html}`),
+  'Bestellbestätigung: „PayPal prüft deine Zahlung noch – sobald sie bestätigt ist, lege ich los“, keine IBAN, kein „bezahlt“', pMail?.text?.match(/ZAHLUNG[\s\S]{0,240}/)?.[0]);
+  const pAdmin = (await s.req('GET', '/api/admin/data', null, ADMIN)).json?.orders?.find((o) => o.orderId === pId);
+  check(pAdmin?.paypalAusstehend?.grund === 'PENDING_REVIEW' && pAdmin.history?.some((h) => /PayPal prüft die Zahlung noch – erst drucken/.test(h.note || '')),
+    'Admin: Bestellung mit paypalAusstehend, Eintrag im Verlauf „PayPal prüft die Zahlung noch – erst drucken …“', pAdmin?.history);
+  const pZettel = await s.req('GET', `/admin/druckzettel/${pId}`, null, ADMIN);
+  check(pZettel.status === 200 && /OFFEN – PayPal prüft noch, nicht drucken/.test(pZettel.text), 'Druckzettel: „OFFEN – PayPal prüft noch, nicht drucken“', pZettel.status);
+  let pFin = (await s.req('GET', '/api/admin/finanzen', null, ADMIN)).json;
+  check(pFin?.offen?.some((o) => o.orderId === pId && o.zahlart === 'paypal') && !pFin.zeilen.some((z) => z.orderId === pId), 'Finanzen: zählt nicht zum Umsatz, steht unter „Offen“ (PayPal)', { offen: pFin?.offen, n: pFin?.zeilen?.length });
+  const qB3 = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER', email: BERTA.email })).json;
+  check(/bereits vergeben/.test(qB3?.couponError || ''), 'EINER ist mit der PayPal-Zahlung in Prüfung fest eingelöst (andere Kundin: vergeben)', qB3);
+  const erinnern = await s.req('POST', '/api/admin/mail-preview', { orderId: pId, kind: 'zahlungserinnerung' }, ADMIN);
+  check(erinnern.status === 400, 'keine Zahlungserinnerung (mit Bankverbindung) für eine PayPal-Zahlung in Prüfung', erinnern.json);
+  const pBez = await s.req('POST', '/api/admin/order-update', { orderId: pId, paymentStatus: 'bezahlt', status: 'bezahlt' }, ADMIN);
+  pO = lies('orders', pId, 'order.json');
+  const pMail2 = (await s.req('POST', '/api/admin/mail-preview', { orderId: pId, kind: 'status', status: 'bezahlt' }, ADMIN)).json;
+  pFin = (await s.req('GET', '/api/admin/finanzen', null, ADMIN)).json;
+  check(pBez.status === 200 && pO.paymentStatus === 'bezahlt' && pO.status === 'bezahlt' && !!pO.paidAt && /PayPal hat deine Zahlung für die Bestellung/.test(pMail2?.text || '') && !/überweis/i.test(pMail2?.text || '')
+    && pFin?.zeilen?.some((z) => z.orderId === pId) && !pFin.offen.some((o) => o.orderId === pId),
+  '„Zahlung eingegangen“: bezahlt, Status-Mail „PayPal hat deine Zahlung … bestätigt“ (ohne Überweisung), zählt jetzt zum Umsatz', { st: pBez.status, o: [pO.paymentStatus, pO.status, pO.paidAt], m: pMail2?.text?.slice(0, 300) });
+
+  // Einzug ohne Antwort, Nachfrage zeigt PENDING → 200 ausstehend (dieselbe Regel wie beim direkten Einzug)
+  s = await starte({ modus: 'haengt', betrag: Number(betrag).toFixed(2), capStatus: 'PENDING', capGrund: 'ECHECK' });
+  const hP = await anlegen(s);
+  r = await s.req('POST', `/api/paypal/capture/${hP.json?.id}`);
+  check(r.status === 200 && r.json?.ausstehend === true && capsDatei()[hP.json?.id]?.status === 'PENDING' && capsDatei()[hP.json?.id]?.grund === 'ECHECK',
+    'Einzug ohne Antwort, Nachfrage: Einzug PENDING → 200 { ausstehend: true }, gespeichert mit Grund', { st: r.status, j: r.json, c: capsDatei()[hP.json?.id] });
 } catch (err) {
   fail++;
   console.log('❌ Abbruch:', err?.stack || err);

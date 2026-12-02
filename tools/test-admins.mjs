@@ -272,7 +272,8 @@ async function main() {
   port = await freePort();
   writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({
     adminKey: PW, wartung: { aktiv: false },
-    company: { name: 'formsam', owner: 'Paula Probe', email: 'Chef@Shop.example', street: 'Probeweg 7', zip: '54321', city: 'Probstadt' },
+    // Bank und BIC wie von einem älteren Stand geschrieben (doppeltes Leerzeichen, klein mit Leerzeichen) — unverändert zurückgeschickt keine Änderung
+    company: { name: 'formsam', owner: 'Paula Probe', email: 'Chef@Shop.example', street: 'Probeweg 7', zip: '54321', city: 'Probstadt', bank: 'Sparkasse  Probstadt', bic: 'dresde ff' },
     paypal: { enabled: false, sandbox: true, clientId: 'PPCLIENT', secret: 'PPSECRET' },
     mail: { enabled: true, host: '127.0.0.1', port: smtp.port, secure: 'none', user: 'shop', pass: 'smtp-geheim', from: 'shop@shop.example', fromName: 'formsam',
       replyTo: '', adminTo: 'admin@shop.example', adminCopy: false, autoStatusMails: false, publicUrl: ORIGIN, allowSelfSigned: false },
@@ -400,7 +401,8 @@ async function main() {
     check(r.status === 403 && r.json?.code === 'rolle' && /nur der Inhaber/.test(r.json.error), `Admin: ${label} ändern → 403, nichts gespeichert`, r.json);
   }
   r = await speicher(sAnna, { ...ui(), company: { ...firma, iban: String(firma.iban).toLowerCase().replace(/\s+/g, ''), name: 'formsam Werkstatt' } });
-  check(r.status === 200 && leseJson('settings.json').company.name === 'formsam Werkstatt', 'Admin: übrige Firmenangaben mit unveränderter Bankverbindung (IBAN anders geschrieben) → 200', r.json);
+  check(r.status === 200 && leseJson('settings.json').company.name === 'formsam Werkstatt' && leseJson('settings.json').company.bank === 'Sparkasse Probstadt',
+    'Admin: übrige Firmenangaben mit unveränderter Bankverbindung (IBAN anders geschrieben, Bank/BIC wie ein älterer Stand) → 200', r.json);
   r = await speicher(sAnna, { ...ui(), mail: { ...st.mail, pass: '', adminTo: ' admin@shop.example ', adminCopy: true } });
   check(r.status === 200 && leseJson('settings.json').mail.adminCopy === true, 'Admin: „Kopie an mich“ umschalten mit derselben Adresse (mit Leerzeichen) → 200', r.json);
   const st1 = leseJson('settings.json');
@@ -419,6 +421,27 @@ async function main() {
   check(await imLog(/🏦 Einstellungen: IBAN, Admin-Adresse \(Kopien und Meldungen\) geändert von „Inhaber“/), 'Protokoll: Bankverbindung/Admin-Adresse geändert, ohne Werte');
   r = await speicher(sInh, { mail: { ...st.mail, pass: '' } });
   check(r.status === 200 && leseJson('settings.json').mail.adminTo === 'admin@shop.example', 'Inhaber: Admin-Adresse zurück → 200');
+  // Absender-Name leer gespeichert (der Mailer versendet dann als „formsam“): die Oberfläche zeigte dafür „formsam“ und schickte es bei
+  // jedem Speichern mit — das ist keine Änderung (sonst 403 für Mitarbeiter bei jedem Speichern und eine falsche Hinweis-Mail)
+  const vorLeer = smtp.got.length;
+  r = await speicher(sInh, { mail: { ...st.mail, pass: '', fromName: '' } });
+  check(r.status === 200 && leseJson('settings.json').mail.fromName === '', 'Inhaber: Absender-Name leeren → 200, gespeichert leer', r.json);
+  const stLeer = (await A(sAnna, 'GET', '/api/admin/data')).json.settings;
+  const { fromName: _ohneName, ...mailOhneName } = stLeer.mail;
+  for (const [label, mail] of [['„formsam“ (wie die bisherige Oberfläche ihn für leer anzeigte)', { ...stLeer.mail, fromName: 'formsam' }], ['leer', { ...stLeer.mail, fromName: '' }],
+    ['„ formsam “ mit Leerzeichen', { ...stLeer.mail, fromName: ' formsam ' }], ['ohne das Feld', mailOhneName]]) {
+    r = await speicher(sAnna, { mail: { ...mail, pass: '' }, shop: { lieferzeit: '6–9 Werktage' } });
+    check(r.status === 200, `Admin: Einstellungen speichern mit Absender-Name ${label}, gespeichert ist er leer → 200`, r.json);
+  }
+  r = await speicher(sInh, { mail: { ...stLeer.mail, pass: '', fromName: 'formsam' } });
+  await sleep(1200);
+  check(r.status === 200 && !smtp.got.slice(vorLeer).some((m) => /Absender-Name/.test(`${m.subject}${m.text}`)) && !(await imLog(/🏦 Einstellungen: Absender-Name/)),
+    'Inhaber: leer ↔ „formsam“ → 200 ohne Hinweis-Mail und ohne Protokollzeile (der Versand ändert sich nicht)', smtp.got.slice(vorLeer).map((m) => m.subject));
+  r = await speicher(sAnna, { mail: { ...stLeer.mail, pass: '', fromName: 'Fremdshop' } });
+  check(r.status === 403 && r.json?.code === 'rolle', 'Admin: ein wirklich anderer Absender-Name → weiterhin 403', r.json);
+  const stFirma = (await A(sAnna, 'GET', '/api/admin/data')).json.settings.company;
+  r = await speicher(sAnna, { company: { ...stFirma, iban: ` ${String(stFirma.iban).toLowerCase()} `, bic: String(stFirma.bic).toLowerCase(), email: String(stFirma.email).toUpperCase(), bank: ` ${stFirma.bank}  ` } });
+  check(r.status === 200, 'Admin: Bankverbindung und Shop-Adresse unverändert, nur anders geschrieben (Groß/Klein, Leerzeichen) → 200', r.json);
   check((await speicher(sAnna, { adminKey: 'admin-passwort-neu' })).status === 400, 'adminKey über die Einstellungen mit einer Sitzung → 400 (Mein Zugang)');
   r = await speicher(sInh, { mail: { ...st.mail, pass: '', fromName: 'formsam Shop' }, paypal: { ...ui().paypal, clientId: 'PPCLIENT2' } });
   check(r.status === 200 && leseJson('settings.json').paypal.clientId === 'PPCLIENT2', 'Inhaber: PayPal-Client-ID ändern → 200');

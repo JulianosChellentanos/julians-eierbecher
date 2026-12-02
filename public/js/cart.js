@@ -955,7 +955,10 @@ async function submitOrder(payment, paypalOrderId = null) {
     // Nichts zu zahlen: keine Überweisung — die Frist beginnt wie bei PayPal am Tag nach der Bestellung
     const fristOhneZahlung = pricing()?.shop?.fristBeginn?.paypal || 'Die Frist beginnt am Tag nach Vertragsschluss, also am Tag nach deiner Bestellung.';
     const mitBank = dankeZahlung(payment, done, gesamt);
-    const hinweis = payment === 'paypal'
+    // PayPal prüft den Einzug noch (Antwort von /complete: paypalPruefung) — kein „eingegangen“, nie eine Überweisung
+    const hinweis = payment === 'paypal' && done.paypalPruefung
+      ? `PayPal prüft deine Zahlung noch – sobald sie bestätigt ist, lege ich los. Du musst nichts weiter tun und nichts überweisen. Lieferzeit: ${lieferzeit}. ${frist}`
+      : payment === 'paypal'
       ? `Deine Zahlung ist eingegangen, ich starte jetzt den Druck. Lieferzeit: ${lieferzeit}. ${frist}`
       : nichtsZuZahlen
         ? `Es ist nichts zu zahlen – dein Gutschein bzw. Guthaben deckt den Gesamtbetrag. Ich starte jetzt den Druck. Lieferzeit: ${lieferzeit}. ${fristOhneZahlung}`
@@ -1008,7 +1011,7 @@ function dankeZahlung(payment, done, gesamtKasse) {
   const teile = [`Gesamtbetrag: <b>${esc(fmt(gesamt))}</b>`];
   if (gesamt - zu > 0.004) teile.push(`zu zahlen nach deinem Guthaben: <b>${esc(fmt(zu))}</b>`);
   if (!(zu > 0)) teile.push('<b>Nichts zu zahlen</b>');
-  else if (payment === 'paypal') teile.push('bezahlt mit PayPal');
+  else if (payment === 'paypal') teile.push(done.paypalPruefung ? 'mit PayPal – PayPal prüft die Zahlung noch' : 'bezahlt mit PayPal');
   let html = `<p>${teile.join(' · ')}</p>`;
   const b = payment !== 'paypal' && zu > 0 && done.bank && typeof done.bank === 'object' ? done.bank : null;
   if (b) {
