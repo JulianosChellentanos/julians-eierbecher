@@ -12,6 +12,9 @@
 //      lösen ihre ältere Zahlung (Einzug → 404) und zählen nicht als neue Kasse — Vorkasse und Mitbewohner bleiben möglich; zwei Tabs
 //      derselben Kundin bekommen den Gutschein nicht doppelt; zwei gleichzeitige Kassen nicht beide den letzten Platz; scheitert die
 //      Anlage bei PayPal, ist der Platz wieder frei
+//   5) … nur dieselbe Kasse löst ihre ältere Zahlung (gleiche E-Mail und derselbe Anschluss oder die ersetzte ID): E-Mail-Adresse und
+//      Code von einem fremden Anschluss oder eine ungültige Anfrage lösen nichts; ohne neue Zählung hält eine Kasse ihren Platz höchstens
+//      2 Stunden ab dem ersten Klick, danach zählt ein erneuter Klick wieder (Uhr der Attrappe vorgestellt, PP_UHR)
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import net from 'node:net';
@@ -36,11 +39,18 @@ const COUPONS = [
   { code: 'ERSTE3', type: 'percent', value: 20, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 50 },
   { code: 'ERSTE1', type: 'fixed', value: 5, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 1 },
   { code: 'PAYPAL50', type: 'percent', value: 20, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 50 },
-  ...['TABS1', 'EINGEZOGEN1', 'LETZTER1', 'FEHLER1'].map((code) => ({ code, type: 'fixed', value: 5, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 1 })),
+  { code: 'FREMD50', type: 'percent', value: 20, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 50 },
+  { code: 'UHR50', type: 'percent', value: 20, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 50 },
+  ...['TABS1', 'EINGEZOGEN1', 'LETZTER1', 'FEHLER1', 'UHR1'].map((code) => ({ code, type: 'fixed', value: 5, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 1 })),
 ];
 // PayPal-Attrappe: ersetzt fetch für *.paypal.com (Zugriffstoken, Anlegen — mit PP_CREATE_DELAY verzögert —, Einzug, Nachfrage), je Aufruf
-// eine Zeile in PP_LOG; PP_MODUS=token: das Zugriffstoken scheitert (Anlage ohne PayPal-Order)
-const ATTRAPPE = `import { appendFileSync } from 'node:fs';
+// eine Zeile in PP_LOG; PP_MODUS=token: das Zugriffstoken scheitert (Anlage ohne PayPal-Order). Uhr: PP_UHR (Datei mit Millisekunden)
+// stellt Date.now() und new Date() im Server so weit vor — „2 Stunden später“ ohne zu warten (Bremsen und Reservierungen laufen ab)
+const ATTRAPPE = `import { appendFileSync, readFileSync } from 'node:fs';
+const EchtDate = Date, UHR = process.env.PP_UHR;
+let vor = 0;
+if (UHR) setInterval(() => { try { vor = Number(readFileSync(UHR, 'utf8')) || 0; } catch { /* noch keine Datei */ } }, 20).unref();
+globalThis.Date = class extends EchtDate { constructor(...a) { if (a.length) super(...a); else super(EchtDate.now() + vor); } static now() { return EchtDate.now() + vor; } };
 const echt = globalThis.fetch, LOG = process.env.PP_LOG, verzoegerung = Number(process.env.PP_CREATE_DELAY || 0), modus = process.env.PP_MODUS || '';
 const angelegt = new Map(), eingezogen = new Set();
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -64,7 +74,9 @@ globalThis.fetch = async (url, opts = {}) => {
 };
 console.log('PAYPAL-ATTRAPPE AKTIV');
 `;
-const PP_LOG = path.join(DIR, 'paypal-aufrufe.log');
+const PP_LOG = path.join(DIR, 'paypal-aufrufe.log'), PP_UHR = path.join(DIR, 'uhr.txt');
+/** Uhr des Servers (Attrappe) um ms vorstellen — absolut ab dem Start; die Attrappe liest die Datei alle 20 ms */
+const uhr = async (ms) => { writeFileSync(PP_UHR, String(ms)); await sleep(150); };
 const ppAufrufe = () => (existsSync(PP_LOG) ? readFileSync(PP_LOG, 'utf8').trim().split('\n').filter(Boolean) : []);
 
 let srv = null, log = '', BASE = '';
@@ -77,11 +89,11 @@ async function starte({ neu = false, vorher = null, paypal = false, ppEnv = {} }
       empfehlung: { aktiv: false }, ...(paypal ? { paypal: { enabled: true, sandbox: true, clientId: 'ATTRAPPE-CLIENT', secret: 'ATTRAPPE-SECRET' } } : {}) }));
   }
   if (vorher) vorher();
-  if (paypal) { writeFileSync(path.join(DIR, 'paypal-attrappe.mjs'), ATTRAPPE); writeFileSync(PP_LOG, ''); }
+  if (paypal) { writeFileSync(path.join(DIR, 'paypal-attrappe.mjs'), ATTRAPPE); writeFileSync(PP_LOG, ''); writeFileSync(PP_UHR, '0'); }
   const port = await freierPort();
   log = '';
   srv = spawn(process.execPath, [...(paypal ? ['--import', path.join(DIR, 'paypal-attrappe.mjs')] : []), 'server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: DATA, ORDERS_DIR: ORDERS, TRUST_PROXY: '1', PP_LOG, ...ppEnv } });
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: DATA, ORDERS_DIR: ORDERS, TRUST_PROXY: '1', PP_LOG, PP_UHR, ...ppEnv } });
   srv.stdout.on('data', (d) => { log += d; }); srv.stderr.on('data', (d) => { log += d; });
   BASE = `http://127.0.0.1:${port}`;
   if (paypal) {
@@ -101,8 +113,8 @@ const quote = (code, ip, extra = {}) => req('POST', '/api/quote', { items, coupo
 const kasse = (code, ip, email, expectedTotal) => req('POST', '/api/checkout', { customer: kunde(email), items, payment: 'vorkasse', couponCode: code, beschaffenheit: true,
   mitSchluessel: true, kasseStand: 3, expectedTotal }, von(ip));
 // PayPal: „Jetzt kaufen“ (create), Einzug nach der Freigabe, Kasse mit der eingezogenen Zahlung
-const ppKasse = (code, ip, email, expectedTotal) => req('POST', '/api/paypal/create', { customer: kunde(email), items, payment: 'paypal', paypalOrderId: null, couponCode: code,
-  beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal }, von(ip));
+const ppKasse = (code, ip, email, expectedTotal, extra = {}) => req('POST', '/api/paypal/create', { customer: kunde(email), items, payment: 'paypal', paypalOrderId: null, couponCode: code,
+  beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal, ...extra }, von(ip));
 const einziehen = (id, ip) => req('POST', `/api/paypal/capture/${id}`, null, von(ip));
 const ppCheckout = (code, ip, email, expectedTotal, paypalOrderId) => req('POST', '/api/checkout', { customer: kunde(email), items, payment: 'paypal', paypalOrderId, couponCode: code,
   beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal }, von(ip));
@@ -238,6 +250,50 @@ try {
   const fA = await ppKasse('FEHLER1', '203.0.113.70', 'fiona@example.test', qF.total);
   const fQ = (await quote('FEHLER1', '203.0.113.71', { email: 'gustav@example.test' })).json;
   check(fA.status === 500 && fQ.couponValid === true && fQ.coupon?.code === 'FEHLER1', 'PayPal-Anlage scheitert (Zugriffstoken) → Platz von FEHLER1 wieder frei', [fA.status, fA.json, fQ]);
+
+  console.log('5) PayPal: nur dieselbe Kasse löst ihre ältere Zahlung');
+  await starte({ neu: true, paypal: true });
+  {
+    // Vera zahlt per PayPal; ein fremder Anschluss kennt ihre E-Mail-Adresse und den Code — weder die bloße Anfrage (ungültig) noch eine
+    // vollständige Kasse mit ihrer Adresse noch die ID ihrer Zahlung mit einer anderen Adresse löst ihre Zahlung; vom eigenen Anschluss
+    // auch keine ungültige Anfrage
+    const ipV = '192.0.2.201', ipX = '198.18.0.9', qV = (await quote('FREMD50', ipV)).json;
+    const vera = await ppKasse('FREMD50', ipV, 'vera@example.test', qV.total);
+    const nurMail = await req('POST', '/api/paypal/create', { customer: { email: 'vera@example.test' }, couponCode: 'FREMD50' }, von(ipX));
+    const nurMailEigen = await req('POST', '/api/paypal/create', { customer: { email: 'vera@example.test' }, couponCode: 'FREMD50', ersetzt: vera.json?.id }, von(ipV));
+    const fremdVoll = await ppKasse('FREMD50', ipX, 'vera@example.test', qV.total);
+    const fremdId = await ppKasse('FREMD50', ipX, 'mallory@example.test', qV.total, { ersetzt: vera.json?.id });
+    const veraCap = await einziehen(vera.json?.id, ipV);
+    check(vera.status === 200 && nurMail.status === 400 && nurMailEigen.status === 400 && fremdVoll.status === 200 && fremdId.status === 200 && veraCap.status === 200 && veraCap.json?.ok === true,
+      'fremder Anschluss mit Veras E-Mail-Adresse und Code (nur so, als vollständige Kasse, mit der ID ihrer Zahlung) und eine ungültige Anfrage lösen nichts — ihr Einzug → 200',
+      [vera.status, nurMail.json, nurMailEigen.json, fremdVoll.status, fremdId.status, veraCap]);
+    // Anschluss gewechselt (WLAN → Mobilfunk): die Kasse schickt die ID der ersetzten Zahlung mit (cart.js) → gelöst; die Zahlung des fremden
+    // Anschlusses mit Veras Adresse bleibt
+    const vera2 = await ppKasse('FREMD50', ipV, 'vera@example.test', qV.total);
+    const vera3 = await ppKasse('FREMD50', '192.0.2.202', 'vera@example.test', qV.total, { ersetzt: vera2.json?.id });
+    const v2Cap = await einziehen(vera2.json?.id, ipV), v3Cap = await einziehen(vera3.json?.id, '192.0.2.202'), fvCap = await einziehen(fremdVoll.json?.id, ipX);
+    check(vera2.status === 200 && vera3.status === 200 && v2Cap.status === 404 && v3Cap.status === 200 && fvCap.status === 200,
+      'anderer Anschluss mit der ersetzten ID (gleiche E-Mail) → ältere gelöst (Einzug 404), die neue 200; fremde Zahlungen bleiben', [v2Cap.status, v3Cap.status, fvCap.status]);
+
+    // Bremse: erneute Klicks derselben Kassen zählen nur, solange ihre ältere Zahlung noch im Fenster (2 Stunden) liegt
+    const ipU = '203.0.113.80', qU = (await quote('UHR50', ipU)).json;
+    const u = async (n) => (await ppKasse('UHR50', ipU, `u${n}@example.test`, qU.total)).status;
+    const vorher = [await u(1), await u(2), await u(3), await u(4), await u(1), await u(2), await u(3)];
+    check(vorher.join() === '200,200,200,429,200,200,200', 'UHR50: 3 neue Kassen, die vierte → 429; erneute Klicks der drei (ältere Zahlung im Fenster) → 200, zählen nicht', vorher);
+    await uhr(2 * 3600e3 + 60e3);
+    const nachher = [await u(1), await u(2), await u(3), await u(4)];
+    check(nachher.join() === '200,200,200,429', '2 Stunden später (Bremse und Reservierungen abgelaufen): erneute Klicks zählen wieder als neue Kassen — die vierte → 429', nachher);
+    // Platz ohne neue Zählung höchstens 2 Stunden ab dem ersten Klick: der erneute Klick übernimmt den Zeitpunkt der ersetzten Zahlung
+    const ipE = '203.0.113.81', qU1 = (await quote('UHR1', ipE)).json;
+    const e1 = await ppKasse('UHR1', ipE, 'erna@example.test', qU1.total);
+    await uhr(2 * 3600e3 + 60e3 + 110 * 60e3);
+    const e2 = await ppKasse('UHR1', ipE, 'erna@example.test', qU1.total);
+    const bVorher = (await quote('UHR1', '203.0.113.82', { email: 'berta@example.test' })).json;
+    await uhr(2 * 3600e3 + 60e3 + 121 * 60e3);
+    const bNachher = (await quote('UHR1', '203.0.113.82', { email: 'berta@example.test' })).json;
+    check(e1.status === 200 && e2.status === 200 && /bereits vergeben/.test(bVorher.couponError || '') && bNachher.couponValid === true,
+      'UHR1 (max. 1): erneuter Klick nach 110 Minuten → 200, der Platz bleibt nur bis 2 Stunden nach dem ersten Klick belegt (nach 121 Minuten frei)', [e1.status, e2.status, bVorher, bNachher]);
+  }
 } catch (err) {
   fail++;
   console.log('❌ Abbruch:', err?.stack || err);

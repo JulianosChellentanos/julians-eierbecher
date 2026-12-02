@@ -363,6 +363,9 @@ function renderCart() {
 // Checkout
 // ---------------------------------------------------------------------------
 let paypalReady = false;
+// Zuletzt in dieser Kasse angelegte PayPal-Zahlung (/api/paypal/create): Der nächste Klick auf „Jetzt kaufen“ (Fenster geschlossen) schickt
+// sie als ersetzt mit — der Server löst sie dann (ihr Platz bzw. Guthaben ist sofort frei); E-Mail-Adresse und Code allein reichen dafür nicht
+let letztePaypalId = null;
 // { code, off, guthaben, sig, partner?: { alias, rabatt }, auto? } — vom Server bestätigt, sig = Warenkorb, für den er gerechnet wurde;
 // partner: Code einer freigeschalteten Person mit Rabatt für Bestellende (Empfehlungsprogramm, wie ein %-Gutschein)
 let coupon = null;
@@ -713,13 +716,14 @@ function setupPayPal() {
         const r = await kassenAnfrage('/api/paypal/create', {
           // mit Konto: der Server erkennt einen eigenen Empfehlungscode wie beim Checkout
           method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-          body: JSON.stringify(kassenDaten('paypal')),
+          body: JSON.stringify({ ...kassenDaten('paypal'), ersetzt: letztePaypalId }),
         });
         if (!r.ok) {
           if (r.code === 'preis' || r.code === 'lieferzeit') await preisNeu();
           kassenMeldung(r.netz ? `${KEINE_VERBINDUNG} und versuch es noch einmal – es wurde nichts bezahlt.` : r.kaputt ? 'PayPal ist gerade nicht erreichbar – bitte versuch es gleich noch einmal oder bezahl per Überweisung.' : (r.error || 'PayPal ist gerade nicht erreichbar.'), r.feld);
           throw new Error(r.error || 'PayPal');
         }
+        letztePaypalId = r.id;
         return r.id;
       },
       onApprove: async (data) => {

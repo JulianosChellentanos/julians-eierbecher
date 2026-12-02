@@ -2428,7 +2428,10 @@ function fillMail(m = {}) {
   // Der Server liefert das SMTP-Passwort nie aus (pass leer, passSet) — leer lassen = gespeichertes behalten
   $('#m-pass').placeholder = m.passSet ? GESPEICHERT_PLATZHALTER : '';
   $('#m-pass').title = m.passSet ? GESPEICHERT_TITEL : '';
-  $('#m-from').value = m.from || ''; $('#m-fromname').value = m.fromName ?? 'formsam';   // leer bleibt leer (Platzhalter „formsam“, so versendet auch der Mailer) $('#m-replyto').value = m.replyTo || '';
+  // Absender-Name: leer bleibt leer (Platzhalter „formsam“, so versendet auch der Mailer). saveSettings schickt alle Felder bei jedem
+  // Speichern zurück — was hier fehlt, ginge leer an den Server (Mitarbeiter: 403, Inhaber: Reply-To still gelöscht); test-admins prüft
+  // fillMail → mailForm mit allen geschützten Feldern
+  $('#m-from').value = m.from || ''; $('#m-fromname').value = m.fromName ?? 'formsam'; $('#m-replyto').value = m.replyTo || '';
   $('#m-adminto').value = m.adminTo || ''; $('#m-admincopy').checked = m.adminCopy !== false; $('#m-autostatus').checked = m.autoStatusMails !== false;
   $('#m-publicurl').value = m.publicUrl || '';
 }

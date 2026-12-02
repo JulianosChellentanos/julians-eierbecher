@@ -16,6 +16,7 @@ import net from 'node:net';
 import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import vm from 'node:vm';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
@@ -234,6 +235,22 @@ const A = (key, method, p, body, ip) => req(method, p, body, mit(key, ip));
 const leseJson = (f) => JSON.parse(readFileSync(path.join(DATA, f), 'utf8'));
 const admins = () => leseJson('admins.json').admins;
 const warte = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(100); } return false; };
+/**
+ * Oberfläche ohne Browser: die echten Funktionen fillMail/mailForm und fillCompany/companyForm aus public/js/admin/admin.js in einer VM
+ * mit Attrappen-Feldern (value wie ein <input>: null → '', sonst Text) — Einstellungen laden und unverändert zurückschicken, wie
+ * saveSettings es bei jedem Speichern tut. → { mail, company } für den Patch
+ */
+function formularRunde(settings) {
+  const aj = readFileSync(path.join(ROOT, 'public/js/admin/admin.js'), 'utf8');
+  const stueck = (von, bis) => { const a = aj.indexOf(von), b = aj.indexOf(bis, a); if (a < 0 || b < 0) throw new Error(`admin.js: ${von} nicht gefunden`); return aj.slice(a, b); };
+  const felder = new Map();
+  const feld = () => { let v = ''; return { get value() { return v; }, set value(x) { v = x === null ? '' : String(x); }, checked: false, placeholder: '', title: '' }; };
+  const ctx = { $: (sel) => { if (!felder.has(sel)) felder.set(sel, feld()); return felder.get(sel); }, DATA: { settings }, renderPflicht: () => {} };
+  vm.runInNewContext(`${stueck('function mailForm() {', 'async function mailTest(')}\n${stueck('function fillCompany() {', '/** Rechtstexte-Felder')}
+${stueck('const ALTER_HOSTER_STANDARD =', '\n')}\n${stueck('function companyForm() {', 'const PLATZHALTER =')}
+fillCompany(); fillMail(DATA.settings.mail); this.ergebnis = { mail: mailForm(), company: companyForm() };`, ctx);
+  return ctx.ergebnis;
+}
 /** Protokollzeilen kommen über stdout/stderr und können nach der HTTP-Antwort eintreffen → kurz warten */
 const imLog = (...res) => warte(() => res.every((re) => re.test(logText)), 3000);
 async function anmelden(email, passwort, ip = neueIp()) { return req('POST', '/api/admin/anmelden', { email, passwort }, { 'x-forwarded-for': ip }); }
@@ -442,6 +459,28 @@ async function main() {
   const stFirma = (await A(sAnna, 'GET', '/api/admin/data')).json.settings.company;
   r = await speicher(sAnna, { company: { ...stFirma, iban: ` ${String(stFirma.iban).toLowerCase()} `, bic: String(stFirma.bic).toLowerCase(), email: String(stFirma.email).toUpperCase(), bank: ` ${stFirma.bank}  ` } });
   check(r.status === 200, 'Admin: Bankverbindung und Shop-Adresse unverändert, nur anders geschrieben (Groß/Klein, Leerzeichen) → 200', r.json);
+  // Die Oberfläche selbst: Einstellungen laden und unverändert speichern (saveSettings schickt mail und company immer ganz mit) — mit
+  // Reply-To und leerem Absender-Namen. Ein Feld, das fillMail/fillCompany nicht füllt, ginge leer zurück (Gegenprüfung: Reply-To)
+  const vorReply = smtp.got.length;
+  r = await speicher(sInh, { mail: { ...(await A(sInh, 'GET', '/api/admin/data')).json.settings.mail, pass: '', replyTo: 'Antwort@Shop.example', fromName: '' } });
+  check(r.status === 200 && leseJson('settings.json').mail.replyTo === 'Antwort@Shop.example' && await warte(() => smtp.got.slice(vorReply).some((m) => /Reply-To/.test(m.subject))),
+    'Inhaber: Reply-To setzen, Absender-Name leer → 200 (mit Hinweis-Mail)', r.json);
+  const vorRunde = leseJson('settings.json'), vorRundeMails = smtp.got.length;
+  const stRunde = (await A(sAnna, 'GET', '/api/admin/data')).json.settings;
+  const runde = formularRunde(stRunde);
+  const GESCHUETZT = { mail: ['adminTo', 'replyTo', 'from', 'fromName', 'host', 'user', 'publicUrl'], company: ['iban', 'bic', 'bank', 'owner', 'email'] };
+  const abweichend = Object.entries(GESCHUETZT).flatMap(([b, ks]) => ks.filter((k) => runde[b][k] !== String(stRunde[b][k] ?? '')).map((k) => [b, k, stRunde[b][k], runde[b][k]]));
+  check(!abweichend.length && /<input id="m-fromname" placeholder="formsam"/.test(readFileSync(path.join(ROOT, 'public/admin.html'), 'utf8')),
+    'admin.js fillMail/fillCompany → mailForm/companyForm: jedes geschützte Feld kommt unverändert zurück (Reply-To, Absender-Name leer mit Platzhalter „formsam“, IBAN …)', abweichend);
+  const ppUi = { enabled: !!stRunde.paypal.enabled, sandbox: !!stRunde.paypal.sandbox, clientId: stRunde.paypal.clientId || '', secret: '' };
+  r = await speicher(sAnna, { mail: runde.mail, company: runde.company, paypal: ppUi, shop: { lieferzeit: '6–9 Werktage' } });
+  check(r.status === 200, 'Mitarbeiterin: Oberfläche geladen und unverändert gespeichert (mit Reply-To) → 200, kein 403', r.json);
+  r = await speicher(sInh, { mail: formularRunde((await A(sInh, 'GET', '/api/admin/data')).json.settings).mail, company: runde.company, paypal: ppUi });
+  await sleep(1200);
+  const nachRunde = leseJson('settings.json');
+  check(r.status === 200 && nachRunde.mail.replyTo === vorRunde.mail.replyTo && nachRunde.mail.fromName === '' && nachRunde.mail.adminTo === vorRunde.mail.adminTo
+    && nachRunde.mail.from === vorRunde.mail.from && nachRunde.company.iban === vorRunde.company.iban && !smtp.got.slice(vorRundeMails).some((m) => /geändert/.test(m.subject)),
+  'Inhaber: Oberfläche unverändert gespeichert → Reply-To und Absender bleiben, keine Hinweis-Mail', { m: nachRunde.mail, mails: smtp.got.slice(vorRundeMails).map((m) => m.subject) });
   check((await speicher(sAnna, { adminKey: 'admin-passwort-neu' })).status === 400, 'adminKey über die Einstellungen mit einer Sitzung → 400 (Mein Zugang)');
   r = await speicher(sInh, { mail: { ...st.mail, pass: '', fromName: 'formsam Shop' }, paypal: { ...ui().paypal, clientId: 'PPCLIENT2' } });
   check(r.status === 200 && leseJson('settings.json').paypal.clientId === 'PPCLIENT2', 'Inhaber: PayPal-Client-ID ändern → 200');
