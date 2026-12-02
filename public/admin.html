@@ -399,6 +399,71 @@
   dialog .best-err { color: var(--red); font-weight: 600; font-size: .86rem; margin-top: 10px; min-height: 1.2em; }
   #dlg-bestaetigen { width: min(460px, calc(100vw - 32px)); }
 
+  /* ---------- 📈 Financial Deep Dive (js/admin/finanzen.js) ---------- */
+  .fin-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .fin-kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
+  .fin-kpi .k-l { font-size: .64rem; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .07em; font-weight: 700; }
+  .fin-kpi .k-d { font-size: .7rem; color: var(--ink-soft); }
+  .fin-kpi .k-u { font-family: var(--serif); font-size: 1.4rem; font-weight: 600; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .fin-kpi .k-u small { font-family: var(--sans); font-size: .66rem; font-weight: 600; color: var(--ink-soft); margin-left: 4px; }
+  .fin-kpi .k-g { display: flex; gap: 2px 12px; flex-wrap: wrap; font-size: .8rem; margin-top: 4px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .fin-kpi .k-g b { color: var(--ink); font-weight: 700; }
+  .fin-kpi .k-v { font-size: .72rem; color: var(--ink-soft); margin-top: 4px; }
+  #pane-finanzen .neg, #pane-finanzen .neg b { color: var(--red); }
+  .fin-filter { display: flex; gap: 8px 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .fin-filter .fin-eigen { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: .82rem; color: var(--ink-soft); }
+  .fin-filter input[type=date] { padding: 6px 10px; font-size: .84rem; }
+  .fin-filter .fin-zr { font-size: .82rem; color: var(--ink-soft); }
+  #pane-finanzen .fin-laedt { opacity: .55; transition: opacity .15s; }
+  .fin-kopf { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .fin-kopf h2 { margin: 0; }
+  .fin-kopf .chips { margin-left: auto; }
+  table.fin { font-variant-numeric: tabular-nums; width: auto; min-width: 100%; }
+  table.fin th, table.fin td { padding: 7px 10px; font-size: .82rem; white-space: nowrap; }
+  table.fin td.num, table.fin th.num { text-align: right; }
+  table.fin small { display: block; color: var(--ink-soft); font-size: .7rem; font-weight: 500; line-height: 1.35; }
+  table.fin tfoot td { font-weight: 700; border-top: 1.5px solid var(--line); border-bottom: none; background: #f6f0e6; }
+  .fin-pnl th:first-child, .fin-pnl td:first-child { position: sticky; left: 0; z-index: 1; background: var(--card); min-width: 168px; white-space: normal; }
+  .fin-pnl th.summe, .fin-pnl td.summe { background: #f6f0e6; font-weight: 700; }
+  .fin-pnl tr.sub td { color: var(--ink-soft); }
+  .fin-pnl tr.sub td:first-child { padding-left: 24px; }
+  .fin-pnl tr.zw td { font-weight: 700; border-top: 1.5px solid var(--line); }
+  .fin-pnl tr.gewinn td, .fin-pnl tr.gewinn td:first-child { font-weight: 700; background: #efe7d8; }
+  .fin-pnl tr.marge td { color: var(--ink-soft); }
+  .fin-pnl th small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+  table.fin.fin-zeilen th, table.fin.fin-zeilen td { padding: 7px 7px; }
+  table.fin.fin-zeilen th { white-space: normal; vertical-align: bottom; text-transform: none; letter-spacing: 0; font-size: .74rem; }
+  .fin-zeilen .fin-nr { display: block; margin-top: 3px; font-size: .8rem; }
+  table.fin.fin-zeilen td small { white-space: nowrap; }
+  .fin-sort { background: none; color: inherit; border: none; border-radius: 0; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; display: inline-flex; gap: 4px; align-items: flex-end; white-space: normal; text-align: inherit; }
+  .fin-sort:hover { background: none; text-decoration: underline; }
+  .fin-sort .pf { opacity: .35; } .fin-sort.on .pf { opacity: 1; color: var(--accent-dark); }
+  .fin-zeilen td.produkt { white-space: normal; min-width: 130px; max-width: 170px; }
+  .fin-zeilen button.link { font-size: inherit; }
+  .fin-legende { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: .8rem; color: var(--ink-soft); margin: 2px 0 6px; }
+  .fin-legende span { display: inline-flex; align-items: center; gap: 6px; }
+  .fin-legende i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .fin-chart { position: relative; margin-bottom: 12px; }
+  .fin-chart svg { display: block; width: 100%; height: auto; }
+  .fin-chart text { font-family: var(--sans); font-size: 11px; fill: var(--ink-soft); }
+  .fin-chart .grid { stroke: #e8dfcf; stroke-width: 1; }
+  .fin-chart .null { stroke: #b9ab94; stroke-width: 1; }
+  .fin-chart .hit { fill: transparent; cursor: pointer; outline: none; }
+  .fin-chart .hit:hover, .fin-chart .hit:focus { fill: rgba(33, 29, 24, .05); }
+  .fin-tip { position: absolute; z-index: 5; pointer-events: none; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 8px 11px; font-size: .78rem; line-height: 1.45; box-shadow: var(--shadow); min-width: 150px; }
+  .fin-tip b { font-variant-numeric: tabular-nums; }
+  .fin-tip .t-k { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .fin-tip .t-h { color: #d9cfbf; font-size: .72rem; margin-bottom: 2px; }
+  .fin-kosten { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 14px; margin-top: 10px; }
+  .fin-kosten input { width: 100%; }
+  .fin-kosten > label > span { display: block; min-height: 2.6em; line-height: 1.3; }
+  .fin-kosten label small { color: var(--ink-soft); }
+  .badge.fin-schaetz { background: #fff3d6; border-color: #eed9a3; color: #6b5330; font-size: .62rem; padding: 1px 7px; text-transform: none; letter-spacing: 0; }
+  .fin-notiz { margin-top: 10px; font-size: .8rem; color: var(--ink-soft); }
+  .fin-notiz li { margin: 3px 0 0 18px; }
+  table.fin.fin-mini th, table.fin.fin-mini td { padding: 7px 8px; }
+  table.fin.fin-mini th { white-space: normal; }
+
   /* ---------- Responsive ---------- */
   @media (max-width: 1240px) {
     .shell { grid-template-columns: 204px minmax(0, 1fr); }
@@ -421,6 +486,7 @@
     .save-bar { padding: 10px 14px; }
     .drawer { width: 100vw; }
     .search kbd { display: none; }
+    .fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 700px) {
     .top-actions .lbl { display: none; }
@@ -449,7 +515,20 @@
     button.link, .todo-item a { padding: 6px 0; min-height: 32px; display: inline-flex; align-items: center; }
     /* Links im Drawer und in der Druckliste (Rechnung, Mail, STL) ebenso antippbar */
     .drawer-body a, .pq-item .a a { display: inline-block; padding: 7px 0; }
+    /* Financial Deep Dive am Handy: Kennzahlen untereinander (je zwei nebeneinander), Bedienelemente ≥ 44 px, Tabellen scrollen in ihrer Karte */
+    .fin-kpis { gap: 8px; }
+    .fin-kpi { padding: 10px 12px; }
+    .fin-kpi .k-u { font-size: 1.15rem; }
+    .fin-kpi .k-g { font-size: .74rem; }
+    #pane-finanzen .chip, #pane-finanzen button:not(.fin-sort):not(.link), #pane-finanzen input, #pane-finanzen select { min-height: 44px; }
+    #pane-finanzen button.link { min-height: 44px; }
+    #pane-finanzen .fin-sort { min-height: 44px; }
+    .fin-kopf .chips { margin-left: 0; }
+    .fin-filter input[type=date] { flex: 1 1 140px; }
+    .fin-pnl th:first-child, .fin-pnl td:first-child { min-width: 132px; max-width: 150px; }
+    .fin-kosten { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
   }
+  @media (max-width: 380px) { .fin-kpis { grid-template-columns: 1fr; } }
   /* --- Anmeldung, Einrichtung, Benutzer, Mein Zugang (Admin-Benutzer und Passkeys) --- */
   .login .login-felder { display: grid; gap: 10px; margin-top: 18px; }
   .login .login-felder input { margin: 0; }
@@ -601,6 +680,24 @@
           </div>
           <div class="tbl-wrap"><table id="orders-table" class="cards tight"></table></div>
         </div>
+      </section>
+
+      <!-- 📈 Financial Deep Dive (nur Inhaber): P&L je Position und je Zeitraum, Kostensätze — js/admin/finanzen.js, GET /api/admin/finanzen,
+           Rechnung in lib/finanzen.js (Tabelle, P&L, Kennzahlen und CSV aus derselben Auswertung) -->
+      <section id="pane-finanzen" class="pane" hidden>
+        <div class="pane-head"><div><h1>Financial Deep Dive</h1><p>Umsatz, Rabatte, Kosten und Gewinn je Position und je Zeitraum – <b>Gewinn vor Steuern</b>. Produktionskosten sind Schätzungen aus deinen Kostensätzen.</p></div><button class="ghost" onclick="finLaden()">↻ Neu laden</button></div>
+        <div id="fin-hinweis"></div>
+        <div class="fin-kpis" id="fin-kpis"></div>
+        <div class="fin-filter" id="fin-filter" role="group" aria-label="Zeitraum"></div>
+        <div id="fin-inhalt">
+          <div class="card" id="fin-pnl-karte"><p class="empty">Lade …</p></div>
+          <div class="card" id="fin-zeilen-karte"></div>
+          <div class="grid2">
+            <div class="card" id="fin-offen-karte"></div>
+            <div class="card" id="fin-aus-karte"></div>
+          </div>
+        </div>
+        <div class="card" id="fin-kosten-karte"></div>
       </section>
 
       <!-- 🖨️ Druck -->
@@ -1115,7 +1212,12 @@
   </div>
 </dialog>
 
+<!-- Druck-Schätzung (Minuten/Gramm je Position): dieselbe Rechnung wie lib/finanzen.js — als Modul vor DOMContentLoaded ausgeführt, admin.js
+     ruft sie erst beim Anzeigen (estimate → window.druckSchaetzung) -->
+<script type="module">import { druckSchaetzung } from '/js/druck-schaetzung.js'; window.druckSchaetzung = druckSchaetzung;</script>
 <script src="/js/admin/admin.js"></script>
+<!-- Financial Deep Dive: Bereich „📈“ und Schalter „nicht in der Auswertung“ im Bestell-Drawer (nach admin.js, nutzt api/toast/DATA/openOrder) -->
+<script src="/js/admin/finanzen.js"></script>
 <!-- Empfehlungsprogramm: Bereich „Empfehlungen“ und Provisionen im Bestell-Drawer (nach admin.js, nutzt dessen api/toast/DATA) -->
 <script src="/js/admin/empfehlung.js"></script>
 <!-- Desktop-Startseite: Bereich „Startseite“ (Gerüst + Social/Kontakt), danach die Teile der Teams (registrieren sich über startseiteTeil) -->

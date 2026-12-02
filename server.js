@@ -28,6 +28,8 @@ import * as empf from './lib/empfehlung.js';
 import * as startseiteLib from './lib/startseite.js';
 // Desktop-Startseite, Team designs: eigene Seiten /uhren („Coming soon“) und /faq im Startseiten-Look (Abschnitt „Seiten Uhren und FAQ“)
 import * as seitenLib from './lib/seiten.js';
+// Finanzen (Admin → 📈 Financial Deep Dive): P&L je Position und Zeitraum, Kostensätze settings.finanzen, CSV — siehe Abschnitt „Finanzen“ unten
+import * as finanzLib from './lib/finanzen.js';
 import { adminEmpfehlungAuszahlung, empfehlungGuthaben, empfehlungFreigeschaltet, empfehlungFreischaltungBeendet } from './lib/mail-templates.js';
 import { AsyncLocalStorage } from 'node:async_hooks';   // je Anfrage: angemeldeter Admin-Benutzer (Historie „wer“)
 import { registrierungPruefen, anmeldungPruefen, registrierungsOptionen, anmeldeOptionen, WebAuthnFehler } from './lib/webauthn.js';
@@ -559,6 +561,8 @@ function loadSettings() {
   settings.legal = sanitizeLegal(settings.legal, settings.rechtsangaben);
   // Empfehlungsprogramm: fehlt in älteren settings.json → aus, Standardsätze (lib/empfehlung.js EMPFEHLUNG_STANDARD)
   settings.empfehlung = empf.einstellungenLaden(settings.empfehlung);
+  // Finanzen: Kostensätze — fehlen in älteren settings.json → Standard-Schätzwerte (lib/finanzen.js FINANZ_STANDARD, gespeichertAt null)
+  settings.finanzen = finanzLib.einstellungenLaden(settings.finanzen);
   // Desktop-Startseite: fehlt in älteren settings.json → alles leer (Abschnitte ausgeblendet), Sets = Startbestand (lib/startseite.js)
   settings.startseite = startseiteLib.startseiteLaden(settings.startseite, (m) => console.warn(`⚠️  ${m}`));
   for (const h of settingsHinweise()) console.warn(`⚠️  ${h}`);
@@ -3485,7 +3489,9 @@ const isInhaber = (req) => adminVon(req)?.rolle === 'inhaber';
 // persönlicher Links/Codes (mit Rabatt) sind Geld und Bankdaten → nur der Inhaber; eigene Sätze, Sperren und Änderungen an einer
 // Freischaltung prüft die Route /api/admin/empfehlung/teilnehmer selbst (den Anzeigenamen ändern darf auch ein Admin, wie die Galerie-Moderation)
 const NUR_INHABER = [/^\/api\/admin\/benutzer(\/|$)/, /^\/api\/admin\/export$/, /^\/api\/admin\/orders\.csv$/,
-  /^\/api\/admin\/empfehlung\/(einstellungen|anlegen|auszahlung|auszahlungen\.csv|freischalten|freischaltung-ende|partner-mail)$/];
+  /^\/api\/admin\/empfehlung\/(einstellungen|anlegen|auszahlung|auszahlungen\.csv|freischalten|freischaltung-ende|partner-mail)$/,
+  // Finanzen (Umsatz, Gewinn, Kostensätze, CSV, Schalter „nicht in der Auswertung“) — Geschäftszahlen nur für den Inhaber
+  /^\/api\/admin\/finanzen(\.csv|\/.*)?$/];
 const NUR_INHABER_FEHLER = { ok: false, code: 'rolle', error: 'Das darf nur der Inhaber.' };
 /**
  * Einstellungen speichern mit Rolle „admin“: ändert der (geprüfte) Patch Zugangsdaten? → Bereich als Text, sonst ''.
@@ -5990,6 +5996,24 @@ function sendNichtGefunden(req, res, p, url) {
   res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   res.end(req.method === 'HEAD' ? undefined : html);
 }
+
+// ---------------------------------------------------------------------------
+// Finanzen (Admin → 📈 Financial Deep Dive): alle Bestellungen + Kostensätze (settings.finanzen) + Druck-Schätzwerte → lib/finanzen.js.
+// Steuerstatus je Rechnung (order.steuer, ältere Rechnungen aus rechnung.html — steuerDerRechnung; ohne Rechnung die aktuelle Einstellung),
+// Guthaben-Anteil (guthabenDerBestellung: Zahlungsmittel, kein Rabatt), Provision wirksam nach provisionStatus (Haltefrist des Programms).
+// ---------------------------------------------------------------------------
+async function finanzAuswertung({ von = '', bis = '' } = {}) {
+  return finanzLib.finanzAuswertung(await listOrders(), {
+    einstellungen: settings.finanzen, printing: settings.printing, normalHeight: NORMAL_HEIGHT, jetzt: new Date(), von, bis,
+    kleinunternehmer: !!settings.company?.kleinunternehmer,
+    steuerVon: (o) => (o.invoiceNo ? steuerDerRechnung(o) : steuerJetzt()),
+    guthabenVon: (o) => guthabenDerBestellung(o)?.off || 0,
+    provisionVon: (o, pr) => empf.provisionStatus(o, pr, { halteTage: settings.empfehlung?.halteTage }).betrag,
+    bezeichnung: (l) => [finanzLib.kurzBezeichnung(l), oneLine(ohneFinish(String(l.colorName || '')), 40)].filter(Boolean).join(' · '),
+  });
+}
+/** Suchtext für Bestellnummer/Design-Code: groß, ohne Leerzeichen und Bindestriche („k7p-3qx“ = „K7P3QX“) — wie die Suche im Admin-Tab */
+const finanzSuche = (v) => String(v ?? '').slice(0, 60).toUpperCase().replace(/[\s-]+/g, '');
 
 // ---------------------------------------------------------------------------
 // Bestellungen
@@ -8500,6 +8524,68 @@ async function anfrageBearbeiten(req, res) {
       }
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="formsam-bestellungen.csv"' });
       return res.end('﻿' + rows.join('\n'));
+    }
+    // --- Finanzen (Admin → 📈 Financial Deep Dive; nur Inhaber — NUR_INHABER prüft schon oben, hier noch einmal): Auswertung (JSON),
+    // CSV der Positionen, Kostensätze (settings.finanzen) und je Bestellung der Schalter „nicht in der Auswertung“ (order.finanzenAus).
+    // Gerechnet wird nur in lib/finanzen.js — Tabelle, P&L, KPI und CSV kommen aus derselben Auswertung (finanzAuswertung, Abschnitt „Finanzen“).
+    if (p === '/api/admin/finanzen' || p === '/api/admin/finanzen.csv' || p.startsWith('/api/admin/finanzen/')) {
+      if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
+      if (!isInhaber(req)) return send(res, 403, NUR_INHABER_FEHLER);
+      if (req.method === 'GET' && (p === '/api/admin/finanzen' || p === '/api/admin/finanzen.csv')) {
+        // Zeitraum ?von=JJJJ-MM-TT&bis=JJJJ-MM-TT (einschließlich, deutsche Zeit; ohne = alles bis heute) oder eine Vorgabe
+        // ?zeitraum=heute|woche|monat|ytd|vorjahr|gesamt (vom Server in deutscher Zeit bestimmt — die Uhr des Browsers zählt nicht)
+        const vorgabe = url.searchParams.get('zeitraum');
+        const vz = vorgabe ? finanzLib.zeitraumVorgabe(String(vorgabe), heuteBerlin()) : null;
+        if (vorgabe && !vz) return send(res, 400, { ok: false, error: `Zeitraum: unbekannte Vorgabe (${finanzLib.ZEITRAUM_VORGABEN.join(', ')}).` });
+        const von = vz ? vz.von : String(url.searchParams.get('von') || ''), bis = vz ? vz.bis : String(url.searchParams.get('bis') || '');
+        if ((von && !finanzLib.datumOk(von)) || (bis && !finanzLib.datumOk(bis))) return send(res, 400, { ok: false, error: 'Zeitraum: Datum bitte als JJJJ-MM-TT.' });
+        if (von && bis && von > bis) return send(res, 400, { ok: false, error: 'Zeitraum: „von“ liegt nach „bis“.' });
+        const a = await finanzAuswertung({ von, bis });
+        if (p === '/api/admin/finanzen.csv') {
+          // ?q= wie die Suche im Admin: Bestellnummer oder Design-Code, ohne Rücksicht auf Groß-/Kleinschreibung, Leerzeichen und Bindestriche
+          const q = finanzSuche(url.searchParams.get('q'));
+          const zeilen = q ? a.zeilen.filter((z) => finanzSuche(z.orderId).includes(q) || finanzSuche(z.code).includes(q)) : a.zeilen;
+          res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+            'Content-Disposition': `attachment; filename="formsam-finanzen-${a.zeitraum.von}-bis-${a.zeitraum.bis}.csv"` });
+          return res.end(finanzLib.finanzenCsv(zeilen));
+        }
+        return send(res, 200, { ok: true, ...a, felder: finanzLib.FINANZ_FELDER, druck: settings.printing, normalHeight: NORMAL_HEIGHT, kleinunternehmer: !!settings.company?.kleinunternehmer });
+      }
+      // Kostensätze: streng geprüft (400 mit Meldung, nichts gespeichert). stand = gespeichertAt der Sätze, auf denen das Formular beruht
+      // (null = noch nie gespeichert): inzwischen anderswo gespeichert → 409 mit dem aktuellen Stand. Eigener Stand statt settings.rev —
+      // die übrigen Einstellungen (Speichern-Leiste) schreiben settings.finanzen nie, ein offener Tab dort bekommt so keinen falschen Konflikt
+      if (req.method === 'POST' && p === '/api/admin/finanzen/einstellungen') {
+        const body = await readJson(req, 16 * 1024);
+        if (body.stand !== undefined && body.stand !== (settings.finanzen?.gespeichertAt ?? null)) {
+          return send(res, 409, { ok: false, code: 'stand', error: 'Die Kostensätze wurden inzwischen geändert – bitte neu laden.', einstellungen: settings.finanzen });
+        }
+        let neu;
+        try { neu = finanzLib.einstellungenAus(body.einstellungen, settings.finanzen, { von: adminVon(req)?.name || '' }); } catch (err) { return send(res, err.httpCode || 400, { ok: false, error: err.message }); }
+        settings.finanzen = neu;
+        await saveSettings();
+        console.log(`📈 Finanzen: Kostensätze von ${adminName(req)} gespeichert – ${finanzLib.FINANZ_FELDER.map((f) => `${f.label} ${neu[f.key]} ${f.einheit}`).join(', ')}${neu.fixkostenAb ? `, Fixkosten ab ${neu.fixkostenAb}` : ''}`);
+        return send(res, 200, { ok: true, einstellungen: settings.finanzen });
+      }
+      // „Nicht in der Auswertung“ (z. B. Testbestellung): { orderId, aus: true|false } → { ok, order } wie order-update, mit Eintrag im Verlauf
+      if (req.method === 'POST' && p === '/api/admin/finanzen/auswertung') {
+        const body = await readJson(req, 4 * 1024);
+        const { orderId, aus } = body;
+        if (!orderIdOk(orderId)) return send(res, 400, { ok: false, error: 'Ungültige Bestellnummer' });
+        if (typeof aus !== 'boolean') return send(res, 400, { ok: false, error: '„aus“ muss true oder false sein' });
+        let order;
+        const release = await lockOrder(orderId);
+        try {
+          try { order = await readOrder(orderId); } catch { return send(res, 404, { ok: false, error: 'Bestellung unbekannt' }); }
+          if ((order.finanzenAus === true) !== aus) {
+            if (aus) order.finanzenAus = true; else delete order.finanzenAus;
+            addHistory(order, order.status, aus ? 'Nicht in der Finanzauswertung (z. B. Testbestellung)' : 'Wieder in der Finanzauswertung', 'admin');
+            await writeOrder(order);
+            console.log(`📈 Finanzen: ${orderId} ${aus ? 'aus der Auswertung genommen' : 'wieder in der Auswertung'} von ${adminName(req)}`);
+          }
+        } finally { release(); }
+        return send(res, 200, { ok: true, order });
+      }
+      return send(res, 404, { ok: false, error: 'Unbekannte Finanz-Anfrage' });
     }
     // Kompatibel: alter Kurz-Endpoint (nur Status)
     if (req.method === 'POST' && p === '/api/admin/order-status') {

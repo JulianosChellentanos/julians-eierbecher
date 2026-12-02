@@ -1,5 +1,5 @@
 // formsam Studio — Admin-Oberfläche (klassisches Skript, wird von /admin geladen)
-// Bereiche: Übersicht (+ Pflichtangaben, Widerrufe) · Bestellungen (+ Drawer) · Druck · Kunden · Anfragen · Farben · Bilder · Preise · Aktionen · Firma · PayPal · E-Mail · Mein Zugang · Benutzer (Inhaber) · System
+// Bereiche: Übersicht (+ Pflichtangaben, Widerrufe) · Bestellungen (+ Drawer) · Financial Deep Dive (Inhaber, js/admin/finanzen.js) · Druck · Kunden · Anfragen · Farben · Bilder · Preise · Aktionen · Firma · PayPal · E-Mail · Mein Zugang · Benutzer (Inhaber) · System
 // Anmeldung: Passkey (WebAuthn) oder E-Mail + Passwort → der Server gibt eine Admin-Sitzung aus („s.<Token>“, 12 h, 2 h Leerlauf).
 // Das Token liegt nur für diesen Tab im sessionStorage „ovju-admin-key“ (interne Kennung mit altem Präfix) und geht im Kopf x-admin-key
 // mit. Steht dort noch ein Passwort (Tab von vor dem Update, älterer localStorage-Eintrag), gilt es weiter (Haupt-Inhaber) und wird nach
@@ -357,7 +357,9 @@ const notReady = () => toast('E-Mail-Versand ist noch nicht eingerichtet (Bereic
 // Navigation
 // ---------------------------------------------------------------------------
 const NAV = [
-  ['dash', '📊', 'Übersicht'], ['orders', '📦', 'Bestellungen'], ['print', '🖨️', 'Druck'], ['customers', '👥', 'Kunden'], ['anfragen', '💬', 'Anfragen'],
+  ['dash', '📊', 'Übersicht'], ['orders', '📦', 'Bestellungen'],
+  ['finanzen', '📈', 'Financial Deep Dive', 'inhaber'],   // P&L je Position und Zeitraum (js/admin/finanzen.js) — nur Inhaber, der Server prüft selbst
+  ['print', '🖨️', 'Druck'], ['customers', '👥', 'Kunden'], ['anfragen', '💬', 'Anfragen'],
   ['galerie', '🌟', 'Galerie-Entwürfe'],   // Entwürfe-Galerie (Abschnitt „Galerie-Entwürfe“ unten)
   ['colors', '🎨', 'Farben'], ['images', '🖼️', 'Bilder'], ['pricing', '💰', 'Preise & Gutscheine'], ['aktionen', '🔥', 'Aktionen'], ['company', '🏢', 'Firma'],
   ['paypal', '💙', 'PayPal'], ['mail', '✉️', 'E-Mail'], ['zugang', '🔑', 'Mein Zugang'], ['benutzer', '👤', 'Benutzer', 'inhaber'], ['system', '⚙️', 'System'],
@@ -381,6 +383,7 @@ function show(pane) {
   if (pane === 'customers') renderCustomers();
   if (pane === 'anfragen') loadAnfragen();   // Anfragen frisch vom Server (kommen jederzeit über den Shop herein)
   if (pane === 'galerie') loadGalerieAdmin();   // Galerie-Entwürfe frisch vom Server (Einreichungen kommen jederzeit)
+  if (pane === 'finanzen' && typeof finLaden === 'function') finLaden();   // Auswertung frisch vom Server (js/admin/finanzen.js)
   if (pane === 'colors') renderColors();
   if (pane === 'aktionen') aktionen.forEach((_, i) => akRefresh(i));   // Status-Chips/Countdown sofort frisch (Ticker läuft sonst nur sekündlich)
   if (pane === 'mail') loadMailLog();
@@ -478,16 +481,9 @@ function orderAktionen(o) {
 const orderAktionScope = (a) => (a.produkte !== undefined || a.muster !== undefined ? ` ${aktionScopeLabel(a)}` : '');
 /** Widerrufe einer Bestellung [{ ref, at }] — order.widerrufe bekommt nur Erklärungen, deren E-Mail zur Bestellung passte (Server) */
 const orderWiderrufe = (o) => (Array.isArray(o?.widerrufe) ? o.widerrufe.filter((w) => w && typeof w === 'object' && w.ref) : []);
-function estimate(l) {
-  const pr = DATA.settings.printing || { minutesEgg: 75, minutesVase: 210, gramsEgg: 22, gramsVase: 110 };
-  const h0 = DATA.normalHeight?.[l.product] || (l.product === 'vase' ? 150 : 58);
-  const h = +l.config?.height || h0, w = +l.config?.width || 1;
-  const k = Math.pow(h / h0, 1.5) * w * w;
-  const isV = l.product === 'vase';
-  let min = (isV ? pr.minutesVase : pr.minutesEgg) * k, g = (isV ? pr.gramsVase : pr.gramsEgg) * k;
-  if (l.saucer && !isV) { min += pr.minutesEgg * 0.35; g += pr.gramsEgg * 0.4; }
-  return { minutes: min * (l.qty || 1), grams: g * (l.qty || 1) };
-}
+/** Druckzeit/Filament einer Position { minutes, grams } — eine Rechnung mit den Finanzen: public/js/druck-schaetzung.js (admin.html lädt sie als
+ *  Modul nach window.druckSchaetzung, vor DOMContentLoaded), Grundlage settings.printing (System → Druck-Schätzwerte) */
+const estimate = (l) => window.druckSchaetzung(l, DATA.settings.printing, DATA.normalHeight);
 function queueItems() {
   const items = [];
   for (const o of DATA.orders) {
@@ -537,6 +533,7 @@ function applyOrder(order) {
   if (PANE === 'print') renderPrint();
   if (PANE === 'customers') renderCustomers();
   if (PANE === 'colors') renderColors();
+  if (PANE === 'finanzen' && typeof finLaden === 'function') finLaden(true);   // Zahlung, Storno, Erstattung ändern die Auswertung
   if (CUR === order.orderId) renderDrawer();
 }
 /** Neueste zuerst (Bestellzeit), wie der Server die Liste liefert — unabhängig von Nummer bzw. Ordnernamen */
@@ -640,6 +637,7 @@ async function aktualisieren() {
   renderOrders();
   if (PANE === 'print') renderPrint();
   if (PANE === 'customers') renderCustomers();
+  if (PANE === 'finanzen' && typeof finLaden === 'function') finLaden(true);
   if (CUR) renderDrawer();
 }
 
@@ -925,6 +923,7 @@ function renderDrawer() {
     </div>
     ${reklaCard(o)}
     ${typeof empfDrawerHTML === 'function' ? empfDrawerHTML(o) : ''}
+    ${typeof finDrawerHTML === 'function' ? finDrawerHTML(o) : ''}
     <div class="sect"><h3>Interne Notiz</h3>
       <textarea id="d-note" rows="2" placeholder="Nur für dich sichtbar …">${esc(o.adminNote || '')}</textarea>
       <div class="row" style="margin-top:8px"><button class="ghost mini" onclick="saveNote('${esc(o.orderId)}')">💾 Notiz speichern</button></div>

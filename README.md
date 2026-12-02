@@ -1195,6 +1195,44 @@ PDF/A. Schriften: `lib/pdf-fonts/` (feste Schnitte aus den Originalen von google
 Tests: `node tools/test-pdf.mjs` (PDF-Kern), `node tools/test-html-pdf.mjs` (Satz), `node tools/test-legal-pdf.mjs` (Druckfassung),
 `node tools/test-pdf-einbau.mjs` (Shop: Mails, Route, Rückfälle).
 
+## Financial Deep Dive (Admin → 📈, nur Inhaber)
+
+P&L auf Produktebene: Admin → **📈 Financial Deep Dive** (direkt nach „Bestellungen“; nur Rolle **Inhaber** — Bereich, Routen und der
+Schalter im Drawer, der Server prüft selbst). Gerechnet wird nur in `lib/finanzen.js` (rein, ohne Ein-/Ausgabe); Tabelle, P&L, Kennzahlen
+und CSV kommen aus derselben Auswertung, in ganzen Cent — **Σ Positionen = P&L = Σ Tage/Wochen/Monate/Jahre auf den Cent** (Beträge einer
+ganzen Bestellung verteilt `verteile()` nach dem größten Rest, Gleichstand: frühere Position).
+
+- **Kennzahlen** Heute, Diese Woche (ab Montag), Dieser Monat, YTD (mit Vorjahr bis zum gleichen Tag): Umsatz nach Erstattungen, Gewinn, Marge.
+- **Filter** Heute · Diese Woche · Dieser Monat · YTD · Vorjahr · Gesamt · Eigener Zeitraum — gilt für P&L, Positionen, „Offen“, CSV.
+- **Konsolidierte P&L** (Tag · Woche · Monat · Jahr · YTD): Spalte „Zeitraum“ + Zeiträume (neueste zuerst; Tabelle bis 31 Tage/26 Wochen/24 Monate)
+  mit Bestellungen, Stück, Listenumsatz, Rabatten (Aktion, Mengenrabatt, Set-Rabatt, Gutscheine, Empfehlungscodes), Warenumsatz, Versanderlösen,
+  Gesamtumsatz, Erstattungen, Material, Druck, Arbeit & Gravur, Verpackung, Versandkosten, Zahlungsgebühren, Provisionen, **Gewinn
+  (Deckungsbeitrag, vor Steuern)**, Marge (Gewinn ÷ Umsatz nach Erstattungen); mit Fixkosten > 0 auf Monat/Jahr/YTD/Zeitraum „Ergebnis nach
+  Fixkosten“ (angebrochene Monate nach Tagen bis heute, ab „Fixkosten ab“ bzw. dem Monat der ersten bezahlten Bestellung). Säulendiagramm
+  Umsatz/Gewinn (Inline-SVG, Tooltip).
+- **P&L je Position**: Bestelldatum, Bestellung, Design-Code, Produkt/Form, Menge, Listenpreis (Normalpreis × Menge), Rabatte (kompakt mit
+  Aufschlüsselung, „Alle Spalten“ einzeln), Verkaufspreis, Produktionskosten (Material = g × €/kg, Druck = min × €/h, Arbeit, Gravur), sonstige
+  Kosten (anteilig Verpackung, Versandkosten − Versanderlös, Zahlungsgebühr; Provision der Position), Erstattung, Profit, Marge (Profit ÷
+  Verkaufspreis). Sortierbar, Suche nach Design-Code/Bestellnummer, Fußzeile = Summe der gefilterten Positionen, **⬇ CSV** (Semikolon,
+  Dezimalkomma, UTF-8 mit BOM, Formel-Schutz für Text).
+- **Was zählt:** Rechnung + bezahlt (Überweisung erst mit „Zahlung eingegangen“) + nicht storniert, am **Bestelldatum** (`createdAt`, deutsche
+  Zeit, Sommerzeit; Wochen = ISO-Kalenderwochen Mo–So). Offene Rechnungen stehen unter **„Offen (noch nicht bezahlt)“** mit möglichem
+  Umsatz/Gewinn. Erstattungen (erledigte Gutschrift/Erstattung, kein Nachdruck) mindern den Umsatz der Bestellung (zu deren Datum). Ein
+  Guthaben ist Zahlung, kein Rabatt. **„Nicht in der Auswertung“** (z. B. Testbestellung): Schalter im Bestell-Drawer unter „📈
+  Finanzauswertung“ (`order.finanzenAus`, Eintrag im Verlauf), Liste mit „Wieder aufnehmen“ im Bereich. Regelbesteuerte Rechnungen
+  (`order.steuer.kleinunternehmer === false`) netto wie auf der Rechnung; Kleinunternehmer: Brutto = Netto.
+- **Kostensätze** (`settings.finanzen`, im Bereich speichern, streng geprüft, 400 mit Meldung; Standard = Schätzwerte, deutlich markiert, bis
+  zum ersten Speichern): Filament €/kg (25), Druck €/h Strom + Verschleiß (0,30), Arbeit €/Stück (0), Gravur-Aufwand €/Stück mit Gravur (0),
+  Verpackung €/Bestellung (1,50), Versandkosten €/Bestellung (5,49; ein Satz für Deutschland), PayPal % + fix (2,49 % + 0,35 € — **mit dem
+  eigenen PayPal-Konto abgleichen**), Überweisung €/Zahlung (0), Fixkosten €/Monat (0) und „Fixkosten ab“. Gramm und Minuten je Position aus
+  System → Druck-Schätzwerte über **`public/js/druck-schaetzung.js`** — dieselbe Schätzung wie Druckwarteschlange, Drawer und Filamentbedarf
+  (admin.html lädt sie als Modul nach `window.druckSchaetzung`). Kleinunternehmer tragen Kosten brutto ein, sonst netto.
+- **Nicht erfasst:** Nachdrucke aus Reklamationen, Fehldrucke, Rücksendekosten, Steuern; Kosten sind Schätzungen.
+- **Routen** (alle in `NUR_INHABER`): `GET /api/admin/finanzen?zeitraum=heute|woche|monat|ytd|vorjahr|gesamt` bzw. `?von=JJJJ-MM-TT&bis=…`
+  (Zeitraum in deutscher Zeit vom Server) · `GET /api/admin/finanzen.csv` (gleiche Parameter + `q`) · `POST /api/admin/finanzen/einstellungen`
+  `{ stand, einstellungen }` (stand = `gespeichertAt` der geladenen Sätze; inzwischen anderswo gespeichert → 409) · `POST
+  /api/admin/finanzen/auswertung` `{ orderId, aus }`. Prüfung: `node tools/test-finanzen.mjs`.
+
 ## Admin-Benutzer und Passkeys
 
 Den Admin können mehrere Personen nutzen, jede mit eigenem Zugang (`data/admins.json`, atomar geschrieben wie `users.json`; eine
@@ -1215,6 +1253,7 @@ viele **Passkeys** (Anmeldung mit Fingerabdruck, Gesicht oder Geräte-PIN; gespe
   auszahlungen.csv|freischalten|freischaltung-ende|partner-mail` in `NUR_INHABER`; Satz, Sperre, Code, Rabatt, Aktion und Mail in der Route
   `…/teilnehmer`); ein Admin sieht den Bereich und die Kundenliste ohne diese Knöpfe (nur Badges), IBAN/PayPal-Adressen nur maskiert (auch in der Datenauskunft `user-export`), und darf Anzeigenamen ändern. Galerie-Moderation (`/api/admin/galerie`, `…/galerie-neu`)
   dürfen **beide** Rollen. Protokollzeilen dieser Aktionen nennen den Admin-Benutzer, Auszahlungen speichern ihn (`erledigtVon`/`angelegtVon`).
+  **📈 Financial Deep Dive** (Umsatz, Gewinn, Kostensätze, CSV, „nicht in der Auswertung“) nur **Inhaber** (`/api/admin/finanzen…` in `NUR_INHABER`).
 - **Anmeldung:** „Mit Passkey anmelden“ (auffindbare Passkeys, Nutzerprüfung Pflicht) oder E-Mail + Passwort. Danach gibt der Server eine
   **Admin-Sitzung** aus: zufälliges Token, gespeichert nur als SHA-256 (`data/admin-sitzungen.json`), 12 Stunden gültig, nach 2 Stunden
   ohne Klick vorbei. Die Oberfläche schickt es im Kopf `x-admin-key` als `s.<Token>` (kein Cookie); steht im Tab noch ein Passwort,
@@ -1484,6 +1523,7 @@ lib/
   eingaben.js              Eingabeprüfung (E-Mail, Konto, Konfiguration, Farben) — linear, ohne ReDoS
   lieferfrist.js           Lieferzeit, Fristbeginn, Zahlungsfrist (14 Tage) und Nachfrist — eine Quelle für AGB, Mails, Rechnung, Kasse
   empfehlung.js            Empfehlungsprogramm: Einstellungen, Codes, Provision je Position, Status aus der Bestellung, Summen (ohne Server-Zustand)
+  finanzen.js              Financial Deep Dive: P&L je Position und Zeitraum, Kostensätze (settings.finanzen), CSV (ohne Server-Zustand)
   galerie.js               Entwürfe-Galerie: Texte und Bilder prüfen, öffentliche Felder, Sortierung, Teilen-Seite /e/<id>, Wortlaut des Häkchens
   startseite.js            Desktop-Startseite: settings.startseite (Vorgaben, Prüfung, öffentliche Sicht für /api/startseite)
   webauthn.js              Passkeys für den Admin: CBOR, COSE → JWK (ES256/EdDSA/RS256), Prüfung von Registrierung und Anmeldung (nur node:crypto)
@@ -1498,6 +1538,8 @@ public/
   js/exporter.js           Binärer STL-Export
   js/app.js                3D-Szene, UI, Entwurf, Bedienhilfen
   js/pricing.js            Preislogik des Browsers — dieselbe Regel wie der Server (der lädt sie für den Aktions-Bezugspreis, Prozent-Rabatte und Set-Rabatte mit)
+  js/druck-schaetzung.js   Druckzeit/Filament je Position — eine Schätzung für Admin (Druckwarteschlange) und lib/finanzen.js
+  js/admin/finanzen.js     Admin-Bereich „📈 Financial Deep Dive“ und Schalter „nicht in der Auswertung“ im Bestell-Drawer
   js/cart.js, js/auth.js   Warenkorb und Kasse bzw. Kundenkonto
   js/anfrage.js            Anfrageformular („Farbe anfragen“, „Individuelles Angebot“)
   js/empfehlung.js         Empfehlungsprogramm im Shop: ?ref merken (mit Rabatt), Rabatt-Code für die Kasse, „Empfohlen von …“ in Warenkorb/Kasse, Abschnitt im Konto (drei Stufen, Zustimmung), „Mit formsam Geld verdienen“
@@ -1529,6 +1571,7 @@ tools/
   test-kasse.mjs           Kasse, Belege, Steuerstatus, Storno/Reklamation, Einstellungs-Prüfung gegen eine eigene Instanz
   test-kasse-ui.mjs        Kassen-/Konto-Oberfläche serverseitig: Farbschrift, Meldungen je Feld, PLZ, Konto-Adresse, Aktions-Bezugspreis auf Belegen, Danke-Angaben, Widerruf im Konto
   test-admin.mjs           Admin: Reihenfolge, veraltete Tabs (409), Statuswechsel; Kompression, ETag, JSON-LD (eigene Instanz)
+  test-finanzen.mjs        Financial Deep Dive: Rabatte/Kosten je Position, USt, Sommerzeit, ISO-Wochen, YTD, Abgleich auf den Cent, Kostensätze, CSV, Rollen (eigene Instanz)
   generate-stl.mjs         STL per CLI erzeugen (Tests/Repro)
   admin-passwort.mjs       Passwort des ersten Inhabers bei gestopptem Server setzen (nur Hash, admins.json + settings.json)
   test-daten.mjs           Prüfung Datenhaltung, Admin-Passwort, Bremsen, Uploads, Aufräumen, Konto (eigene Instanz)
@@ -1579,7 +1622,8 @@ docs/marketing.md          Marketing-Plan (Stand der Eierbecher-Zeit, damals OVJ
    `formsam-backup` — schlägt eins fehl, bricht das Update ab, ohne etwas zu ändern.
 2. Holt `origin/main`, merkt sich den alten Stand in `/var/backups/formsam/letztes-update`, prüft alle Server-Module mit
    `node --check` (`server.js`, `lib/*.js`, `public/js/pricing.js` — die gemeinsame Preislogik — sowie `public/js/galerie-regel.js` und
-   `public/js/studio-designs.js`, die der Server für die Galerie mitlädt; Syntaxfehler → sofort zurück, der Dienst lief weiter) und
+   `public/js/studio-designs.js`, die der Server für die Galerie mitlädt, und `public/js/druck-schaetzung.js` für die Finanzen; Syntaxfehler
+   → sofort zurück, der Dienst lief weiter) und
    startet neu.
 3. Wartet bis zu 60 s, bis `/api/pricing` antwortet (200, im Wartungsmodus 503 mit `X-Formsam-Wartung`). Antwortet der
    Shop nicht, geht das Skript automatisch auf den alten Stand zurück und zeigt das Journal.
@@ -1629,6 +1673,8 @@ Zurück auf den Stand vor dem letzten Update (nur Code, Daten bleiben): `bash /s
   (wie jetzt). Bestellungen mit Set-Rabatt behalten `sets`, `setRabatt` und
   `lines[].setOff`, ihre Rechnungen und festgehaltenen Provisionen; nur eine Teilerstattung rechnet die alte Fassung ohne Set-Anteil
   (Bezug der Provision etwas höher).
+- Eine Fassung von vor dem Financial Deep Dive ignoriert `settings.finanzen` und `order.finanzenAus` (beides bleibt stehen und gilt nach dem
+  erneuten Update wieder); ihr Admin zeigt den Bereich nicht, die Druckwarteschlange rechnet mit ihrer eigenen (gleichen) Formel.
 Nur prüfen: `bash /srv/formsam/deploy/prod-update.sh --pruefen`. Test der Skripte (Attrappe, ohne Server): `node tools/test-betrieb.mjs`.
 
 ### Sicherung
