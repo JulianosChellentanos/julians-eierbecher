@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // formsam — Prüfung Startseite (Neugestaltung, eine Gestaltung für alle Breiten): Datenmodell settings.startseite (lib/startseite.js),
 // Prüfung in POST /api/admin/settings, Auslieferung GET /api/startseite, Gerüst in public/index.html und den Startseiten-Dateien
-// (Ladeweg, Desktop unverändert, Handy-Gerüst: Token, Leiste, Kopf mit Menü-Blatt und Suche, statische Hero-Szene, USP, Fuß).
+// (Ladeweg, Desktop unverändert, Handy-Gerüst: Token, Leiste, Kopf mit Menü-Blatt und Suche, statisches Hero-Foto, USP, Fuß).
 //   node tools/test-startseite.mjs   → Exit 0/1
 // Teil 1 ohne Server (Regeln in lib/startseite.js, Dateien), Teil 2 mit eigener Shop-Instanz (DATA_DIR/ORDERS_DIR unter
 // tmp-tests/test-startseite/, freier Port, Mail aus). Firmendaten sind erfunden.
@@ -320,20 +320,16 @@ console.log('\n— Handy-Gerüst (bis 700 px): Token, Leiste, Kopf, Menü-Blatt,
   'Kopf gleitet im angedockten Konfigurator weg (nur bis 700 px, nicht bei offenem Menü/Suche), dann unsichtbar und --ss-kopf-oben 0; meldet ss:kopf');
   check(/classList\.contains\('m-konf-out'\)/.test(kw) && /b\.classList\.toggle\('m-konf-out'/.test(lies('public/js/ss-handy-konfigurator.js')),
     'Kopf kommt unterhalb des Konfigurators zurück (body.m-konf-out, gesetzt von ss-handy-konfigurator.js) — konf-stuck bleibt dort stehen');
-  // Hero: Szene statisch = js/ss-bilder.js buehne(SZENEN.hero) mit den Deko-Werten aus dekoLage
-  const B = await import(path.join(ROOT, 'public/js/ss-bilder.js'));
-  const pz = (v) => `${(v * 100).toFixed(2)}%`;
-  const soll = `<div class="ss-b-buehne"><span class="ss-b-strahl"></span>${B.SZENEN.hero.vasen.map(({ bild, deko, ueber, prio, sofort }, i) => {
-    const [b, h] = B.BILDER[bild], l = deko ? B.dekoLage(bild, deko, ueber) : null;
-    const d = l ? `<img class="ss-b-deko ss-b-${deko}" alt="" width="${B.DEKO[deko].w / 2}" height="${B.DEKO[deko].h / 2}" decoding="async"${prio || sofort ? '' : ' loading="lazy"'} style="--d-x: ${pz(l.x)}; --d-h: ${pz(l.hoehe)}; --d-u: ${pz(l.unten)}; --d-clip: ${pz(l.clip)};" src="${B.BILD_ORDNER}${deko}.svg">` : '';
-    return `<div class="ss-b-v ss-b-v${i + 1}" style="aspect-ratio: ${b} / ${h};"><span class="ss-b-schatten"></span>${d}<img class="ss-b-bild" alt="" width="${Math.round(b / 2)}" height="${Math.round(h / 2)}" decoding="async"${prio ? ' fetchpriority="high"' : sofort ? '' : ' loading="lazy"'} src="${B.BILD_ORDNER}${bild}-1x.webp" srcset="${B.BILD_ORDNER}${bild}-1x.webp 1x, ${B.BILD_ORDNER}${bild}.webp 2x"></div>`;
-  }).join('')}</div>`;
-  const szene = html.match(/<div class="ss-szene ss-hero-szene ss-b-hero ss-b-gefuellt" id="ss-hero-szene" data-ss-szene="hero" aria-hidden="true" data-ss-gefuellt="1">(.*?)<\/div>\n/)?.[1];
-  check(szene === soll && /fetchpriority="high" src="\/img\/startseite\/hero-voronoi-1x\.webp"/.test(szene) && /if \(szene\.dataset\.ssGefuellt\) return;/.test(lies('public/js/ss-bilder.js')),
-    'Hero-Szene statisch im HTML = buehne(SZENEN.hero) (Klassen, Maße, 1×/2×, Deko-Werte aus dekoLage, Voronoi mit fetchpriority="high"); fuelle() lässt sie stehen', szene && soll && szene.slice(0, 300));
-  check(/body\.ss \.ss-szene\.ss-hero-szene \{ position: relative; inset: auto; height: clamp\(220px, 40vh, 340px\); height: clamp\(220px, 40svh, 340px\);/.test(block)
-    && /Hero am Handy \(bis 700 px\) — gehört zum Gerüst[\s\S]*@media \(max-width: 700px\) \{\s*body\.ss \.ss-hero \.ss-b-hero \.ss-b-v1 \{[^}]*\}[\s\S]*Ende Hero am Handy/.test(sz),
-  'Hero am Handy: erst die Szene (clamp(220px, 40svh, 340px), drei Vasen über die Breite — Abschnitt „Hero“ in startseite-szenen.css), dann der Text');
+  // Hero: Foto statisch im HTML (LCP-Bild schon beim Lesen des HTML gefunden), am Handy eigener Ausschnitt; KI-Inszenierung gekennzeichnet
+  const heroSzene = html.match(/<div class="ss-hero-szene ss-b-foto" id="ss-hero-szene" aria-hidden="true">(.*?)<\/div>\n/)?.[1] || '';
+  check(/^<picture><source media="\(max-width: 860px\)" srcset="\/img\/startseite\/foto-hero-schmal-480\.webp 480w, [^"]*foto-hero-schmal-1560\.webp 1560w" sizes="100vw" width="1170" height="878">/.test(heroSzene)
+    && /<img class="ss-b-foto-bild" src="\/img\/startseite\/foto-hero-1440\.webp" srcset="[^"]*foto-hero-960\.webp 960w, [^"]*foto-hero-2880\.webp 2880w" sizes="\(min-width: 1441px\) 1351px, \(min-width: 1024px\) 100vw, 1000px" width="1440" height="810" alt="" fetchpriority="high" decoding="async">/.test(heroSzene)
+    && !/loading="lazy"/.test(heroSzene) && /<\/picture><mark class="ki-tag ss-b-ki">KI-Inszenierung<\/mark>$/.test(heroSzene) && !/data-ss-szene="hero"/.test(html),
+    'Hero-Foto statisch im HTML (fetchpriority="high", nicht lazy, feste Maße, 960–2880 w; bis 860 px eigener 4:3-Ausschnitt 480–1560 w), gekennzeichnet „KI-Inszenierung“', heroSzene.slice(0, 300));
+  check(/body\.ss \.ss-hero \{ display: block; min-height: 0; \}/.test(block) && !/\.ss-hero-szene \{/.test(block)
+    && /@media \(max-width: 860px\) \{\s*body\.ss \.ss-hero-szene \{ position: relative; inset: auto; width: 100%; height: auto; aspect-ratio: 4 \/ 3; max-height: 50vh; max-height: 50svh; \}[^@]*\.ss-hero-szene \.ss-b-ki \{ inset: 12px 12px auto auto; \}/.test(sz)
+    && /@media \(min-width: 701px\) and \(max-width: 860px\) \{\s*body\.ss \.ss-hero \{ display: block; min-height: 0; \}/.test(ss),
+  'Hero am Handy und bis 860 px: erst das Foto als 4:3-Band (höchstens die halbe Fensterhöhe, Kennzeichnung oben rechts), dann der Text');
   check(/body\.ss \.ss-usp-liste \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(block) && /body\.ss \.ss-usp-liste li \{\s*flex-direction: column;/.test(block),
     'USP am Handy: drei gleich breite Spalten, Icon über dem Text');
   check(/body\.ss \.ss-fuss-spalten \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/.test(block) && /li > :is\(a, button, \[data-kontakt-mail\]\) \{[^}]*min-height: var\(--ss-ziel\);/.test(block)

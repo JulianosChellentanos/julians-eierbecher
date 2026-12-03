@@ -1,15 +1,16 @@
-// formsam — Desktop-Startseite: Szenen und Bilder (Hero, Kacheln, Sets, Banner, Story, Karten) — Team bilder.
+// formsam — Startseite: Szenen und Bilder (Banner, Sets, Karten; Hero-Preiszeile, Kacheln, Story-Bildzeichen) — Team bilder.
 // Lädt auf allen Breiten (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
 // kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite), preise: Promise von /api/pricing }.
 //
+// Hero, Kategorie-Kacheln und Story zeigen Fotos (KI-Inszenierungen, gekennzeichnet) statisch im HTML — hier nichts zu füllen.
 // Szenen: jedes Element mit data-ss-szene="<name>" (Klasse .ss-szene, css/startseite-szenen.css) bekommt hier seine Vasen —
 // freigestellte WebP aus den ECHTEN 3D-Modellen des Konfigurators (public/img/startseite/, Herkunft und Konfigurationen:
-// docs/startseite-bilder.md), Pampasgras/Zweige als SVG, Schatten und Lichtstrahl als CSS. Ohne Füllung (kein JS, unbekannter Name)
-// bleibt die reine CSS-Szene (Wand, Strahl, Tisch). Namen: hero, banner, story, kachel-gestalten, kachel-designs, kachel-sets, sets
-// (aus einem Set: data-ss-set="<id>", sonst das erste), karte (data-ss-design="<studioId>"), uhren (nur Wand — es gibt noch keine Uhren).
+// docs/startseite-bilder.md), Schatten und Lichtstrahl als CSS. Ohne Füllung (kein JS, unbekannter Name) bleibt die reine CSS-Szene
+// (Wand, Strahl, Tisch). Namen: banner, sets (aus einem Set: data-ss-set="<id>", sonst das erste), karte (data-ss-design="<studioId>"),
+// uhren (nur Wand — es gibt noch keine Uhren).
 // Auch später eingefügte Szenen (Karten, Sets der anderen Module) werden gefüllt (MutationObserver); fuelleSzenen(root) geht direkt.
 // Sets/Karten zeigen nur Vasen, die genau so im Set bzw. Entwurf stecken (bildFuerKonfig) — sonst bleibt die Szene leer, statt etwas
-// anderes zu zeigen. Alle Bilder lazy, nur der Hero lädt sofort (die große Vase mit fetchpriority="high").
+// anderes zu zeigen. Alle Bilder lazy.
 import { $, fokusSelbst, hervorheben, nachDemScrollen } from './startseite-daten.js';
 import { STUDIO_DESIGNS } from './studio-designs.js';
 import { abPreis, fmt, versandHTML, onAktionEnde, getColors } from './pricing.js';
@@ -17,51 +18,16 @@ import { abPreis, fmt, versandHTML, onAktionEnde, getColors } from './pricing.js
 export const BILD_ORDNER = '/img/startseite/';
 /** Bildbestand: Name → [Breite, Höhe] der 2×-Fassung (1× = <name>-1x.webp, halbe Größe), Höhe der Vase in mm (maßstäbliche Gruppen) */
 export const BILDER = {
-  'hero-voronoi': [389, 760, 180], 'hero-orbit': [391, 500, 115], 'hero-twist': [333, 680, 160],
-  'banner-gravur': [335, 740, 200], 'story-flow': [370, 820, 200],
+  'banner-gravur': [335, 740, 200],
   'design-twist': [335, 660, 180], 'design-orbit': [502, 660, 130], 'design-flow': [339, 660, 180], 'design-drop': [360, 660, 170],
   'design-column': [303, 660, 170], 'design-own': [317, 660, 180], 'design-hammer': [342, 660, 170], 'design-voronoi': [337, 660, 180],
   'design-fjord': [326, 660, 200],
   'form-twist': [80, 160, 180], 'form-orbit': [120, 160, 130], 'form-flow': [80, 160, 180], 'form-drop': [86, 160, 170],
   'form-column': [72, 160, 170], 'form-own': [76, 160, 180],
 };
-/**
- * Öffnung je Vasenbild mit Deko, gemessen im gerenderten 2×-Bild (tmp-tests/redesign/render/oeffnung-messen.mjs, docs/startseite-bilder.md):
- * [Mitte x, Oberkante des Rands y, lichte Weite innen, Außenweite des Rands] als Anteil der Bildbreite (x, Weiten) bzw. Bildhöhe (y).
- * Innen = gemessene Außenweite × Öffnung innen / Rand außen aus geometry.js (gleiche Konfiguration wie der Render).
- */
-export const OEFFNUNG = {
-  'hero-voronoi': [0.5, 0.0105, 0.3023, 0.3779], 'hero-twist': [0.5015, 0.0103, 0.324, 0.3784], 'design-flow': [0.5, 0.0106, 0.8417, 0.8879],
-};
-/**
- * Deko (public/img/startseite/<name>.svg): viewBox w × h; Vasenrand = Linie y = rand, dort laufen alle Halme/Äste in x = w/2 ± bund
- * (samt Strichstärke) gebündelt durch; darunter stehen sie in der Vase. ueber = Höhe der Fläche über dem Rand in Vasenbild-Höhen.
- */
-export const DEKO = { pampas: { w: 300, h: 1000, rand: 400, bund: 11, ueber: 0.66 }, zweige: { w: 300, h: 1000, rand: 400, bund: 7, ueber: 0.72 } };
-const DEKO_BODEN = 0.05;   // Boden innen ≈ 5 % der Bildhöhe über der Unterkante: tiefer wird die Deko abgeschnitten (nie auf dem Tisch)
-/**
- * Lage der Deko in der Vase (alles relativ zur Vasen-Box = Bildmaße, skaliert also mit jeder Breite): Bund genau auf der Oberkante des
- * Rands und mittig in der Öffnung, höchstens 80 % der lichten Weite breit (sonst kleiner), unter dem Boden abgeschnitten.
- * → { x, hoehe, unten, clip, bund } (x, bund: Anteil der Bildbreite; hoehe, unten: Anteil der Bildhöhe; clip: Anteil der Deko-Höhe) | null
- */
-export function dekoLage(bild, deko, ueber) {
-  const o = OEFFNUNG[bild], d = DEKO[deko], [b, h] = BILDER[bild] || [];
-  if (!o || !d || !b) return null;
-  const quer = b / h;                                  // Bildbreite in Bildhöhen
-  let s = (ueber ?? d.ueber) / d.rand;                 // Bildhöhen je SVG-Einheit
-  const grenze = 0.4 * o[2] * quer;                    // halbe Bundbreite höchstens 40 % der lichten Weite
-  if (d.bund * s > grenze) s = grenze / d.bund;
-  const hoehe = s * d.h, unten = (1 - o[1]) - s * (d.h - d.rand);
-  return { x: o[0], hoehe, unten, clip: Math.max(0, (DEKO_BODEN - unten) / hoehe), bund: (2 * d.bund * s) / quer };
-}
-
 /** Feste Szenen: Vasen in Reihenfolge v1, v2 … (Lage, Höhe und Tiefe stehen je Breite in css/startseite-szenen.css) */
 export const SZENEN = {
-  hero: { buehne: true, vasen: [{ bild: 'hero-voronoi', deko: 'pampas', prio: true }, { bild: 'hero-orbit', sofort: true }, { bild: 'hero-twist', deko: 'zweige', sofort: true }] },
   banner: { buehne: true, vasen: [{ bild: 'banner-gravur' }] },   // Tropfen mit Hammerschlag und Gravur „Für Mia“ (geprägt, 12 mm)
-  story: { vasen: [{ bild: 'story-flow' }] },
-  'kachel-gestalten': { vasen: [{ bild: 'hero-voronoi', deko: 'pampas', ueber: 0.42 }] },   // flacher: die Vase steht in der Kachel höher
-  'kachel-designs': { vasen: [{ bild: 'design-orbit' }, { bild: 'design-flow', deko: 'zweige' }] },
   uhren: { vasen: [] },
 };
 
@@ -69,39 +35,21 @@ export const SZENEN = {
 // Bausteine
 // ---------------------------------------------------------------------------
 /** <img> einer Vase (1×/2× über srcset, Maße gegen Layout-Sprung); dekorativ (alt="") — die Szene trägt den Namen bzw. ist aria-hidden */
-export function vasenBild(name, { prio = false, sofort = false } = {}) {
+export function vasenBild(name) {
   const [b, h] = BILDER[name] || [0, 0];
   const img = document.createElement('img');
   img.className = 'ss-b-bild';
   img.alt = '';
   img.width = Math.round(b / 2); img.height = Math.round(h / 2);
   img.decoding = 'async';
-  if (prio) img.fetchPriority = 'high'; else if (!sofort) img.loading = 'lazy';
+  img.loading = 'lazy';
   img.src = `${BILD_ORDNER}${name}-1x.webp`;
   img.srcset = `${BILD_ORDNER}${name}-1x.webp 1x, ${BILD_ORDNER}${name}.webp 2x`;
   img.addEventListener('error', () => { img.closest('.ss-b-v')?.remove(); }, { once: true });   // fehlt die Datei: nur Wand
   return img;
 }
-/** Deko hinter dem Vasenbild: kommt aus der Öffnung (dekoLage), ist sonst überall vom Vasenkörper verdeckt — bei Voronoi nur durch die Zellen
- *  zu sehen. Ohne gemessene Öffnung keine Deko. */
-function dekoBild(name, bild, ueber, sofort) {
-  const lage = dekoLage(bild, name, ueber);
-  if (!lage) return null;
-  const img = document.createElement('img');
-  img.className = `ss-b-deko ss-b-${name}`;
-  img.alt = ''; img.width = DEKO[name].w / 2; img.height = DEKO[name].h / 2; img.decoding = 'async';
-  const pz = (v) => `${(v * 100).toFixed(2)}%`;
-  img.style.setProperty('--d-x', pz(lage.x));
-  img.style.setProperty('--d-h', pz(lage.hoehe));
-  img.style.setProperty('--d-u', pz(lage.unten));
-  img.style.setProperty('--d-clip', pz(lage.clip));
-  if (!sofort) img.loading = 'lazy';
-  img.src = `${BILD_ORDNER}${name}.svg`;
-  img.addEventListener('error', () => img.remove(), { once: true });
-  return img;
-}
-/** Eine Vase mit Schatten (und Deko) — Lage über CSS-Variablen (--x Mitte in %, --y Abstand der Unterkante vom Boden in %, --h Höhe in %) */
-function vase({ bild, deko, ueber, prio, sofort, stil }, i) {
+/** Eine Vase mit Schatten — Lage über CSS-Variablen (--x Mitte in %, --y Abstand der Unterkante vom Boden in %, --h Höhe in %) */
+function vase({ bild, stil }, i) {
   const [b, h] = BILDER[bild];
   const el = document.createElement('div');
   el.className = `ss-b-v ss-b-v${i + 1}`;
@@ -109,10 +57,7 @@ function vase({ bild, deko, ueber, prio, sofort, stil }, i) {
   if (stil) for (const [k, v] of Object.entries(stil)) el.style.setProperty(k, v);
   const schatten = document.createElement('span');
   schatten.className = 'ss-b-schatten';
-  el.append(schatten);
-  const dekoEl = deko && DEKO[deko] ? dekoBild(deko, bild, ueber, prio || sofort) : null;
-  if (dekoEl) el.append(dekoEl);
-  el.append(vasenBild(bild, { prio, sofort }));
+  el.append(schatten, vasenBild(bild));
   return el;
 }
 function buehne(szene, vasen, mitBuehne) {
@@ -176,11 +121,11 @@ async function fuelle(szene) {
     if (bild) buehne(szene, [{ bild }], false);
     return;
   }
-  if (name === 'sets' || name === 'kachel-sets') {
+  if (name === 'sets') {
     const d = await daten;
     const sets = d?.sets || [];
     const set = sets.find((s) => s.id === szene.dataset.ssSet) || sets[0];
-    const vasen = set ? gruppe(set.eintraege || [], name === 'sets' ? { hoeheMax: 60 } : { hoeheMax: 50, breite: [26, 74] }) : [];
+    const vasen = set ? gruppe(set.eintraege || [], { hoeheMax: 60 }) : [];
     if (vasen.length) buehne(szene, vasen, false);
   }
 }
@@ -293,4 +238,4 @@ export function init(kontext) {
 }
 
 // nur für Prüfungen/Doku: Liste der Szenen-Namen
-export const SZENEN_NAMEN = [...Object.keys(SZENEN), 'karte', 'sets', 'kachel-sets'];
+export const SZENEN_NAMEN = [...Object.keys(SZENEN), 'karte', 'sets'];

@@ -214,9 +214,9 @@ body.ss .ss-zaehler { position: absolute; top: 4px; right: 2px; min-width: 18px;
   color: #fff; font: 500 11px/18px var(--ss-inter); text-align: center; }
 
 /* ---------- Hero (volle Breite, 760 px bei 1440) ---------- */
-body.ss .ss-hero { position: relative; display: flex; align-items: center; min-height: clamp(520px, 52.8vw, 760px); overflow: hidden; background: var(--ss-wand-hell); }
-body.ss .ss-szene.ss-hero-szene { position: absolute; inset: 0; --ss-tisch: 19%; }   /* Sideboard-Oberkante bei 81 % */
-body.ss .ss-hero-in { position: relative; z-index: 1; padding-block: 48px clamp(110px, 10vw, 144px); }   /* Text mittig über der Tischkante (81 %) */
+body.ss .ss-hero { position: relative; display: flex; align-items: center; min-height: clamp(520px, 52.8vw, 760px); overflow: hidden; background: #e6d8cb; }   /* Wand links im Foto */
+body.ss .ss-hero-szene { position: absolute; inset: 0; }   /* Foto über die ganze Fläche (startseite-szenen.css, Abschnitt „Fotos“) */
+body.ss .ss-hero-in { position: relative; z-index: 1; padding-block: 48px clamp(110px, 10vw, 144px); }
 body.ss .ss-hero-text { max-width: min(560px, 46vw); margin-left: var(--ss-rand); }
 body.ss .ss-hero-sub { max-width: 460px; margin: 0 0 36px; font: 400 18px/1.55 var(--ss-inter); color: var(--ss-sekundaer); }
 body.ss .ss-hero-meta { display: flex; align-items: center; gap: 14px; margin: 26px 0 0; font: 400 13px/1.4 var(--ss-inter); color: var(--ss-sekundaer); }
@@ -290,6 +290,13 @@ body.ss .ss-zahlarten li { padding: 6px 12px; border: 1px solid var(--ss-linie);
   body.ss .ss-fuss-spalten { grid-template-columns: repeat(2, 1fr); }
   body.ss .ss-fuss-hinweise ul { grid-template-columns: 1fr; }
   body.ss .ss-kontakt-in, body.ss .ss-zwei { grid-template-columns: 1fr; }
+}
+/* Tablet schmal (701–860 px): Hero wie am Handy — erst das Foto als Band, dann der Text. Daneben hätte der Text keinen Platz: die Vasen stehen
+   im Foto rechts der Mitte, Unterzeile und Knopf „Beliebte Designs“ liefen bei 701–790 px in die Twist-Vase */
+@media (min-width: 701px) and (max-width: 860px) {
+  body.ss .ss-hero { display: block; min-height: 0; }
+  body.ss .ss-hero-in { padding-block: 40px 56px; }
+  body.ss .ss-hero-text { max-width: 560px; }
 }
 @media (max-width: 820px) {
   body.ss .ss-usp-liste { flex-wrap: wrap; }
@@ -450,9 +457,8 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
   body.ss .ss-h-blatt-zeile .ss-i { width: 20px; height: 20px; }
   body.ss .ss-h-blatt-mail { cursor: auto; color: var(--ss-sekundaer); overflow-wrap: anywhere; }
 
-  /* ---------- Hero: erst die Szene über die volle Breite, dann der Text (Vasenlage: startseite-szenen.css, Abschnitt „Hero“) ---------- */
+  /* ---------- Hero: erst das Foto über die volle Breite (4:3-Ausschnitt, Lage: startseite-szenen.css, Abschnitt „Fotos“), dann der Text ---------- */
   body.ss .ss-hero { display: block; min-height: 0; }
-  body.ss .ss-szene.ss-hero-szene { position: relative; inset: auto; height: clamp(220px, 40vh, 340px); height: clamp(220px, 40svh, 340px); --ss-tisch: 18%; }
   body.ss .ss-hero-in { padding-block: 24px 40px; }
   body.ss .ss-hero-text { max-width: none; margin-left: 0; }
   body.ss .ss-hero-sub { max-width: 34em; margin: 0 0 24px; font-size: 16px; line-height: 1.5; }

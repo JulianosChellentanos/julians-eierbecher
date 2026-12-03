@@ -1,47 +1,73 @@
-# Desktop-Startseite: Szenen und Bilder
+# Startseite: Fotos, Szenen und Bilder
 
-> Bildwelt der Desktop-Startseite (ab 701 px) nach Chris' Entwurf: Hero, Kategorie-Kacheln, redaktionelles Banner, Story und die Bilder für
-> Konfigurator-Formkacheln, Designkarten und Sets. Code: `public/js/ss-bilder.js`, `public/css/startseite-szenen.css`; Lizenz: eigene
-> Renders ([LICENSES.md](LICENSES.md)).
+> Bildwelt der Startseite nach Chris' Entwurf: Hero, Kategorie-Kacheln, redaktionelles Banner, Story und die Bilder für Konfigurator-Formkacheln,
+> Designkarten und Sets. Code: `public/js/ss-bilder.js`, `public/css/startseite-szenen.css`; Lizenz: [LICENSES.md](LICENSES.md).
 
 ## Grundsatz
 
-Es gibt keine Fotos und keine KI-Bilder in diesen Szenen. Jede Szene ist **gestaltet**:
+Seit 03.12.2026 zeigen **Hero, Kategorie-Kacheln und Story Fotos**: KI-Inszenierungen der formsam-Entwürfe, von formsam erstellt. Julian
+schickte sechs Bilder („die die passen … aber ich will, dass es so clean bleibt“) samt Vorher/Nachher-Vorstellung der Kacheln; die Auswahl
+und der Einbau folgen dem. Alles andere bleibt **gestaltet** aus echten Renders:
 
-- **Wand** als Verlauf `#efe7db → #e3d8c7 → #d3c5b1`, **Lichtstrahl** von oben (weiß, 55 % → 0 %, oben 52–80 %, unten 36–70 % der Breite,
-  endet auf der Tischplatte), **Sideboard/Tisch** als Band `#cdbda8 → #b8a68f` mit heller Kante, **Schatten** je Vase als weicher Verlauf
-  nach rechts unten — alles CSS (`.ss-szene`, `.ss-b-strahl`, `.ss-b-schatten`).
-- **Vasen** sind Renders der **echten Konfigurator-Geometrie** (`geometry.js buildModel`, dieselbe Funktion wie Vorschau und Druckdatei)
-  in genau einer bestellbaren Konfiguration, freigestellt als WebP mit Alpha. Jede Konfiguration ist über `POST /api/design` gültig
-  (Prüfung `lib/eingaben.js pruefeKonfig`) und hat damit einen deterministischen Design-Code.
-- **Deko:** Pampasgras (`pampas.svg`) und getrocknete Zweige ohne Blätter (`zweige.svg`) als zurückhaltende SVG-Zeichnungen. Keine Menschen,
-  keine Pflanzen im Topf, keine fremden Logos. Die Deko **kommt aus der Öffnung** (siehe „Deko in der Vase“) — nie vor dem Vasenkörper
-  oder quer über den Rand.
-- Die Schichtlinien sind im Render angedeutet (Normalen-Welle entlang der Höhe). In den großen Bildern ist ihr Abstand gröber als die echten
-  Druckschichten, damit sie in der Bildgröße überhaupt sichtbar sind; die Form selbst ist maßstäblich.
+- **Fotos** zeigen nur Entwürfe, die es im Shop gibt, in Form und Shop-Farbe (Twist Terrakotta, Fjordwelle Salbei, Voronoi Elfenbein, Orbit
+  Salbei, Flow Elfenbein) — **Oberfläche und Material nicht genau**: keine sichtbaren Druckschichten, eher matte Keramik-Anmutung, die Rippen der
+  Fjordwelle anders als im Entwurf. Sie sind KI-Bilder und keine Produktfotos — jedes trägt sichtbar die Marke **„KI-Inszenierung“** (`.ki-tag`
+  wie bei den Designkarten; Hero oben rechts — auch bei niedrigen Fenstern im ersten Blick —, Kacheln oben links, Story unten rechts), das
+  Story-Foto zusätzlich im Alternativtext. Unter den Kacheln steht: „Fotos: KI-Inszenierungen der formsam-Entwürfe – Oberfläche und Details
+  können abweichen, maßgeblich ist die 3D-Vorschau im Konfigurator.“ (wie früher `.scene-disclosure` der alten Seite).
+- Die **Sets-Kachel** zeigt fest Orbit, Twist und Flow (das Trio). Werden Sets geändert, das Foto prüfen.
+- **Szenen** (Banner, Sets, Designkarten): **Wand** als Verlauf `#efe7db → #e3d8c7 → #d3c5b1`, **Lichtstrahl** von oben, **Sideboard/Tisch**
+  als Band `#cdbda8 → #b8a68f`, **Schatten** je Vase — alles CSS (`.ss-szene`, `.ss-b-strahl`, `.ss-b-schatten`). **Vasen** sind Renders der
+  **echten Konfigurator-Geometrie** (`geometry.js buildModel`, dieselbe Funktion wie Vorschau und Druckdatei) in genau einer bestellbaren
+  Konfiguration, freigestellt als WebP mit Alpha; jede Konfiguration ist über `POST /api/design` gültig (`lib/eingaben.js pruefeKonfig`).
+- Die gezeichnete Hero-Szene (Voronoi, Orbit, Twist mit Pampasgras/Zweigen als SVG aus der Vasenöffnung), die Kachel-Szenen und die
+  Story-Vase (Flow in Salbei) wurden dafür entfernt — samt `hero-*`, `story-flow`, `pampas.svg`, `zweige.svg` und der Deko-Lage
+  (`OEFFNUNG`, `dekoLage`). Stand davor: Commit 16aa628.
 
-## Bilder (`public/img/startseite/`)
+## Fotos (`public/img/startseite/foto-*.webp`)
+
+Quelle: sechs PNG 3840 × 2160 bzw. 2592 × 3456 von Julian (03.12.2026: `hero`, `alltag-1`, `alltag-2`, `kachel-1-gestalten`,
+`kachel-2-designs`, `kachel-3-sets`). Umgerechnet mit sharp (Lanczos, WebP Qualität 74–76, `effort` 6) in mehrere Breiten für `srcset`;
+Werkzeug außerhalb des Repos: `tmp-tests/bilder-20261203/bauen.cjs` (Originale daneben unter `png/`).
+
+| Datei | Quelle | Breiten (w) | Verwendung |
+|---|---|---|---|
+| `foto-hero` | `hero` (16:9) — Twist, Fjordwelle, Voronoi auf dem Sideboard, eine Hand greift zur Vase | 960, 1440, 1920, 2880 | Hero ab 861 px; LCP-Bild (1440: 42 KB) |
+| `foto-hero-schmal` | 4:3-Ausschnitt um die Vasen (x 960–3840, volle Höhe) | 480, 780, 1170, 1560 | Hero bis 860 px als Band über dem Text (`<source media>`) |
+| `foto-kachel-gestalten` | `kachel-1-gestalten` (3:4) — Twist halb als Gitternetz, halb gedruckt | 480, 720, 960 | Kachel „Vasen gestalten“ |
+| `foto-kachel-designs` | `kachel-2-designs` (3:4) — Orbit und Flow am Fenster | 480, 720, 960 | Kachel „Beliebte Designs“ |
+| `foto-kachel-sets` | `kachel-3-sets` (3:4) — Orbit, Twist, Flow (wie das Trio) | 480, 720, 960 | Kachel „Sets“ |
+| `foto-alltag` | `alltag-1`, Ausschnitt 15:14 wie der Story-Kasten (x 304–2618) — Twist auf dem Frühstückstisch | 660, 1000, 1320 | Story ab 701 px |
+| `foto-alltag-handy` | `alltag-1`, Ausschnitt 4:5 um die Vase (x 691–2419) | 480, 720, 1080 | Story bis 700 px (`<source media>`) |
+
+Nicht verwendet: `alltag-2` (Voronoi am Abend mit Lampe) — dunkle Abendstimmung direkt unter dem dunklen Banner wäre zu schwer, Voronoi steht schon
+im Hero. Tausch gegen `foto-alltag`: Ausschnitte in `bauen.cjs` und der Alternativtext in `index.html`. Bekannt: ein feiner heller Halm
+zwischen Hand und Voronoi-Rand im Hero-Foto (in Bildgröße kaum zu sehen).
+
+Ausschnitte statt `object-fit`-Anschnitt, wo der Kasten ein anderes Format hat (Hero bis 860 px, Story): so stimmen `sizes` und die geladene
+Datei (vorher wurde das Story-Foto 1,5–2,2-fach hochskaliert).
+
+**Einbau:** statisch in `index.html` (`<img class="ss-b-foto-bild">` mit `width`/`height`, `srcset`, `sizes`; Hero mit `fetchpriority="high"`,
+alles andere `loading="lazy"`), `object-fit: cover` (`css/startseite-szenen.css`, Abschnitt „Fotos“). Hero: über die ganze Breite, Text links
+auf der freien Wand; **bis 860 px** zuerst das Foto als 4:3-Band (höchstens die halbe Fensterhöhe), darunter der Text — daneben hätte er keinen
+Platz (bei 701–790 px liefen Unterzeile und Knopf in die Twist-Vase); **ab 1441 px** in voller Höhe (760 px, 1351 px breit) rechtsbündig, links läuft die Wand als Verlauf weiter
+(`#e8dcd0 → #dccec0`, wie die linke Bildkante) und das Foto blendet über 18 % seiner Breite hinein — sonst fielen oben die Rispen und unten
+die Vasenfüße weg. Kacheln wie in Julians Vorstellung: Foto füllt die Kachel, unten der helle Verlauf mit Titel und Link; am Handy und bis
+1023 px im Format der Fotos (3:4, nichts beschnitten, Vasenfüße über dem Text), dort Kennzeichnung kleiner und Verlauf etwas höher (Dachzeile
+≥ 4,5:1). Bis ein Foto da ist, steht ein ruhiger Wandton.
+
+## Renders (`public/img/startseite/`)
 
 Je Bild `<name>.webp` (2×) und `<name>-1x.webp` (1×, halbe Größe) für `srcset`. Höhe in Pixeln = 2×-Fassung.
 
 | Datei | Konfiguration (Form · Oberfläche · Farbe · Höhe) | Design-Code | Verwendung |
 |---|---|---|---|
-| `hero-voronoi` | Flasche · Voronoi (skelett, 48 Zellen, 1,4 mm) · Elfenbein · 18 cm — **gleich dem kuratierten Entwurf „Voronoi“** | ABG-R6K | Hero (hinten links, mit Pampasgras), Kachel „Vasen gestalten“ |
-| `hero-orbit` | Kugel · Rippen (72, 0,9 mm) · Sand · 11,5 cm | 35Y-49E | Hero (vorn, niedrig) |
-| `hero-twist` | Flasche, Breite 0,85 · Wellen (28, 1,1 mm, Verlauf 0,3) · Mokka · 16 cm | R2W-SGH | Hero (rechts, mit Zweigen) |
-| `banner-gravur` | Tropfen · Hammerschlag (72 Schläge, 1,1 mm) · Terrakotta · 20 cm · **Gravur „Für Mia“** (Schrift Modern, geprägt, 12 mm, Höhe 58 %) | YM2-N28 | Banner (ersetzt `banner-drop` ohne Gravur) |
-| `story-flow` | Kurve (Flow) · Glatt · Salbei · 20 cm, Schichtlinien betont | NU4-8Y2 | Story |
-| `design-<id>` | die neun kuratierten Entwürfe aus `studio-designs.js` in genau ihrer Konfiguration und Farbe (Kupfer metallisch) | siehe bilder.json | Designkarten, Sets, Kachel „Beliebte Designs“, Szene `karte` |
+| `banner-gravur` | Tropfen · Hammerschlag (72 Schläge, 1,1 mm) · Terrakotta · 20 cm · **Gravur „Für Mia“** (Schrift Modern, geprägt, 12 mm, Höhe 58 %) | YM2-N28 | Banner |
+| `design-<id>` | die neun kuratierten Entwürfe aus `studio-designs.js` in genau ihrer Konfiguration und Farbe (Kupfer metallisch) | siehe bilder.json | Designkarten, Sets, Szene `karte` |
 | `form-<id>` | Grundform der sechs Formen (Twist, Orbit, Flow, Drop, Column, Freiform) mit Höhe/Breite/Punkten, glatt, Sand | siehe bilder.json | Konfigurator, Schritt 01 Form |
-| `pampas.svg`, `zweige.svg` | Zeichnungen (Beige / Dunkelbraun), 300 × 1000, Vasenrand bei y 400 | — | Hero, Kacheln |
 
 Die vollständige Liste mit Maßen, Bytes, Konfigurationen und Alt-Texten führt `tmp-tests/redesign/bilder.json` (Austausch mit den anderen
-Teams des Umbaus). Farben = echte Filamente aus dem Admin, die dem Entwurf am nächsten kommen: Elfenbein statt „Weiß“, Sand statt „Greige“,
-Mokka statt „Eiche“ (die Entwurfsfarben gibt es im Shop nicht).
-
-**Abweichung vom Entwurf:** Chris beschreibt die hohe Hero-Vase als „Flow: schmaler Hals, weit ausladender Bauch, schlanker Fuß“. Die
-Shop-Form „Flow“ (Kurve) ist aber tailliert mit weiter Öffnung. Gezeigt wird deshalb die Silhouette, die er beschreibt — der kuratierte
-Entwurf „Voronoi“ (Flasche) in Elfenbein. Twist ist die Twist-Flasche mit Wellen statt Rippen, Orbit die Kugel mit Rippen statt Wellen.
+Teams des Umbaus). Farben = echte Filamente aus dem Admin, die dem Entwurf am nächsten kommen.
 
 ## Szenen (`data-ss-szene`)
 
@@ -49,21 +75,17 @@ Entwurf „Voronoi“ (Flasche) in Elfenbein. Twist ist die Twist-Flasche mit We
 
 | Name | Inhalt |
 |---|---|
-| `hero` | drei Vasen rechts (Mitte 63/77/89 % der Breite, 50/32/44 % der Höhe), Sideboard 19 %, Komposition auf 1440 px begrenzt |
 | `banner` | dunkle Wand, Drop in Terrakotta mit Gravur „Für Mia“ bei 74 % (`role="img"`, Name nennt die Gravur) |
-| `story` | Salbei-Vase mit sichtbaren Schichtlinien |
-| `kachel-gestalten`, `kachel-designs` | Voronoi mit Pampasgras; Orbit + Flow mit Zweigen (beides Galerie-Entwürfe) |
-| `sets`, `kachel-sets` | die Vasen eines Sets (`data-ss-set="<id>"`, sonst das erste aus `/api/startseite`), maßstäblich nach mm — **nur wenn alle Einträge einem kuratierten Entwurf entsprechen** (`bildFuerKonfig`), sonst bleibt die Wand leer |
+| `sets` | die Vasen eines Sets (`data-ss-set="<id>"`, sonst das erste aus `/api/startseite`), maßstäblich nach mm — **nur wenn alle Einträge einem kuratierten Entwurf entsprechen** (`bildFuerKonfig`), sonst bleibt die Wand leer |
 | `karte` | ein kuratierter Entwurf: `data-ss-design="<studioId>"` |
 | `uhren` | nur Wand (es gibt noch keine Uhren) |
 
 Ohne JavaScript oder bei unbekanntem Namen bleibt die reine CSS-Szene. Fehlt eine Bilddatei, verschwindet nur diese Vase.
 
-**Leistung:** Der Hero lädt drei kleine WebP (1×: 28 + 11 + 11 KB, große Vase mit `fetchpriority="high"`) und zwei SVG; alles andere ist
-`loading="lazy"` mit `width`/`height` (kein Layout-Sprung). Die 3D-Formenwelt der alten Startseite (`studio.js`, WebGL) lädt am Desktop nicht mehr,
-und das ausgeblendete KI-Bild des alten Heros (`fdm-collection.webp`, 190 KB) bekommt ab 701 px über ein `<source media="(min-width: 701px)">`
-einen 1×1-Platzhalter (am Handy unverändert). Gemessen bei 1440 × 900 ohne Cache (Testshop): vorher 2,76 MB beim Laden / 4,60 MB ganz
-gescrollt, nachher 2,60 MB / 2,71 MB.
+**Leistung:** Sofort lädt das Hero-Foto (1440 px: 42 KB, 2×/breit: 61–100 KB; vorher drei Vasen-WebP + zwei SVG ≈ 50 KB), am Handy der
+4:3-Ausschnitt (2×/3×: 25/46 KB). Die Kachel-Fotos sind lazy, liegen beim ersten Aufbau aber meist im Vorlade-Abstand und kommen gleich mit
+(14–63 KB je Kachel nach Breite und Pixeldichte); die Story (21–61 KB) erst beim Scrollen. Alle mit festen Maßen (kein Layout-Sprung). Das
+ausgeblendete KI-Bild des alten Heros (`fdm-collection.webp`) lädt weiterhin nicht (Platzhalter-`<source>`).
 
 ## Banner mit Gravur
 
@@ -75,24 +97,6 @@ erlaubt die Kombination ohne Hinweis (kein Voronoi, Tiefe ≤ 2,5 mm, Wand an de
 auf +z, also zur Kamera. Licht für dieses Bild etwas steiler von links oben (`licht` im Auftrag: `keyPos [-0.6, 0.95, 0.3]`, Hauptlicht 2,7,
 Himmel 0,45, Aufhellung 0,22), damit die Buchstaben im dunklen Banner Schatten werfen. Größe wie das alte Banner-Bild (335 × 740, 2× ≈ 36 KB,
 1× ≈ 11 KB). Der Name der Szene nennt die Gravur (`role="img"`, `aria-label`).
-
-## Deko in der Vase
-
-Halme und Zweige liegen auf einer Ebene **hinter** dem Vasenbild (`.ss-b-deko` z-index 1, Bild 2) und kommen aus der Öffnung:
-
-- **Zeichnung:** viewBox 300 × 1000, der Vasenrand ist die Linie y = 400. Dort laufen alle Halme bzw. Äste gebündelt durch x = 150 ± `bund`
-  (Pampas 11, Zweige 7, samt Strich); darüber fächern sie auf, darunter stehen sie in der Vase (bis y 1000, gekreuzt wie in einem Flaschenhals).
-  Nichts außer diesen Stielen reicht unter den Rand. Werkzeug: `tmp-tests/redesign/render/deko-zeichnen.mjs`.
-- **Öffnung je Vase** (`ss-bilder.js OEFFNUNG`, gemessen, nicht geschätzt): `oeffnung-messen.mjs` liest das gerenderte 2×-Bild — oberste
-  deckende Zeile = Oberkante des Rands (y), Außenkanten des Rands darunter (Mitte x, Außenweite) — und rechnet die lichte Weite aus der
-  Außenweite × Öffnung innen / Rand außen (`geometry.js` `openingDiameter`, `outerRadiusAt(1)`, gleiche Konfiguration). Bei 7° Kamera
-  über der Bildmitte sieht man den Rand fast genau von der Seite (≈ 0,7°): die Öffnung ist eine Linie, die Stiele verschwinden genau dort.
-- **Lage** (`dekoLage(bild, deko, ueber)`): Bund auf der Oberkante des Rands, mittig, höchstens 80 % der lichten Weite breit (sonst kleiner);
-  `ueber` = Höhe der Fläche über dem Rand in Bildhöhen (Pampas 0,66, Zweige 0,72; Kachel „Vasen gestalten“ 0,42, damit die Rispen nicht
-  oben anstoßen). Unter dem Boden (5 % über der Bildunterkante) schneidet `clip-path` ab — nie auf dem Tisch. Alles in % der Vasen-Box,
-  also bei jeder Breite stimmig (geprüft bei 1920, 1440, 1280, 1024, 768 px: Bund auf dem Rand ± 1 px, innerhalb der Öffnung).
-- **Voronoi:** Durch offene Zellen sieht man die Stiele in der Vase (dort, wo Vorder- und Rückwand offen sind); geschlossene Wände verdecken sie.
-- Vasen ohne gemessene Öffnung bekommen keine Deko.
 
 ## Neu rendern
 
@@ -109,6 +113,5 @@ Die Werkzeuge liegen außerhalb des Repos (sie brauchen puppeteer-core): `tmp-te
 4. `python -I webp.py auftraege.json png <worktree>/public/img/startseite` schneidet auf den sichtbaren Bereich zu (unten bündig), skaliert
    (vormultipliziertes Alpha, Lanczos) und schreibt WebP 2×/1× (Qualität 80–86); Maße landen in `render/masse.json`. Ohne Python/PIL dasselbe
    mit sharp: `node webp.mjs auftraege.json png <worktree>/public/img/startseite [name,…]` (schreibt `masse.json` fort).
-   Bei Vasen mit Deko danach die Öffnung neu messen (`node oeffnung-messen.mjs <worktree> <namen>`) und `OEFFNUNG` übernehmen.
 5. Neue Maße in `ss-bilder.js` (`BILDER`) und `tmp-tests/redesign/bilder.json` übernehmen; `node tools/test-startseite-bilder.mjs`.
    Gleicher Dateiname → der Service Worker liefert ihn per stale-while-revalidate beim nächsten Aufruf aus.

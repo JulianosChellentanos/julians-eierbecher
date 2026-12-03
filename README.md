@@ -38,9 +38,8 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
 - **Laden:** `css/startseite.css`, `startseite-dialoge.css` (direkt danach: Dialoge und Toast), `-szenen`, `-konfigurator`, `-designs`,
   `-vertrauen` ohne `media`; Jost vorgeladen, `startseite.js` und `ss-bilder.js` per `modulepreload` (Fraunces nur noch ab 701 px). Das
   Lade-Skript am Ende von `index.html` importiert immer `js/startseite.js` (Kopf, Menü-Blatt, Suche, Fuß, Plätze, Bereichsmodule `ss-*.js`).
-  Die Hero-Szene steht **statisch** im HTML (genau das DOM von `ss-bilder.js buehne(SZENEN.hero)` mit den Deko-Werten aus `dekoLage`,
-  `data-ss-gefuellt="1"`, Voronoi mit `fetchpriority="high"`) — der Browser findet das größte Bild beim Lesen des HTML statt erst nach der
-  Modulkette; `tools/test-startseite.mjs` vergleicht das Markup mit `SZENEN.hero`.
+  Das Hero-Foto steht **statisch** im HTML (`<picture>` mit eigenem Handy-Ausschnitt, `fetchpriority="high"`) — der Browser findet das
+  größte Bild beim Lesen des HTML statt erst nach der Modulkette; `tools/test-startseite.mjs` prüft das Markup.
 - **Grenze 701 px:** Die Bedienung des Konfigurators wird beim Laden nach der Breite gewählt (bis 700 px Reiter, Weiter-Knöpfe, Preisleiste
   `#mobile-bar` und Vorschau-Einstellungen des Handys — `app.js IS_PHONE`, `mobile.js`, `galerie.js`; ab 701 px alle Schritte). Überschreitet
   die Breite die Grenze (Handy gedreht, Fenster gezogen, Zoom), lädt die Seite deshalb neu: 300 ms nach der letzten Änderung, nicht während
@@ -78,8 +77,8 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
     Kopf (Sprungziele, Design-Listen, Design-Code, Angebot, `/uhren`, `/faq`).
   - *Suche:* die Lupe öffnet unter dem Kopf ein Feld über die volle Breite (48 px, 16 px Schrift, „Abbrechen“), Treffer darunter (höchstens
     60 svh, scrollbar); Suchen und Ausführen bleiben bei `ss-suche.js`.
-  - *Hero:* erst die Szene über die volle Breite (`clamp(220px, 40svh, 340px)`, dieselben drei Vasen über die Breite verteilt, Deko aus der
-    Öffnung; Lage im Abschnitt „Hero am Handy“ von `startseite-szenen.css`), dann Eyebrow, H1, Satz, „Jetzt gestalten“ und „Beliebte Designs“
+  - *Hero:* erst das Foto über die volle Breite (seit 03.12.2026: 4:3-Ausschnitt um die Vasen, höchstens die halbe Fensterhöhe; Abschnitt
+    „Fotos“ von `startseite-szenen.css`; vorher die gezeichnete Szene), dann Eyebrow, H1, Satz, „Jetzt gestalten“ und „Beliebte Designs“
     untereinander, darunter in zwei festen Zeilen „Vasen ab … zzgl. Versand“ (bzw. mit Kundenstimmen die Bewertungszeile) und „Made in
     Germany“ — die erste Zeile steht schon vor dem Laden (22 px), Preis und Sterne rutschen nichts weiter (kein Trennstrich am Zeilenanfang). *USP:* drei gleich breite Spalten, Icon über dem Text. *Fuß:* zwei Spalten (Navigation │ Service,
     Rechtliches │ Social), Zeilen ≥ 44 px, unten Platz für die feste Leiste und die Safe-Area; „Uhren“ und „Coming soon“ teilen sich bei 320 px
@@ -191,7 +190,13 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
     darunter in der Vase (bei Voronoi durch die Zellen sichtbar), unter dem Boden abgeschnitten — Hero (Voronoi, Twist) und Kacheln („Vasen
     gestalten“, „Beliebte Designs“), bei jeder Breite (`ss-bilder.js OEFFNUNG`, `dekoLage`; docs „Deko in der Vase“). Neue Zeichnungen
     unter gleichem Namen, daher Service Worker `formsam-v6`.
-- Test: `node tools/test-startseite.mjs` (Regeln, Gerüst samt Ladeweg und Handy-Gerüst, statische Hero-Szene, Kontraste, Instanz mit
+- **Fotos (03.12.2026, Julians Bilder — „so clean bleibt“):** Hero, Kategorie-Kacheln und Story zeigen KI-Inszenierungen der Entwürfe
+  statt der gezeichneten Szenen — Kacheln wie in Julians Vorher/Nachher-Vorstellung, jedes Foto sichtbar „KI-Inszenierung“. Damit entfallen
+  die Hero-/Kachel-/Story-Szenen samt Pampasgras/Zweigen und Deko-Lage aus dem Feinschliff vom 30.11. (Banner, Sets und Designkarten bleiben
+  Renders). Das sechste Bild (`alltag-2`, Abendstimmung) ist nicht eingebaut. Hero bis 860 px als Foto-Band über dem Text, unter den Kacheln
+  der Hinweis „Oberfläche und Details können abweichen“. **Offen:** mit welchem KI-Generator und unter welchen Nutzungsbedingungen die Fotos
+  entstanden sind (für `docs/LICENSES.md`). Details: [docs/startseite-bilder.md](docs/startseite-bilder.md).
+- Test: `node tools/test-startseite.mjs` (Regeln, Gerüst samt Ladeweg und Handy-Gerüst, statisches Hero-Foto, Kontraste, Instanz mit
   Admin-Speichern, Nacharbeit der Prüfung); dazu je Bereich `tools/test-startseite-{bilder,konfigurator,designs,vertrauen}.mjs` (siehe die
   Unterabschnitte).
 
@@ -281,7 +286,7 @@ einen Block `@media (max-width: 700px)` am Ende („Handy (bis 700 px) — Team 
 
 | Abschnitt | Am Handy | Wo |
 |---|---|---|
-| Kategorie-Kacheln | Wischreihe (`.ss-wischreihe` des Gerüsts am `<ul>`), Kachel 78 % breit (höchstens 300 px), 4:5, 12 px Abstand, Eyebrow, Titel Jost 300 24 px, Pfeil-Link; die nächste Kachel lugt hervor. Deko (Pampasgras, Zweige) weiter aus der gemessenen Öffnung (`dekoLage`, in % der Vasen-Box) | `startseite-szenen.css`, `index.html` |
+| Kategorie-Kacheln | Wischreihe (`.ss-wischreihe` des Gerüsts am `<ul>`), Kachel 78 % breit (höchstens 300 px), 4:5, 12 px Abstand, Eyebrow, Titel Jost 300 24 px, Pfeil-Link; die nächste Kachel lugt hervor. Fotos wie am Desktop (KI-Inszenierung, gekennzeichnet oben rechts) | `startseite-szenen.css`, `index.html` |
 | Beliebte Designs | ohne Pfeil-Knöpfe — Wischen; die Tastatur blättert weiter über die fokussierbare Spur (←/→, Pos1/Ende). Spur randlos bis an den Bildschirmrand (Rand nach der letzten Karte über `::after`), Karte 72 % (≈ 252 px bei 390, mindestens 230), Bild 4:5, Herz 44 × 44, Name Jost 18 und „Versand“ mit 44-px-Treffer (Innenabstand mit negativem Rand, die Zeile bleibt; der Name liegt über der Zeile „formsam-Entwurf“, sonst blieben 38 px), Preis mit „zzgl. Versand“, Farbpunkt +N; Platz für die Karten, solange sie laden; „Alle Designs ansehen“ über die volle Breite | `startseite-designs.css` |
 | Alle Entwürfe (`#entwuerfe`) | nur nach „Alle Designs ansehen“, `/entwuerfe`, `?entwurf=`, `?von=` (wie am Desktop); zwei Spalten (unter 360 px eine) statt der früheren Wischreihe aus `style.css` (auch `display` überstimmt), eingeklappt zuerst vier Karten (unter 360 px zwei), darunter die nächste Reihe angeschnitten und „Alle n Entwürfe zeigen“ über die volle Breite (siehe „Entwürfe zum Nachbestellen“), Sortierung als Chips (44 px), Herz/Teilen sichtbar wie am Desktop (36 px) mit 44-px-Treffer, „In den Warenkorb“/„Anpassen“ untereinander. `galerie.js` setzt `.ew-phone` nicht mehr (hatte keine Regeln) | `startseite-designs.css`, `galerie.js` |
 | Sets | Szene (bzw. Collage) oben 4:3, klebt nicht mit; Vorteile als Liste; Set-Zeilen: Mini 72 px links, daneben Label (nur wenn gesetzt), Name Jost 18, Beschreibung mit „· 2 Vasen“ (geschützte Leerzeichen: bricht nur als Ganzes um), echter Preis (`pricing.js linePrice`; mit Setpreis daneben „einzeln zusammen …“), „Set ansehen“ (44 px, klappt die Teile auf); „Set in den Warenkorb“ 52 px über die volle Breite, bei einer Farbe „auf Anfrage“ „Farbe anfragen“ → Anfrageformular | `startseite-designs.css` |
@@ -386,8 +391,8 @@ keine zweite Handy-Optik. Bei der Gesamtabnahme nachgezogen:
   Markup, gleiche Lage); Entdecken, Warenkorb, Konto, Kasse offen ebenso.
 - Leistung 390 × 844 (CPU 4×, 9 Mbit/s, 60 ms, kalt) gegen `main` (alte Handy-Seite): Long Tasks Σ 2,2–2,4 s statt 4,7–4,8 s (größter
   1,1 statt 2,6 s), 767 statt 853–865 kB, CLS 0,003; LCP 1,34–1,51 s statt 0,92–0,99 s — LCP-Element ist weiter `pampas.svg`.
-- Offen: Prüfung auf echten Geräten (iOS Safari, Android) vor dem Produktivserver; LCP am Handy (Weichzeichner in `pampas.svg`, siehe
-  Plan 10.5 — eine Änderung der Zeichnung verändert den Desktop und braucht Julians OK); Aufräumen der ausgeblendeten Alt-Bausteine.
+- Offen: Prüfung auf echten Geräten (iOS Safari, Android) vor dem Produktivserver; Aufräumen der ausgeblendeten Alt-Bausteine. (LCP am Handy
+  mit `pampas.svg`: erledigt mit den Fotos vom 03.12.2026 — LCP-Element ist jetzt das Hero-Foto.)
 
 ### Startseite am Handy: Nachbesserung nach der Gegenprüfung (01.12.2026)
 
@@ -421,12 +426,15 @@ Zwei unabhängige Prüfungen (Gestaltung/Bedienung und Funktion/Rückschritte, B
 Hero, USP-Leiste, Kategorie-Kacheln, redaktionelles Banner und Story samt der Bildwelt (`js/ss-bilder.js`, `css/startseite-szenen.css`,
 Bilder `public/img/startseite/`; Herkunft, Konfigurationen und Neu-Rendern: [docs/startseite-bilder.md](docs/startseite-bilder.md)).
 
-- **Szenen statt Fotos:** Wand-Verlauf, diagonaler Lichtstrahl, Sideboard und weiche Schatten sind CSS; die Vasen sind freigestellte WebP-Renders
-  der **echten Konfigurator-Geometrie** (`geometry.js`) in je einer gültigen Konfiguration mit echter Filamentfarbe (Elfenbein, Sand, Mokka,
-  Terrakotta, Salbei …), Pampasgras und Zweige eigene SVG, die aus der Öffnung der Vase kommen (Ebene hinter dem Bild, Lage aus der gemessenen
-  Öffnung). Keine KI-Bilder, keine Menschen. Jedes Element `data-ss-szene="<name>"` wird gefüllt
-  (`hero`, `banner`, `story`, `kachel-*`, `sets`, `karte`, `uhren`); Sets zeigen nur die Vasen, die wirklich im Set stecken.
-- **Hero:** drei Vasen rechts (Voronoi mit Pampasgras, Orbit-Kugel mit Rippen, Twist mit Wellen und Zweigen), Text links. Ohne Kundenstimmen
+- **Fotos (seit 03.12.2026):** Hero, Kategorie-Kacheln und Story zeigen Fotos — KI-Inszenierungen der Entwürfe aus dem Shop (Twist,
+  Fjordwelle, Voronoi, Orbit, Flow in ihren Shop-Farben), von formsam erstellt, jedes sichtbar als **„KI-Inszenierung“** gekennzeichnet
+  (`.ki-tag` wie bei den Designkarten). Statisch in `index.html` mit `srcset`/`sizes` und festen Maßen, `object-fit: cover`; WebP in mehreren
+  Breiten (`foto-*.webp`, Hero 1440 px 42 KB). Herkunft, Größen und Umrechnung: [docs/startseite-bilder.md](docs/startseite-bilder.md).
+- **Szenen** (Banner, Sets, Designkarten): Wand-Verlauf, diagonaler Lichtstrahl, Sideboard und weiche Schatten sind CSS; die Vasen sind
+  freigestellte WebP-Renders der **echten Konfigurator-Geometrie** (`geometry.js`) in je einer gültigen Konfiguration mit echter Filamentfarbe.
+  Jedes Element `data-ss-szene="<name>"` wird gefüllt (`banner`, `sets`, `karte`, `uhren`); Sets zeigen nur die Vasen, die wirklich im Set stecken.
+- **Hero:** Foto über die ganze Breite (Twist, Fjordwelle, Voronoi auf dem Sideboard rechts), Text links auf der freien Wand; ab 1441 px steht
+  das Foto in voller Höhe rechtsbündig und blendet links weich in die Wand; am Handy ein eigener Ausschnitt um die Vasen. Ohne Kundenstimmen
   steht statt Sternen die wahre Preiszeile „Vasen ab … zzgl. Versand“ (`pricing.js abPreis`, günstigste bestellbare Variante); gibt es eine
   Bewertungszeile (`#ss-hero-bewertung`), entfällt sie.
 - **Kacheln:** „Vasen gestalten“ (→ `#gestalten`), „Beliebte Designs“ (→ Karussell `#ss-designs` wie Kopf und Hero, Anker mit demselben
@@ -435,13 +443,12 @@ Bilder `public/img/startseite/`; Herkunft, Konfigurationen und Neu-Rendern: [doc
   `/entwuerfe`). **Banner** „Mit persönlicher Gravur.“: Vase mit echter Gravur „Für Mia“; „Jetzt gestalten“ springt zum Konfigurator und
   führt zum Gravurfeld (Maus/Tastatur: Fokus; Touch: kurzer Ring, siehe Handy-Fassung „Banner“).
   **Story:** großes gedrucktes Bildzeichen in Terrakotta (Druck-Animation, siehe oben), Julians Geschichte (Eierbecher), drei Fakten, „Julian · Gründer“ und „Chris · Gründer“, Tags,
-  „Mehr über formsam“ (aufklappbar: Herkunft des Namens, „Du entwirfst, ich drucke.“).
-- **Leistung:** Hero ≈ 50 KB Bilder (1×), alles andere `loading="lazy"` mit festen Maßen; das verborgene KI-Bild des alten Heros lädt ab 701 px
-  nicht mehr (`<source media>` mit Platzhalter). Startseite bei 1440 px: 2,60 statt 2,76 MB beim Laden, 2,71 statt 4,60 MB ganz gescrollt.
-  Tablet (701–1023 px) mit eigener Anordnung.
-- Test: `node tools/test-startseite-bilder.mjs` (Bilder, Maße, Konfigurationen gültig und baubar, Banner-Gravur mit Schrift baubar, Deko aus
-  der Öffnung: gemessene Öffnung passt zur Geometrie, Bund auf dem Rand und in der lichten Weite, Zeichnungen ohne etwas unter dem Rand
-  außerhalb des Bunds, Szenen, Texte).
+  „Mehr über formsam“ (aufklappbar: Herkunft des Namens, „Du entwirfst, ich drucke.“); rechts das Foto „Twist auf dem Frühstückstisch“.
+- **Leistung:** sofort lädt das Hero-Foto (1440 px: 42 KB; am Handy 25–46 KB), Kacheln und Story sind `loading="lazy"` mit festen Maßen
+  (die Kacheln kommen beim ersten Aufbau meist gleich mit, sie liegen im Vorlade-Abstand); das verborgene KI-Bild des alten Heros lädt nicht
+  (`<source>` mit Platzhalter). Tablet (701–1023 px) mit eigener Anordnung, bis 860 px Hero-Foto als Band über dem Text.
+- Test: `node tools/test-startseite-bilder.mjs` (Renders: Maße, Konfigurationen gültig und baubar, Banner-Gravur mit Schrift baubar; Fotos:
+  Dateien, Breiten, Größen, srcset, Kennzeichnung, nur der Hero sofort; Szenen, Texte, Kontraste).
 
 ### Desktop-Startseite: Konfigurator
 

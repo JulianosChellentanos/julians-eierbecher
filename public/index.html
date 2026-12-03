@@ -186,14 +186,13 @@
 </header>
 
 <main>
-  <!-- Hero: Desktop 1440 × 760 volle Breite, Text links, Szene rechts; Handy (bis 700 px): erst die Szene über die volle Breite, dann der
-       Text mit den Knöpfen untereinander. Die Szene (Wand, Lichtstrahl, Sideboard, drei Vasen aus den echten 3D-Modellen, Pampasgras/
-       Zweige als SVG aus der Öffnung) steht STATISCH im HTML — genau das DOM von js/ss-bilder.js buehne(SZENEN.hero) mit den Deko-Werten aus
-       dekoLage (data-ss-gefuellt="1": fuelle() lässt sie stehen). So findet der Browser das LCP-Bild (Voronoi, fetchpriority="high") schon
-       beim Lesen des HTML statt erst nach der Modulkette. Ändern sich SZENEN.hero, BILDER, OEFFNUNG oder DEKO, muss dieses Markup mit;
-       tools/test-startseite.mjs vergleicht es. Bewertungszeile #ss-hero-bewertung nur mit echten Kundenstimmen (Team vertrauen) -->
+  <!-- Hero: Desktop 1440 × 760 volle Breite, Text links auf der freien Wand des Fotos, Vasen rechts; bis 860 px erst das Foto als Band über die
+       volle Breite (eigener 4:3-Ausschnitt um die Vasen, <source media>), dann der Text (bis 700 px mit den Knöpfen untereinander). Foto = KI-Inszenierung
+       (Twist, Fjordwelle, Voronoi — Entwürfe aus dem Shop), sichtbar gekennzeichnet (.ki-tag); statisch im HTML mit fetchpriority="high",
+       damit der Browser das LCP-Bild schon beim Lesen des HTML findet. Herkunft und Größen: docs/startseite-bilder.md. Bewertungszeile
+       #ss-hero-bewertung nur mit echten Kundenstimmen (Team vertrauen) -->
   <section class="ss-hero nur-desktop" id="ss-hero" aria-labelledby="ss-hero-titel">
-    <div class="ss-szene ss-hero-szene ss-b-hero ss-b-gefuellt" id="ss-hero-szene" data-ss-szene="hero" aria-hidden="true" data-ss-gefuellt="1"><div class="ss-b-buehne"><span class="ss-b-strahl"></span><div class="ss-b-v ss-b-v1" style="aspect-ratio: 389 / 760;"><span class="ss-b-schatten"></span><img class="ss-b-deko ss-b-pampas" alt="" width="150" height="500" decoding="async" style="--d-x: 50.00%; --d-h: 165.00%; --d-u: -0.05%; --d-clip: 3.06%;" src="/img/startseite/pampas.svg"><img class="ss-b-bild" alt="" width="195" height="380" decoding="async" fetchpriority="high" src="/img/startseite/hero-voronoi-1x.webp" srcset="/img/startseite/hero-voronoi-1x.webp 1x, /img/startseite/hero-voronoi.webp 2x"></div><div class="ss-b-v ss-b-v2" style="aspect-ratio: 391 / 500;"><span class="ss-b-schatten"></span><img class="ss-b-bild" alt="" width="196" height="250" decoding="async" src="/img/startseite/hero-orbit-1x.webp" srcset="/img/startseite/hero-orbit-1x.webp 1x, /img/startseite/hero-orbit.webp 2x"></div><div class="ss-b-v ss-b-v3" style="aspect-ratio: 333 / 680;"><span class="ss-b-schatten"></span><img class="ss-b-deko ss-b-zweige" alt="" width="150" height="500" decoding="async" style="--d-x: 50.15%; --d-h: 180.00%; --d-u: -9.03%; --d-clip: 7.79%;" src="/img/startseite/zweige.svg"><img class="ss-b-bild" alt="" width="167" height="340" decoding="async" src="/img/startseite/hero-twist-1x.webp" srcset="/img/startseite/hero-twist-1x.webp 1x, /img/startseite/hero-twist.webp 2x"></div></div></div>
+    <div class="ss-hero-szene ss-b-foto" id="ss-hero-szene" aria-hidden="true"><picture><source media="(max-width: 860px)" srcset="/img/startseite/foto-hero-schmal-480.webp 480w, /img/startseite/foto-hero-schmal-780.webp 780w, /img/startseite/foto-hero-schmal-1170.webp 1170w, /img/startseite/foto-hero-schmal-1560.webp 1560w" sizes="100vw" width="1170" height="878"><img class="ss-b-foto-bild" src="/img/startseite/foto-hero-1440.webp" srcset="/img/startseite/foto-hero-960.webp 960w, /img/startseite/foto-hero-1440.webp 1440w, /img/startseite/foto-hero-1920.webp 1920w, /img/startseite/foto-hero-2880.webp 2880w" sizes="(min-width: 1441px) 1351px, (min-width: 1024px) 100vw, 1000px" width="1440" height="810" alt="" fetchpriority="high" decoding="async"></picture><mark class="ki-tag ss-b-ki">KI-Inszenierung</mark></div>
     <div class="ss-raster ss-hero-in">
       <div class="ss-hero-text">
         <p class="ss-eyebrow">3D-gedruckt in Deutschland</p>
@@ -499,16 +498,18 @@
 <!-- ===== Desktop-Startseite: Abschnitte nach dem Konfigurator in der festen Reihenfolge des Entwurfs. Jeder Container gehört EINEM Team
      (tmp-tests/redesign/arbeitspakete.md); was ohne echte Daten bleibt, ist hidden und wird erst mit Daten eingeblendet ===== -->
   <!-- Kategorie-Kacheln: „Vasen gestalten“ (→ #gestalten), „Beliebte Designs“ (→ Karussell #ss-designs wie Kopf und Hero; ist es aus, zu allen
-       Entwürfen), „Sets“ (→ #sets, nur wenn es Sets gibt — js/ss-bilder.js) — je eine Szene mit echten Vasen-Renders; Eyebrows nur, was stimmt.
-       Am Handy eine Wischreihe (.ss-wischreihe wirkt nur bis 700 px). Team bilder -->
+       Entwürfen), „Sets“ (→ #sets, nur wenn es Sets gibt — js/ss-bilder.js) — je ein Foto (KI-Inszenierung der Entwürfe aus dem Shop, gekennzeichnet;
+       darunter eine Zeile, dass Oberfläche und Details abweichen können); Eyebrows nur, was stimmt. Am Handy eine Wischreihe (.ss-wischreihe
+       wirkt nur bis 700 px). Team bilder -->
   <section class="ss-abschnitt ss-kacheln nur-desktop" id="ss-kacheln" aria-labelledby="ss-kacheln-titel">
     <div class="ss-raster" id="ss-kacheln-inhalt">
       <h2 class="ss-unsichtbar" id="ss-kacheln-titel">Kategorien</h2>
       <ul class="ss-b-kacheln ss-wischreihe">
-        <li><a class="ss-b-kachel" href="#gestalten"><div class="ss-szene ss-b-kachel-gestalten" data-ss-szene="kachel-gestalten" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Dein Entwurf</span><h3 class="ss-b-kachel-titel">Vasen gestalten</h3><span class="ss-b-kachel-link">Jetzt gestalten<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
-        <li id="ss-b-kachel-designs"><a class="ss-b-kachel" href="#ss-designs"><div class="ss-szene ss-b-kachel-designs" data-ss-szene="kachel-designs" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Aus der Galerie</span><h3 class="ss-b-kachel-titel">Beliebte Designs</h3><span class="ss-b-kachel-link">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
-        <li id="ss-b-kachel-sets"><a class="ss-b-kachel" href="#sets"><div class="ss-szene ss-b-kachel-sets" data-ss-szene="kachel-sets" aria-hidden="true"></div><span class="ss-b-kachel-text"><span class="ss-eyebrow">Zusammen bestellen</span><h3 class="ss-b-kachel-titel">Sets</h3><span class="ss-b-kachel-link">Sets ansehen<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
+        <li><a class="ss-b-kachel" href="#gestalten"><img class="ss-b-foto-bild" src="/img/startseite/foto-kachel-gestalten-480.webp" srcset="/img/startseite/foto-kachel-gestalten-480.webp 480w, /img/startseite/foto-kachel-gestalten-720.webp 720w, /img/startseite/foto-kachel-gestalten-960.webp 960w" sizes="(max-width: 700px) min(78vw, 300px), (max-width: 1440px) 31vw, 440px" width="480" height="640" alt="" loading="lazy" decoding="async"><mark class="ki-tag ss-b-ki" aria-hidden="true">KI-Inszenierung</mark><span class="ss-b-kachel-text"><span class="ss-eyebrow">Dein Entwurf</span><h3 class="ss-b-kachel-titel">Vasen gestalten</h3><span class="ss-b-kachel-link">Jetzt gestalten<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
+        <li id="ss-b-kachel-designs"><a class="ss-b-kachel" href="#ss-designs"><img class="ss-b-foto-bild" src="/img/startseite/foto-kachel-designs-480.webp" srcset="/img/startseite/foto-kachel-designs-480.webp 480w, /img/startseite/foto-kachel-designs-720.webp 720w, /img/startseite/foto-kachel-designs-960.webp 960w" sizes="(max-width: 700px) min(78vw, 300px), (max-width: 1440px) 31vw, 440px" width="480" height="640" alt="" loading="lazy" decoding="async"><mark class="ki-tag ss-b-ki" aria-hidden="true">KI-Inszenierung</mark><span class="ss-b-kachel-text"><span class="ss-eyebrow">Aus der Galerie</span><h3 class="ss-b-kachel-titel">Beliebte Designs</h3><span class="ss-b-kachel-link">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
+        <li id="ss-b-kachel-sets"><a class="ss-b-kachel" href="#sets"><img class="ss-b-foto-bild" src="/img/startseite/foto-kachel-sets-480.webp" srcset="/img/startseite/foto-kachel-sets-480.webp 480w, /img/startseite/foto-kachel-sets-720.webp 720w, /img/startseite/foto-kachel-sets-960.webp 960w" sizes="(max-width: 700px) min(78vw, 300px), (max-width: 1440px) 31vw, 440px" width="480" height="640" alt="" loading="lazy" decoding="async"><mark class="ki-tag ss-b-ki" aria-hidden="true">KI-Inszenierung</mark><span class="ss-b-kachel-text"><span class="ss-eyebrow">Zusammen bestellen</span><h3 class="ss-b-kachel-titel">Sets</h3><span class="ss-b-kachel-link">Sets ansehen<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></span></span></a></li>
       </ul>
+      <p class="ss-b-ki-hinweis">Fotos: KI-Inszenierungen der formsam-Entwürfe – Oberfläche und Details können abweichen, maßgeblich ist die 3D-Vorschau im Konfigurator.</p>
     </div>
   </section>
   <!-- Beliebte Designs (Platz „Meistgeliebte Designs“ des Entwurfs): Karussell aus freigegebenen Galerie-Entwürfen (/api/galerie?sort=beliebt:
@@ -555,7 +556,8 @@
     </div>
   </section>
   <!-- Story „Schicht für Schicht, nur für dich.“: Julians Geschichte (wie #story der Handy-Seite, ohne Umwelt-Schlagworte — UWG seit
-       27.09.2026), drei konkrete Fakten, Julian und Chris · Gründer, Tags, „Mehr über formsam“ (Herkunft des Namens); rechts Szene mit Salbei-Vase.
+       27.09.2026), drei konkrete Fakten, Julian und Chris · Gründer, Tags, „Mehr über formsam“ (Herkunft des Namens); rechts das Foto (Twist auf dem
+       Frühstückstisch, KI-Inszenierung; eigener Ausschnitt im Format des Kastens, am Handy 4:5).
        Team bilder -->
   <section class="ss-abschnitt ss-story nur-desktop" id="ss-story" aria-labelledby="ss-story-titel">
     <div class="ss-raster" id="ss-story-inhalt">
@@ -583,7 +585,7 @@
             </div>
           </details>
         </div>
-        <div class="ss-szene ss-b-story-szene" data-ss-szene="story" role="img" aria-label="Salbeifarbene Vase in der Form Flow mit glatter Oberfläche und feinen Druckschichten, gerendert aus dem Konfigurator-Modell"></div>
+        <div class="ss-b-story-szene ss-b-foto"><picture><source media="(max-width: 700px)" srcset="/img/startseite/foto-alltag-handy-480.webp 480w, /img/startseite/foto-alltag-handy-720.webp 720w, /img/startseite/foto-alltag-handy-1080.webp 1080w" sizes="calc(100vw - 40px)" width="720" height="900"><img class="ss-b-foto-bild" src="/img/startseite/foto-alltag-1000.webp" srcset="/img/startseite/foto-alltag-660.webp 660w, /img/startseite/foto-alltag-1000.webp 1000w, /img/startseite/foto-alltag-1320.webp 1320w" sizes="(max-width: 1023px) 600px, min(648px, calc(50vw - 72px))" width="1000" height="933" alt="Terrakottafarbene Twist-Vase mit gedrehten Rippen und Trockengräsern auf einem Frühstückstisch (KI-Inszenierung)" loading="lazy" decoding="async"></picture><mark class="ki-tag ss-b-ki" aria-hidden="true">KI-Inszenierung</mark></div>
       </div>
     </div>
   </section>
