@@ -2627,13 +2627,45 @@ const HINWEIS_DOPPELT = /inhaber|anschrift|e-mail|telefon|steuernummer|ust-idnr|
 const serverHinweise = () => (Array.isArray(DATA?.hinweise) ? DATA.hinweise : []).map((h) => String(h || '').trim()).filter((h) => h && !HINWEIS_DOPPELT.test(h));
 function pflichtHTML(list, extra, inForm) {
   const items = list.map((l) => `<li>${inForm ? `<button class="link" data-pf-focus="${esc(l.feld)}">${esc(l.text)}</button>` : esc(l.text)}</li>`)
-    .concat(extra.map((h) => `<li>${esc(h)}</li>`)).join('');
+    .concat(extra.map((h) => `<li>${esc(h)}${inForm ? '' : paypalPruefenHTML(h)}</li>`)).join('');
   const nurIban = list.length && list.every((l) => l.feld === 'c-iban');
   const why = nurIban ? 'Bestellbestätigung und Rechnung nennen die IBAN für die Überweisung.'
     : ['Impressum und Rechnungen zeigen diese Daten.', list.some((l) => l.adresse) ? 'Rechnungen ohne vollständige Anschrift sind nicht ordnungsgemäß.' : ''].filter(Boolean).join(' ');
   return `<div class="pf-text"><span class="pf-title">⚠️ ${list.length ? 'Pflichtangaben fehlen' : 'Bitte prüfen'}</span>
       <ul>${items}</ul>${list.length ? `<p class="pf-why">${why}</p>` : ''}</div>
     ${inForm ? '' : '<button class="acc" data-pf-go>Jetzt ergänzen</button>'}`;
+}
+/**
+ * Hinweis „PayPal-Einzug unklar bzw. unterbrochen“ (DATA.paypalUnklar = IDs, die in den Hinweisen stehen): Knopf „Bei PayPal prüfen“
+ * und Platz für das Ergebnis (paypalPruefen)
+ */
+function paypalPruefenHTML(h) {
+  const id = (Array.isArray(DATA?.paypalUnklar) ? DATA.paypalUnklar : []).find((x) => h.includes(x));
+  return id ? ` <button class="link" data-pp-pruefen="${esc(id)}">Bei PayPal prüfen</button><span data-pp-ergebnis="${esc(id)}"></span>` : '';
+}
+/**
+ * „Bei PayPal prüfen“: dieselbe Nachfrage wie alle 10 Minuten im Server — geklärt → Meldung, Hinweise neu. Ist PayPal nicht erreichbar,
+ * darf der Inhaber nach einem Blick in sein PayPal-Konto freigeben, mit Bestätigung hier in der Zeile (schritt 'frei' → 'frei-ja')
+ */
+async function paypalPruefen(id, schritt = 'pruefen') {
+  const box = [...document.querySelectorAll('[data-pp-ergebnis]')].find((el) => el.dataset.ppErgebnis === id);
+  if (!box) return;
+  if (schritt === 'abbrechen') { box.textContent = ''; return; }
+  if (schritt === 'frei') {
+    box.innerHTML = `<br><b>Wirklich freigeben?</b> Nur, wenn die Zahlung ${esc(id)} in deinem PayPal-Konto <b>nicht</b> abgebucht ist – ein Gutschein bzw. Guthaben daran zählt dann nicht mehr fest. `
+      + `<button class="link" data-pp-frei-ja="${esc(id)}">Ja, nicht abgebucht – freigeben</button> · <button class="link" data-pp-abbrechen="${esc(id)}">Abbrechen</button>`;
+    return;
+  }
+  box.textContent = ' … frage bei PayPal nach';
+  const r = await api('/api/admin/paypal-pruefen', { method: 'POST', body: JSON.stringify({ id, freigeben: schritt === 'frei-ja' }) });
+  if (!r.ok) { box.textContent = ''; toast(r.error || 'Prüfen hat nicht geklappt', 'err', 6000); return; }
+  if (r.ergebnis === 'unklar' || r.ergebnis === 'laeuft') {
+    box.innerHTML = `<br>${esc(r.text)}${r.ergebnis === 'unklar' && istInhaber() ? ` <button class="link" data-pp-frei="${esc(id)}">In meinem PayPal-Konto nachgesehen: nicht abgebucht – freigeben</button>` : ''}`;
+    return;
+  }
+  toast(r.text, 'ok', 8000);
+  try { const d = await api('/api/admin/data'); if (d.ok) { DATA.hinweise = d.hinweise; DATA.paypalUnklar = d.paypalUnklar; } } catch { /* 401 → Anmeldung */ }
+  renderPflicht();
 }
 function renderPflicht() {
   if (!DATA) return;
@@ -3383,6 +3415,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (del) return deleteColor(+del.dataset.delColor);
     const cp = e.target.closest?.('[data-copy]');
     if (cp) return copyText(cp.dataset.copy);
+    // Hinweis „PayPal-Einzug unklar“: bei PayPal prüfen, freigeben (mit Bestätigung), abbrechen
+    const pp = e.target.closest?.('[data-pp-pruefen], [data-pp-frei], [data-pp-frei-ja], [data-pp-abbrechen]');
+    if (pp) {
+      const d = pp.dataset;
+      return paypalPruefen(d.ppPruefen || d.ppFrei || d.ppFreiJa || d.ppAbbrechen, d.ppFrei ? 'frei' : d.ppFreiJa ? 'frei-ja' : d.ppAbbrechen ? 'abbrechen' : 'pruefen');
+    }
     // Pflichtangaben: „Jetzt ergänzen“ bzw. Klick auf einen fehlenden Punkt
     const pf = e.target.closest?.('[data-pf-go], [data-pf-focus]');
     if (pf) return pflichtFocus(pf.dataset.pfFocus);

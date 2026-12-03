@@ -569,6 +569,7 @@ async function smoke() {
       emailBestaetigung: T.emailBestaetigung({ user: { name: 'Mia Müller', email: 'mia@example.com' }, link: `${baseUrl}/?verify=vtok456`, settings, baseUrl }),
       adminPaypal: T.adminPaypalKasse({ p: { id: '5O190127TN364715T', amount: '29.80', currency: 'EUR', capturedAt: '2026-09-27T10:00:00Z', grund: 'Betrag weicht ab', erstattet: true, customer: { name: 'Mia', email: 'mia@example.com' } }, settings, baseUrl }),
       adminPaypalUnklar: T.adminPaypalUnklar({ p: { id: '5O190127TN364715T', amount: '29.80', currency: 'EUR', seit: '2026-09-27T10:00:00Z', customer: { name: 'Mia', email: 'mia@example.com' } }, settings, baseUrl }),
+      adminPaypalGeklaert: T.adminPaypalUnklar({ p: { id: '5O190127TN364715T', amount: '29.80', currency: 'EUR', seit: '2026-09-27T10:00:00Z', customer: { name: 'Mia', email: 'mia@example.com' }, eingezogen: true }, settings, baseUrl }),
     };
     for (const st of Object.keys(T.STATUS_MAIL)) {
       all[`status-${st}`] = T.orderStatus({ order: sampleOrder({ status: st, trackingNo: st === 'versendet' ? '00340434161094000000' : '', carrier: 'dhl', paymentStatus: st === 'storniert' ? 'bezahlt' : 'offen', payment: st === 'storniert' ? 'paypal' : 'vorkasse' }), status: st, settings, baseUrl });
@@ -639,6 +640,9 @@ async function smoke() {
     check(/automatisch erstattet|erstattet/.test(all.adminPaypal.text) && all.adminPaypal.text.includes('5O190127TN364715T') && T.adminPaypalKasse({ p: { id: 'X', erstattet: false, fehler: 'Auth' }, settings, baseUrl }).subject.startsWith('⚠️'), 'Admin-Meldung PayPal ohne Bestellung (erstattet / bitte handeln)');
     check(all.adminPaypalUnklar.subject.startsWith('❓ PayPal-Einzug unklar') && all.adminPaypalUnklar.text.includes('5O190127TN364715T') && /in deinem PayPal-Konto nach/.test(all.adminPaypalUnklar.text)
       && all.adminPaypalUnklar.text.includes('mia@example.com'), 'Admin-Meldung PayPal-Einzug unklar (ID, Kundschaft, im PayPal-Konto nachsehen)');
+    check(all.adminPaypalGeklaert.subject.startsWith('⚠️ PayPal-Zahlung ohne Bestellung (Einzug geklärt)') && all.adminPaypalGeklaert.text.includes('5O190127TN364715T')
+      && /Sie ist abgebucht/.test(all.adminPaypalGeklaert.text) && /„Zahlung prüfen“/.test(all.adminPaypalGeklaert.text) && !/nicht eindeutig geantwortet/.test(all.adminPaypalGeklaert.text),
+    'Admin-Meldung unklarer Einzug später geklärt: abgebucht, ohne Bestellung (ID, „Zahlung prüfen“, erstatten)');
     check(/bezahlt via PayPal/.test(all.bestaetigungPaypal.text) && !/IBAN/.test(all.bestaetigungPaypal.text), 'Bestätigung (PayPal): kein Bankblock');
     const v = all['status-versendet'];
     check(v.html.includes('https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340434161094000000') && /Sendungsnummer \(DHL\): 00340434161094000000/.test(v.text), 'Status versendet: Sendungsnummer + DHL-Link');
@@ -733,6 +737,7 @@ function render() {
     'willkommen-bestaetigen': T.welcome({ user: { name: 'Mia Müller', email: 'mia@example.com' }, settings, baseUrl, verifyLink: `${baseUrl}/?verify=abc123def456` }),
     'email-bestaetigen': T.emailBestaetigung({ user: { name: 'Mia Müller', email: 'mia@example.com' }, link: `${baseUrl}/?verify=abc123def456`, settings, baseUrl }),
     'admin-paypal-einzug-unklar': T.adminPaypalUnklar({ p: { id: '5O190127TN364715T', amount: '29.80', currency: 'EUR', seit: '2026-09-27T10:00:00Z', customer: { name: 'Mia Müller', email: 'mia@example.com' } }, settings, baseUrl }),
+    'admin-paypal-einzug-geklaert': T.adminPaypalUnklar({ p: { id: '5O190127TN364715T', amount: '29.80', currency: 'EUR', seit: '2026-09-27T10:00:00Z', customer: { name: 'Mia Müller', email: 'mia@example.com' }, eingezogen: true }, settings, baseUrl }),
     'admin-paypal-ohne-bestellung': T.adminPaypalKasse({ p: { id: '5O190127TN364715T', amount: '29.80', currency: 'EUR', capturedAt: '2026-09-27T10:00:00Z', grund: 'Zahlung nicht bestätigt (Betrag weicht von der Bestellung ab)', erstattet: false, fehler: 'PayPal-Zugangsdaten fehlen', customer: { name: 'Mia Müller', email: 'mia@example.com' } }, settings, baseUrl }),
     'status-storniert-stornobeleg': T.orderStatus({ order: sampleOrder({ status: 'storniert', storno: { nr: 'GS-2026-0007', at: '2026-09-27T10:00:00Z' } }), status: 'storniert', settings, baseUrl }),
     // nach Teil-Gutschrift: Erstattung = Gezahltes − Gutschrift (wie die Stornorechnung)

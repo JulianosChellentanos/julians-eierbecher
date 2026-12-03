@@ -2904,14 +2904,14 @@ function computeTotals(items, couponCode, { email = null, accountId = null, selb
     // Optionale Grenzen normaler Codes: gueltigBis (Datum, deutsche Zeit, einschließlich) und maxEinloesungen (Bestellungen, die
     // den Code fest eingelöst oder gerade in der Kasse einer anderen Kundin reserviert haben — couponEinloesungen; email = Kasse)
     if (c && !isGuthaben(c) && c.gueltigBis && heuteBerlin() > c.gueltigBis) couponError = `Gutschein „${c.code}“ ist abgelaufen (gültig bis ${dateDE(`${c.gueltigBis}T12:00:00Z`)}).`;
-    else if (c && !isGuthaben(c) && c.maxEinloesungen > 0 && couponEinloesungen(c, { email }) >= c.maxEinloesungen) couponError = gutscheinVergeben(c);
+    else if (c && !isGuthaben(c) && c.maxEinloesungen > 0 && couponEinloesungen(c, { email }) >= c.maxEinloesungen) couponError = eigeneUnklareZahlung(c, email) || gutscheinVergeben(c);
     // Mindestbestellwert wie die Versandfreigrenze an der Zwischensumme VOR dem Set-Rabatt (AGB § 14): ein Set verdrängt nie einen Gutschein
     else if (c && !isGuthaben(c) && subtotal < (c.minOrder || 0)) couponError = `Gutschein „${c.code}“ gilt erst ab einem Bestellwert von ${money(c.minOrder)}.`;
     else if (c) {
       // Guthaben-Gutschein (Gutschrift): höchstens der noch offene Restwert
       const rest = isGuthaben(c) ? couponRest(c, { email }) : null;
       if (rest !== null && rest <= 0) {
-        couponError = `Gutschein „${c.code}“ ist bereits vollständig eingelöst.`;
+        couponError = eigeneUnklareZahlung(c, email) || `Gutschein „${c.code}“ ist bereits vollständig eingelöst.`;
       } else if (aktion && !c.mitAktion) {
         couponError = `Gutschein „${c.code}“ ist nicht mit der Aktion „${aktion.name}“ kombinierbar.`;
       } else {
@@ -4062,6 +4062,18 @@ function hoechstzahlGebremst(ip, c, email) {
 const HOECHSTZAHL_GEBREMST = (c) => ({ ok: false, error: `Mit dem Gutschein „${c.code}“ wurden von deinem Anschluss gerade mehrere Bestellungen begonnen – bitte versuch es in einer Stunde noch einmal oder bestell ohne den Gutschein.` });
 /** Gutschein mit Höchstzahl ist ausgeschöpft (computeTotals, /api/paypal/create) */
 const gutscheinVergeben = (c) => `Gutschein „${c.code}“ ist bereits vergeben – er war ${c.maxEinloesungen === 1 ? 'nur einmal' : `nur ${c.maxEinloesungen}-mal`} einlösbar.`;
+/**
+ * Gutschein bzw. Guthaben ausgeschöpft, und die Kundin hat selbst eine PayPal-Zahlung damit, deren Einzug noch nicht geklärt ist
+ * (paypalUnklar: zählt fest, sie kann abgebucht sein) → diese Meldung statt „vergeben“/„eingelöst“, sonst null
+ */
+function eigeneUnklareZahlung(c, email) {
+  const mail = String(email || '').trim().toLowerCase();
+  for (const [k, e] of (mail && couponUse.get(String(c.code || '').trim().toUpperCase())) || []) {
+    if (!e.einzug || e.email !== mail || !k.startsWith('paypal:') || !paypalUnklar.has(k.slice(7))) continue;
+    return `Deine PayPal-Zahlung mit „${c.code}“ wird gerade noch geklärt – bitte bezahl nicht noch einmal. Hat PayPal nichts abgebucht, ist ${isGuthaben(c) ? 'dein Guthaben' : 'der Gutschein'} meist innerhalb einer halben Stunde wieder frei; ist die Kasse von eben noch offen, tipp dort auf „Zahlung prüfen“.`;
+  }
+  return null;
+}
 /** Heutiges Datum in deutscher Zeit als „JJJJ-MM-TT“ (Vergleich mit gueltigBis eines Gutscheins) */
 const heuteBerlin = (d = new Date()) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(d);
 /** Restwerte aller Guthaben-Gutscheine { CODE: Rest } für den Admin */
@@ -4985,7 +4997,9 @@ const paypalCaptureEintrag = (e) => ({ amount: e.amount, currency: e.currency, c
 /**
  * Zahlung zu einer PayPal-Order-ID bestätigen: aus dem Capture-Speicher, sonst Nachfrage bei PayPal (Einzug nach paypalEinzugAus —
  * dieselbe Regel wie beim direkten Einzug). Liefert den Eintrag oder wirft einen Fehler mit lesbarer Meldung; abgelehnt = true, wenn
- * PayPal einen Einzug meldet, der nicht gilt (abgelehnt, fehlgeschlagen, erstattet — paypalEinzugAbgelehnt).
+ * PayPal einen Einzug meldet, der nicht gilt (abgelehnt, fehlgeschlagen, erstattet — paypalEinzugAbgelehnt); keinEinzug = true, wenn
+ * sicher nichts eingezogen ist (PayPal kennt die Order nicht — 404 — bzw. sie ist CREATED/SAVED/APPROVED/VOIDED/PAYER_ACTION_REQUIRED
+ * ohne Einzug). Sonst (kein Zugriffstoken, Zeitlimit, 5xx, unlesbare Antwort) ist offen, ob das Geld da ist.
  */
 async function verifyPaypalCapture(id) {
   let cap = paypalCaptures[id];
@@ -4994,7 +5008,8 @@ async function verifyPaypalCapture(id) {
     const r = await paypalFetch(`/v2/checkout/orders/${id}`, { headers: { Authorization: `Bearer ${token}` } });
     const j = r.ok ? await r.json() : null;
     const einzug = paypalEinzugAus(j);
-    if (!einzug) throw Object.assign(new Error('Zahlung nicht bestätigt'), { abgelehnt: paypalEinzugAbgelehnt(j) });
+    const keinEinzug = r.status === 404 || (['CREATED', 'SAVED', 'APPROVED', 'VOIDED', 'PAYER_ACTION_REQUIRED'].includes(j?.status) && !j.purchase_units?.[0]?.payments?.captures?.length);
+    if (!einzug) throw Object.assign(new Error(keinEinzug ? 'Zahlung nicht bestätigt (kein Einzug)' : 'Zahlung nicht bestätigt'), { abgelehnt: paypalEinzugAbgelehnt(j), keinEinzug });
     cap = paypalCaptureEintrag(einzug);
     paypalCaptures[id] = cap;
   }
@@ -5044,21 +5059,42 @@ async function paypalRefund(order, amount) {
 // ---------------------------------------------------------------------------
 const MAX_POSITIONEN = 20;   // verschiedene Designs je Bestellung (Client begrenzt den Warenkorb genauso)
 const PAYPAL_PENDING_TTL = 3 * 3600e3;
+// Einzug einer ID, die der Shop nicht (mehr) kennt → Nachfrage bei PayPal: höchstens so viele ohne Einzug je Anschluss und Stunde (eine
+// eingezogene zählt nicht) — niemand soll den Shop zum Abfragen fremder PayPal-IDs benutzen
+const PAYPAL_UNBEKANNT_IP_MAX = 10;
 const paypalPending = new Map();   // PayPal-Order-ID → { hash, totals, lieferzeit, beschaffenheitAt, at, kunde: { name, email } }
 const paypalEinzug = new Map();    // PayPal-Order-ID → laufender Einzug (Promise → 'eingezogen' | 'abgelehnt' | 'fehler' | 'unklar')
-// Einzüge, deren Ausgang unklar blieb (PayPal 5xx bzw. ohne Antwort, und die Nachfrage klärt es nicht): PayPal-Order-ID → { seit,
-// betrag, waehrung, kunde, pend } — Hinweis im Admin (paypalHinweise) und einmal eine Mail an den Shop. Solange es unklar ist, sagt der
-// Shop zu dieser ID nie „es wurde nichts abgebucht“: Sie bleibt einziehbar (paypalPending wird nicht aufgeräumt), ihre Reservierung fest,
-// und eine Ablehnung eines weiteren Versuchs führt zur Nachfrage statt zu 'fehler'. Erledigt, wenn ein weiterer Einzug bzw. die Nachfrage
-// es klärt (eingezogen, abgelehnt), spätestens nach PAYPAL_UNKLAR_MS. In data/paypal-unklar.json (mit der Preisgarantie pend) — so
-// übersteht alles einen Neustart (beschädigt → beiseitegelegt, kein Startabbruch: die Mail an den Shop ist dann schon raus)
+// Einzüge, deren Ausgang (noch) nicht feststeht: PayPal-Order-ID → { seit, versuch, betrag, waehrung, kunde, pend, laeuft? } — in
+// data/paypal-unklar.json (mit der Preisgarantie pend), so übersteht alles einen Neustart (beschädigt → beiseitegelegt, kein Startabbruch).
+//   laeuft: Jeder Einzug wird VOR dem Aufruf bei PayPal hier vermerkt (paypalEinzugVermerken) und nach einem eindeutigen Ergebnis
+//     (eingezogen und gespeichert, abgelehnt, sicher nicht eingezogen) wieder entfernt. Bleibt der Vermerk stehen, weil der Shop mitten
+//     im Einzug neu gestartet wurde, holt loadPaypalUnklar ihn als unterbrochen zurück — wie einen unklaren (sonst sagte der Shop danach
+//     zu dieser ID „nichts abgebucht“, obwohl PayPal eingezogen haben kann, und die Kasse begänne eine zweite Zahlung).
+//   unklar (ohne laeuft): PayPal antwortete mit 5xx bzw. gar nicht, und die Nachfrage klärte es nicht — Mail an den Shop (einmal).
+// Solange ein Eintrag steht, zeigt der Admin einen Hinweis (paypalHinweise, Aktion „Bei PayPal prüfen“ → paypalUnklarKlaeren), und der
+// Shop sagt zu dieser ID nie „es wurde nichts abgebucht“: Sie bleibt einziehbar (paypalPending wird nicht aufgeräumt), ihre Reservierung
+// fest, und eine Ablehnung eines weiteren Versuchs führt zur Nachfrage statt zu 'fehler'. Erledigt, wenn ein weiterer Einzug bzw. eine
+// Nachfrage es klärt (eingezogen, abgelehnt, sicher kein Einzug — die Nachfrage im 10-Minuten-Aufräumen frühestens 10 Minuten nach dem
+// letzten Versuch, paypalUnklarNachfragen), spätestens nach PAYPAL_UNKLAR_MS.
 const PAYPAL_UNKLAR_FILE = path.join(DATA, 'paypal-unklar.json');
 const PAYPAL_UNKLAR_MS = 30 * TAG_MS;
 const paypalUnklar = new Map();
 const paypalUnklarSchreiben = speicherKette(PAYPAL_UNKLAR_FILE, () => JSON.stringify(Object.fromEntries(paypalUnklar), null, 2));
 const paypalUnklarSpeichern = () => paypalUnklarSchreiben().catch((e) => console.error('paypal-unklar.json konnte nicht gespeichert werden:', e?.message || e));
 const paypalUnklarErledigt = (id) => { if (paypalUnklar.delete(id)) paypalUnklarSpeichern(); };
-/** Beim Start (nach Einstellungen und Capture-Speicher): offene unklare Einzüge mit Preisgarantie und fester Reservierung zurückholen */
+/** Eintrag für paypalUnklar aus der Preisgarantie (Betrag und Kundschaft für Hinweis und Mail) */
+const paypalUnklarEintrag = (pend) => ({ seit: new Date().toISOString(), betrag: pend.totals.total.toFixed(2), waehrung: settings.pricing.currency,
+  kunde: { name: pend.kunde?.name || '', email: pend.kunde?.email || '' }, pend });
+/**
+ * Einzug beginnt: vor dem Aufruf bei PayPal vermerken (neu: laeuft; schon unklar: bleibt so) mit versuch = jetzt — im Speicher sofort
+ * (paypalPendingAufraeumen lässt die ID dann stehen), → Promise, erfüllt, wenn data/paypal-unklar.json geschrieben ist (sonst Fehler:
+ * dann nicht einziehen)
+ */
+function paypalEinzugVermerken(id, pend) {
+  paypalUnklar.set(id, { ...(paypalUnklar.get(id) || { laeuft: true, ...paypalUnklarEintrag(pend) }), versuch: new Date().toISOString() });
+  return paypalUnklarSchreiben();
+}
+/** Beim Start (nach Einstellungen und Capture-Speicher): offene unklare bzw. unterbrochene Einzüge mit Preisgarantie und fester Reservierung zurückholen */
 function loadPaypalUnklar() {
   const d = ladeDatei(PAYPAL_UNKLAR_FILE, { pruefe: (v) => (v === null ? {} : nurObjekt(v)), beiseite: true }) || {};
   for (const [id, u] of Object.entries(d)) {
@@ -5066,25 +5102,79 @@ function loadPaypalUnklar() {
     paypalUnklar.set(id, u);
     paypalPending.set(id, u.pend);
     paypalEinzugSperre(id, u.pend, { nurMerken: true });
+    if (u.laeuft) console.warn(`❓ PayPal ${id}: Einzug durch den Neustart unterbrochen (${u.betrag} ${u.waehrung}, ${u.kunde.email || 'ohne Adresse'}) – gilt als unklar, Nachfrage bei PayPal folgt`);
   }
 }
 const kasseHash = (items, couponCode) => sha256(JSON.stringify({ items, coupon: String(couponCode || '').trim().toUpperCase() }));
 /**
  * Preisgarantie abgelaufen (PAYPAL_PENDING_TTL): Die Reservierung der Zahlung hält nichts mehr — nie eingezogen, kommt sie nicht mehr
- * zustande (Einzug → 404); eingezogen, aber ohne Bestellung, prüft der Checkout ohne Garantie neu wie bei Vorkasse. Ein gerade
- * laufender Einzug räumt am Ende selbst auf. Ausnahme: Einzug unklar (paypalUnklar) — die Zahlung bleibt einziehbar, bis es geklärt
- * ist; geklärt heißt auch: der Capture-Speicher kennt sie inzwischen (z. B. über die Nachfrage des Checkouts).
+ * zustande (Einzug → Nachfrage bei PayPal → 404); eingezogen, aber ohne Bestellung, prüft der Checkout ohne Garantie neu wie bei
+ * Vorkasse. Ausnahmen: ein gerade laufender Einzug (paypalEinzug) und Einzug vermerkt bzw. unklar (paypalUnklar) — die Zahlung bleibt
+ * einziehbar, bis es geklärt ist; geklärt heißt auch: der Capture-Speicher kennt sie inzwischen (z. B. über die Nachfrage des Checkouts).
  */
 function paypalPendingAufraeumen(now = Date.now()) {
   for (const [id, u] of paypalUnklar) if (paypalCaptures[id] || !(now - Date.parse(u.seit) < PAYPAL_UNKLAR_MS)) paypalUnklarErledigt(id);
   for (const [id, e] of paypalPending) {
-    if (now - e.at <= PAYPAL_PENDING_TTL || paypalUnklar.has(id)) continue;
+    if (now - e.at <= PAYPAL_PENDING_TTL || paypalUnklar.has(id) || paypalEinzug.has(id)) continue;
     paypalPending.delete(id);
-    if (!paypalEinzug.has(id)) untrackCouponUse(`paypal:${id}`);
+    untrackCouponUse(`paypal:${id}`);
   }
 }
-// auch ohne PayPal-Verkehr: eine eingezogene Zahlung ohne Bestellung hält ihren Platz bzw. ihr Guthaben nicht länger als die Garantie
-setInterval(() => paypalPendingAufraeumen(), 10 * 60e3).unref();
+/**
+ * Unklaren bzw. unterbrochenen Einzug bei PayPal nachfragen (10-Minuten-Aufräumen, Admin „Bei PayPal prüfen“) — dieselbe Regel wie beim
+ * Einzug (verifyPaypalCapture). → 'eingezogen' (Capture-Speicher; ohne Bestellung greift der Hinweis „gehört zu keiner Bestellung“,
+ * Mail an den Shop; die Preisgarantie gilt ab jetzt — mit offenem Tab schließt die Kasse über „Zahlung prüfen“ ab) | 'abgelehnt' (ID
+ * verbraucht, Reservierung gelöst) | 'kein' (sicher kein Einzug: Reservierung nicht mehr fest, die ID bleibt einziehbar, solange
+ * paypalPending sie kennt — ein späterer Einzug prüft wieder mit paypalEinzugSperre) | 'unklar' (Nachfrage gescheitert, bleibt) |
+ * 'laeuft' (gerade ein Einzug) | 'erledigt' (steht nicht mehr aus). freigeben: der Inhaber hat in seinem PayPal-Konto nachgesehen —
+ * wie 'kein', ohne Nachfrage.
+ */
+async function paypalUnklarKlaeren(id, { freigeben = false } = {}) {
+  const u = paypalUnklar.get(id);
+  if (!u || paypalCaptures[id]) return 'erledigt';
+  if (paypalEinzug.has(id)) return 'laeuft';
+  let erg = 'kein';
+  if (!freigeben) {
+    try { await verifyPaypalCapture(id); await saveCaptures(); erg = 'eingezogen'; } catch (err) {
+      if (!err?.abgelehnt && !err?.keinEinzug) { console.warn(`❓ PayPal ${id}: Nachfrage zum unklaren Einzug gescheitert (${err?.message || err}) – bleibt offen`); return 'unklar'; }
+      if (err.abgelehnt) erg = 'abgelehnt';
+    }
+    if (paypalUnklar.get(id) !== u || paypalEinzug.has(id)) return paypalCaptures[id] ? 'eingezogen' : 'erledigt';   // inzwischen anders geklärt
+  }
+  if (erg === 'eingezogen') {
+    const pend = paypalPending.get(id);
+    if (pend) pend.at = Date.now();
+    console.warn(`💶 PayPal ${id}: unklarer Einzug geklärt – PayPal hat ${paypalCaptures[id].amount} ${paypalCaptures[id].currency} abgebucht (${u.kunde.email || 'ohne Adresse'})`);
+    paypalOhneBestellungMelden(id, u);
+  } else if (erg === 'abgelehnt') {
+    paypalPending.delete(id);
+    untrackCouponUse(`paypal:${id}`);
+    console.warn(`⛔ PayPal ${id}: unklarer Einzug geklärt – abgelehnt, nichts abgebucht`);
+  } else {
+    paypalEinzugFrei(id);
+    console.warn(`✅ PayPal ${id}: unklarer Einzug geklärt – ${freigeben ? 'laut Inhaber' : 'laut PayPal'} nicht abgebucht, Gutschein/Guthaben zählt nicht mehr fest`);
+  }
+  paypalUnklarErledigt(id);
+  paypalPendingAufraeumen();
+  return erg;
+}
+const PAYPAL_NACHFRAGE_NACH_MS = 10 * 60e3, PAYPAL_NACHFRAGE_JE_LAUF = 3;
+/**
+ * 10-Minuten-Aufräumen: unklare bzw. unterbrochene Einzüge, deren letzter Versuch mindestens 10 Minuten her ist (dann ist auch ein
+ * Einzug, der bei PayPal noch lief, durch), bei PayPal nachfragen — höchstens 3 je Lauf; gescheitert → beim nächsten Lauf wieder
+ * (ans Ende der Reihe, damit andere drankommen)
+ */
+async function paypalUnklarNachfragen(now = Date.now()) {
+  if (!paypalEnabled()) return;
+  const faellig = [...paypalUnklar].filter(([id, u]) => !paypalEinzug.has(id) && !(now - Date.parse(u.versuch || u.seit) < PAYPAL_NACHFRAGE_NACH_MS)).slice(0, PAYPAL_NACHFRAGE_JE_LAUF);
+  for (const [id, u] of faellig) {
+    const erg = await paypalUnklarKlaeren(id).catch((err) => { console.error(`PayPal ${id}: Nachfrage fehlgeschlagen:`, err?.message || err); return 'unklar'; });
+    if (erg === 'unklar' && paypalUnklar.get(id) === u) { paypalUnklar.delete(id); paypalUnklar.set(id, u); }
+  }
+}
+// auch ohne PayPal-Verkehr: eine eingezogene Zahlung ohne Bestellung hält ihren Platz bzw. ihr Guthaben nicht länger als die Garantie;
+// unklare Einzüge klären sich ohne die Kasse
+setInterval(() => { paypalPendingAufraeumen(); paypalUnklarNachfragen(); }, 10 * 60e3).unref();
 /** Reservierung einer PayPal-Zahlung ('paypal:<ID>' bzw. vorläufig 'paypal:neu-…') wie eine offene Kasse — immer mit eigenem Zeitpunkt (jetzt) */
 const paypalReservieren = (key, coupon, email) => trackCouponUse({ orderId: key, coupon, status: 'neu', createdAt: new Date().toISOString(), customer: { email } });
 /**
@@ -5123,23 +5213,31 @@ const paypalEinzugFrei = (id) => { for (const m of couponUse.values()) { const e
 const PAYPAL_UNKLAR = 'Ich konnte nicht sicher feststellen, ob PayPal abgebucht hat. Bitte schau kurz in dein PayPal-Konto und versuch es nicht mit einer neuen Zahlung – tipp stattdessen auf „Zahlung prüfen“: Dann sehe ich mit derselben Zahlung noch einmal nach, es wird nichts doppelt abgebucht. Klärt sich das nicht, melde ich mich bei dir und ordne die Zahlung zu oder erstatte sie.';
 /**
  * Einzug unklar: einmal je Zahlung im Protokoll, als Admin-Hinweis und per Mail an den Shop melden (mit PayPal-ID zum Nachsehen) und in
- * data/paypal-unklar.json festhalten → Promise, erfüllt, wenn gespeichert (vor der Antwort abwarten: ein Neustart gleich danach verliert
- * den Stand sonst und sagte „nichts abgebucht“)
+ * data/paypal-unklar.json festhalten (der Vermerk des Einzugs gilt ab jetzt als unklar) → Promise, erfüllt, wenn gespeichert (vor der
+ * Antwort abwarten: ein Neustart gleich danach verliert den Stand sonst)
  */
 function paypalUnklarMelden(id, pend) {
-  if (paypalUnklar.has(id)) return Promise.resolve();
-  const u = { seit: new Date().toISOString(), betrag: pend.totals.total.toFixed(2), waehrung: settings.pricing.currency, kunde: { name: pend.kunde?.name || '', email: pend.kunde?.email || '' } };
-  paypalUnklar.set(id, { ...u, pend });
+  const alt = paypalUnklar.get(id);
+  if (alt && !alt.laeuft) return Promise.resolve();
+  const u = { ...(alt || { ...paypalUnklarEintrag(pend), versuch: new Date().toISOString() }) };
+  delete u.laeuft;
+  paypalUnklar.set(id, u);
   const gespeichert = paypalUnklarSpeichern();
   console.warn(`❓ PayPal ${id}: Einzug unklar (${u.betrag} ${u.waehrung}, ${u.kunde.email || 'ohne Adresse'}) – bitte im PayPal-Konto nachsehen`);
+  paypalShopMelden(id, u);
+  return gespeichert;
+}
+/** Mail an den Shop zu einem unklaren Einzug (bzw. eingezogen: unklarer Einzug geklärt, abgebucht, aber noch ohne Bestellung) */
+function paypalShopMelden(id, u, eingezogen = false) {
   (async () => {
     const admins = adminEmpfaenger();
     if (!admins.length) return;
-    const m = adminPaypalUnklar({ p: { id, amount: u.betrag, currency: u.waehrung, seit: u.seit, customer: u.kunde }, settings, baseUrl: baseUrlFor(settings) });
+    const m = adminPaypalUnklar({ p: { id, amount: u.betrag, currency: u.waehrung, seit: u.seit, customer: u.kunde, eingezogen }, settings, baseUrl: baseUrlFor(settings) });
     await mailer.queue({ to: admins, replyTo: antwortAn(u.kunde.email), subject: m.subject, text: m.text, html: m.html, kind: 'admin-paypal', ref: id });
   })().catch((err) => console.error(`PayPal ${id}: Meldung an den Shop fehlgeschlagen:`, err?.message || err));
-  return gespeichert;
 }
+/** Unklarer Einzug im Hintergrund geklärt: PayPal hat abgebucht, eine Bestellung gibt es (noch) nicht → Mail an den Shop */
+const paypalOhneBestellungMelden = (id, u) => { if (!paypalCaptures[id]?.usedBy) paypalShopMelden(id, u, true); };
 /**
  * Unsichtbare Formatzeichen (Unicode Cf: Bidi-Marken und -Einbettungen, Null-Breiten-Zeichen, weiches Trennzeichen, BOM …) entfernen
  * — sie kommen beim Kopieren aus Kontakten mit, sind auf Belegen unsichtbar und könnten die Leserichtung verdrehen
@@ -5321,11 +5419,16 @@ function paypalHinweise(now = Date.now()) {
     ...Object.entries(paypalCaptures)
       .filter(([, c]) => c && !c.usedBy && !c.erstattet && Number.isFinite(Date.parse(c.capturedAt)) && now - Date.parse(c.capturedAt) > 15 * 60e3 && now - Date.parse(c.capturedAt) < 30 * TAG_MS)
       .map(([id, c]) => `PayPal-Zahlung ${id} über ${c.amount} ${c.currency} vom ${dateDE(c.capturedAt)}${paypalCaptureAusstehend(c) ? ' (bei PayPal noch in Prüfung)' : ''} gehört zu keiner Bestellung${c.problem ? ` (automatische Erstattung fehlgeschlagen: ${c.problem.fehler})` : ''} – bitte in PayPal prüfen und erstatten.`),
-    // Einzug unklar geblieben (noch nicht geklärt): ob das Geld da ist, weiß nur PayPal
-    ...[...paypalUnklar].filter(([id, u]) => !paypalCaptures[id] && now - Date.parse(u.seit) < PAYPAL_UNKLAR_MS)
-      .map(([id, u]) => `PayPal-Zahlung ${id} über ${u.betrag} ${u.waehrung}${u.kunde.email ? ` (${u.kunde.email})` : ''} vom ${dateDE(u.seit)}: Einzug unklar – PayPal hat nicht eindeutig geantwortet. Bitte in deinem PayPal-Konto nachsehen; ist sie dort abgebucht, aber ohne Bestellung, bitte erstatten oder der Kundschaft schreiben.`),
+    // Einzug unklar geblieben bzw. durch einen Neustart unterbrochen (noch nicht geklärt): ob das Geld da ist, weiß nur PayPal — der
+    // Admin bietet dazu „Bei PayPal prüfen“ an (paypalHinweisIds, /api/admin/paypal-pruefen)
+    ...paypalHinweisIds(now).map((id) => {
+      const u = paypalUnklar.get(id);
+      return `PayPal-Zahlung ${id} über ${u.betrag} ${u.waehrung}${u.kunde.email ? ` (${u.kunde.email})` : ''} vom ${dateDE(u.seit)}: ${u.laeuft ? 'Einzug durch einen Neustart des Shops unterbrochen' : 'Einzug unklar – PayPal hat nicht eindeutig geantwortet'}. Bitte in deinem PayPal-Konto nachsehen; ist sie dort abgebucht, aber ohne Bestellung, bitte erstatten oder der Kundschaft schreiben.`;
+    }),
   ];
 }
+/** IDs der ungeklärten Einzüge für den Admin-Hinweis — nicht ein Einzug, der gerade läuft (Vermerk laeuft im selben Prozess) */
+const paypalHinweisIds = (now = Date.now()) => [...paypalUnklar].filter(([id, u]) => !paypalCaptures[id] && !(u.laeuft && paypalEinzug.has(id)) && now - Date.parse(u.seit) < PAYPAL_UNKLAR_MS).map(([id]) => id);
 
 // ---------------------------------------------------------------------------
 // Reklamation / Rückversand / Gutschrift (order.reklamation) — Endpoint POST /api/admin/reklamation
@@ -8252,7 +8355,12 @@ async function anfrageBearbeiten(req, res) {
       }
     }
     // Zahlung einziehen: nur bei aktivem PayPal und nur für Zahlungen, die dieser Shop gerade angelegt hat (paypalPending, 3 Stunden,
-    // /api/paypal/create ist je IP gebremst) — unbekannte IDs → 404 ohne Aufruf bei PayPal. Schon eingezogen → 200 ohne neuen Aufruf;
+    // /api/paypal/create ist je IP gebremst). Eine ID, die der Shop nicht (mehr) kennt (Preisgarantie abgelaufen, abgelehnt, Neustart
+    // ohne Vermerk), wird nie eingezogen — und nie ungeprüft „es wurde nichts abgebucht“: Nachfrage bei PayPal (verifyPaypalCapture, je
+    // Anschluss gebremst, nur Fehlgriffe zählen — PAYPAL_UNBEKANNT_IP_MAX): eingezogen → im Capture-Speicher, 200 (der Checkout rechnet
+    // ohne Preisgarantie neu wie bei Vorkasse: Betrag gegen den neuen Preis, Höchstzahl und Guthaben gegen die festen Einlösungen, sonst
+    // automatische Erstattung); sicher nicht eingezogen (abgelehnt, PayPal kennt sie nicht, Order ohne Einzug) → 404 wie bisher;
+    // Nachfrage gescheitert → 502 'unklar'. Schon eingezogen → 200 ohne neuen Aufruf;
     // gleichzeitige Aufrufe derselben ID teilen sich einen. Gutschein mit Höchstzahl bzw. Guthaben: passt die Einlösung nicht mehr
     // (paypalEinzugSperre) → 409 code 'gutschein', PayPal wird nicht aufgerufen, nichts abgebucht, die ID ist verbraucht.
     // Antwort von PayPal → Ergebnis:
@@ -8264,18 +8372,37 @@ async function anfrageBearbeiten(req, res) {
     //     code 'unklar'): Die ID bleibt einziehbar, die Kasse zieht DIESELBE Zahlung noch einmal ein (nie eine neue), der Shop bekommt
     //     einen Hinweis mit der PayPal-ID (paypalUnklarMelden). Der Einzug bittet mit „Prefer: return=representation“ um die
     //     vollständige Antwort (PayPal-Standard ist die kurze ohne Einzug).
-    // Nach einem unklaren Versuch derselben ID (paypalUnklar) nie „nichts abgebucht“: statt 'fehler' (4xx, Order nicht COMPLETED, kein
-    // Zugriffstoken) wird nachgefragt bzw. 'unklar' geantwortet, keine neue Gutschein-Prüfung, die ID bleibt über die Preisgarantie hinaus
-    // einziehbar (auch nach einem Neustart, data/paypal-unklar.json) — erst eingezogen bzw. abgelehnt klärt es.
+    // Jeder Einzug ist vor dem Aufruf bei PayPal in data/paypal-unklar.json vermerkt (paypalEinzugVermerken) — ein Neustart mitten im
+    // Einzug macht ihn unklar statt unbekannt. Nach einem unklaren bzw. unterbrochenen Versuch derselben ID (paypalUnklar) nie „nichts
+    // abgebucht“: statt 'fehler' (4xx, Order nicht COMPLETED, kein Zugriffstoken) wird nachgefragt bzw. 'unklar' geantwortet, keine neue
+    // Gutschein-Prüfung, die ID bleibt über die Preisgarantie hinaus einziehbar (auch nach einem Neustart) — erst eingezogen, abgelehnt
+    // bzw. eine Nachfrage ohne Einzug (paypalUnklarKlaeren: 10-Minuten-Aufräumen, Admin „Bei PayPal prüfen“) klärt es.
     const mCap = p.match(/^\/api\/paypal\/capture\/([A-Z0-9]+)$/i);
     if (req.method === 'POST' && mCap) {
       if (!paypalEnabled()) return send(res, 400, { ok: false, error: 'PayPal nicht aktiviert' });
       const id = mCap[1];
       const eingezogen = () => send(res, 200, { ok: true, ...(paypalCaptureAusstehend(paypalCaptures[id]) ? { ausstehend: true } : {}) });
-      if (paypalCaptures[id]) return eingezogen();
+      // hängt schon an einer Bestellung (auch ohne Speicher-Eintrag): eingezogen — der Checkout antwortet dann mit der Bestellung bzw. 400
+      if (paypalCaptures[id] || paypalVerbraucht.has(id)) return eingezogen();
       paypalPendingAufraeumen();
       const pend = PAYPAL_ID_RE.test(id) ? paypalPending.get(id) : null;
-      if (!pend) return send(res, 404, { ok: false, error: 'Diese PayPal-Zahlung ist nicht (mehr) gültig – es wurde nichts abgebucht. Bitte starte die Bezahlung noch einmal.' });
+      const ungueltig = () => send(res, 404, { ok: false, error: 'Diese PayPal-Zahlung ist nicht (mehr) gültig – es wurde nichts abgebucht. Bitte starte die Bezahlung noch einmal.' });
+      if (!pend && !PAYPAL_ID_RE.test(id)) return ungueltig();
+      if (!pend) {
+        const bremse = `paypal-unbekannt:${clientIp(req)}`, platz = bremsePlatz(bremse, PAYPAL_UNBEKANNT_IP_MAX, STUNDE_MS);
+        if (!platz) return send(res, 429, GEBREMST('später'));
+        try {
+          const cap = await verifyPaypalCapture(id);
+          await saveCaptures();
+          bremseFrei(bremse, platz);
+          console.warn(`💶 PayPal ${id}: Einzug einer Zahlung, die der Shop nicht (mehr) kennt – PayPal hat ${cap.amount} ${cap.currency} abgebucht, der Checkout rechnet ohne Preisgarantie`);
+          return eingezogen();
+        } catch (err) {
+          if (err?.abgelehnt || err?.keinEinzug) return ungueltig();
+          console.warn(`❓ PayPal ${id}: Einzug einer unbekannten Zahlung, Nachfrage gescheitert (${err?.message || err})`);
+          return send(res, 502, { ok: false, code: 'unklar', error: PAYPAL_UNKLAR });
+        }
+      }
       let lauf = paypalEinzug.get(id);
       if (!lauf) {
         // Einzug schon einmal unklar geblieben: Der erste Versuch kann durch sein — seine Reservierung zählt seitdem fest (keine neue
@@ -8292,8 +8419,12 @@ async function anfrageBearbeiten(req, res) {
         }
         lauf = (async () => {
           let token;
-          try { token = await paypalToken(); } catch (err) {
-            console.error(`PayPal: Einzug ${id} ohne Zugriffstoken (${err?.message || err}) – nichts eingezogen`);
+          try {
+            // erst dauerhaft vermerken (laeuft), dann PayPal aufrufen — sonst ginge ein Einzug bei einem Neustart spurlos verloren
+            await paypalEinzugVermerken(id, pend);
+            token = await paypalToken();
+          } catch (err) {
+            console.error(`PayPal: Einzug ${id} nicht begonnen (${err?.message || err}) – nichts eingezogen`);
             return vorherUnklar ? 'unklar' : 'fehler';
           }
           try {
@@ -8335,19 +8466,23 @@ async function anfrageBearbeiten(req, res) {
             console.error(`❓ PayPal ${id}: Einzug unklar – auch die Nachfrage klärt ihn nicht (${err?.message || err})`);
             return 'unklar';
           }
-        })();
+        })().then(async (erg) => {
+          // unklar → melden (vor der Antwort gespeichert); eindeutig → Vermerk weg — nach einem unklaren Versuch eingezogen: die
+          // Preisgarantie gilt ab jetzt (sie kann längst abgelaufen sein, der Checkout folgt gleich)
+          if (erg === 'unklar') await paypalUnklarMelden(id, pend);
+          else {
+            if (erg === 'eingezogen' && vorherUnklar) pend.at = Date.now();
+            paypalUnklarErledigt(id);
+          }
+          return erg;
+        });
         paypalEinzug.set(id, lauf);
         lauf.finally(() => {
           paypalEinzug.delete(id);
-          if (!paypalPending.has(id)) untrackCouponUse(`paypal:${id}`);   // währenddessen aufgeräumt (Preisgarantie abgelaufen)
+          if (!paypalPending.has(id)) untrackCouponUse(`paypal:${id}`);   // inzwischen verbraucht (abgelehnt)
         });
       }
       const erg = await lauf;
-      if (erg !== 'unklar' && paypalUnklar.has(id)) {
-        // nach einem unklaren Versuch geklärt: eingezogen → die Preisgarantie gilt ab jetzt (sie kann längst abgelaufen sein, der Checkout folgt gleich)
-        if (erg === 'eingezogen') pend.at = Date.now();
-        paypalUnklarErledigt(id);
-      }
       if (erg === 'eingezogen') return eingezogen();
       if (erg === 'abgelehnt') {
         // Diese Zahlung kommt nicht mehr zustande: ID verbraucht (ein weiterer Einzug → 404), Guthaben bzw. Platz eines Gutscheins frei
@@ -8357,8 +8492,7 @@ async function anfrageBearbeiten(req, res) {
       }
       if (erg === 'unklar') {
         // Das Geld kann da sein: ID bleibt einziehbar (auch über die Preisgarantie hinaus und nach einem Neustart), die Reservierung
-        // bleibt fest (einzug) — bis ein weiterer Einzug es klärt
-        await paypalUnklarMelden(id, pend);
+        // bleibt fest (einzug) — bis ein weiterer Einzug bzw. eine Nachfrage es klärt (gemeldet und gespeichert im Einzug oben)
         return send(res, 502, { ok: false, code: 'unklar', error: PAYPAL_UNKLAR });
       }
       // 'fehler' (nie nach einem unklaren Versuch): sicher nicht eingezogen — die Reservierung zählt wieder wie vorher; ein neuer Versuch darf neu beginnen
@@ -8384,11 +8518,34 @@ async function anfrageBearbeiten(req, res) {
         info: { node: process.version, uptime: Math.round(process.uptime()), startedAt: SERVER_STARTED },
         // Hinweise für die Übersicht (z. B. fehlende Steuernummer bei Rechnungen mit USt) + Zahl offener Widerrufe
         hinweise: [...settingsHinweise(), ...paypalHinweise()],
+        // PayPal-Zahlungen mit ungeklärtem Einzug (stehen in hinweise) — der Admin hängt dort „Bei PayPal prüfen“ an
+        paypalUnklar: paypalHinweisIds(),
         // Restwert je Guthaben-Gutschein (Gutschrift aus Reklamation) — Admin zeigt ihn in der Gutschein-Tabelle
         couponRest: guthabenRest(),
         widerrufeOffen: await withWiderrufe((list) => ({ result: list.filter((w) => w.status !== 'erledigt').length })).catch(() => 0),
         anfragenOffen: await withAnfragen((list) => ({ result: list.filter((a) => a.status !== 'erledigt').length })).catch(() => 0),
       });
+    }
+    // Admin-Hinweis „Einzug unklar/unterbrochen“: „Bei PayPal prüfen“ → dieselbe Nachfrage wie im 10-Minuten-Aufräumen (paypalUnklarKlaeren)
+    // → { ok, ergebnis: 'eingezogen'|'abgelehnt'|'kein'|'unklar'|'laeuft'|'erledigt', text }. Ist PayPal nicht erreichbar, darf der Inhaber
+    // nach einem Blick in sein PayPal-Konto freigeben (freigeben: true — nur Inhaber; wie „kein Einzug“). Protokollzeile mit dem Benutzer.
+    if (req.method === 'POST' && p === '/api/admin/paypal-pruefen') {
+      if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
+      const b = await readJson(req, 4 * 1024);
+      const id = String(b?.id || ''), freigeben = b?.freigeben === true;
+      if (freigeben && !isInhaber(req)) return send(res, 403, NUR_INHABER_FEHLER);
+      if (!PAYPAL_ID_RE.test(id)) return send(res, 400, { ok: false, error: 'Ungültige PayPal-ID' });
+      const ergebnis = await paypalUnklarKlaeren(id, { freigeben });
+      console.log(`💶 PayPal ${id}: ${freigeben ? 'als nicht abgebucht freigegeben' : 'bei PayPal geprüft'} von ${adminName(req)} → ${ergebnis}`);
+      const text = {
+        eingezogen: `PayPal hat die Zahlung ${id} abgebucht. Gibt es keine Bestellung dazu, steht sie gleich unter „gehört zu keiner Bestellung“ – bitte erstatten oder der Kundschaft schreiben.`,
+        abgelehnt: `PayPal hat die Zahlung ${id} abgelehnt – es wurde nichts abgebucht. Ein Gutschein bzw. Guthaben daran ist wieder frei.`,
+        kein: `${freigeben ? `Freigegeben: Die Zahlung ${id} gilt als nicht abgebucht.` : `Bei PayPal ist zur Zahlung ${id} nichts abgebucht.`} Ein Gutschein bzw. Guthaben daran zählt nicht mehr fest – wie bei einer abgebrochenen PayPal-Kasse.`,
+        unklar: `PayPal ist gerade nicht erreichbar – der Stand der Zahlung ${id} ist weiter offen. Ich frage alle 10 Minuten von selbst nach.`,
+        laeuft: `Die Zahlung ${id} wird gerade eingezogen – bitte gleich noch einmal prüfen.`,
+        erledigt: `Die Zahlung ${id} ist schon geklärt.`,
+      }[ergebnis];
+      return send(res, 200, { ok: true, ergebnis, text });
     }
     // Vorschau des Setpreises (Admin → Startseite → Sets, auch ungespeichert): Positionen wie „Set in den Warenkorb“ (gleicher Entwurf
     // zusammengefasst, unverändert mit Galerie-ID) durch computeTotals mit genau diesem Set — dieselbe Rechnung wie die Kasse, mit den

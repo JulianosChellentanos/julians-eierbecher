@@ -387,11 +387,16 @@ async function main() {
   check((await A(sAnna, 'GET', '/api/admin/data')).status === 200 && (await A(sAnna, 'GET', '/api/admin/ich')).json?.ich?.rolle === 'admin', 'Admin: Daten 200, Rolle admin');
   for (const [m2, p2, b2] of [['GET', '/api/admin/benutzer'], ['POST', '/api/admin/benutzer/einladen', { name: 'Xaver', email: 'x@shop.example', rolle: 'inhaber' }],
     ['POST', '/api/admin/benutzer/aendern', { id: inh.id, rolle: 'admin' }], ['POST', '/api/admin/benutzer/loeschen', { id: inh.id }], ['POST', '/api/admin/benutzer/erneut', { id: idCarl }],
-    ['POST', '/api/admin/benutzer/passkey-widerrufen', { id: inh.id, passkeyId: 'x' }], ['GET', '/api/admin/export'], ['GET', '/api/admin/orders.csv']]) {
+    ['POST', '/api/admin/benutzer/passkey-widerrufen', { id: inh.id, passkeyId: 'x' }], ['GET', '/api/admin/export'], ['GET', '/api/admin/orders.csv'],
+    // unklaren PayPal-Einzug ohne Nachfrage als „nicht abgebucht“ freigeben: nur der Inhaber (prüfen darf jeder Admin)
+    ['POST', '/api/admin/paypal-pruefen', { id: 'PPUNKLARTEST0001', freigeben: true }]]) {
     r = await A(sAnna, m2, p2, b2);
     check(r.status === 403 && r.json?.code === 'rolle', `Admin: ${m2} ${p2} → 403`, r.status);
   }
   check((await A(sInh, 'GET', '/api/admin/export')).status === 200 && (await A(sInh, 'GET', '/api/admin/orders.csv')).status === 200, 'Inhaber: Export und CSV → 200');
+  r = await A(sAnna, 'POST', '/api/admin/paypal-pruefen', { id: 'PPUNKLARTEST0001' });
+  check(r.status === 200 && r.json?.ergebnis === 'erledigt' && (await A(sInh, 'POST', '/api/admin/paypal-pruefen', { id: 'PPUNKLARTEST0001', freigeben: true })).json?.ergebnis === 'erledigt',
+    'Admin: „Bei PayPal prüfen“ → 200 (nichts offen: erledigt); Inhaber darf freigeben', r.json);
   const st = (await A(sAnna, 'GET', '/api/admin/data')).json.settings;
   const ui = (extra = {}) => ({ baseRev: (st.rev ?? 0), mail: { ...st.mail, pass: '' }, paypal: { enabled: st.paypal.enabled, sandbox: st.paypal.sandbox, clientId: st.paypal.clientId, secret: '' }, ...extra });
   const speicher = async (key, patch) => { const cur = (await A(key, 'GET', '/api/admin/data')).json.settings; return A(key, 'POST', '/api/admin/settings', { ...patch, baseRev: cur.rev }); };

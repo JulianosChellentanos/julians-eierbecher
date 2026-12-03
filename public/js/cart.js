@@ -365,9 +365,30 @@ function renderCart() {
 let paypalReady = false;
 // PayPal-Zahlung, deren Einzug offen blieb (Server: code 'unklar', oder keine bzw. keine lesbare Antwort, Wartung, zu viele Anfragen):
 // Ob abgebucht wurde, steht nicht fest — nie eine neue Zahlung beginnen. „Zahlung prüfen“, der PayPal-Knopf und „Zahlungspflichtig
-// bestellen“ ziehen DIESELBE Zahlung noch einmal ein (schon eingezogen → der Server findet sie), bis der Server eindeutig antwortet
-let paypalEinzugOffen = null;
+// bestellen“ ziehen DIESELBE Zahlung noch einmal ein (schon eingezogen → der Server findet sie), bis der Server eindeutig antwortet.
+// Mit den Kassendaten der Zahlung (paypalOffenDaten) auch in sessionStorage: Nach einem Neuladen des Tabs bleibt „Zahlung prüfen“, und
+// die Bestellung entsteht mit genau der Adresse, dem Warenkorb und dem Gutschein, für die bezahlt wurde (paypalOffenMerken)
+const PAYPAL_OFFEN_KEY = 'formsam-paypal-einzug';
+const PAYPAL_PRUEFEN = 'Bitte schau in dein PayPal-Konto und versuch es nicht mit einer neuen Zahlung – tipp stattdessen auf „Zahlung prüfen“, dann sehe ich mit derselben Zahlung nach, es wird nichts doppelt abgebucht. Klärt sich das nicht, melde ich mich bei dir und ordne die Zahlung zu oder erstatte sie.';
+/** Offener Einzug dieses Tabs aus sessionStorage (nach dem Neuladen) → { id, daten } bzw. leer */
+function paypalOffenGemerkt() {
+  try {
+    const g = JSON.parse(sessionStorage.getItem(PAYPAL_OFFEN_KEY) || 'null');
+    if (g && /^[A-Z0-9]{10,30}$/.test(String(g.id))) return { id: String(g.id), daten: g.daten && typeof g.daten === 'object' ? g.daten : null };
+  } catch { /* gesperrt bzw. nicht lesbar */ }
+  return { id: null, daten: null };
+}
+let { id: paypalEinzugOffen, daten: paypalOffenDaten } = paypalOffenGemerkt();
 let paypalPruefungLaeuft = false;
+/** Offenen Einzug merken (ID + Kassendaten der Zahlung) bzw. nach einem eindeutigen Ergebnis vergessen (null) */
+function paypalOffenMerken(id, daten = null) {
+  paypalEinzugOffen = id || null;
+  paypalOffenDaten = id ? daten : null;
+  try {
+    if (id) sessionStorage.setItem(PAYPAL_OFFEN_KEY, JSON.stringify({ id, daten }));
+    else sessionStorage.removeItem(PAYPAL_OFFEN_KEY);
+  } catch { /* sessionStorage gesperrt: gilt nur bis zum Neuladen */ }
+}
 // { code, off, guthaben, sig, partner?: { alias, rabatt }, auto? } — vom Server bestätigt, sig = Warenkorb, für den er gerechnet wurde;
 // partner: Code einer freigeschalteten Person mit Rabatt für Bestellende (Empfehlungsprogramm, wie ein %-Gutschein)
 let coupon = null;
@@ -678,6 +699,8 @@ function openCheckout() {
   $('#pay-paypal-row').hidden = !pp || checkoutTotals().total <= 0;
   if (!pp) $('#pay-vorkasse').checked = true;
   $('#checkout-modal').showModal();
+  // Einzug einer PayPal-Zahlung dieses Tabs noch offen (auch nach dem Neuladen): dieselbe Zahlung prüfen, keine neue beginnen
+  if (paypalEinzugOffen) { kassenMeldung(`Deine PayPal-Zahlung von eben ist noch nicht geklärt. ${PAYPAL_PRUEFEN}`); zahlungPruefenKnopf(true); }
   // Das PayPal-SDK (www.paypal.com) lädt erst, wenn PayPal als Zahlungsart gewählt ist — nicht schon beim Öffnen der Kasse
   if (pp && $('#pay-paypal').checked && !paypalReady) setupPayPal();
 }
@@ -746,12 +769,12 @@ async function paypalEinziehen(id, { nochmal = true } = {}) {
   if (paypalPruefungLaeuft) return;
   paypalPruefungLaeuft = true;
   const prog = $('#co-progress');
-  let r;
+  let r, erstOffen = false;
   try {
     prog.textContent = 'Zahlung wird bei PayPal abgeschlossen …';
     r = await kassenAnfrage(`/api/paypal/capture/${encodeURIComponent(id)}`, { method: 'POST' });
-    const offen = !r.ok && (r.code === 'unklar' || r.netz || r.kaputt || r.httpStatus === 429 || r.httpStatus === 503);
-    if (offen && nochmal) {
+    erstOffen = !r.ok && (r.code === 'unklar' || r.netz || r.kaputt || r.httpStatus === 429 || r.httpStatus === 503);
+    if (erstOffen && nochmal) {
       prog.textContent = 'Ich frage bei PayPal noch einmal nach …';
       await new Promise((ok) => setTimeout(ok, 4000));
       r = await kassenAnfrage(`/api/paypal/capture/${encodeURIComponent(id)}`, { method: 'POST' });
@@ -760,22 +783,25 @@ async function paypalEinziehen(id, { nochmal = true } = {}) {
     paypalPruefungLaeuft = false;
     prog.textContent = '';
   }
+  // Kassendaten der Zahlung (gemerkt, als der Einzug offen blieb — auch über ein Neuladen hinweg)
+  const daten = paypalEinzugOffen === id ? paypalOffenDaten : null;
   if (r.ok) {
-    paypalEinzugOffen = null;
+    paypalOffenMerken(null);
     zahlungPruefenKnopf(false);
-    return submitOrder('paypal', id);
+    return submitOrder('paypal', id, daten);
   }
-  if (r.code === 'unklar' || r.netz || r.kaputt || r.httpStatus === 429 || r.httpStatus === 503) {
-    paypalEinzugOffen = id;
-    const pruefen = 'Bitte schau in dein PayPal-Konto und versuch es nicht mit einer neuen Zahlung – tipp stattdessen auf „Zahlung prüfen“, dann sehe ich mit derselben Zahlung nach, es wird nichts doppelt abgebucht. Klärt sich das nicht, melde ich mich bei dir und ordne die Zahlung zu oder erstatte sie.';
-    kassenMeldung(r.code === 'unklar' ? r.error || `Ich konnte nicht sicher feststellen, ob PayPal abgebucht hat. ${pruefen}`
-      : r.netz || r.kaputt ? `Die Verbindung zum Shop ist während der PayPal-Zahlung abgebrochen. ${pruefen}`
-        : `${String(r.error || 'Der Shop ist gerade nicht erreichbar').replace(/[.!\s]+$/, '')}. Deine PayPal-Zahlung ist freigegeben – bitte bezahl nicht noch einmal, sondern tipp in ein paar Minuten auf „Zahlung prüfen“.`);
+  // Nach einem eigenen offenen Versuch gibt nur eine Antwort mit Meldung des Servers die Kasse frei — sein 404 ist dann geprüft (er hat
+  // bei PayPal nachgefragt: sicher nichts abgebucht); ohne Meldung bleibt die Zahlung offen
+  if (r.code === 'unklar' || r.netz || r.kaputt || r.httpStatus === 429 || r.httpStatus === 503 || (!r.error && (erstOffen || daten))) {
+    paypalOffenMerken(id, daten || kassenDaten('paypal', id));
+    kassenMeldung(r.netz || r.kaputt ? `Die Verbindung zum Shop ist während der PayPal-Zahlung abgebrochen. ${PAYPAL_PRUEFEN}`
+      : r.code === 'unklar' || !r.error ? r.error || `Ich konnte nicht sicher feststellen, ob PayPal abgebucht hat. ${PAYPAL_PRUEFEN}`
+        : `${String(r.error).replace(/[.!\s]+$/, '')}. Deine PayPal-Zahlung ist freigegeben – bitte bezahl nicht noch einmal, sondern tipp in ein paar Minuten auf „Zahlung prüfen“.`);
     zahlungPruefenKnopf(true);
     return;
   }
   // Eindeutig, es wurde nichts abgebucht: die nächste Zahlung beginnt neu (Gutschein bzw. Guthaben neu prüfen, damit die Kasse den Stand zeigt)
-  paypalEinzugOffen = null;
+  paypalOffenMerken(null);
   zahlungPruefenKnopf(false);
   if (['gutschein', 'guthaben'].includes(r.code) && $('#co-coupon').value.trim()) await applyCoupon().catch(() => {});
   kassenMeldung(r.error || 'Die Zahlung mit PayPal hat nicht geklappt – es wurde nichts abgebucht. Bitte versuch es noch einmal oder bezahl per Überweisung.');
@@ -859,7 +885,7 @@ async function bestellen() {
   await submitOrder('vorkasse');
 }
 
-async function submitOrder(payment, paypalOrderId = null) {
+async function submitOrder(payment, paypalOrderId = null, daten = null) {
   // Nur eine Kasse zur Zeit — außer eine neue PayPal-Zahlung kommt herein (onApprove): die darf nie verloren gehen
   if (kasseLaeuft && (!paypalOrderId || paypalOrderId === offeneKasse?.paypalOrderId)) return;
   kasseLaeuft++;
@@ -869,7 +895,8 @@ async function submitOrder(payment, paypalOrderId = null) {
   kassenMeldung('');
   try {
     prog.textContent = 'Bestellung wird angelegt …';
-    const jetzt = kassenDaten(payment, paypalOrderId);
+    // daten: Kassendaten einer PayPal-Zahlung, deren Einzug offen blieb (paypalOffenMerken) — die Bestellung entsteht genau damit
+    const jetzt = daten || kassenDaten(payment, paypalOrderId);
     // Stand der Kasse (Warenkorb, Adresse, Zahlart, Gutschein) — derselbe wie beim letzten, abgebrochenen Versuch → dort fortsetzen
     const sig = JSON.stringify({ ...jetzt, expectedTotal: null, expectedLieferzeit: null });
     if (paypalOrderId && offeneKasse && offeneKasse.paypalOrderId !== paypalOrderId) offeneKasse = null;   // neue Zahlung → eigene Bestellung
