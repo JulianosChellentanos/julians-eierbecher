@@ -121,6 +121,7 @@ globalThis.fetch = async (url, opts = {}) => {
       await new Promise((_, nein) => opts.signal?.addEventListener('abort', () => nein(new Error('Zeitlimit'))));
     }
     if (modus === 'nichtfrei') return json(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'ORDER_NOT_APPROVED' }] });
+    if (modus === 'inarbeit') return json(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'PREVIOUS_REQUEST_IN_PROGRESS' }] });
     if (modus === 'fehl500') return json(500, { name: 'INTERNAL_SERVER_ERROR', message: 'An internal server error has occurred.' });
     if (modus === 'cap500') { eingezogen.add(m[1]); await new Promise((r) => setTimeout(r, Number(process.env.PP_CAP_WARTE || 0))); return json(500, { name: 'INTERNAL_SERVER_ERROR', message: 'An internal server error has occurred.' }); }
     if (capStatus === 'INSTRUMENT_DECLINED') return json(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] });
@@ -563,6 +564,32 @@ try {
     check(zz.status === 200 && st.every((x) => x === 404) && g.status === 429 && !/nichts abgebucht/.test(g.json?.error || '') && aufrufe().length === vorG,
       'Bremse: 10 Fehlgriffe je Anschluss und Stunde (gescheiterte Nachfrage und „PayPal kennt sie nicht“ zählen, eingezogene nicht), danach 429 ohne Nachfrage bei PayPal', { zz: zz.status, st, g: [g.status, g.json] });
   }
+  // Schlussprüfung j14-int6: Auch der Checkout fragt zu IDs, die der Shop nicht kennt, nur gebremst bei PayPal nach (sonst ließe sich
+  // PayPal über /api/checkout beliebig oft mit dem Zugang des Shops abfragen); eine bezahlte Kasse vom selben Anschluss geht weiter
+  s = await starte({ betrag: b3 });
+  {
+    const erfunden = (n) => s.req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'paypal', paypalOrderId: `PPCHECKOUTERF${n}` });
+    const st = [];
+    for (let i = 0; i < 10; i++) st.push((await erfunden(String(i).padStart(3, '0'))).status);
+    const nachfragen = aufrufe().filter((l) => l.startsWith('GET /v2/checkout/orders/PPCHECKOUTERF')).length;
+    const vorG = aufrufe().length;
+    const g = await erfunden('999');
+    const ohne = aufrufe().length === vorG;
+    const a = await anlegen(s), id = a.json?.id;
+    const e = await s.req('POST', `/api/paypal/capture/${id}`);
+    const k = await kasseMit(s, id);
+    check(st.every((x) => x === 400) && nachfragen === 10 && g.status === 429 && ohne && e.status === 200 && k.status === 200,
+      'Checkout mit erfundenen PayPal-IDs: 10 Nachfragen je Anschluss und Stunde, dann 429 ohne Nachfrage; eingezogene Zahlung vom selben Anschluss → Bestellung', { st, nachfragen, g: [g.status, g.json], e: e.status, k: [k.status, k.json] });
+  }
+  // Schlussprüfung j14-int6: 422 PREVIOUS_REQUEST_IN_PROGRESS schon beim ersten Einzug (PayPal bucht diese Zahlung noch) heißt nie
+  // „nichts abgebucht“ → Nachfrage; zeigt sie noch keinen Einzug → „unklar“ mit Vermerk (geklärt wird im 10-Minuten-Aufräumen)
+  s = await starte({ modus: 'inarbeit', betrag: b3 });
+  {
+    const a = await anlegen(s), id = a.json?.id;
+    const r1 = await s.req('POST', `/api/paypal/capture/${id}`);
+    check(r1.status === 502 && r1.json?.code === 'unklar' && !/nichts abgebucht/.test(r1.json?.error || '') && aufrufe().some((l) => l.startsWith(`GET /v2/checkout/orders/${id} `)) && !!unklarDatei()?.[id],
+      '422 PREVIOUS_REQUEST_IN_PROGRESS beim ersten Einzug → Nachfrage, noch kein Einzug → 502 „unklar“ mit Vermerk (nicht „fehler … nichts abgebucht“)', r1.json);
+  }
 
   // Problem 2 — U10: unklar, PayPal hat NICHT abgebucht (500 ohne Einzug, Nachfrage 503); die Kundin schließt den Tab. Das Aufräumen fragt
   // frühestens 10 Minuten nach dem Versuch nach (scheitert → beim nächsten Lauf wieder) → kein Einzug: Hinweis weg, die Reservierung zählt
@@ -630,17 +657,22 @@ try {
     const p1 = await s.req('POST', '/api/admin/paypal-pruefen', { id }, ADMIN);
     const zwischen = !!unklarDatei()?.[id];
     const qS0 = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER', email: KUNDE.email })).json;
+    // Schlussprüfung j14-int6 (Lauf FREI): auch „freigeben“ erst 10 Minuten nach dem letzten Versuch — vorher kann PayPal noch buchen
+    const p2f = await s.req('POST', '/api/admin/paypal-pruefen', { id, freigeben: true }, ADMIN);
+    const nochDa = !!unklarDatei()?.[id];
+    await uhr(11 * 60e3);
     const p2 = await s.req('POST', '/api/admin/paypal-pruefen', { id, freigeben: true }, ADMIN);
     const qF = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER', email: KUNDE.email })).json;
     check(a1.json?.code === 'unklar' && d?.paypalUnklar?.includes(id) && p1.json?.ergebnis === 'unklar' && /nicht erreichbar/.test(p1.json?.text || '') && zwischen && /wird gerade noch geklärt/.test(qS0?.couponError || '')
+      && p2f.json?.ergebnis === 'frueh' && /erst 10 Minuten nach dem letzten Einzugsversuch/.test(p2f.json?.text || '') && nochDa
       && p2.json?.ergebnis === 'kein' && await unklarLeer() && !(await hinweise(s)).includes(id) && qF?.couponValid === true
       && new RegExp(`💶 PayPal ${id}: als nicht abgebucht freigegeben von .* → kein`).test(s.log()),
-    'Admin „Bei PayPal prüfen“: PayPal nicht erreichbar → „unklar“ (bleibt); Inhaber „nicht abgebucht – freigeben“ → Hinweis weg, EINER für die Kundin wieder frei, Protokollzeile', { a1: a1.json, p1: p1.json, p2: p2.json, q: qF?.couponError });
+    'Admin „Bei PayPal prüfen“: PayPal nicht erreichbar → „unklar“ (bleibt); Inhaber „nicht abgebucht – freigeben“ sofort → „frueh“ (bleibt), 11 Minuten nach dem Versuch → Hinweis weg, EINER für die Kundin wieder frei, Protokollzeile', { a1: a1.json, p1: p1.json, p2f: p2f.json, p2: p2.json, q: qF?.couponError });
     const b = await anlegen(s, { code: 'EINER' }), idB = b.json?.id;
     const b1 = await s.req('POST', `/api/paypal/capture/${idB}`);
     const p3f = await s.req('POST', '/api/admin/paypal-pruefen', { id: idB }, ADMIN);
     const frueh = !!unklarDatei()?.[idB];
-    await uhr(11 * 60e3);
+    await uhr(22 * 60e3);   // die Uhr steht schon 11 Minuten vor (Freigeben oben) — 11 Minuten nach diesem Versuch
     const p3 = await s.req('POST', '/api/admin/paypal-pruefen', { id: idB }, ADMIN);
     const p4 = await s.req('POST', '/api/admin/paypal-pruefen', { id: idB }, ADMIN);
     const p5 = await s.req('POST', '/api/admin/paypal-pruefen', { id: 'kurz' }, ADMIN);

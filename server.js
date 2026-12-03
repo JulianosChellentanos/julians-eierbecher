@@ -5121,6 +5121,7 @@ function paypalPendingAufraeumen(now = Date.now()) {
   }
 }
 const PAYPAL_NACHFRAGE_NACH_MS = 10 * 60e3, PAYPAL_NACHFRAGE_JE_LAUF = 3;
+const PAYPAL_EINZUG_LAEUFT_ISSUES = ['ORDER_ALREADY_CAPTURED', 'PREVIOUS_REQUEST_IN_PROGRESS', 'ORDER_COMPLETION_IN_PROGRESS'];
 /**
  * Unklaren bzw. unterbrochenen Einzug bei PayPal nachfragen (10-Minuten-Aufräumen, Admin „Bei PayPal prüfen“) — dieselbe Regel wie beim
  * Einzug (verifyPaypalCapture). → 'eingezogen' (Capture-Speicher; ohne Bestellung greift der Hinweis „gehört zu keiner Bestellung“,
@@ -5129,12 +5130,16 @@ const PAYPAL_NACHFRAGE_NACH_MS = 10 * 60e3, PAYPAL_NACHFRAGE_JE_LAUF = 3;
  * paypalPending sie kennt — ein späterer Einzug prüft wieder mit paypalEinzugSperre) | 'frueh' (noch kein Einzug, aber der letzte
  * Versuch ist keine PAYPAL_NACHFRAGE_NACH_MS her: PayPal kann ihn noch buchen — bleibt wie im 10-Minuten-Aufräumen offen) | 'unklar'
  * (Nachfrage gescheitert, bleibt) | 'laeuft' (gerade ein Einzug) | 'erledigt' (steht nicht mehr aus). freigeben: der Inhaber hat in
- * seinem PayPal-Konto nachgesehen — wie 'kein', ohne Nachfrage.
+ * seinem PayPal-Konto nachgesehen — wie 'kein', ohne Nachfrage (ebenfalls erst PAYPAL_NACHFRAGE_NACH_MS nach dem Versuch, sonst 'frueh').
  */
 async function paypalUnklarKlaeren(id, { freigeben = false } = {}) {
   const u = paypalUnklar.get(id);
   if (!u || paypalCaptures[id]) return 'erledigt';
   if (paypalEinzug.has(id)) return 'laeuft';
+  // Auch „freigeben“ erst PAYPAL_NACHFRAGE_NACH_MS nach dem letzten Versuch: Bucht PayPal langsamer als unser Zeitlimit, steht im
+  // PayPal-Konto bis dahin womöglich noch nichts — freigegeben sagte die Kasse „nichts abgebucht“, die Abbuchung bliebe ohne Eintrag
+  const zuFrueh = () => Date.now() - Date.parse(u.versuch || u.seit) < PAYPAL_NACHFRAGE_NACH_MS;
+  if (freigeben && zuFrueh()) return 'frueh';
   let erg = 'kein';
   if (!freigeben) {
     try { await verifyPaypalCapture(id); await saveCaptures(); erg = 'eingezogen'; } catch (err) {
@@ -5145,7 +5150,7 @@ async function paypalUnklarKlaeren(id, { freigeben = false } = {}) {
     // „kein Einzug“ gilt erst PAYPAL_NACHFRAGE_NACH_MS nach dem letzten Versuch (wie im 10-Minuten-Aufräumen): Ein Einzug, der bei
     // PayPal länger braucht als unser Zeitlimit, steht bis dahin noch als APPROVED da — jetzt geklärt, sagte die Kasse auf „Zahlung
     // prüfen“ „nichts abgebucht“, PayPal buchte trotzdem ab, und die Kundin zahlte ein zweites Mal (eingezogen bzw. abgelehnt gilt sofort)
-    if (erg === 'kein' && Date.now() - Date.parse(u.versuch || u.seit) < PAYPAL_NACHFRAGE_NACH_MS) return 'frueh';
+    if (erg === 'kein' && zuFrueh()) return 'frueh';
   }
   if (erg === 'eingezogen') {
     const pend = paypalPending.get(id);
@@ -6584,10 +6589,16 @@ async function handleCheckout(req, res) {
     // Hängt die Zahlung schon an einer Bestellung, ohne dass der Capture-Speicher sie noch kennt (gekürzt, vor diesem Update) → nie
     // wieder annehmen, auch nicht nach einer Nachfrage bei PayPal (ohne Aufruf dort)
     if (paypalVerbraucht.has(ppId) && !paypalCaptures[ppId]?.usedBy) return send(res, 400, { ok: false, error: 'Zahlung nicht bestätigt (bereits einer Bestellung zugeordnet)' });
+    // Eine echte Kasse kommt nach dem Einzug immer mit einer ID aus dem Capture-Speicher — Nachfragen zu IDs, die der Shop gar nicht
+    // kennt, gebremst wie beim Einzug (PAYPAL_UNBEKANNT_IP_MAX, nur Fehlgriffe zählen), sonst ließe sich PayPal über den Shop abfragen
+    const unbekannt = !paypalCaptures[ppId] && !paypalPending.has(ppId) && !paypalUnklar.has(ppId);
+    const bremse = `paypal-unbekannt:${clientIp(req)}`, platz = unbekannt ? bremsePlatz(bremse, PAYPAL_UNBEKANNT_IP_MAX, STUNDE_MS) : 0;
+    if (unbekannt && !platz) return send(res, 429, GEBREMST('später'));
     try { paypalCap = await verifyPaypalCapture(ppId); } catch (err) {
       console.error(`PayPal-Prüfung ${ppId} fehlgeschlagen:`, err?.message || err);
       return send(res, 400, { ok: false, error: 'Zahlung nicht bestätigt' });
     }
+    if (unbekannt) bremseFrei(bremse, platz);
     if (paypalCap.usedBy) {
       // Antwort auf den ersten Checkout verloren (Netz, Proxy beim Neustart): die Kasse fragt mit derselben Zahlung noch einmal →
       // dieselbe, noch nicht abgeschlossene Bestellung (nur für dieselbe E-Mail-Adresse), weiter mit Upload und Abschluss
@@ -8460,7 +8471,8 @@ async function anfrageBearbeiten(req, res) {
             } else {
               const issue = j?.details?.[0]?.issue;
               if (issue === 'INSTRUMENT_DECLINED') return 'abgelehnt';
-              if (issue !== 'ORDER_ALREADY_CAPTURED') {
+              // schon eingezogen bzw. ein früherer Einzug läuft bei PayPal noch → nachfragen (bleibt es offen: 'unklar', nie „nichts abgebucht“)
+              if (!PAYPAL_EINZUG_LAEUFT_ISSUES.includes(issue)) {
                 console.warn(`PayPal ${id}: Einzug mit HTTP ${r.status}${issue ? ` (${issue})` : ''} – ${vorherUnklar ? 'der erste Versuch blieb unklar, frage den Stand nach' : 'nichts eingezogen'}`);
                 if (!vorherUnklar) return 'fehler';
               }
@@ -8546,7 +8558,9 @@ async function anfrageBearbeiten(req, res) {
         eingezogen: `PayPal hat die Zahlung ${id} abgebucht. Gibt es keine Bestellung dazu, steht sie gleich unter „gehört zu keiner Bestellung“ – bitte erstatten oder der Kundschaft schreiben.`,
         abgelehnt: `PayPal hat die Zahlung ${id} abgelehnt – es wurde nichts abgebucht. Ein Gutschein bzw. Guthaben daran ist wieder frei.`,
         kein: `${freigeben ? `Freigegeben: Die Zahlung ${id} gilt als nicht abgebucht.` : `Bei PayPal ist zur Zahlung ${id} nichts abgebucht.`} Ein Gutschein bzw. Guthaben daran zählt nicht mehr fest – wie bei einer abgebrochenen PayPal-Kasse.`,
-        frueh: `Bei PayPal ist zur Zahlung ${id} noch nichts abgebucht – PayPal kann den Einzug aber noch bearbeiten (der letzte Versuch ist keine 10 Minuten her). Bitte in ein paar Minuten noch einmal prüfen; ich frage auch von selbst nach.`,
+        frueh: freigeben
+          ? `Freigeben geht erst 10 Minuten nach dem letzten Einzugsversuch – bis dahin kann PayPal die Zahlung ${id} noch abbuchen. Bitte dann noch einmal in dein PayPal-Konto schauen.`
+          : `Bei PayPal ist zur Zahlung ${id} noch nichts abgebucht – PayPal kann den Einzug aber noch bearbeiten (der letzte Versuch ist keine 10 Minuten her). Bitte in ein paar Minuten noch einmal prüfen; ich frage auch von selbst nach.`,
         unklar: `PayPal ist gerade nicht erreichbar – der Stand der Zahlung ${id} ist weiter offen. Ich frage alle 10 Minuten von selbst nach.`,
         laeuft: `Die Zahlung ${id} wird gerade eingezogen – bitte gleich noch einmal prüfen.`,
         erledigt: `Die Zahlung ${id} ist schon geklärt.`,
