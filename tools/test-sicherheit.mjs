@@ -17,6 +17,8 @@
 //   5) … mit vorgestellter Uhr (PP_UHR): erneuter Klick spät im Fenster und eine fremde Kasse danach (Gutschein bzw. Guthaben nur einmal),
 //      Zahlung jenseits ihres 2-Stunden-Fensters gegen eine neue (beim Einzug entschieden), Bremse zählt E-Mail-Adressen (auch nach einer
 //      Stunde), eine fremde Anfrage mit E-Mail-Adresse und Code ändert an einer laufenden Zahlung nichts
+//   6) … Einzug einer zweiten Zahlung, während der Checkout der ersten noch schreibt (Gutschein und Guthaben: 409, kein Einzug bei PayPal);
+//      eine liegen gebliebene Zahlung neben einer bezahlten derselben Adresse hält keinen zweiten Platz bzw. kein Guthaben darüber hinaus
 import { spawn } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
 import net from 'node:net';
@@ -43,13 +45,24 @@ const COUPONS = [
   { code: 'PAYPAL50', type: 'percent', value: 20, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 50 },
   { code: 'FREMD50', type: 'percent', value: 20, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 50 },
   { code: 'UHR50', type: 'percent', value: 20, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 50 },
-  ...['TABS1', 'GLEICH1', 'EINGEZOGEN1', 'LETZTER1', 'LUECKE1', 'ABLAUF1', 'GERAET1', 'SPAET1', 'FEHLER1'].map((code) => ({ code, type: 'fixed', value: 5, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 1 })),
-  ...['GUTHABEN15', 'GUTHABEN16', 'GERAETG15'].map((code) => ({ code, type: 'fixed', value: 15, minOrder: 0, active: true, mitAktion: true, guthaben: true })),
+  ...['TABS1', 'GLEICH1', 'EINGEZOGEN1', 'LETZTER1', 'LUECKE1', 'ABLAUF1', 'GERAET1', 'SPAET1', 'FEHLER1', 'FEST1'].map((code) => ({ code, type: 'fixed', value: 5, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 1 })),
+  { code: 'ZWEI', type: 'fixed', value: 5, minOrder: 0, active: true, mitAktion: true, maxEinloesungen: 2 },
+  ...['GUTHABEN15', 'GUTHABEN16', 'GERAETG15', 'FESTG15'].map((code) => ({ code, type: 'fixed', value: 15, minOrder: 0, active: true, mitAktion: true, guthaben: true })),
+  { code: 'REST40', type: 'fixed', value: 40, minOrder: 0, active: true, mitAktion: true, guthaben: true },
 ];
 // PayPal-Attrappe: ersetzt fetch für *.paypal.com (Zugriffstoken, Anlegen — mit PP_CREATE_DELAY verzögert —, Einzug — mit PP_CAPTURE_DELAY
 // verzögert —, Nachfrage), je Aufruf eine Zeile in PP_LOG; PP_MODUS=token: das Zugriffstoken scheitert (Anlage ohne PayPal-Order). Uhr:
-// PP_UHR (Datei mit Millisekunden) stellt Date.now() und new Date() im Server so weit vor — „2 Stunden später“ ohne zu warten
+// PP_UHR (Datei mit Millisekunden) stellt Date.now() und new Date() im Server so weit vor — „2 Stunden später“ ohne zu warten.
+// PP_MKDIR_DELAY (ms): mkdir unter ORDERS_DIR (der Checkout legt so den Ordner der Bestellung an) wartet so lange — nur, damit ein Test
+// das Zeitfenster zwischen Checkout-Beginn und writeOrder sicher trifft; der Servercode bleibt unverändert
 const ATTRAPPE = `import { appendFileSync, readFileSync } from 'node:fs';
+import { syncBuiltinESMExports, createRequire } from 'node:module';
+const mkVerz = Number(process.env.PP_MKDIR_DELAY || 0), ORDERS_DIR = process.env.ORDERS_DIR || '';
+if (mkVerz && ORDERS_DIR) {
+  const fsp = createRequire(import.meta.url)('node:fs/promises'), mkdirEcht = fsp.mkdir;
+  fsp.mkdir = async (p, o) => { if (String(p).startsWith(ORDERS_DIR + '/')) await new Promise((r) => setTimeout(r, mkVerz)); return mkdirEcht(p, o); };
+  syncBuiltinESMExports();
+}
 const EchtDate = Date, UHR = process.env.PP_UHR;
 let vor = 0;
 if (UHR) setInterval(() => { try { vor = Number(readFileSync(UHR, 'utf8')) || 0; } catch { /* noch keine Datei */ } }, 20).unref();
@@ -396,6 +409,60 @@ try {
     const veraCap = await einziehen(vera.json?.id, ipV);
     check(vera.status === 200 && nurMail.status === 400 && fremdVoll.status === 200 && veraCap.status === 200 && veraCap.json?.ok === true,
       'fremder Anschluss mit Veras E-Mail-Adresse und Code (ungültige Anfrage bzw. vollständige Kasse) ändert nichts — ihr Einzug → 200', [vera.status, nurMail.json, fremdVoll.status, veraCap]);
+  }
+
+  console.log('6) PayPal: Einzug einer zweiten Zahlung während des Checkouts der ersten; liegen gebliebene Zahlung neben einer bezahlten');
+  // Ella legt X am Handy und Y am Laptop an (beides 200 — eigene, nicht eingezogene Zahlungen sperren nicht), X wird eingezogen; dann laufen
+  // der Checkout von X und der Einzug von Y gleichzeitig. Die Reservierung von X ist dabei schon gelöst — die Einlösung der Bestellung muss
+  // vom ersten Moment an fest zählen, nicht erst ab writeOrder (das Anlegen ist hier mit PP_MKDIR_DELAY um 400 ms verzögert, der Einzug
+  // kommt 150 ms nach dem Checkout) → Y 409 „nichts abgebucht“, kein Aufruf bei PayPal; mit Gutschein und mit Guthaben
+  await starte({ neu: true, paypal: true, ppEnv: { PP_MKDIR_DELAY: '400' } });
+  for (const [code, art] of [['FEST1', 'Gutschein'], ['FESTG15', 'Guthaben']]) {
+    const ipH = '192.0.2.60', ipL = '198.18.0.60', email = `ella-${code.toLowerCase()}@example.test`, q = (await quote(code, ipH)).json;
+    const x = await ppKasse(code, ipH, email, q.total), y = await ppKasse(code, ipL, email, q.total);
+    const xCap = await einziehen(x.json?.id, ipH);
+    const [xK, yCap] = await Promise.all([ppCheckout(code, ipH, email, q.total, x.json?.id), sleep(150).then(() => einziehen(y.json?.id, ipL))]);
+    check(x.status === 200 && y.status === 200 && xCap.status === 200 && xK.status === 200 && yCap.status === 409 && yCap.json?.code === 'gutschein'
+      && NICHTS_ABGEBUCHT.test(yCap.json?.error || '') && einzuegeVon(y.json?.id) === 0 && mitCode(code).length === 1,
+    `${code} (${art}): X eingezogen, Checkout von X und Einzug von Y gleichzeitig → Y 409 „nichts abgebucht“ ohne Aufruf bei PayPal, genau eine Bestellung`,
+    [x.status, y.status, xCap.status, xK.json, yCap, einzuegeVon(y.json?.id), mitCode(code).length]);
+  }
+  // Anja legt X an und schließt das PayPal-Fenster, bezahlt dann mit Y und bestellt — X hält neben ihrer festen Einlösung keinen zweiten
+  // Platz: Bea bekommt den zweiten von ZWEI sofort (Quote, PayPal, Vorkasse — nicht erst nach 2 Stunden); X danach beim Einzug 409
+  {
+    const ipA = '192.0.2.70', ipB = '198.18.0.70', q = (await quote('ZWEI', ipA)).json;
+    const x = await ppKasse('ZWEI', ipA, 'anja@example.test', q.total), y = await ppKasse('ZWEI', ipA, 'anja@example.test', q.total);
+    const yCap = await einziehen(y.json?.id, ipA), yK = await ppCheckout('ZWEI', ipA, 'anja@example.test', q.total, y.json?.id);
+    const yFertig = yK.json?.orderId ? await abschliessen(yK, ipA) : null;
+    const bQ = (await quote('ZWEI', ipB, { email: 'bea@example.test' })).json;
+    const bP = await ppKasse('ZWEI', ipB, 'bea@example.test', q.total), bV = await kasse('ZWEI', ipB, 'bea@example.test', q.total);
+    const bCap = await einziehen(bP.json?.id, ipB), bK = await ppCheckout('ZWEI', ipB, 'bea@example.test', q.total, bP.json?.id);
+    const xCap = await einziehen(x.json?.id, ipA);
+    const bezahlt = mitCode('ZWEI').filter((o) => o.paymentStatus === 'bezahlt');
+    check(x.status === 200 && yCap.status === 200 && yK.status === 200 && yFertig?.status === 200 && bQ.couponValid === true && bP.status === 200 && bV.status === 200
+      && bCap.status === 200 && bK.status === 200 && xCap.status === 409 && NICHTS_ABGEBUCHT.test(xCap.json?.error || '') && bezahlt.length === 2,
+    'ZWEI (max. 2): Anja ließ X liegen und bestellte mit Y — Bea sofort Quote/PayPal/Vorkasse 200 (nicht „bereits vergeben“), zieht ein und bestellt; Anjas X danach 409',
+    [x.status, yCap.status, yK.json, yFertig?.status, bQ, bP.json, bV.json, bCap.status, bK.json, xCap.json, bezahlt.length]);
+  }
+  // Dasselbe beim Guthaben (40 €): Anja löst 29,80 € fest ein (Vorkasse, nichts zu zahlen) und legt danach X über den Rest an — für Bea zählt
+  // von X nur, was über Anjas feste Einlösung hinausgeht (nichts), sie bekommt den Rest; wer zuerst einzieht, hat ihn, X danach 409
+  {
+    const ipA = '192.0.2.71', ipB = '198.18.0.71';
+    const q0 = (await quote('REST40', ipA, { email: 'anja@example.test' })).json;
+    const v = await kasse('REST40', ipA, 'anja@example.test', q0.total);
+    const vFertig = v.json?.orderId ? await abschliessen(v, ipA) : null;
+    const qx = (await quote('REST40', ipA, { email: 'anja@example.test' })).json;
+    const x = await ppKasse('REST40', ipA, 'anja@example.test', qx.total);
+    const bq = (await quote('REST40', ipB, { email: 'bea@example.test' })).json;
+    const bp = await ppKasse('REST40', ipB, 'bea@example.test', bq.total);
+    const bCap = await einziehen(bp.json?.id, ipB), bK = await ppCheckout('REST40', ipB, 'bea@example.test', bq.total, bp.json?.id);
+    const xCap = await einziehen(x.json?.id, ipA);
+    const rest = (await req('GET', '/api/admin/data', null, { 'x-admin-key': 'test-sicherheit-admin' })).json?.couponRest?.REST40;
+    const restVorher = Math.round((40 - q0.coupon?.off) * 100) / 100;
+    check(q0.total === 0 && v.status === 200 && vFertig?.status === 200 && qx.coupon?.off === restVorher && x.status === 200 && bq.couponValid === true && bq.coupon?.off === restVorher
+      && bp.status === 200 && bCap.status === 200 && bK.status === 200 && xCap.status === 409 && xCap.json?.code === 'gutschein' && rest === 0,
+    `REST40 (Guthaben 40 €): Anja ${q0.coupon?.off} € fest + liegen gebliebenes X über ${restVorher} € — Bea bekommt die ${restVorher} € (nicht „vollständig eingelöst“), zieht ein; X danach 409; Rest 0`,
+    [q0.total, q0.coupon, v.json, vFertig?.json, qx.coupon, x.status, bq.coupon, bq.couponError, bp.json, bCap.status, bK.json, xCap.json, rest]);
   }
 } catch (err) {
   fail++;

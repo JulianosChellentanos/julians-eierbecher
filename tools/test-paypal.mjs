@@ -19,6 +19,8 @@
 // Unklarer Einzug (Gegenprüfung j14-int, Problem 3): PayPal zieht ein und antwortet 500 → Nachfrage → bezahlt; scheitert auch die
 // Nachfrage (bzw. Zeitlimit + Nachfrage 503) → 502 code 'unklar' ohne „versuch es noch einmal“, Admin-Hinweis und Mail mit der
 // PayPal-ID, derselbe Einzug noch einmal → 422 ORDER_ALREADY_CAPTURED → Nachfrage → bezahlt; anderer 4xx → 'fehler' ohne Nachfrage.
+// Nach einem unklaren Einzug nie mehr „nichts abgebucht“ für diese ID: nach Ablauf der Preisgarantie (Uhr der Attrappe vorgestellt), bei
+// 422/401 auf einen weiteren Versuch (Nachfrage, 'unklar'), nach einem Neustart (data/paypal-unklar.json; Reservierung bleibt fest).
 // Kasse (cart.js paypalEinziehen in einer VM): bei 'unklar' bzw. ohne Antwort dieselbe ID noch einmal, „Zahlung prüfen“, nie eine
 // neue Zahlung; eindeutige Ablehnungen geben die Kasse frei.
 import { spawn } from 'node:child_process';
@@ -32,6 +34,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = path.join(ROOT, 'tmp-tests', 'test-paypal');
 const LOG = path.join(DIR, 'paypal-aufrufe.log');
 const STUB = path.join(DIR, 'paypal-attrappe.mjs');
+const UHR = path.join(DIR, 'uhr.txt');
+/** Uhr des Servers (Attrappe) um ms vorstellen — absolut ab dem Start; die Attrappe liest die Datei alle 20 ms */
+const uhr = async (ms) => { writeFileSync(UHR, String(ms)); await sleep(150); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freierPort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 let pass = 0, fail = 0;
@@ -39,11 +44,18 @@ const check = (ok, l, d) => { if (ok) pass++; else fail++; console.log(`${ok ? '
 const aufrufe = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split('\n').filter(Boolean) : []);
 
 // Attrappe: ersetzt fetch für PayPal-Hosts (kein Netz), andere Ziele unverändert; je Aufruf eine Zeile in PP_LOG
-const ATTRAPPE = `import { appendFileSync } from 'node:fs';
+const ATTRAPPE = `import { appendFileSync, readFileSync } from 'node:fs';
 const echt = globalThis.fetch, LOG = process.env.PP_LOG, modus = process.env.PP_MODUS || '', haengt = modus === 'haengt';
+// Uhr: PP_UHR (Datei mit Millisekunden) stellt Date.now() und new Date() im Server so weit vor — „3 Stunden später“ ohne zu warten
+const EchtDate = Date, UHR = process.env.PP_UHR;
+let vor = 0;
+if (UHR) setInterval(() => { try { vor = Number(readFileSync(UHR, 'utf8')) || 0; } catch { /* noch keine Datei */ } }, 20).unref();
+globalThis.Date = class extends EchtDate { constructor(...a) { if (a.length) super(...a); else super(EchtDate.now() + vor); } static now() { return EchtDate.now() + vor; } };
 // PP_MODUS=cap500: PayPal zieht ein und antwortet trotzdem 500; nichtfrei: 422 ORDER_NOT_APPROVED (nichts eingezogen).
 // PP_GET_FEHLER=n: die ersten n Nachfragen (GET …/orders/<ID>) antworten 503
 let getFehler = Number(process.env.PP_GET_FEHLER || 0);
+// PP_WIEDER: Antworten auf den 2., 3. … Einzug derselben ID, vor allem anderen — „422:ISSUE“ bzw. „401“ (z. B. 422:PREVIOUS_REQUEST_IN_PROGRESS,401)
+const wieder = String(process.env.PP_WIEDER || '').split(',').filter(Boolean), versuche = new Map();
 // Status des Einzugs: COMPLETED (Standard), PENDING, DECLINED, FAILED (Order trotzdem COMPLETED) oder INSTRUMENT_DECLINED (422, kein Einzug).
 // Antwort des Einzugs wie bei PayPal: vollständig nur mit „Prefer: return=representation“, sonst kurz (id, status, links — ohne
 // purchase_units); PP_ANTWORT=minimal: immer kurz (darauf, dass PayPal den Kopf beachtet, verlässt sich der Shop nicht)
@@ -70,6 +82,9 @@ globalThis.fetch = async (url, opts = {}) => {
   }
   let m = u.match(/\\/v2\\/checkout\\/orders\\/([A-Z0-9]+)\\/capture$/);
   if (m) {
+    const n = (versuche.get(m[1]) || 0) + 1, w = n > 1 ? wieder[n - 2] : null;
+    versuche.set(m[1], n);
+    if (w) { const [st, issue] = w.split(':'); return json(Number(st), issue ? { name: 'UNPROCESSABLE_ENTITY', details: [{ issue }] } : { error: 'invalid_token' }); }
     if (haengt) await new Promise((_, nein) => opts.signal?.addEventListener('abort', () => nein(new Error('Zeitlimit'))));
     if (eingezogen.has(m[1])) return json(422, { details: [{ issue: 'ORDER_ALREADY_CAPTURED' }] });
     if (modus === 'nichtfrei') return json(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'ORDER_NOT_APPROVED' }] });
@@ -96,20 +111,23 @@ const KUNDE = { name: 'Paula PayPal', email: 'paula@example.invalid', street: 'T
 const items = [{ product: 'vase', qty: 1, saucer: false, config: VASE, color: VASE.color, colorName: 'Elfenbein', code: null }];
 
 let srv = null;
-async function starte({ modus = 'ok', paypal = true, betrag = '29.80', eingezogen = [], erstattet = [], vorher = null, capStatus = 'COMPLETED', capGrund = '', coupons = undefined, antwort = '', getFehler = 0, shopMail = '' } = {}) {
+// behalten: Neustart mit denselben Daten (Einstellungen, Bestellungen, data/*.json; die Attrappe beginnt neu — PP_EINGEZOGEN)
+async function starte({ modus = 'ok', paypal = true, betrag = '29.80', eingezogen = [], erstattet = [], vorher = null, capStatus = 'COMPLETED', capGrund = '', coupons = undefined, antwort = '', getFehler = 0, shopMail = '', wieder = '', behalten = false } = {}) {
   if (srv) { const weg = new Promise((r) => srv.once('exit', r)); srv.kill('SIGTERM'); await weg; }
-  rmSync(DIR, { recursive: true, force: true });
-  mkdirSync(path.join(DIR, 'data'), { recursive: true }); mkdirSync(path.join(DIR, 'orders'), { recursive: true });
-  writeFileSync(STUB, ATTRAPPE);
-  writeFileSync(LOG, '');
-  writeFileSync(path.join(DIR, 'data', 'settings.json'), JSON.stringify({ adminKey: 'test-paypal-admin', mail: { enabled: false }, ...(coupons ? { coupons, empfehlung: { aktiv: false } } : {}),
-    company: { iban: 'DE89 3704 0044 0532 0130 00', owner: 'Paula Probe', bic: 'COBADEFFXXX', bank: 'Probebank', ...(shopMail ? { email: shopMail } : {}) },
-    paypal: { enabled: paypal, sandbox: true, clientId: 'ATTRAPPE-CLIENT', secret: 'ATTRAPPE-SECRET' } }));
+  if (!behalten) {
+    rmSync(DIR, { recursive: true, force: true });
+    mkdirSync(path.join(DIR, 'data'), { recursive: true }); mkdirSync(path.join(DIR, 'orders'), { recursive: true });
+    writeFileSync(STUB, ATTRAPPE);
+    writeFileSync(LOG, ''); writeFileSync(UHR, '0');
+    writeFileSync(path.join(DIR, 'data', 'settings.json'), JSON.stringify({ adminKey: 'test-paypal-admin', mail: { enabled: false }, ...(coupons ? { coupons, empfehlung: { aktiv: false } } : {}),
+      company: { iban: 'DE89 3704 0044 0532 0130 00', owner: 'Paula Probe', bic: 'COBADEFFXXX', bank: 'Probebank', ...(shopMail ? { email: shopMail } : {}) },
+      paypal: { enabled: paypal, sandbox: true, clientId: 'ATTRAPPE-CLIENT', secret: 'ATTRAPPE-SECRET' } }));
+  }
   if (vorher) vorher(path.join(DIR, 'data'), path.join(DIR, 'orders'));
   const port = await freierPort();
   let out = '';
   srv = spawn(process.execPath, ['--import', STUB, 'server.js'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(DIR, 'data'), ORDERS_DIR: path.join(DIR, 'orders'), PP_LOG: LOG, PP_MODUS: modus, PP_BETRAG: betrag, PP_EINGEZOGEN: eingezogen.join(','), PP_ERSTATTET: erstattet.join(','), PP_CAP_STATUS: capStatus, PP_CAP_GRUND: capGrund, PP_ANTWORT: antwort, PP_GET_FEHLER: String(getFehler), PAYPAL_TIMEOUT_MS: '2000' } });
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: path.join(DIR, 'data'), ORDERS_DIR: path.join(DIR, 'orders'), PP_LOG: LOG, PP_MODUS: modus, PP_BETRAG: betrag, PP_EINGEZOGEN: eingezogen.join(','), PP_ERSTATTET: erstattet.join(','), PP_CAP_STATUS: capStatus, PP_CAP_GRUND: capGrund, PP_ANTWORT: antwort, PP_GET_FEHLER: String(getFehler), PP_WIEDER: wieder, PP_UHR: UHR, PAYPAL_TIMEOUT_MS: '2000' } });
   srv.stdout.on('data', (d) => { out += d; }); srv.stderr.on('data', (d) => { out += d; });
   for (let i = 0; i < 100 && !/PAYPAL-ATTRAPPE AKTIV/.test(out); i++) await sleep(50);
   if (!/PAYPAL-ATTRAPPE AKTIV/.test(out)) { srv.kill('SIGKILL'); throw new Error('PayPal-Attrappe nicht geladen – Abbruch vor der ersten Anfrage'); }
@@ -319,7 +337,7 @@ try {
 
   // Unklarer Einzug — die Kundin darf nie zu einer neuen Zahlung aufgefordert werden (Geld ohne Bestellung, doppelt bezahlt)
   const b3 = Number(betrag).toFixed(2);
-  const kasseMit = (s2, id) => s2.req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'paypal', paypalOrderId: id, couponCode: null, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: Number(betrag) });
+  const kasseMit = (s2, id, code = null, expectedTotal = Number(betrag)) => s2.req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'paypal', paypalOrderId: id, couponCode: code, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal });
   const hinweise = async (s2) => JSON.stringify((await s2.req('GET', '/api/admin/data', null, ADMIN)).json?.hinweise || []);
   // A10: PayPal zieht ein und antwortet 500 → Nachfrage → eingezogen (bisher: kein Nachfragen, „bitte versuch es noch einmal“)
   s = await starte({ modus: 'cap500', betrag: b3 });
@@ -357,6 +375,60 @@ try {
   const u3k = await kasseMit(s, u3.json?.id);
   check(u3a.status === 502 && u3a.json?.code === 'unklar' && u3b.status === 200 && u3k.status === 200 && lies('orders', u3k.json.orderId, 'order.json').paymentStatus === 'bezahlt',
     'Zeitlimit beim Einzug, Nachfrage 503 → „unklar“; derselbe Einzug noch einmal → Nachfrage → 200, Bestellung bezahlt', [u3a.status, u3a.json, u3b.status, u3k.json]);
+  // Nach einem unklaren Einzug sagt der Shop zu dieser ID nie mehr „es wurde nichts abgebucht“ (Gegenprüfung j14-int4, Problem 2) —
+  // weder nach Ablauf der Preisgarantie (U1), noch wenn PayPal einen weiteren Versuch mit 4xx bzw. 401 ablehnt (U2), noch nach einem Neustart (U3)
+  const unklarDatei = () => (existsSync(path.join(DIR, 'data', 'paypal-unklar.json')) ? lies('data', 'paypal-unklar.json') : null);
+  const FREMD = { ...KUNDE, name: 'Frieda Fremd', email: 'frieda@example.invalid' };
+  // U1: unklar, „Zahlung prüfen“ erst 3 Stunden 1 Minute nach der Anlage — die ID gilt weiter, ihre Reservierung bleibt fest
+  s = await starte({ modus: 'cap500', betrag: b3, getFehler: 1, coupons: EINER });
+  {
+    const qE = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER' })).json;
+    const a = await anlegen(s, { code: 'EINER' });
+    const a1 = await s.req('POST', `/api/paypal/capture/${a.json?.id}`);
+    await uhr((3 * 60 + 1) * 60e3);
+    const fremd = await anlegen(s, { kunde: FREMD, code: 'EINER' });   // räumt dabei abgelaufene Preisgarantien auf
+    const h = await hinweise(s);
+    const a2 = await s.req('POST', `/api/paypal/capture/${a.json?.id}`);
+    const ak = await kasseMit(s, a.json?.id, 'EINER', qE.total);
+    const ao = ak.json?.orderId ? lies('orders', ak.json.orderId, 'order.json') : {};
+    check(a1.json?.code === 'unklar' && fremd.status === 400 && fremd.json?.code === 'gutschein' && /bereits vergeben/.test(fremd.json?.error || '') && h.includes(a.json?.id)
+      && a2.status === 200 && ak.status === 200 && ao.paymentStatus === 'bezahlt' && ao.coupon?.code === 'EINER' && !/Einzug unklar/.test(await hinweise(s)) && JSON.stringify(unklarDatei()) === '{}',
+    'U1: unklar, nach 3 Stunden 1 Minute noch einmal eingezogen → nicht 404 „nichts abgebucht“, sondern 200 und bezahlt; bis dahin EINER für andere vergeben, Hinweis da, danach erledigt',
+    { a1: a1.json, fremd: fremd.json, h, a2: [a2.status, a2.json], ak: ak.json, datei: unklarDatei() });
+  }
+  // U2: unklar, der nächste Versuch bekommt 422 PREVIOUS_REQUEST_IN_PROGRESS, der übernächste 401 — beides „unklar“ (Nachfrage), nie „fehler“
+  s = await starte({ modus: 'cap500', betrag: b3, getFehler: 3, wieder: '422:PREVIOUS_REQUEST_IN_PROGRESS,401' });
+  {
+    const b = await anlegen(s);
+    const cap = () => s.req('POST', `/api/paypal/capture/${b.json?.id}`);
+    const r1 = await cap(), r2 = await cap(), h2 = await hinweise(s), r3 = await cap(), h3 = await hinweise(s);
+    const gets = aufrufe().filter((l) => l.startsWith(`GET /v2/checkout/orders/${b.json?.id} `)).length;
+    const r4 = await cap();
+    const unklar = (r) => r.status === 502 && r.json?.code === 'unklar' && !/nichts abgebucht/.test(r.json?.error || '');
+    check(unklar(r1) && unklar(r2) && unklar(r3) && gets === 3 && h2.includes(b.json?.id) && h3.includes(b.json?.id) && /der erste Versuch blieb unklar, frage den Stand nach/.test(s.log())
+      && r4.status === 200 && capsDatei()[b.json?.id]?.status === 'COMPLETED',
+    'U2: unklar → weiterer Einzug 422 PREVIOUS_REQUEST_IN_PROGRESS bzw. 401 → jeweils Nachfrage und 502 „unklar“ (nicht „fehler … nichts abgebucht“), Hinweis bleibt; der nächste Einzug → 200',
+    { r1: r1.json, r2: [r2.status, r2.json], r3: [r3.status, r3.json], gets, r4: [r4.status, r4.json] });
+  }
+  // U3: unklar, dann Neustart — Hinweis, feste Reservierung und Preisgarantie stehen aus data/paypal-unklar.json wieder da
+  s = await starte({ modus: 'cap500', betrag: b3, getFehler: 1, coupons: EINER });
+  {
+    const qE = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER' })).json;
+    const c = await anlegen(s, { code: 'EINER' });
+    const c1 = await s.req('POST', `/api/paypal/capture/${c.json?.id}`);
+    const vorNeustart = unklarDatei();   // schon gespeichert, wenn die Antwort kommt (Neustart gleich danach)
+    s = await starte({ behalten: true, betrag: Number(qE.total).toFixed(2), eingezogen: [c.json?.id] });
+    const h = await hinweise(s);
+    const fremd = await anlegen(s, { kunde: FREMD, code: 'EINER' });
+    const c2 = await s.req('POST', `/api/paypal/capture/${c.json?.id}`);
+    const ck = await kasseMit(s, c.json?.id, 'EINER', qE.total);
+    const co = ck.json?.orderId ? lies('orders', ck.json.orderId, 'order.json') : {};
+    await sleep(100);
+    check(c1.json?.code === 'unklar' && vorNeustart?.[c.json?.id]?.pend?.totals?.coupon?.code === 'EINER' && h.includes(c.json?.id) && fremd.status === 400 && fremd.json?.code === 'gutschein'
+      && c2.status === 200 && ck.status === 200 && co.paymentStatus === 'bezahlt' && co.coupon?.code === 'EINER' && !/Einzug unklar/.test(await hinweise(s)) && JSON.stringify(unklarDatei()) === '{}',
+    'U3: unklar → Neustart → Hinweis noch da, EINER für andere weiter vergeben, derselbe Einzug → 200 (nicht 404 „nichts abgebucht“), Bestellung bezahlt mit Preisgarantie; Datei danach leer',
+    { c1: c1.json, vorNeustart, h, fremd: fremd.json, c2: [c2.status, c2.json], ck: ck.json, datei: unklarDatei() });
+  }
   // Anderer 4xx (ORDER_NOT_APPROVED): sicher nichts eingezogen → code 'fehler' ohne Nachfrage, die ID bleibt
   s = await starte({ modus: 'nichtfrei', betrag: b3 });
   const u4 = await anlegen(s);
