@@ -395,8 +395,8 @@ let coupon = null;
 // Eingelöster Partner-Code, den die Person im Gutscheinfeld überschrieben hat (Eingabe-Handler) — wird ein anderer Code eingelöst oder das
 // Feld geleert, gilt er als entfernt (rabattEntfernt: nicht wieder von selbst einsetzen; getippt → Empfehlung damit auch weg)
 let partnerUeberschrieben = null;
-/** Preisrelevanter Stand des Warenkorbs (ohne Design-Code, der später nachkommt) — Grundlage eines bestätigten Gutscheins */
-const cartSig = () => JSON.stringify(cart.map((it) => [it.product, it.qty, !!it.saucer, it.config, it.color || null, it.colorName]));
+/** Preisrelevanter Stand des Warenkorbs bzw. gesendeter Positionen (ohne Design-Code, der später nachkommt) — Grundlage eines bestätigten Gutscheins */
+const cartSig = (liste = cart) => JSON.stringify(liste.map((it) => [it.product, it.qty, !!it.saucer, it.config, it.color || null, it.colorName]));
 /**
  * Der bestätigte Gutschein, solange der Warenkorb derselbe ist — nach einer Änderung (Menge, Position entfernt oder dazu) gilt er
  * nicht mehr: Mindestbestellwert oder Prozentbetrag können sich geändert haben. Die Kasse rechnet dann ohne ihn, bis openCheckout()
@@ -909,7 +909,9 @@ async function submitOrder(payment, paypalOrderId = null, daten = null) {
       if (st === 'neu') offeneKasse = null;
     }
     const k = offeneKasse;
-    const geaendert = !!(k?.body && k.sig !== sig);   // Änderungen nach dem ersten Klick fehlen in der Bestellung → Hinweis im Danke
+    // Änderungen nach dem ersten Klick fehlen in der Bestellung → Hinweis im Danke, der Warenkorb verliert nur die bestellten Positionen.
+    // Mit den gemerkten Daten einer offenen PayPal-Zahlung zählen nur die Positionen (die Felder der Kasse sind nach dem Neuladen leer)
+    const geaendert = !!(k?.body && k.sig !== sig) || (!!daten && cartSig() !== cartSig(daten.items || []));
     const body = k?.body || jetzt;
     payment = body.payment;
     if (!k) {

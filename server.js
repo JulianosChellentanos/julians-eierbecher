@@ -5120,14 +5120,16 @@ function paypalPendingAufraeumen(now = Date.now()) {
     untrackCouponUse(`paypal:${id}`);
   }
 }
+const PAYPAL_NACHFRAGE_NACH_MS = 10 * 60e3, PAYPAL_NACHFRAGE_JE_LAUF = 3;
 /**
  * Unklaren bzw. unterbrochenen Einzug bei PayPal nachfragen (10-Minuten-Aufräumen, Admin „Bei PayPal prüfen“) — dieselbe Regel wie beim
  * Einzug (verifyPaypalCapture). → 'eingezogen' (Capture-Speicher; ohne Bestellung greift der Hinweis „gehört zu keiner Bestellung“,
  * Mail an den Shop; die Preisgarantie gilt ab jetzt — mit offenem Tab schließt die Kasse über „Zahlung prüfen“ ab) | 'abgelehnt' (ID
  * verbraucht, Reservierung gelöst) | 'kein' (sicher kein Einzug: Reservierung nicht mehr fest, die ID bleibt einziehbar, solange
- * paypalPending sie kennt — ein späterer Einzug prüft wieder mit paypalEinzugSperre) | 'unklar' (Nachfrage gescheitert, bleibt) |
- * 'laeuft' (gerade ein Einzug) | 'erledigt' (steht nicht mehr aus). freigeben: der Inhaber hat in seinem PayPal-Konto nachgesehen —
- * wie 'kein', ohne Nachfrage.
+ * paypalPending sie kennt — ein späterer Einzug prüft wieder mit paypalEinzugSperre) | 'frueh' (noch kein Einzug, aber der letzte
+ * Versuch ist keine PAYPAL_NACHFRAGE_NACH_MS her: PayPal kann ihn noch buchen — bleibt wie im 10-Minuten-Aufräumen offen) | 'unklar'
+ * (Nachfrage gescheitert, bleibt) | 'laeuft' (gerade ein Einzug) | 'erledigt' (steht nicht mehr aus). freigeben: der Inhaber hat in
+ * seinem PayPal-Konto nachgesehen — wie 'kein', ohne Nachfrage.
  */
 async function paypalUnklarKlaeren(id, { freigeben = false } = {}) {
   const u = paypalUnklar.get(id);
@@ -5140,6 +5142,10 @@ async function paypalUnklarKlaeren(id, { freigeben = false } = {}) {
       if (err.abgelehnt) erg = 'abgelehnt';
     }
     if (paypalUnklar.get(id) !== u || paypalEinzug.has(id)) return paypalCaptures[id] ? 'eingezogen' : 'erledigt';   // inzwischen anders geklärt
+    // „kein Einzug“ gilt erst PAYPAL_NACHFRAGE_NACH_MS nach dem letzten Versuch (wie im 10-Minuten-Aufräumen): Ein Einzug, der bei
+    // PayPal länger braucht als unser Zeitlimit, steht bis dahin noch als APPROVED da — jetzt geklärt, sagte die Kasse auf „Zahlung
+    // prüfen“ „nichts abgebucht“, PayPal buchte trotzdem ab, und die Kundin zahlte ein zweites Mal (eingezogen bzw. abgelehnt gilt sofort)
+    if (erg === 'kein' && Date.now() - Date.parse(u.versuch || u.seit) < PAYPAL_NACHFRAGE_NACH_MS) return 'frueh';
   }
   if (erg === 'eingezogen') {
     const pend = paypalPending.get(id);
@@ -5158,7 +5164,6 @@ async function paypalUnklarKlaeren(id, { freigeben = false } = {}) {
   paypalPendingAufraeumen();
   return erg;
 }
-const PAYPAL_NACHFRAGE_NACH_MS = 10 * 60e3, PAYPAL_NACHFRAGE_JE_LAUF = 3;
 /**
  * 10-Minuten-Aufräumen: unklare bzw. unterbrochene Einzüge, deren letzter Versuch mindestens 10 Minuten her ist (dann ist auch ein
  * Einzug, der bei PayPal noch lief, durch), bei PayPal nachfragen — höchstens 3 je Lauf; gescheitert → beim nächsten Lauf wieder
@@ -8527,7 +8532,7 @@ async function anfrageBearbeiten(req, res) {
       });
     }
     // Admin-Hinweis „Einzug unklar/unterbrochen“: „Bei PayPal prüfen“ → dieselbe Nachfrage wie im 10-Minuten-Aufräumen (paypalUnklarKlaeren)
-    // → { ok, ergebnis: 'eingezogen'|'abgelehnt'|'kein'|'unklar'|'laeuft'|'erledigt', text }. Ist PayPal nicht erreichbar, darf der Inhaber
+    // → { ok, ergebnis: 'eingezogen'|'abgelehnt'|'kein'|'frueh'|'unklar'|'laeuft'|'erledigt', text }. Ist PayPal nicht erreichbar, darf der Inhaber
     // nach einem Blick in sein PayPal-Konto freigeben (freigeben: true — nur Inhaber; wie „kein Einzug“). Protokollzeile mit dem Benutzer.
     if (req.method === 'POST' && p === '/api/admin/paypal-pruefen') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
@@ -8541,6 +8546,7 @@ async function anfrageBearbeiten(req, res) {
         eingezogen: `PayPal hat die Zahlung ${id} abgebucht. Gibt es keine Bestellung dazu, steht sie gleich unter „gehört zu keiner Bestellung“ – bitte erstatten oder der Kundschaft schreiben.`,
         abgelehnt: `PayPal hat die Zahlung ${id} abgelehnt – es wurde nichts abgebucht. Ein Gutschein bzw. Guthaben daran ist wieder frei.`,
         kein: `${freigeben ? `Freigegeben: Die Zahlung ${id} gilt als nicht abgebucht.` : `Bei PayPal ist zur Zahlung ${id} nichts abgebucht.`} Ein Gutschein bzw. Guthaben daran zählt nicht mehr fest – wie bei einer abgebrochenen PayPal-Kasse.`,
+        frueh: `Bei PayPal ist zur Zahlung ${id} noch nichts abgebucht – PayPal kann den Einzug aber noch bearbeiten (der letzte Versuch ist keine 10 Minuten her). Bitte in ein paar Minuten noch einmal prüfen; ich frage auch von selbst nach.`,
         unklar: `PayPal ist gerade nicht erreichbar – der Stand der Zahlung ${id} ist weiter offen. Ich frage alle 10 Minuten von selbst nach.`,
         laeuft: `Die Zahlung ${id} wird gerade eingezogen – bitte gleich noch einmal prüfen.`,
         erledigt: `Die Zahlung ${id} ist schon geklärt.`,

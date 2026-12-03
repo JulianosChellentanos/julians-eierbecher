@@ -2644,8 +2644,9 @@ function paypalPruefenHTML(h) {
   return id ? ` <button class="link" data-pp-pruefen="${esc(id)}">Bei PayPal prüfen</button><span data-pp-ergebnis="${esc(id)}"></span>` : '';
 }
 /**
- * „Bei PayPal prüfen“: dieselbe Nachfrage wie alle 10 Minuten im Server — geklärt → Meldung, Hinweise neu. Ist PayPal nicht erreichbar,
- * darf der Inhaber nach einem Blick in sein PayPal-Konto freigeben, mit Bestätigung hier in der Zeile (schritt 'frei' → 'frei-ja')
+ * „Bei PayPal prüfen“: dieselbe Nachfrage wie alle 10 Minuten im Server — geklärt → Meldung, Hinweise neu; noch offen (auch 'frueh':
+ * kein Einzug, aber der letzte Versuch ist keine 10 Minuten her) → Text in der Zeile. Ist PayPal nicht erreichbar, darf der Inhaber
+ * nach einem Blick in sein PayPal-Konto freigeben, mit Bestätigung hier in der Zeile (schritt 'frei' → 'frei-ja')
  */
 async function paypalPruefen(id, schritt = 'pruefen') {
   const box = [...document.querySelectorAll('[data-pp-ergebnis]')].find((el) => el.dataset.ppErgebnis === id);
@@ -2659,7 +2660,7 @@ async function paypalPruefen(id, schritt = 'pruefen') {
   box.textContent = ' … frage bei PayPal nach';
   const r = await api('/api/admin/paypal-pruefen', { method: 'POST', body: JSON.stringify({ id, freigeben: schritt === 'frei-ja' }) });
   if (!r.ok) { box.textContent = ''; toast(r.error || 'Prüfen hat nicht geklappt', 'err', 6000); return; }
-  if (r.ergebnis === 'unklar' || r.ergebnis === 'laeuft') {
+  if (['unklar', 'laeuft', 'frueh'].includes(r.ergebnis)) {   // offen — „freigeben“ nur, wenn PayPal nicht erreichbar ist
     box.innerHTML = `<br>${esc(r.text)}${r.ergebnis === 'unklar' && istInhaber() ? ` <button class="link" data-pp-frei="${esc(id)}">In meinem PayPal-Konto nachgesehen: nicht abgebucht – freigeben</button>` : ''}`;
     return;
   }

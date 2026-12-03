@@ -28,8 +28,11 @@
 // unklar; Bremse nur für Fehlgriffe); Nachfrage im 10-Minuten-Aufräumen (PP_TAKT) mit und ohne Einzug (U9/U10); Admin „Bei PayPal
 // prüfen“/„freigeben“; die Kasse merkt den offenen Einzug in sessionStorage (Neuladen) und gibt nach eigenem offenen Versuch nur mit
 // Meldung des Servers frei.
+// Gegenprüfung j14-int6: „Bei PayPal prüfen“, während PayPal noch bucht (Lauf RACE2, PP_MODUS=spaet) → „frueh“ statt „kein Einzug“ —
+// erst 10 Minuten nach dem letzten Versuch frei, eingezogen gilt sofort; Kasse mit dem echten submitOrder: nach einem offenen Einzug
+// dazugelegte Positionen bleiben im Warenkorb, die Danke-Ansicht sagt es.
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, renameSync } from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -40,12 +43,15 @@ const DIR = path.join(ROOT, 'tmp-tests', 'test-paypal');
 const LOG = path.join(DIR, 'paypal-aufrufe.log');
 const STUB = path.join(DIR, 'paypal-attrappe.mjs');
 const UHR = path.join(DIR, 'uhr.txt');
+/** Datei für die Attrappe ersetzen — atomar: sie liest alle 20 ms und sähe sonst ab und zu eine gerade geleerte Datei (Uhr kurz
+ * zurück auf 0, Takt doppelt: die 10-Minuten-Intervalle liefen zweimal) */
+const ersetze = (f, v) => { writeFileSync(`${f}.tmp`, v); renameSync(`${f}.tmp`, f); };
 /** Uhr des Servers (Attrappe) um ms vorstellen — absolut ab dem Start; die Attrappe liest die Datei alle 20 ms */
-const uhr = async (ms) => { writeFileSync(UHR, String(ms)); await sleep(150); };
+const uhr = async (ms) => { ersetze(UHR, String(ms)); await sleep(150); };
 /** 10-Minuten-Intervalle des Servers einmal laufen lassen (Aufräumen, Nachfrage zu unklaren Einzügen) und kurz warten */
 const TAKT = path.join(DIR, 'takt.txt');
 let taktN = 0;
-const tick = async () => { writeFileSync(TAKT, String(++taktN)); await sleep(400); };
+const tick = async () => { ersetze(TAKT, String(++taktN)); await sleep(400); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freierPort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 let pass = 0, fail = 0;
@@ -68,7 +74,9 @@ if (TAKT) {
   globalThis.setInterval = (f, ms, ...a) => { if (ms === 600000) zehnMin.push(f); return echtInterval(f, ms, ...a); };
   echtInterval(() => { let t = takt; try { t = readFileSync(TAKT, 'utf8'); } catch { /* noch keine Datei */ } if (t !== takt) { takt = t; for (const f of zehnMin) f(); } }, 20).unref();
 }
-// PP_MODUS=cap500: PayPal zieht ein und antwortet trotzdem 500; fehl500: 500 ohne Einzug; nichtfrei: 422 ORDER_NOT_APPROVED (nichts eingezogen).
+// PP_MODUS=cap500: PayPal zieht ein und antwortet trotzdem 500; fehl500: 500 ohne Einzug; nichtfrei: 422 ORDER_NOT_APPROVED (nichts eingezogen);
+// spaet: PayPal bucht erst PP_CAP_WARTE ms nach der Anfrage ab, die Anfrage läuft ins Zeitlimit — bis dahin zeigt die Nachfrage die
+// Order APPROVED ohne Einzug, und ein weiterer Einzug bekommt 422 PREVIOUS_REQUEST_IN_PROGRESS (wie bei einer PayPal-Störung).
 // PP_CAP_WARTE=ms: der Einzug antwortet so viel später (nach dem Einzug) — Zeit für einen Neustart bzw. ein Aufräumen mittendrin
 // PP_GET_FEHLER=n: die ersten n Nachfragen (GET …/orders/<ID>) antworten 503
 let getFehler = Number(process.env.PP_GET_FEHLER || 0);
@@ -83,6 +91,7 @@ const details = capGrund ? { status_details: { reason: capGrund } } : {};
 const eingezogen = new Set(String(process.env.PP_EINGEZOGEN || '').split(',').filter(Boolean));
 const erstattet = new Set(String(process.env.PP_ERSTATTET || '').split(',').filter(Boolean));
 const angelegt = new Map();   // ID → angelegter Betrag (eingezogen wird genau der; vorgegebene IDs: PP_BETRAG)
+const bucht = new Set();      // spaet: Einzüge, die PayPal gerade (noch) bucht
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
@@ -105,6 +114,12 @@ globalThis.fetch = async (url, opts = {}) => {
     if (w) { const [st, issue] = w.split(':'); return json(Number(st), issue ? { name: 'UNPROCESSABLE_ENTITY', details: [{ issue }] } : { error: 'invalid_token' }); }
     if (haengt) await new Promise((_, nein) => opts.signal?.addEventListener('abort', () => nein(new Error('Zeitlimit'))));
     if (eingezogen.has(m[1])) return json(422, { details: [{ issue: 'ORDER_ALREADY_CAPTURED' }] });
+    if (bucht.has(m[1])) return json(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'PREVIOUS_REQUEST_IN_PROGRESS' }] });
+    if (modus === 'spaet') {
+      bucht.add(m[1]);
+      setTimeout(() => { eingezogen.add(m[1]); bucht.delete(m[1]); }, Number(process.env.PP_CAP_WARTE || 0));
+      await new Promise((_, nein) => opts.signal?.addEventListener('abort', () => nein(new Error('Zeitlimit'))));
+    }
     if (modus === 'nichtfrei') return json(422, { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'ORDER_NOT_APPROVED' }] });
     if (modus === 'fehl500') return json(500, { name: 'INTERNAL_SERVER_ERROR', message: 'An internal server error has occurred.' });
     if (modus === 'cap500') { eingezogen.add(m[1]); await new Promise((r) => setTimeout(r, Number(process.env.PP_CAP_WARTE || 0))); return json(500, { name: 'INTERNAL_SERVER_ERROR', message: 'An internal server error has occurred.' }); }
@@ -402,6 +417,8 @@ try {
   // Nach einem unklaren Einzug sagt der Shop zu dieser ID nie mehr „es wurde nichts abgebucht“ (Gegenprüfung j14-int4, Problem 2) —
   // weder nach Ablauf der Preisgarantie (U1), noch wenn PayPal einen weiteren Versuch mit 4xx bzw. 401 ablehnt (U2), noch nach einem Neustart (U3)
   const unklarDatei = () => (existsSync(path.join(DIR, 'data', 'paypal-unklar.json')) ? lies('data', 'paypal-unklar.json') : null);
+  /** paypal-unklar.json leer? Nach einer Klärung speichert der Server ohne auf die Datei zu warten — bis zu 1 s Zeit dafür */
+  const unklarLeer = async () => { for (let i = 0; i < 100 && JSON.stringify(unklarDatei()) !== '{}'; i++) await sleep(10); return JSON.stringify(unklarDatei()) === '{}'; };
   const FREMD = { ...KUNDE, name: 'Frieda Fremd', email: 'frieda@example.invalid' };
   // U1: unklar, „Zahlung prüfen“ erst 3 Stunden 1 Minute nach der Anlage — die ID gilt weiter, ihre Reservierung bleibt fest
   s = await starte({ modus: 'cap500', betrag: b3, getFehler: 1, coupons: EINER });
@@ -416,7 +433,7 @@ try {
     const ak = await kasseMit(s, a.json?.id, 'EINER', qE.total);
     const ao = ak.json?.orderId ? lies('orders', ak.json.orderId, 'order.json') : {};
     check(a1.json?.code === 'unklar' && fremd.status === 400 && fremd.json?.code === 'gutschein' && /bereits vergeben/.test(fremd.json?.error || '') && h.includes(a.json?.id)
-      && a2.status === 200 && ak.status === 200 && ao.paymentStatus === 'bezahlt' && ao.coupon?.code === 'EINER' && !/Einzug unklar/.test(await hinweise(s)) && JSON.stringify(unklarDatei()) === '{}',
+      && a2.status === 200 && ak.status === 200 && ao.paymentStatus === 'bezahlt' && ao.coupon?.code === 'EINER' && !/Einzug unklar/.test(await hinweise(s)) && await unklarLeer(),
     'U1: unklar, nach 3 Stunden 1 Minute noch einmal eingezogen → nicht 404 „nichts abgebucht“, sondern 200 und bezahlt; bis dahin EINER für andere vergeben, Hinweis da, danach erledigt',
     { a1: a1.json, fremd: fremd.json, h, a2: [a2.status, a2.json], ak: ak.json, datei: unklarDatei() });
   }
@@ -449,7 +466,7 @@ try {
     const co = ck.json?.orderId ? lies('orders', ck.json.orderId, 'order.json') : {};
     await sleep(100);
     check(c1.json?.code === 'unklar' && vorNeustart?.[c.json?.id]?.pend?.totals?.coupon?.code === 'EINER' && h.includes(c.json?.id) && fremd.status === 400 && fremd.json?.code === 'gutschein'
-      && c2.status === 200 && ck.status === 200 && co.paymentStatus === 'bezahlt' && co.coupon?.code === 'EINER' && !/Einzug unklar/.test(await hinweise(s)) && JSON.stringify(unklarDatei()) === '{}',
+      && c2.status === 200 && ck.status === 200 && co.paymentStatus === 'bezahlt' && co.coupon?.code === 'EINER' && !/Einzug unklar/.test(await hinweise(s)) && await unklarLeer(),
     'U3: unklar → Neustart → Hinweis noch da, EINER für andere weiter vergeben, derselbe Einzug → 200 (nicht 404 „nichts abgebucht“), Bestellung bezahlt mit Preisgarantie; Datei danach leer',
     { c1: c1.json, vorNeustart, h, fremd: fremd.json, c2: [c2.status, c2.json], ck: ck.json, datei: unklarDatei() });
   }
@@ -477,7 +494,7 @@ try {
       const ko = kk.json?.orderId ? lies('orders', kk.json.orderId, 'order.json') : {};
       await sleep(100);
       check(Object.values(vorher).every(Boolean) && k2.status === 200 && kk.status === 200 && ko.paymentStatus === 'bezahlt' && ko.coupon?.code === 'EINER' && !(await hinweise(s)).includes(id)
-        && JSON.stringify(unklarDatei()) === '{}' && aufrufe().filter((l) => /^POST \/v2\/checkout\/orders /.test(l)).length === 1,
+        && await unklarLeer() && aufrufe().filter((l) => /^POST \/v2\/checkout\/orders /.test(l)).length === 1,
       'Lauf K: Neustart mitten im Einzug → Vermerk „läuft“ in paypal-unklar.json, nach dem Neustart Hinweis „unterbrochen“, EINER fest; derselbe Einzug → 200 (nicht 404), Bestellung bezahlt mit Preisgarantie, keine neue Zahlung',
         { vorher, k2: [k2.status, k2.json], kk: kk.json, datei: unklarDatei() });
     } else {
@@ -488,7 +505,7 @@ try {
       await uhr(27 * 60e3);
       const h3 = await hinweise(s);
       await sleep(200);
-      check(Object.values(vorher).every(Boolean) && capsDatei()[id]?.status === 'COMPLETED' && !capsDatei()[id]?.usedBy && JSON.stringify(unklarDatei()) === '{}' && !/unterbrochen/.test(h2)
+      check(Object.values(vorher).every(Boolean) && capsDatei()[id]?.status === 'COMPLETED' && !capsDatei()[id]?.usedBy && await unklarLeer() && !/unterbrochen/.test(h2)
         && new RegExp(`PayPal-Zahlung ${id} über [0-9.]+ EUR vom .* gehört zu keiner Bestellung`).test(h3) && /PayPal-Zahlung ohne Bestellung \(Einzug geklärt\)/.test(outboxText()) && outboxText().includes(id),
       'Lauf K ohne Rückkehr der Kundin: 10 Minuten später Nachfrage im Aufräumen → eingezogen (paypal-captures.json), Mail „PayPal-Zahlung ohne Bestellung“, Hinweis „gehört zu keiner Bestellung“',
         { vorher, c: capsDatei()[id], datei: unklarDatei(), h2, h3 });
@@ -570,7 +587,7 @@ try {
     await uhr(2 * 3600e3 + 60e3);
     const qFremd3 = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER', email: FREMD.email })).json;
     check(v1.json?.code === 'unklar' && /Deine PayPal-Zahlung mit „EINER“ wird gerade noch geklärt/.test(qSelbst?.couponError || '') && /bereits vergeben/.test(qFremd?.couponError || '')
-      && g5 === 1 && g11 === 2 && !!datei11?.[id] && h11.includes(id) && g22 === 3 && JSON.stringify(unklarDatei()) === '{}' && !h22.includes(id)
+      && g5 === 1 && g11 === 2 && !!datei11?.[id] && h11.includes(id) && g22 === 3 && await unklarLeer() && !h22.includes(id)
       && qSelbst2?.couponValid === true && /bereits vergeben/.test(qFremd2?.couponError || '') && qFremd3?.couponValid === true
       && new RegExp(`✅ PayPal ${id}: unklarer Einzug geklärt – laut PayPal nicht abgebucht`).test(s.log()),
     'U10: unklar ohne Einzug → eigene Kasse: „wird gerade noch geklärt“; Nachfrage erst ≥ 10 Minuten nach dem Versuch, gescheitert → nächster Lauf → kein Einzug: Datei leer, Hinweis weg, EINER für die Kundin gleich frei, für andere nach dem 2-Stunden-Fenster',
@@ -599,12 +616,12 @@ try {
     const u2 = await s.req('POST', `/api/paypal/capture/${id}`);
     const uk = await kasseMit(s, id, 'EINER', qE.total);
     const uo = uk.json?.orderId ? lies('orders', uk.json.orderId, 'order.json') : {};
-    check(u1.json?.code === 'unklar' && capsDatei()[id]?.usedBy === uk.json?.orderId && JSON.stringify(unklarDatei()) === '{}' && /PayPal-Zahlung ohne Bestellung \(Einzug geklärt\)/.test(outboxText())
+    check(u1.json?.code === 'unklar' && capsDatei()[id]?.usedBy === uk.json?.orderId && await unklarLeer() && /PayPal-Zahlung ohne Bestellung \(Einzug geklärt\)/.test(outboxText())
       && fremd.status === 400 && u2.status === 200 && uk.status === 200 && uo.paymentStatus === 'bezahlt' && uo.coupon?.code === 'EINER',
     'U9: unklar mit Einzug → Nachfrage im Aufräumen: eingezogen, Mail an den Shop, EINER bleibt fest; „Zahlung prüfen“ → 200 → Bestellung bezahlt mit Preisgarantie', { u1: u1.json, fremd: fremd.json, u2: u2.status, uk: uk.json });
   }
   // Problem 2b: Admin-Hinweis „Bei PayPal prüfen“ — PayPal nicht erreichbar → „unklar“; der Inhaber gibt nach Blick ins PayPal-Konto frei.
-  // Erreichbar und kein Einzug → sofort frei (ohne 10 Minuten zu warten)
+  // Erreichbar und kein Einzug → erst 10 Minuten nach dem letzten Versuch frei (vorher „frueh“, siehe RACE2 unten)
   s = await starte({ modus: 'fehl500', betrag: b3, getFehler: 2, coupons: EINER });
   {
     const a = await anlegen(s, { code: 'EINER' }), id = a.json?.id;
@@ -616,18 +633,52 @@ try {
     const p2 = await s.req('POST', '/api/admin/paypal-pruefen', { id, freigeben: true }, ADMIN);
     const qF = (await s.req('POST', '/api/quote', { items, couponCode: 'EINER', email: KUNDE.email })).json;
     check(a1.json?.code === 'unklar' && d?.paypalUnklar?.includes(id) && p1.json?.ergebnis === 'unklar' && /nicht erreichbar/.test(p1.json?.text || '') && zwischen && /wird gerade noch geklärt/.test(qS0?.couponError || '')
-      && p2.json?.ergebnis === 'kein' && JSON.stringify(unklarDatei()) === '{}' && !(await hinweise(s)).includes(id) && qF?.couponValid === true
+      && p2.json?.ergebnis === 'kein' && await unklarLeer() && !(await hinweise(s)).includes(id) && qF?.couponValid === true
       && new RegExp(`💶 PayPal ${id}: als nicht abgebucht freigegeben von .* → kein`).test(s.log()),
     'Admin „Bei PayPal prüfen“: PayPal nicht erreichbar → „unklar“ (bleibt); Inhaber „nicht abgebucht – freigeben“ → Hinweis weg, EINER für die Kundin wieder frei, Protokollzeile', { a1: a1.json, p1: p1.json, p2: p2.json, q: qF?.couponError });
     const b = await anlegen(s, { code: 'EINER' }), idB = b.json?.id;
     const b1 = await s.req('POST', `/api/paypal/capture/${idB}`);
+    const p3f = await s.req('POST', '/api/admin/paypal-pruefen', { id: idB }, ADMIN);
+    const frueh = !!unklarDatei()?.[idB];
+    await uhr(11 * 60e3);
     const p3 = await s.req('POST', '/api/admin/paypal-pruefen', { id: idB }, ADMIN);
     const p4 = await s.req('POST', '/api/admin/paypal-pruefen', { id: idB }, ADMIN);
     const p5 = await s.req('POST', '/api/admin/paypal-pruefen', { id: 'kurz' }, ADMIN);
     const p6 = await s.req('POST', '/api/admin/paypal-pruefen', { id: idB });
-    check(b1.json?.code === 'unklar' && p3.json?.ergebnis === 'kein' && /nichts abgebucht/.test(p3.json?.text || '') && JSON.stringify(unklarDatei()) === '{}' && p4.json?.ergebnis === 'erledigt'
+    check(b1.json?.code === 'unklar' && p3f.json?.ergebnis === 'frueh' && frueh && p3.json?.ergebnis === 'kein' && /nichts abgebucht/.test(p3.json?.text || '') && await unklarLeer() && p4.json?.ergebnis === 'erledigt'
       && p5.status === 400 && p6.status === 401,
-    'Admin „Bei PayPal prüfen“: PayPal erreichbar, Order ohne Einzug → sofort frei; noch einmal → „schon geklärt“; ungültige ID 400, ohne Anmeldung 401', { b1: b1.json, p3: p3.json, p4: p4.json, p5: p5.status, p6: p6.status });
+    'Admin „Bei PayPal prüfen“: PayPal erreichbar, Order ohne Einzug → sofort „frueh“ (bleibt), 11 Minuten nach dem Versuch frei; noch einmal → „schon geklärt“; ungültige ID 400, ohne Anmeldung 401',
+      { b1: b1.json, p3f: p3f.json, p3: p3.json, p4: p4.json, p5: p5.status, p6: p6.status });
+  }
+  // Gegenprüfung j14-int6, Problem 1 (Lauf RACE2): PayPal bucht langsamer als unser Zeitlimit (Störung, 4 s > 2 s). „Bei PayPal prüfen“
+  // direkt nach dem unklaren Einzug sieht die Order noch APPROVED → „frueh“, nicht „kein Einzug“: Hinweis und Vermerk bleiben, „Zahlung
+  // prüfen“ der Kundin (422 PREVIOUS_REQUEST_IN_PROGRESS) → „unklar“, nie „nichts abgebucht“. Danach eingezogen: X über „Bei PayPal
+  // prüfen“ sofort (vor den 10 Minuten), Y über das 10-Minuten-Aufräumen — beide mit „Zahlung prüfen“ → Bestellung bezahlt, keine zweite Zahlung
+  s = await starte({ modus: 'spaet', betrag: b3, capWarte: 4000 });
+  {
+    const [x, y] = [await anlegen(s), await anlegen(s)], idX = x.json?.id, idY = y.json?.id;
+    const [x1, y1] = await Promise.all([idX, idY].map((id) => s.req('POST', `/api/paypal/capture/${id}`)));
+    const [rx1, ry1] = await Promise.all([idX, idY].map((id) => s.req('POST', '/api/admin/paypal-pruefen', { id }, ADMIN)));
+    const datei1 = unklarDatei() || {}, h1 = await hinweise(s);
+    const x2 = await s.req('POST', `/api/paypal/capture/${idX}`);
+    const capsX2 = !!capsDatei()[idX];
+    await sleep(2500);   // PayPal hat inzwischen gebucht
+    const rx2 = await s.req('POST', '/api/admin/paypal-pruefen', { id: idX }, ADMIN);
+    const x3 = await s.req('POST', `/api/paypal/capture/${idX}`);
+    const xk = await kasseMit(s, idX);
+    const bestellung = (k) => (k.json?.orderId ? lies('orders', k.json.orderId, 'order.json') : {});
+    check(x1.json?.code === 'unklar' && y1.json?.code === 'unklar' && rx1.json?.ergebnis === 'frueh' && ry1.json?.ergebnis === 'frueh' && /in ein paar Minuten noch einmal prüfen/.test(rx1.json?.text || '')
+      && !!datei1[idX] && !!datei1[idY] && h1.includes(idX) && h1.includes(idY)
+      && x2.status === 502 && x2.json?.code === 'unklar' && !/nichts abgebucht/.test(x2.json?.error || '') && !capsX2
+      && rx2.json?.ergebnis === 'eingezogen' && x3.status === 200 && xk.status === 200 && bestellung(xk).paymentStatus === 'bezahlt' && capsDatei()[idX]?.usedBy === xk.json?.orderId,
+    'RACE2: PayPal bucht nach dem Zeitlimit — „Bei PayPal prüfen“ sofort → „frueh“ (Vermerk und Hinweis bleiben), „Zahlung prüfen“ → „unklar“ (nicht „fehler … nichts abgebucht“); gebucht → „Bei PayPal prüfen“ gleich „eingezogen“ → Bestellung bezahlt',
+      { x1: x1.json, rx1: rx1.json, datei1: Object.keys(datei1), x2: [x2.status, x2.json], rx2: rx2.json, x3: x3.status, xk: xk.json });
+    await uhr(11 * 60e3); await tick();
+    const y2 = await s.req('POST', `/api/paypal/capture/${idY}`);
+    const yk = await kasseMit(s, idY);
+    check(!!capsDatei()[idY] && await unklarLeer() && !(await hinweise(s)).includes(idX) && y2.status === 200 && yk.status === 200 && bestellung(yk).paymentStatus === 'bezahlt'
+      && aufrufe().filter((l) => l.startsWith('POST /v2/checkout/orders ')).length === 2,
+    'RACE2: Y erst über das 10-Minuten-Aufräumen geklärt (eingezogen) → „Zahlung prüfen“ → Bestellung bezahlt; insgesamt nur die zwei angelegten Zahlungen', { y2: [y2.status, y2.json], yk: yk.json, datei: unklarDatei() });
   }
   // Anderer 4xx (ORDER_NOT_APPROVED): sicher nichts eingezogen → code 'fehler' ohne Nachfrage, die ID bleibt
   s = await starte({ modus: 'nichtfrei', betrag: b3 });
@@ -643,7 +694,7 @@ try {
     const fnQuelle = (src, name) => { const m = new RegExp(`\\n(?:async )?function ${name}\\(`).exec(src); if (!m) throw new Error(`cart.js: ${name} fehlt`); return src.slice(m.index + 1, src.indexOf('\n}\n', m.index + 1) + 2); };
     const zeile = (src, anfang) => { const i = src.indexOf(`\n${anfang}`); if (i < 0) throw new Error(`cart.js: ${anfang} fehlt`); return src.slice(i + 1, src.indexOf('\n', i + 1)); };
     let els = {};
-    const el = (id) => (els[id] ||= { id, textContent: '', value: '', hidden: false, after(b) { els[b.id] = b; }, addEventListener(t, f) { this.klick = f; } });
+    const el = (id) => (els[id] ||= { id, textContent: '', value: '', hidden: false, after(b) { els[b.id] = b; }, addEventListener(t, f) { this.klick = f; }, close() {}, showModal() { this.gezeigt = true; } });
     let antworten = [];
     const P = { anfragen: [], bestellt: [], daten: [], meldungen: [], gutschein: 0 };
     // sessionStorage des Tabs (übersteht das Neuladen = eine neue VM mit demselben Speicher); gesperrt: wirft wie im privaten Fenster
@@ -722,6 +773,71 @@ try {
     check(ctx.offen() === 'PPKASSE0000009' && P.meldungen.at(-1) === UNKLAR.error, 'Kasse mit gesperrtem sessionStorage: unklar → offen im Speicher, kein Fehler', P);
     await lauf([{ ok: true, httpStatus: 200 }], () => ctx.bestellen());
     check(JSON.stringify(P.bestellt) === '[["paypal","PPKASSE0000009"]]' && ctx.offen() === null, 'Kasse mit gesperrtem sessionStorage: „Bestellen“ → dieselbe Zahlung → Bestellung', P);
+    // Gegenprüfung j14-int6, Problem 2: offener Einzug, danach eine zweite Vase in den Warenkorb, dann „Zahlung prüfen“ — mit dem echten
+    // submitOrder: Die Bestellung entsteht mit der bezahlten Position, der Warenkorb behält die neue Vase und die Danke-Ansicht sagt es
+    // (auch nach dem Neuladen); unverändert → Warenkorb leer, kein Hinweis
+    const VASE_A = { product: 'vase', qty: 1, saucer: false, config: { hoehe: 150 }, color: 'elfenbein', colorName: 'Elfenbein', code: null };
+    const VASE_B = { ...VASE_A, config: { hoehe: 180 } };
+    const K = { bodies: [] };
+    /** wie kasseLaden, aber mit dem echten submitOrder (Warenkorb korb; Anlegen, Upload und Abschluss über die vorgegebenen Antworten) */
+    const kasseMitBestellung = (speicher, korb) => {
+      els = {};
+      const c = {
+        console, Promise, String, JSON, encodeURIComponent, setTimeout: (f) => setTimeout(f, 1), sessionStorage: speicher, korbAnfang: korb,
+        $: (sel) => (sel === '#co-paypal-pruefen' ? els['co-paypal-pruefen'] || null : el(sel.slice(1))),
+        document: { createElement: () => ({ hidden: false, addEventListener(t, f) { this.klick = f; } }) },
+        kassenAnfrage: async (url, opts) => { P.anfragen.push(url); if (url === '/api/checkout') K.bodies.push(JSON.parse(opts.body)); return { ...(antworten.shift() || { ok: false, netz: true }) }; },
+        kassenMeldung: (t) => { P.meldungen.push(t); }, getAuthHeaders: () => ({}), emailLokalFehler: () => '', offeneKlaeren: async () => 'neu',
+        exportModel: async () => ({ buffer: new ArrayBuffer(8) }), saveCart: () => {}, refreshOrders: () => {}, gutscheinMelden: () => {}, pricing: () => null,
+        warenkorbLieferzeit: () => ({ text: '5–8 Werktage' }), dankeZahlung: () => false, nichtAbgeschlossen: (g) => g, grundVon: (r, g) => g, abschlussOffen: () => '',
+        paypalOhneBestellung: (g) => g, KEINE_VERBINDUNG: '', ADRESSFELDER: [], preisNeu: async () => {}, applyCoupon: async () => true, gutscheinWeg: () => {},
+        empfehlungVergessen: () => {}, gutscheinOffen: () => false, gutscheinVorBestellen: async () => {},
+      };
+      vm.createContext(c);
+      vm.runInContext([zeile(cj, 'const PAYPAL_OFFEN_KEY'), zeile(cj, 'const PAYPAL_PRUEFEN'), fnQuelle(cj, 'paypalOffenGemerkt'), zeile(cj, 'let { id: paypalEinzugOffen'),
+        zeile(cj, 'let paypalPruefungLaeuft'), fnQuelle(cj, 'paypalOffenMerken'), fnQuelle(cj, 'paypalEinziehen'), fnQuelle(cj, 'zahlungPruefenKnopf'), fnQuelle(cj, 'bestellen'),
+        'let cart = korbAnfang, coupon = null, partnerUeberschrieben = null, offeneKasse = null, kasseLaeuft = 0;', zeile(cj, 'const cartSig'), zeile(cj, 'const AENDERUNG_NICHT_DRIN'),
+        fnQuelle(cj, 'cartPayload'), fnQuelle(cj, 'submitOrder'), fnQuelle(cj, 'ohneBestellte'),
+        "function kassenDaten(payment, paypalOrderId = null) { return { customer: { name: 'Feld Name', email: 'feld@example.invalid' }, items: cartPayload(), payment, paypalOrderId, couponCode: null, expectedTotal: 24.8 }; }",
+        'globalThis.offen = () => paypalEinzugOffen; globalThis.korb = () => cart; globalThis.dazu = (it) => { cart = [...cart, it]; };'].join('\n'), c, { filename: 'cart.js (Auszug mit submitOrder)' });
+      return c;
+    };
+    const BEZAHLT = (n) => [{ ok: true, httpStatus: 200 }, { ok: true, orderId: `FS-261203-00000${n}`, accessKey: 'k', total: 24.8 }, { ok: true }, { ok: true, invoiceUrl: '/rechnung' }];
+    const danke = async () => { for (let i = 0; i < 50 && !els['confirm-modal']?.gezeigt; i++) await sleep(10); return els['confirm-pay-hint']?.textContent || ''; };
+    const nurA = (b) => JSON.stringify(b?.items?.map((it) => it.config)) === JSON.stringify([VASE_A.config]);
+    // im offenen Tab: unklar → Vase B dazu → Knopf „Zahlung prüfen“
+    const sp1 = tabSpeicher();
+    ctx = kasseMitBestellung(sp1, [VASE_A]);
+    K.bodies = [];
+    await lauf([UNKLAR, UNKLAR], () => ctx.paypalEinziehen('PPKORB00000001'));
+    ctx.dazu(VASE_B);
+    await lauf(BEZAHLT(1), () => els['co-paypal-pruefen'].klick());
+    let hinweis = await danke();
+    check(nurA(K.bodies[0]) && P.anfragen.join(' ') === '/api/paypal/capture/PPKORB00000001 /api/checkout /api/order/FS-261203-000001/stl/0 /api/order/FS-261203-000001/complete'
+      && JSON.stringify(ctx.korb().map((it) => it.config)) === JSON.stringify([VASE_B.config]) && /Deine Zahlung ist eingegangen/.test(hinweis)
+      && hinweis.includes('Hinweis: Deine Bestellung gilt so') && hinweis.includes('Was nicht in dieser Bestellung ist, liegt weiter in deinem Warenkorb.') && sp1.getItem('formsam-paypal-einzug') === null,
+    'Kasse: offener Einzug, danach Vase dazu, „Zahlung prüfen“ → Bestellung nur mit der bezahlten Vase, die neue bleibt im Warenkorb, Danke-Ansicht mit Hinweis', { body: K.bodies[0]?.items, anfragen: P.anfragen, korb: ctx.korb(), hinweis, meldungen: P.meldungen });
+    // nach dem Neuladen: der Warenkorb (localStorage) hat die neue Vase schon, die Felder der Kasse sind leer → „Zahlungspflichtig bestellen“
+    const sp2 = tabSpeicher();
+    ctx = kasseMitBestellung(sp2, [VASE_A]);
+    K.bodies = [];
+    await lauf([UNKLAR, UNKLAR], () => ctx.paypalEinziehen('PPKORB00000002'));
+    ctx = kasseMitBestellung(sp2, [VASE_A, VASE_B]);
+    await lauf(BEZAHLT(2), () => ctx.bestellen());
+    hinweis = await danke();
+    check(nurA(K.bodies[0]) && K.bodies[0]?.customer?.email === 'feld@example.invalid' && JSON.stringify(ctx.korb().map((it) => it.config)) === JSON.stringify([VASE_B.config])
+      && hinweis.includes('Was nicht in dieser Bestellung ist, liegt weiter in deinem Warenkorb.'),
+    'Kasse nach dem Neuladen mit geändertem Warenkorb: Bestellung mit den gemerkten Daten, die neue Vase bleibt im Warenkorb, Danke-Ansicht mit Hinweis', { body: K.bodies[0], korb: ctx.korb(), hinweis });
+    // unverändert (auch nach dem Neuladen mit leeren Feldern): Warenkorb leer, kein Hinweis
+    const sp3 = tabSpeicher();
+    ctx = kasseMitBestellung(sp3, [VASE_A]);
+    K.bodies = [];
+    await lauf([UNKLAR, UNKLAR], () => ctx.paypalEinziehen('PPKORB00000003'));
+    ctx = kasseMitBestellung(sp3, [VASE_A]);
+    await lauf(BEZAHLT(3), () => ctx.bestellen());
+    hinweis = await danke();
+    check(nurA(K.bodies[0]) && ctx.korb().length === 0 && /Deine Zahlung ist eingegangen/.test(hinweis) && !hinweis.includes('Hinweis:'),
+      'Kasse: offener Einzug, Warenkorb unverändert → nach „Zahlung prüfen“ leer, Danke-Ansicht ohne Hinweis', { korb: ctx.korb(), hinweis });
     check(!/letztePaypalId|ersetzt:/.test(cj) && /if \(paypalEinzugOffen\) \{ paypalEinziehen\(paypalEinzugOffen, \{ nochmal: false \}\); return actions\.reject\(\); \}/.test(cj)
       && /onApprove: \(data\) => paypalEinziehen\(data\.orderID\)/.test(cj),
     'cart.js: keine ersetzte ID mehr; PayPal-Knopf prüft bei offenem Einzug dieselbe Zahlung statt eine neue zu beginnen; onApprove → paypalEinziehen');
