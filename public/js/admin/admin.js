@@ -517,11 +517,36 @@ const paypalPrueft = (o) => o.payment === 'paypal' && !!o.paypalAusstehend && o.
 const PAYPAL_PRUEFT = 'PayPal prüft die Zahlung noch – erst drucken, wenn sie in deinem PayPal-Konto als abgeschlossen steht, dann „Zahlung eingegangen“ markieren.';
 const paypalPrueftBadge = (o) => (paypalPrueft(o) ? `<br><span class="badge" title="${esc(PAYPAL_PRUEFT)}">⚠️ PayPal prüft noch</span>` : '');
 const docUrl = (o, file) => `/orders/${encodeURIComponent(o.orderId)}/${encodeURIComponent(file)}${o.accessKey ? `?k=${encodeURIComponent(o.accessKey)}` : ''}`;
-// download="<Dateiname>": der Name kommt so nicht aus der Adresse mit ?k=. Geladen wird mit dem Admin-Kopf (adminDatei) — ist der
-// Druckdatei-Download für Kunden abgeschaltet (System), gibt der Server Druckdateien nur noch so heraus
-const fileLink = (o, l) => (l.stlFile
-  ? `<a href="${esc(docUrl(o, l.stlFile))}" download="${esc(l.stlFile)}" onclick="return adminDatei(event, this)">⬇ ${/\.3mf$/i.test(l.stlFile) ? '3MF (2 Filamente)' : 'STL'}</a>`
-  : '<span class="muted">keine Datei</span>');
+// Druckdatei: Seit dem 04.12.2026 lädt die Kasse keine Dateien mehr hoch — „STL erzeugen“ rechnet sie hier im Browser aus der
+// Gestaltung der Position (l.config, vom Server geprüft; derselbe Code wie Konfigurator und frühere Kasse: model-builder.js exportModel).
+// So kommt keine Datei aus fremder Hand auf den Druck-Rechner. Nur Positionen ohne Gestaltung (Altbestand) laden die damals hochgeladene
+// Datei — mit dem Admin-Kopf (adminDatei); download="<Dateiname>": der Name kommt so nicht aus der Adresse mit ?k=
+const fileLink = (o, l, i) => {
+  const art = /\.3mf$/i.test(l.stlFile || '') ? '3MF (2 Filamente)' : 'STL';
+  if (l.config && typeof l.config === 'object') return `<button type="button" class="mini ghost" onclick="druckdateiErzeugen(this, '${esc(o.orderId)}', ${Number(i)})" title="Druckdatei aus der Gestaltung dieser Position erzeugen (in deinem Browser)">⬇ ${art} erzeugen</button>`;
+  return l.stlFile
+    ? `<a href="${esc(docUrl(o, l.stlFile))}" download="${esc(l.stlFile)}" onclick="return adminDatei(event, this)">⬇ ${art}</a>`
+    : '<span class="muted">keine Datei</span>';
+};
+/** Druckdatei einer Position im Browser erzeugen und speichern: „<Bestellnummer>-modell-<n>-<produkt>.stl“ bzw. „.3mf“ */
+async function druckdateiErzeugen(btn, orderId, i) {
+  const o = DATA.orders.find((x) => x.orderId === orderId), l = o?.lines?.[i];
+  if (!l?.config) { toast('❌ Zu dieser Position fehlt die Gestaltung.', 'err'); return; }
+  const vorher = btn.textContent;
+  btn.disabled = true; btn.textContent = '⏳ wird berechnet …';
+  try {
+    const { exportModel } = await import('/js/model-builder.js');
+    const ex = await exportModel(l.config);
+    const basis = String(l.stlFile || `modell-${i + 1}-${l.product || 'vase'}`).replace(/\.(stl|3mf)$/i, '');
+    const url = URL.createObjectURL(new Blob([ex.buffer], { type: ex.mime || 'application/octet-stream' }));
+    const dl = Object.assign(document.createElement('a'), { href: url, download: `${orderId}-${basis}.${ex.ext || 'stl'}` });
+    document.body.appendChild(dl); dl.click(); dl.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60e3);
+  } catch (err) {
+    console.error('Druckdatei', err);
+    toast('❌ Die Druckdatei ließ sich nicht erzeugen – bitte die Seite neu laden und noch einmal versuchen.', 'err');
+  } finally { btn.disabled = false; btn.textContent = vorher; }
+}
 /** Druckdatei mit Admin-Passwort im Kopf laden und als Download speichern (Passwort nie in der Adresse) */
 async function adminDatei(e, a) {
   e.preventDefault(); e.stopPropagation();
@@ -878,7 +903,7 @@ function renderDrawer() {
         ${pr.status !== 'druckt' && pr.status !== 'fertig' ? `<button class="mini" onclick="linePrint('${esc(o.orderId)}',${i},'druckt')">▶ Start</button>` : ''}
         ${pr.status !== 'fertig' ? `<button class="mini acc" onclick="linePrint('${esc(o.orderId)}',${i},'fertig')">✓ Fertig</button>` : ''}
         ${pr.status !== 'offen' ? `<button class="mini ghost" onclick="linePrint('${esc(o.orderId)}',${i},'offen')">↺ Zurücksetzen</button>` : ''}
-        <span class="right">${fileLink(o, l)}</span>
+        <span class="right">${fileLink(o, l, i)}</span>
       </div>
       ${pr.startedAt || pr.note ? `<div class="muted" style="margin-top:6px;font-size:.76rem">${pr.startedAt ? `Start ${fmtDT(pr.startedAt)}` : ''}${pr.doneAt ? ` · fertig ${fmtDT(pr.doneAt)}` : ''}${pr.note ? ` · ${esc(pr.note)}` : ''}</div>` : ''}
     </div>`;
@@ -1739,7 +1764,7 @@ function renderPrint() {
       <div class="t"><b>${esc(lineTitle(l))} <button class="link" style="font-size:.8rem" onclick="openOrder('${esc(o.orderId)}')">${esc(o.orderId)}</button></b>
         ${esc(lineMeta(l))} · ≈ ${fmtDur(e.minutes)} / ${Math.round(e.grams)} g<br>
         <small>${esc(custName(o))}${g ? ` · ✒️ ${esc(g)}` : ''}${tc ? ` <span class="sw sm" style="background:${esc(tc.hex)}"></span>` : ''}${pr.startedAt ? ` · Start ${fmtDT(pr.startedAt)}` : ''}${pr.doneAt ? ` · fertig ${fmtDT(pr.doneAt)}` : ''}</small></div>
-      <div class="a">${fileLink(o, l)}
+      <div class="a">${fileLink(o, l, i)}
         ${showState ? `<span class="badge pr-${esc(pr.status)}">${{ offen: '⏳ offen', druckt: '🔥 druckt', fertig: '✅ fertig' }[pr.status]}</span>` : ''}
         ${pr.status === 'offen' ? `<button class="mini" onclick="linePrint('${esc(o.orderId)}',${i},'druckt')">▶ Start</button>` : ''}
         ${pr.status !== 'fertig' ? `<button class="mini acc" onclick="linePrint('${esc(o.orderId)}',${i},'fertig')">✓ Fertig</button>` : `<button class="mini ghost" onclick="linePrint('${esc(o.orderId)}',${i},'offen')">↺</button>`}

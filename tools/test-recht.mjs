@@ -224,7 +224,7 @@ check(mitT.includes('Derzeit sind es 10 % – für Bestellungen deiner Galerie-E
 check(m8.includes('Derzeit sind es 12,5 % für Bestellungen deiner Galerie-Entwürfe und 8 % für Bestellungen über deinen persönlichen Link oder Code. Einen eigenen Satz kann ich mit dir vereinbaren; er gilt dann für beides.'),
   '/mitmachen § 4: verschiedene Sätze beide genannt', m8.match(/Derzeit sind es[^.]*\./)?.[0]);
 const dsT = norm(text((await req('GET', '/datenschutz')).text));
-check(dsT.includes('spätestens nach 90 Tagen') && dsT.includes('nach 48 Stunden') && dsT.includes('nach 14 Tagen') && /\/64/.test(dsT) && dsT.includes('Konto unter „Mein Konto“ jederzeit selbst löschen'), 'Datenschutz: 90 Tage Mail-Inhalte, abgebrochene Kasse, /64-Bremsen, Konto selbst löschen');
+check(dsT.includes('spätestens nach 90 Tagen') && !dsT.includes('nach 48 Stunden') && dsT.includes('Eine Druckdatei schickt dein Browser mit der Bestellung nicht mit') && dsT.includes('nach 14 Tagen') && /\/64/.test(dsT) && dsT.includes('Konto unter „Mein Konto“ jederzeit selbst löschen'), 'Datenschutz: 90 Tage Mail-Inhalte, abgebrochene Kasse, /64-Bremsen, Konto selbst löschen');
 
 console.log('Produkthinweise aus einer Quelle, Bestellung');
 const content = JSON.parse(readFileSync(path.join(ROOT, 'public/content.json'), 'utf8'));

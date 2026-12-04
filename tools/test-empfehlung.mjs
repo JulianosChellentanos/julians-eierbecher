@@ -279,7 +279,7 @@ console.log('\n— Mail-Vorlagen und Rechtstexte');
     && /wie ein Gutschein mit dem Code – den Namen der empfehlenden Person erwähnen sie nicht/.test(dsF) && /Art\. 6 Abs\. 1 lit\. b DSGVO \(er ist Teil deiner Bestellung\)/.test(dsF)
     && /eine Mail mit deinem Link, deinem Code und den Bedingungen/.test(dsF) && /Hast du im Empfehlungsprogramm einen persönlichen Empfehlungslink, geben die Teilen-Seite/.test(dsF)
     && /ob du ihn in der Kasse entfernt hast/.test(dsF) && /Prüfsumme der Codes gelöschter Konten \(ohne Namen und E-Mail-Adresse\), solange der Shop Empfehlungscodes vergibt/.test(dsF)
-    && /ungültige Empfehlungs- und Gutscheincodes/.test(dsF) && L.LEGAL_STAND === '2026-12-01',
+    && /ungültige Empfehlungs- und Gutscheincodes/.test(dsF) && L.LEGAL_STAND >= '2026-12-01',
   'Datenschutz: zwei Stufen (eine Fassung), Freischaltung nach Absprache, Anzeigename erst nach der Zustimmung, Rechtsgrundlage davor, Prüfsumme (lit. f, Dauer), Code in der Kasse, Rechnung ohne Namen, Browser-Speicher, Bremse; Stand 01.12.2026');
   const agbF = flach(L.renderLegalPage('agb', { settings: S2, baseUrl: '' }));
   check(agbF.includes('Gutscheine und Aktionen') && !/Partnerin|Empfehlungscode|freischalt/i.test(agbF), 'AGB unverändert ohne Partner-Codes (AGB § 14 als offener Punkt in docs/rechtstexte.md)');
@@ -826,6 +826,8 @@ async function main() {
   check(!adD.teilnehmer.some((t) => t.userId === dora.id), 'alles ausgezahlt → Zeile „Konto gelöscht“ verschwindet (Auszahlungen bleiben als Beleg)', adD.teilnehmer.map((t) => t.userId));
 
   console.log('\n— Druckdatei-Download abschaltbar');
+  // Seit 04.12.2026 lädt die Kasse keine Druckdatei mehr hoch — hier liegt eine wie bei einer älteren Bestellung (Altbestand)
+  writeFileSync(path.join(ORDERS, b1.orderId, 'modell-1-vase.stl'), Buffer.alloc(84 + 50, 0).fill(1, 80, 81));
   const stl = `/orders/${b1.orderId}/modell-1-vase.stl?k=${encodeURIComponent(b1.accessKey)}`;
   check((await req('GET', stl)).status === 200, 'Download an: Druckdatei mit Schlüssel abrufbar');
   r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), shop: { stlDownload: 'nein' } });

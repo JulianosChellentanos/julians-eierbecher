@@ -845,7 +845,7 @@ try {
     ctx.dazu(VASE_B);
     await lauf(BEZAHLT(1), () => els['co-paypal-pruefen'].klick());
     let hinweis = await danke();
-    check(nurA(K.bodies[0]) && P.anfragen.join(' ') === '/api/paypal/capture/PPKORB00000001 /api/checkout /api/order/FS-261203-000001/stl/0 /api/order/FS-261203-000001/complete'
+    check(nurA(K.bodies[0]) && P.anfragen.join(' ') === '/api/paypal/capture/PPKORB00000001 /api/checkout /api/order/FS-261203-000001/complete'
       && JSON.stringify(ctx.korb().map((it) => it.config)) === JSON.stringify([VASE_B.config]) && /Deine Zahlung ist eingegangen/.test(hinweis)
       && hinweis.includes('Hinweis: Deine Bestellung gilt so') && hinweis.includes('Was nicht in dieser Bestellung ist, liegt weiter in deinem Warenkorb.') && sp1.getItem('formsam-paypal-einzug') === null,
     'Kasse: offener Einzug, danach Vase dazu, „Zahlung prüfen“ → Bestellung nur mit der bezahlten Vase, die neue bleibt im Warenkorb, Danke-Ansicht mit Hinweis', { body: K.bodies[0]?.items, anfragen: P.anfragen, korb: ctx.korb(), hinweis, meldungen: P.meldungen });

@@ -330,24 +330,24 @@ try {
   for (let i = 0; i < 21; i++) kc.push((await kasse(s, '10.8.0.1')).status);
   pruefe('Kasse: 21. Kasse je IP und Stunde → 429', kc.slice(0, 20).every((c) => c === 200) && kc[20] === 429, kc.slice(-3));
 
-  // Uploads: Inhalt geprüft, Abschluss nur vollständig, danach unveränderlich
+  // Druckdateien: Die Kasse lädt seit 04.12.2026 nichts mehr hoch — Abschluss ohne Datei; ein Upload (Shop-Tab von vorher) wird gelesen und
+  // verworfen (200, nichts gespeichert, auch nach dem Abschluss), nur mit Schlüssel, Größe weiter begrenzt
   const b = (await kasse(s, '10.9.0.1')).json;
   const OK = { 'x-order-key': b.accessKey, ...von('10.9.0.1') };
-  pruefe('Abschluss ohne Druckdatei → 409', (await s.req('POST', `/api/order/${b.orderId}/complete`, {}, OK)).status === 409);
-  pruefe('leere Druckdatei → 400', (await s.req('PUT', `/api/order/${b.orderId}/stl/0`, Buffer.alloc(0), OK)).status === 400);
-  pruefe('HTML statt STL → 400', (await s.req('PUT', `/api/order/${b.orderId}/stl/0`, Buffer.from('<html>'.padEnd(300, 'x')), OK)).status === 400);
-  pruefe('abgeschnittene Binär-STL → 400', (await s.req('PUT', `/api/order/${b.orderId}/stl/0`, stl(3).subarray(0, 150), OK)).status === 400);
+  const nurOrder = () => readdirSync(path.join(dir, 'orders', b.orderId)).filter((f) => /^modell-/.test(f));   // .tmp: Rechnung wird gerade geschrieben
+  pruefe('Upload ohne Schlüssel → 404', (await s.req('PUT', `/api/order/${b.orderId}/stl/0`, stl(5), von('10.9.0.1'))).status === 404);
+  pruefe('Upload (alter Shop-Tab): HTML statt STL → 200, verworfen', (await s.req('PUT', `/api/order/${b.orderId}/stl/0`, Buffer.from('<html>'.padEnd(300, 'x')), OK)).status === 200 && !nurOrder().length);
+  pruefe('Upload (alter Shop-Tab): gültige STL → 200, verworfen', (await s.req('PUT', `/api/order/${b.orderId}/stl/0`, stl(5), OK)).status === 200 && !nurOrder().length, nurOrder());
   const gross = await new Promise((ok) => {   // Kopf kündigt 200 MB an, gesendet wird nur der Anfang — der Server lehnt vorher ab
     const q = http.request(`${s.base}/api/order/${b.orderId}/stl/0`, { method: 'PUT', headers: { ...OK, 'content-type': 'model/stl', 'content-length': 200_000_000 } }, (res) => { res.resume(); ok(res.statusCode); });
     q.on('error', () => ok('abgebrochen'));
     q.write(Buffer.alloc(64 * 1024));
   });
   pruefe('angekündigte Größe über der Grenze → 413', gross === 413, gross);
-  pruefe('gültige Binär-STL → 200', (await s.req('PUT', `/api/order/${b.orderId}/stl/0`, stl(5), OK)).status === 200);
-  pruefe('keine Temp-Dateien im Bestellordner', !readdirSync(path.join(dir, 'orders', b.orderId)).some((f) => f.endsWith('.tmp')));
   r = await s.req('POST', `/api/order/${b.orderId}/complete`, {}, OK);
-  pruefe('Abschluss mit gültiger Datei → 200 mit Rechnung', r.status === 200 && !!r.json?.invoiceNo);
-  pruefe('Upload nach dem Abschluss → 409', (await s.req('PUT', `/api/order/${b.orderId}/stl/0`, stl(5), OK)).status === 409);
+  pruefe('Abschluss ohne Druckdatei → 200 mit Rechnung', r.status === 200 && !!r.json?.invoiceNo);
+  r = await s.req('PUT', `/api/order/${b.orderId}/stl/0`, stl(5), OK);
+  pruefe('Upload nach dem Abschluss → 200, verworfen', r.status === 200 && !nurOrder().length, [r.status, r.json, nurOrder()]);
   await sleep(200);
   const om = (await mails(s, KEY)).filter((m) => m.ref === b.orderId).map((m) => m.kind).sort().join();
   pruefe('Abschluss: Bestätigung und Admin-Kopie im Mail-Protokoll', om === 'admin-neu,bestaetigung', om);
@@ -373,8 +373,8 @@ try {
   pruefe('Upload-Bremse: 23. gleichzeitiger Upload à 180 MB → sofort 429, die anderen laufen', antwort[22] === 429 && antwort.slice(0, 22).every((x) => x === undefined), antwort);
   for (const q of offen) q.destroy();
   await sleep(500);
-  pruefe('Upload-Bremse: abgebrochene Uploads geben ihren Anteil frei, keine Temp-Dateien', (await s.req('PUT', `/api/order/${kassen[0].orderId}/stl/0`, stl(5), { 'x-order-key': kassen[0].accessKey, ...von('10.9.1.1') })).status === 200
-    && !kassen.some((k) => readdirSync(path.join(dir, 'orders', k.orderId)).some((f) => f.endsWith('.tmp'))));
+  pruefe('Upload-Bremse: abgebrochene Uploads geben ihren Anteil frei, keine Dateien', (await s.req('PUT', `/api/order/${kassen[0].orderId}/stl/0`, stl(5), { 'x-order-key': kassen[0].accessKey, ...von('10.9.1.1') })).status === 200
+    && !kassen.some((k) => readdirSync(path.join(dir, 'orders', k.orderId)).some((f) => /\.tmp$|^modell-/.test(f))));
 
   // Last: 400 falsche Admin-Passwörter gleichzeitig aus 400 Netzen — scrypt belegt höchstens 2 Threads, Dateien kommen weiter schnell
   const schub = parallel(s, 400, (i) => ({ pfad: '/api/admin/data', headers: admin(`last-${i}`, `10.${100 + Math.floor(i / 200)}.${i % 200}.1`) }));

@@ -1,6 +1,5 @@
 // formsam — Warenkorb & Checkout (Preise kommen live vom Server: /api/pricing, Farbaufpreise aus /api/colors;
 // die reine Preisformel lebt in pricing.js und rechnet identisch zu priceItem() auf dem Server)
-import { exportModel } from './model-builder.js'; // Druckdateien im Hintergrund-Thread — die Kasse bleibt bedienbar
 import { copyText, formatCode, esc, saveDesign } from './designcode.js';
 import { PRODUCTS, PATTERNS, FLOWS, FONTS, RIMS } from './geometry.js';
 import { getAuthHeaders, getUser, refreshOrders, emailLokalFehler, emailFeldPruefen, plzFehler, plzFeldPruefen } from './auth.js';
@@ -965,31 +964,12 @@ async function submitOrder(payment, paypalOrderId = null, daten = null) {
         }
         return kassenMeldung(r.error || 'Die Bestellung hat nicht geklappt – bitte versuch es noch einmal.', ADRESSFELDER.includes(r.feld) ? r.feld : null);
       }
-      // hochgeladen = Positionen, deren Druckdatei schon angekommen ist (ein neuer Versuch lädt sie nicht noch einmal)
       merken(r.orderId, { accessKey: r.accessKey || '', total: r.total });
     }
-    // Zugriffsschlüssel der Bestellung: ohne ihn nimmt der Server weder Druckdateien noch den Abschluss an
+    // Zugriffsschlüssel der Bestellung: ohne ihn nimmt der Server den Abschluss nicht an. Druckdateien lädt die Kasse nicht mehr hoch —
+    // die Bestellung trägt die Gestaltung, die Datei erzeugt der Admin daraus (server.js handleStlUpload)
     const orderKey = { 'x-order-key': r.accessKey || '' };
 
-    // Druckdateien erzeugen & hochladen — aus den gesendeten Positionen (nicht aus einem inzwischen geänderten Warenkorb); eine schon
-    // abgeschlossene Bestellung hat alle
-    const pos = body.items;
-    for (let i = 0; i < pos.length && !offeneKasse?.abgeschlossen; i++) {
-      if (offeneKasse?.hochgeladen?.includes(i)) continue;
-      prog.textContent = `Erzeuge Druckdatei ${i + 1}/${pos.length} …`;
-      let buf;
-      try { ({ buffer: buf } = await exportModel(pos[i].config)); } catch (err) {   // STL oder 3MF (Farbschrift)
-        console.warn('Druckdatei', err);
-        return kassenMeldung(nichtAbgeschlossen(`Die Druckdatei für Position ${i + 1} ließ sich nicht erzeugen`, payment));
-      }
-      prog.textContent = `Lade Druckdatei ${i + 1}/${pos.length} hoch (${(buf.byteLength / 1e6).toFixed(1).replace('.', ',')} MB) …`;
-      const up = await kassenAnfrage(`/api/order/${r.orderId}/stl/${i}`, {
-        method: 'PUT', headers: { 'Content-Type': 'model/stl', ...orderKey }, body: buf,
-      });
-      // Meldung des Servers zeigen (z. B. 413 Datei zu groß, 429 zu viele Uploads, 507 Speicher knapp), sonst die allgemeine
-      if (!up.ok) return kassenMeldung(nichtAbgeschlossen(grundVon(up, 'beim Hochladen der Druckdatei'), payment));
-      offeneKasse?.hochgeladen?.push(i);
-    }
     prog.textContent = 'Erstelle Rechnung …';
     const done = await kassenAnfrage(`/api/order/${r.orderId}/complete`, { method: 'POST', headers: orderKey });
     if (!done.ok) {
@@ -1006,8 +986,6 @@ async function submitOrder(payment, paypalOrderId = null, daten = null) {
         return kassenMeldung(nichtAbgeschlossen(done.error || 'der Shop antwortet gerade nicht', payment));
       }
       if (offeneKasse) offeneKasse.abschlussUnklar = false;   // der Shop hat geantwortet: nicht abgeschlossen
-      // Druckdatei fehlt/unvollständig: dieselbe Bestellung, Dateien beim nächsten Versuch noch einmal hochladen
-      if (done.code === 'dateien' && offeneKasse) { offeneKasse.hochgeladen = []; return kassenMeldung(nichtAbgeschlossen(done.error, payment)); }
       // Abschluss abgelehnt (z. B. Guthaben inzwischen eingelöst, Gutschein mit Höchstzahl vergeben): diese Bestellung ist erledigt —
       // der nächste Versuch beginnt neu; den Gutschein neu prüfen, damit die Kasse den aktuellen Stand zeigt
       offeneKasse = null;

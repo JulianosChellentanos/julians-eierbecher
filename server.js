@@ -2,8 +2,8 @@
 // Start: node server.js   →   http://<host>:4488   (Admin: /admin — bei einer Neuinstallation steht ein zufälliges Admin-Passwort einmal im Protokoll)
 import http from 'node:http';
 import * as zlib from 'node:zlib';   // Auslieferung: gzip 9 und (falls vorhanden) Brotli 11 einmal packen, siehe gepackt()
-import { createReadStream, createWriteStream, existsSync, statSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
-import { mkdir, writeFile, readdir, readFile, rm, rename, open, stat, statfs, link } from 'node:fs/promises';
+import { createReadStream, existsSync, statSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { mkdir, writeFile, readdir, readFile, rm, rename, stat, statfs, link } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { produktHinweise, BESCHAFFENHEIT_FASSUNG } from './lib/produkthinweise.js';
@@ -443,7 +443,7 @@ function settingsHinweise() {
   }
   if (historieDefekt) out.push(`Preis-Historie war beim Start unlesbar (gesichert als ${historieDefekt}) – die Streichpreise der nächsten 30 Tage (niedrigster Preis vor einer Aktion) bitte prüfen.`);
   if (historieGesperrt) out.push('Preis-Historie (data/preis-historie.json) ist nicht lesbar und wird nicht fortgeschrieben – bitte Datei prüfen und den Shop neu starten.');
-  if (speicherZuletzt !== null && speicherZuletzt < 2 * MIN_FREI) out.push(`Speicher fast voll: nur noch ${(speicherZuletzt / 1e9).toFixed(1).replace('.', ',')} GB frei – unter 1 GB nimmt die Kasse keine Druckdateien mehr an.`);
+  if (speicherZuletzt !== null && speicherZuletzt < 2 * MIN_FREI) out.push(`Speicher fast voll: nur noch ${(speicherZuletzt / 1e9).toFixed(1).replace('.', ',')} GB frei – bitte Platz schaffen (alte Sicherungen, Protokolle).`);
   if (Object.keys(designs).length > 50_000 || Object.keys(lists).length > 10_000) out.push(`Ungewöhnlich viele Design-Codes (${Object.keys(designs).length}) bzw. Listen (${Object.keys(lists).length}) – bitte data/designs.json und data/lists.json prüfen (Missbrauch?).`);
   if (adminStandardPw) out.push('Admin-Passwort: Es gilt noch das früher veröffentlichte Standard-Passwort – bitte sofort unter „Mein Zugang“ (oder System → Mein Passwort) ein eigenes setzen.');
   let outbox = null;
@@ -6553,20 +6553,12 @@ async function abgebrocheneKassenAufraeumen(now = Date.now(), knapp = false) {
   }
   return n;
 }
-let aufraeumenLauf = null, aufraeumenKnappZuletzt = 0;
+let aufraeumenLauf = null;
 /** Ein Lauf zur Zeit (Start, stündlich, knapper Speicher teilen sich einen laufenden) */
 function kassenAufraeumen(knapp = false) {
   aufraeumenLauf ||= abgebrocheneKassenAufraeumen(Date.now(), knapp).catch((err) => console.error('Aufräumen abgebrochener Kassen fehlgeschlagen:', err?.message || err))
     .finally(() => { aufraeumenLauf = null; });
   return aufraeumenLauf;
-}
-/** Upload bei knappem Speicher: vorher aufräumen (höchstens alle 10 Minuten ein neuer Lauf) */
-function kassenAufraeumenKnapp() {
-  if (aufraeumenLauf) return aufraeumenLauf;
-  if (Date.now() - aufraeumenKnappZuletzt < 10 * 60e3) return Promise.resolve();
-  aufraeumenKnappZuletzt = Date.now();
-  console.warn('💾 Weniger als 5 GB frei – Druckdateien nie abgeschlossener Kassen (älter als 1 Stunde) werden jetzt gelöscht');
-  return kassenAufraeumen(true);
 }
 
 async function handleCheckout(req, res) {
@@ -6719,14 +6711,16 @@ async function handleCheckout(req, res) {
 }
 
 // ---------------------------------------------------------------------------
-// Modelldateien der Kasse (PUT /api/order/<ID>/stl/<i>): Der Upload landet in einer Temp-Datei und ersetzt die Druckdatei erst,
-// wenn er vollständig angekommen ist und inhaltlich passt (modellPruefen) — ein Abbruch hinterlässt weder Teildatei noch offenen
-// Dateideskriptor. Abgelehnt werden: abgeschlossene/stornierte Bestellungen (409, die Datei ist ab dem Abschluss unveränderlich),
-// mehr als MAX_STL (413), weniger als MIN_FREI freier Speicher (507), mehr als UPLOAD_IP_BYTES je IP und Stunde (429).
+// Druckdateien: Seit dem 04.12.2026 lädt die Kasse keine Druckdateien mehr hoch — die Bestellung trägt nur die Gestaltung (config,
+// Design-Code), die der Server prüft; die STL/3MF erzeugt der Admin daraus in seinem eigenen Browser (Admin → Bestellung → „STL
+// erzeugen“, derselbe Code wie der Konfigurator). So landet nie eine Datei aus fremder Hand auf dem Druck-Rechner.
+// PUT /api/order/<ID>/stl/<i> bleibt für Shop-Tabs von vor der Umstellung (cart.js lädt dort noch hoch): Der Körper wird gelesen und
+// verworfen, die Antwort ist 200 — nichts wird gespeichert. Grenzen wie bisher: Schlüssel (404), MAX_STL (413), UPLOAD_IP_BYTES je IP
+// und Stunde (429). Ältere Bestellungen behalten ihre hochgeladenen Dateien (Admin lädt sie weiter herunter).
 // ---------------------------------------------------------------------------
 const MIN_FREI = 1024 ** 3;   // 1 GB muss frei bleiben (Bestellungen, Einstellungen, Mailserver auf derselben Platte)
 const UPLOAD_ZEIT_MS = 15 * 60e3;   // ganze Anfrage (server.requestTimeout): 126 MB brauchen bei 1,2 Mbit/s Upload knapp 15 Minuten
-const SPEICHER_KNAPP = 5 * 1024 ** 3;   // darunter räumt ein Upload vorher Druckdateien nie abgeschlossener Kassen auf (siehe unten)
+const SPEICHER_KNAPP = 5 * 1024 ** 3;   // darunter löscht das Aufräumen Druckdateien nie abgeschlossener Kassen schon nach 1 Stunde (Altbestand)
 const uploadMengen = new Map();   // IP → [{ t, n }] (Bytes je Upload, Fenster 1 Stunde; laufende Uploads zählen ab dem Start mit)
 let speicherZuletzt = null;   // freie Bytes bei der letzten Messung (Upload, Start, stündlich) — Hinweis im Admin unter 2 GB
 async function speicherFrei() {
@@ -6748,32 +6742,7 @@ function uploadFrei(ip, eintrag) {
   const liste = uploadMengen.get(ip) || [];
   if (liste.includes(eintrag)) liste.splice(liste.indexOf(eintrag), 1);
 }
-/**
- * Inhalt einer Druckdatei prüfen → null (in Ordnung) oder Fehlertext. STL binär: 80 Bytes Kopf + Dreieckszahl n + 50·n Bytes;
- * STL als Text: beginnt mit „solid“ und endet mit „endsolid“; 3MF: ZIP (Signatur am Anfang, Endsatz in den letzten 64 KB).
- */
-async function modellPruefen(file, ext) {
-  let fh;
-  try { fh = await open(file, 'r'); } catch { return 'Datei fehlt'; }
-  try {
-    const { size } = await fh.stat();
-    if (size < 84) return 'Datei leer oder zu klein';
-    const lies = async (pos, len) => { const b = Buffer.alloc(len); await fh.read(b, 0, len, pos); return b; };
-    const kopf = await lies(0, 84), ende = await lies(Math.max(0, size - 65_557), Math.min(size, 65_557));
-    if (ext === '.3mf') {
-      if (kopf.readUInt32LE(0) !== 0x04034b50) return 'keine 3MF-Datei';
-      return ende.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06])) >= 0 ? null : '3MF-Datei unvollständig';
-    }
-    const n = kopf.readUInt32LE(80);
-    if (n > 0 && 84 + 50 * n === size) return null;
-    if (/^\s*solid\b/i.test(kopf.toString('latin1'))) return /endsolid[^\n]*\s*$/i.test(ende.subarray(-1024).toString('latin1')) ? null : 'STL-Datei unvollständig';
-    return 'keine gültige STL-Datei';
-  } catch (err) {
-    return `Datei nicht lesbar (${err.code || err.message})`;
-  } finally { await fh.close().catch(() => {}); }
-}
-let uploadSeq = 0;
-// Upload und Abschluss nur mit Schlüssel (x-order-key) — sonst 404 wie bei einer unbekannten Bestellung (siehe orderZugriff)
+// Nur mit Schlüssel (x-order-key) — sonst 404 wie bei einer unbekannten Bestellung (siehe orderZugriff)
 async function handleStlUpload(req, res, id, idx, url) {
   let order = null;
   try { order = await readOrder(id); } catch { order = null; }
@@ -6781,73 +6750,24 @@ async function handleStlUpload(req, res, id, idx, url) {
   // Antwort vor dem Lesen des Körpers: Verbindung danach schließen, statt den Rest (bis 190 MB) anzunehmen
   const ablehnen = (code, body) => { res.setHeader('Connection', 'close'); return send(res, code, body); };
   if (z !== 'ok') return z === 'gesperrt' ? ablehnen(429, TOO_MANY) : ablehnen(404, { ok: false, error: 'Bestellung unbekannt' });
-  if (order.completedAt || order.filesComplete || order.status === 'storniert') {
-    return ablehnen(409, { ok: false, error: 'Die Bestellung ist abgeschlossen – ihre Druckdateien lassen sich nicht mehr ändern.' });
-  }
   const i = parseInt(idx, 10);
   if (!(i >= 0 && i < order.lines.length)) return ablehnen(400, { ok: false, error: 'Ungültiger Index' });
   const laenge = Number(req.headers['content-length']);
   if (laenge > MAX_STL) return ablehnen(413, { ok: false, error: 'Die Druckdatei ist zu groß.' });
-  // Bremse je IP: die angekündigte Größe zählt sofort (gleichzeitige Uploads sehen einander), ohne Content-Length wächst der Anteil
-  // beim Lesen mit; ein abgebrochener oder abgelehnter Upload gibt seinen Anteil wieder frei
   const ip = clientIp(req);
   const anteil = { t: Date.now(), n: laenge || 0 };
   if (uploadMenge(ip, anteil) > UPLOAD_IP_BYTES) { uploadFrei(ip, anteil); return ablehnen(429, GEBREMST()); }
-  let frei = await speicherFrei();
-  if (frei !== null && frei - (laenge || 0) < SPEICHER_KNAPP) { await kassenAufraeumenKnapp(); frei = await speicherFrei(); }
-  if (frei !== null && frei - (laenge || 0) < MIN_FREI) {
-    uploadFrei(ip, anteil);
-    console.error(`💾 Upload ${id}/${i} abgelehnt: weniger als 1 GB frei (${Math.round(frei / 1e6)} MB)`);
-    return ablehnen(507, { ok: false, error: 'Der Speicher des Shops ist gerade voll – bitte versuch es später noch einmal oder schreib mir eine E-Mail.' });
-  }
-  const file = path.join(ORDERS, id, order.lines[i].stlFile);
-  const tmp = `${file}.upload-${process.pid}-${(++uploadSeq).toString(36)}.tmp`;
-  const out = createWriteStream(tmp, { flags: 'wx' });
   let size = 0, fertig = false;
-  // Abbruch (Verbindung weg, zu groß, Schreibfehler): Temp-Datei schließen und löschen; Antwort nur, solange die Verbindung steht
-  const abbrechen = (code, body) => {
-    if (fertig) return;
-    fertig = true;
-    uploadFrei(ip, anteil);
-    req.unpipe(out);
-    out.once('close', () => rm(tmp, { force: true }).catch(() => {}));   // erst nach dem Schließen: kein Schreibvorgang legt sie neu an
-    out.destroy();
-    if (code) { ablehnen(code, body); req.resume(); }
-  };
+  const ende = (code, body) => { if (fertig) return; fertig = true; if (code !== 200) uploadFrei(ip, anteil); if (code === 200) send(res, 200, body); else if (code) ablehnen(code, body); };
   req.on('data', (c) => {
     size += c.length;
-    if (size > MAX_STL) return abbrechen(413, { ok: false, error: 'Die Druckdatei ist zu groß.' });
-    if (size > anteil.n) { anteil.n = size; if (uploadMenge(ip) > UPLOAD_IP_BYTES) abbrechen(429, GEBREMST()); }
+    if (size > MAX_STL) { ende(413, { ok: false, error: 'Die Druckdatei ist zu groß.' }); return; }
+    if (size > anteil.n) { anteil.n = size; if (uploadMenge(ip) > UPLOAD_IP_BYTES) ende(429, GEBREMST()); }
   });
-  req.on('close', () => { if (!req.complete) abbrechen(); });
-  req.on('error', () => abbrechen());
-  out.on('error', (err) => abbrechen(err?.code === 'ENOSPC' ? 507 : 500, { ok: false, error: 'Die Druckdatei konnte nicht gespeichert werden – bitte versuch es noch einmal.' }));
-  out.on('close', async () => {
-    if (fertig) return;
-    fertig = true;
-    anteil.n = size;
-    const fehler = await modellPruefen(tmp, path.extname(file).toLowerCase());
-    if (fehler) {
-      uploadFrei(ip, anteil);
-      await rm(tmp, { force: true }).catch(() => {});
-      return send(res, 400, { ok: false, error: `Druckdatei abgelehnt: ${fehler}.` });
-    }
-    // Stand nach dem Hochladen: inzwischen abgeschlossen oder storniert → die Datei bleibt, wie sie war
-    let jetzt = null;
-    try { jetzt = await readOrder(id); } catch { jetzt = null; }
-    if (!jetzt || jetzt.completedAt || jetzt.filesComplete || jetzt.status === 'storniert') {
-      uploadFrei(ip, anteil);
-      await rm(tmp, { force: true }).catch(() => {});
-      return send(res, 409, { ok: false, error: 'Die Bestellung ist abgeschlossen – ihre Druckdateien lassen sich nicht mehr ändern.' });
-    }
-    try { await rename(tmp, file); } catch (err) {
-      uploadFrei(ip, anteil);
-      await rm(tmp, { force: true }).catch(() => {});
-      return send(res, 500, { ok: false, error: 'Die Druckdatei konnte nicht gespeichert werden – bitte versuch es noch einmal.' });
-    }
-    send(res, 200, { ok: true, bytes: size });
-  });
-  req.pipe(out);
+  req.on('end', () => ende(200, { ok: true, bytes: 0 }));
+  req.on('close', () => { if (!req.complete) ende(); });
+  req.on('error', () => ende());
+  req.resume();
 }
 
 // Idempotent: ein zweiter Aufruf (Retry, Doppelklick, Dritte) liefert nur noch die Rechnungsdaten —
@@ -6871,14 +6791,9 @@ async function handleComplete(req, res, id, url) {
     const sperre = einloesungGesperrt(order);
     if (sperre) return await abbrechen(sperre);
     if (order.status === 'storniert') return send(res, 409, { ok: false, error: 'Diese Bestellung wurde storniert – bitte starte die Kasse neu.' });
-    // Rechnung nur, wenn jede Position eine vollständige, gültige Druckdatei hat (danach sind die Dateien unveränderlich)
+    // Rechnung ohne Druckdateien (die erzeugt der Admin aus der Gestaltung, siehe handleStlUpload)
     if (!order.invoiceNo) {
-      const fehlen = [];
-      for (const [i, l] of order.lines.entries()) if (!l.stlFile || await modellPruefen(path.join(ORDERS, id, l.stlFile), path.extname(l.stlFile).toLowerCase())) fehlen.push(i + 1);
-      if (fehlen.length) {
-        return send(res, 409, { ok: false, code: 'dateien', error: `Die Druckdatei für ${fehlen.length > 1 ? 'die Positionen' : 'Position'} ${fehlen.join(', ')} fehlt noch oder ist unvollständig – bitte versuch es noch einmal.` });
-      }
-      // Nach den Dateiprüfungen (await) noch einmal — ab hier ohne await bis zum Vormerken: zwei gleichzeitige Abschlüsse mit
+      // Unmittelbar vor der Nummer noch einmal — ab hier ohne await bis zum Vormerken: zwei gleichzeitige Abschlüsse mit
       // demselben Einmal-Code (zwei Kassen derselben Kundin) sehen sich so gegenseitig, nur einer bekommt eine Rechnung
       const sperreJetzt = einloesungGesperrt(order);
       if (sperreJetzt) return await abbrechen(sperreJetzt);
@@ -6890,7 +6805,7 @@ async function handleComplete(req, res, id, url) {
         throw err;
       }
     } else if (!order.steuer) steuerDerRechnung(order);
-    order.filesComplete = order.lines.every((l) => existsSync(path.join(ORDERS, id, l.stlFile)));
+    order.filesComplete = true;   // abgeschlossen: die Gestaltung ist fest (Feldname historisch — früher die hochgeladenen Druckdateien)
     // Eine ausgestellte Rechnung wird nie neu geschrieben (GoBD) — ältere Bestellungen ohne completedAt behalten ihre Datei
     const invoiceFile = path.join(ORDERS, id, 'rechnung.html');
     if (!existsSync(invoiceFile)) await writeFileAtomic(invoiceFile, invoiceHTML(order));
