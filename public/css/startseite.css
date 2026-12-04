@@ -233,7 +233,7 @@ body.ss .ss-usp-liste .ss-i { width: 18px; height: 18px; }
 
 /* ---------- Banner (1440 × 480, dunkle Wand) — Bild: startseite-szenen.css, Text hier ---------- */
 body.ss .ss-banner { position: relative; display: flex; align-items: center; min-height: clamp(380px, 33.4vw, 480px); overflow: hidden; background: var(--ss-banner-2); }
-body.ss .ss-szene.ss-banner-szene { position: absolute; inset: 0; }
+/* Foto des Banners: css/startseite-szenen.css (.ss-banner-foto) */
 body.ss .ss-banner-in { position: relative; z-index: 1; }
 body.ss .ss-banner-in > * { max-width: 520px; }
 body.ss .ss-banner-in .ss-h2 { margin-bottom: 32px; }

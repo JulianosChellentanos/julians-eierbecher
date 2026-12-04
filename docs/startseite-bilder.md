@@ -5,7 +5,7 @@
 
 ## Grundsatz
 
-Seit 03.12.2026 zeigen **Hero, Kategorie-Kacheln und Story Fotos**: KI-Inszenierungen der formsam-Entwürfe, von formsam erstellt. Julian
+Seit 03.12.2026 zeigen **Hero, Kategorie-Kacheln und Story Fotos**, seit 04.12.2026 auch das **Banner**: KI-Inszenierungen der formsam-Entwürfe, von formsam erstellt. Julian
 schickte sechs Bilder („die die passen … aber ich will, dass es so clean bleibt“) samt Vorher/Nachher-Vorstellung der Kacheln; die Auswahl
 und der Einbau folgen dem. Alles andere bleibt **gestaltet** aus echten Renders:
 
@@ -16,7 +16,7 @@ und der Einbau folgen dem. Alles andere bleibt **gestaltet** aus echten Renders:
   Story-Foto zusätzlich im Alternativtext. Unter den Kacheln steht: „Fotos: KI-Inszenierungen der formsam-Entwürfe – Oberfläche und Details
   können abweichen, maßgeblich ist die 3D-Vorschau im Konfigurator.“ (wie früher `.scene-disclosure` der alten Seite).
 - Die **Sets-Kachel** zeigt fest Orbit, Twist und Flow (das Trio). Werden Sets geändert, das Foto prüfen.
-- **Szenen** (Banner, Sets, Designkarten): **Wand** als Verlauf `#efe7db → #e3d8c7 → #d3c5b1`, **Lichtstrahl** von oben, **Sideboard/Tisch**
+- **Szenen** (Sets, Designkarten): **Wand** als Verlauf `#efe7db → #e3d8c7 → #d3c5b1`, **Lichtstrahl** von oben, **Sideboard/Tisch**
   als Band `#cdbda8 → #b8a68f`, **Schatten** je Vase — alles CSS (`.ss-szene`, `.ss-b-strahl`, `.ss-b-schatten`). **Vasen** sind Renders der
   **echten Konfigurator-Geometrie** (`geometry.js buildModel`, dieselbe Funktion wie Vorschau und Druckdatei) in genau einer bestellbaren
   Konfiguration, freigestellt als WebP mit Alpha; jede Konfiguration ist über `POST /api/design` gültig (`lib/eingaben.js pruefeKonfig`).
@@ -39,8 +39,12 @@ Werkzeug außerhalb des Repos: `tmp-tests/bilder-20261203/bauen.cjs` (Originale 
 | `foto-kachel-sets` | `kachel-3-sets` (3:4) — Orbit, Twist, Flow (wie das Trio) | 480, 720, 960 | Kachel „Sets“ |
 | `foto-alltag` | `alltag-1`, Ausschnitt 15:14 wie der Story-Kasten (x 304–2618) — Twist auf dem Frühstückstisch | 660, 1000, 1320 | Story ab 701 px |
 | `foto-alltag-handy` | `alltag-1`, Ausschnitt 4:5 um die Vase (x 691–2419) | 480, 720, 1080 | Story bis 700 px (`<source media>`) |
+| `foto-geschenk` | `05-geschenk-gravur` (4:3, Batch 2 vom 04.12.2026) — weiße Vase mit Rippen und Gravur „Für Mama“ in der Geschenkbox | 640, 960, 1280, 1720 | Banner „Mit persönlicher Gravur.“: rechts, halbe Breite (höchstens 860 px), volle Höhe; am Handy 4:3 unter dem Text |
 
-Nicht verwendet: `alltag-2` (Voronoi am Abend mit Lampe) — dunkle Abendstimmung direkt unter dem dunklen Banner wäre zu schwer, Voronoi steht schon
+Batch 2 (04.12.2026, JPG 3072 px, `tmp-tests/bilder-20261204/`): verwendet nur `05-geschenk-gravur`. Nicht verwendet: `01-packshot-hammerschlag-kupfer`
+und `02-detail-drop-kirschrot` (Produkt- bzw. Detailbild — kein Platz auf der Startseite ohne neuen Abschnitt), `03-set-column-freiform-orbit`
+(zeigt Column, Freiform und Orbit — die Sets im Shop sind andere, der Sets-Abschnitt zeigt das jeweils geöffnete Set), `04-lifestyle-regal-
+fjordwelle-drop` (Story und Kacheln sind belegt). Aus Batch 1 nicht verwendet: `alltag-2` (Voronoi am Abend mit Lampe) — dunkle Abendstimmung direkt unter dem dunklen Banner wäre zu schwer, Voronoi steht schon
 im Hero. Tausch gegen `foto-alltag`: Ausschnitte in `bauen.cjs` und der Alternativtext in `index.html`. Bekannt: ein feiner heller Halm
 zwischen Hand und Voronoi-Rand im Hero-Foto (in Bildgröße kaum zu sehen).
 
@@ -62,7 +66,6 @@ Je Bild `<name>.webp` (2×) und `<name>-1x.webp` (1×, halbe Größe) für `srcs
 
 | Datei | Konfiguration (Form · Oberfläche · Farbe · Höhe) | Design-Code | Verwendung |
 |---|---|---|---|
-| `banner-gravur` | Tropfen · Hammerschlag (72 Schläge, 1,1 mm) · Terrakotta · 20 cm · **Gravur „Für Mia“** (Schrift Modern, geprägt, 12 mm, Höhe 58 %) | YM2-N28 | Banner |
 | `design-<id>` | die neun kuratierten Entwürfe aus `studio-designs.js` in genau ihrer Konfiguration und Farbe (Kupfer metallisch) | siehe bilder.json | Designkarten, Sets, Szene `karte` |
 | `form-<id>` | Grundform der sechs Formen (Twist, Orbit, Flow, Drop, Column, Freiform) mit Höhe/Breite/Punkten, glatt, Sand | siehe bilder.json | Konfigurator, Schritt 01 Form |
 
@@ -75,7 +78,6 @@ Teams des Umbaus). Farben = echte Filamente aus dem Admin, die dem Entwurf am n�
 
 | Name | Inhalt |
 |---|---|
-| `banner` | dunkle Wand, Drop in Terrakotta mit Gravur „Für Mia“ bei 74 % (`role="img"`, Name nennt die Gravur) |
 | `sets` | die Vasen eines Sets (`data-ss-set="<id>"`, sonst das erste aus `/api/startseite`), maßstäblich nach mm — **nur wenn alle Einträge einem kuratierten Entwurf entsprechen** (`bildFuerKonfig`), sonst bleibt die Wand leer |
 | `karte` | ein kuratierter Entwurf: `data-ss-design="<studioId>"` |
 | `uhren` | nur Wand (es gibt noch keine Uhren) |
@@ -89,14 +91,11 @@ ausgeblendete KI-Bild des alten Heros (`fdm-collection.webp`) lädt weiterhin ni
 
 ## Banner mit Gravur
 
-Die Banner-Vase trägt eine **echte Gravur aus dem Konfigurator-Modell**: `buildModel` mit Text, Schrift (`/fonts/helvetiker_bold.typeface.json`,
-Ersatz `droid_sans`, geladen über `modelfactory.js loadFont`) und dem feinsten Raster der Druckdatei (`exportRes`) — dieselbe Gravurlogik
-(`textrelief.js`) wie Vorschau und STL. Text „Für Mia“ wie im Entwurf (kein echter Name), Stil „Geprägt“ (erhaben, liest sich auf dem
-Hammerschlag besser als „Gestanzt“; Proben: Gestanzt, Schild, glatte Wand mit Modern/Edel), 12 mm, Höhe 58 % der Vase; der Konfigurator
-erlaubt die Kombination ohne Hinweis (kein Voronoi, Tiefe ≤ 2,5 mm, Wand an der Stelle flach genug). Vorne (θ = 0) liegt in `geometry.js`
-auf +z, also zur Kamera. Licht für dieses Bild etwas steiler von links oben (`licht` im Auftrag: `keyPos [-0.6, 0.95, 0.3]`, Hauptlicht 2,7,
-Himmel 0,45, Aufhellung 0,22), damit die Buchstaben im dunklen Banner Schatten werfen. Größe wie das alte Banner-Bild (335 × 740, 2× ≈ 36 KB,
-1× ≈ 11 KB). Der Name der Szene nennt die Gravur (`role="img"`, `aria-label`).
+Seit 04.12.2026 ein Foto (`foto-geschenk`, KI-Inszenierung, Kennzeichnung oben rechts und im Alternativtext): links die dunkle Fläche
+(`--ss-banner-1 → --ss-banner-2`) mit weißem Text, rechts das Foto in halber Breite (höchstens 860 px) und voller Höhe, `object-fit: cover`;
+der Text bleibt links der Mitte (`max-width: min(520px, 50vw − Rand − 40px)`). Bis 700 px: Text oben, darunter das Foto in 4:3. Vorher zeigte
+das Banner eine Szene mit dem Render `banner-gravur` (Tropfen · Hammerschlag · Terrakotta mit echter Gravur „Für Mia“, Design-Code YM2-N28) —
+Stand davor: Commit f608fd3.
 
 ## Neu rendern
 

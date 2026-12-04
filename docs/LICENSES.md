@@ -6,10 +6,10 @@ Alle eingebundenen Fremd-Assets sind frei für private & kommerzielle Nutzung.
 Eigene Entwürfe von Julian (formsam) — nicht frei, alle Rechte vorbehalten. Leitfaden: [marke.md](marke.md).
 
 ## Startseiten-Bilder (`public/img/startseite/`)
-- **Renders** (`banner-gravur`, `design-*`, `form-*`): eigene Renders von formsam — nicht frei, alle Rechte vorbehalten. Vasen aus der eigenen
+- **Renders** (`design-*`, `form-*`): eigene Renders von formsam — nicht frei, alle Rechte vorbehalten. Vasen aus der eigenen
   Konfigurator-Geometrie (`public/js/geometry.js`) mit three.js (MIT) gerendert; keine Fremdbilder.
-- **Fotos** (`foto-*`: Hero, Kategorie-Kacheln, Story): KI-Inszenierungen der formsam-Entwürfe, von formsam selbst mit einem KI-Bildgenerator
-  erstellt und am 03.12.2026 übergeben — auf der Seite sichtbar als „KI-Inszenierung“ gekennzeichnet. Welcher Generator und unter welchen
+- **Fotos** (`foto-*`: Hero, Kategorie-Kacheln, Banner, Story): KI-Inszenierungen der formsam-Entwürfe, von formsam selbst mit einem KI-Bildgenerator
+  erstellt und am 03.12. bzw. 04.12.2026 übergeben — auf der Seite sichtbar als „KI-Inszenierung“ gekennzeichnet. Welcher Generator und unter welchen
   Nutzungsbedingungen, ist hier nicht festgehalten.
 
 Herkunft, Konfigurationen und Größen: [startseite-bilder.md](startseite-bilder.md).

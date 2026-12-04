@@ -39,10 +39,7 @@ function webpKopf(buf) {
 }
 
 // Herkunft der Szenen-Vasen (docs/startseite-bilder.md) — Konfigurationen, aus denen die Renders entstanden sind
-const HERKUNFT = {
-  'banner-gravur': { product: 'vase', preset: 'tropfen', height: 200, width: 1, pattern: 'gehaemmert', ribs: 72, depth: 1.1, twist: 0, text: 'Für Mia', font: 'helvetiker',
-    textStyle: 'gepraegt', textSize: 12, textPos: 0.58, color: 'terrakotta' },
-};
+const HERKUNFT = {};
 for (const d of STUDIO_DESIGNS) {
   HERKUNFT[`design-${d.id}`] = { ...d.config, color: d.color };
   if (BILDER[`form-${d.id}`]) {
@@ -61,6 +58,7 @@ const FOTOS = {
   'foto-kachel-sets': { breiten: [480, 720, 960], seite: 3 / 4, kb: 70 },
   'foto-alltag': { breiten: [660, 1000, 1320], seite: 2314 / 2160, kb: 70 },
   'foto-alltag-handy': { breiten: [480, 720, 1080], seite: 4 / 5, kb: 70 },
+  'foto-geschenk': { breiten: [640, 960, 1280, 1720], seite: 4 / 3, kb: 100 },
 };
 const FOTO_DATEIEN = new Set(Object.entries(FOTOS).flatMap(([n, f]) => f.breiten.map((b) => `${n}-${b}.webp`)));
 const FARBEN = ['elfenbein', 'graphit', 'salbei', 'terrakotta', 'mokka', 'sand', 'staubblau', 'senf', 'lavendel', 'kirschrot', 'gold', 'silber', 'kupfer', 'feuerrot', 'tiefschwarz', 'perlmutt'];
@@ -89,8 +87,7 @@ console.log('\n— Bildbestand (public/img/startseite/)');
   check(vereinbart.every((n) => BILDER[n]) && STUDIO_DESIGNS.every((d) => BILDER[`design-${d.id}`]), 'vereinbarte Namen: form-* (6) und design-<studioId> für alle kuratierten Entwürfe');
   const ueberzaehlig = readdirSync(BILDDIR).filter((f) => !FOTO_DATEIEN.has(f) && !BILDER[f.replace(/(-1x)?\.webp$/, '')]);
   check(!ueberzaehlig.length, 'keine Dateien ohne Eintrag in BILDER bzw. FOTOS (auch keine Deko-SVG mehr)', ueberzaehlig);
-  const b1 = statSync(path.join(BILDDIR, 'banner-gravur-1x.webp')).size, b2 = statSync(path.join(BILDDIR, 'banner-gravur.webp')).size;
-  check(b1 < 16 * 1024 && b2 < 48 * 1024, `Banner mit Gravur in der Größe der übrigen Szenenbilder (1× ${Math.round(b1 / 1024)} KB, 2× ${Math.round(b2 / 1024)} KB)`);
+  check(!existsSync(path.join(BILDDIR, 'banner-gravur.webp')) && !BILDER['banner-gravur'], 'Banner-Render entfernt (das Banner zeigt seit 04.12.2026 ein Foto)');
 }
 
 // ---------------------------------------------------------------------------
@@ -115,18 +112,18 @@ console.log('\n— Fotos (KI-Inszenierungen): Dateien, Breiten, Größen');
   const html = lies('public/index.html');
   const imgs = [...html.matchAll(/<img class="ss-b-foto-bild"[^>]*>/g)].map((m) => m[0]);
   const srcsets = [...html.matchAll(/srcset="([^"]*foto-[^"]*)"/g)].map((m) => m[1]).join(',');
-  check(imgs.length === 5 && [...FOTO_DATEIEN].every((d) => srcsets.includes(`/img/startseite/${d} `)), 'fünf Fotos im HTML (Hero, drei Kacheln, Story), jede Datei steht im srcset', imgs.length);
+  check(imgs.length === 6 && [...FOTO_DATEIEN].every((d) => srcsets.includes(`/img/startseite/${d} `)), 'sechs Fotos im HTML (Hero, drei Kacheln, Banner, Story), jede Datei steht im srcset', imgs.length);
   check(/<\/ul>\s*<p class="ss-b-ki-hinweis">Fotos: KI-Inszenierungen der formsam-Entwürfe – Oberfläche und Details können abweichen, maßgeblich ist die 3D-Vorschau im Konfigurator\.<\/p>/.test(html)
     && /body\.ss \.ss-b-ki-hinweis \{ margin: 16px 0 0; font: 400 12px\/1\.5 var\(--ss-inter\); color: var\(--ss-gedaempft\); \}/.test(lies('public/css/startseite-szenen.css')),
   'unter den Kacheln der Hinweis: KI-Inszenierungen, Oberfläche und Details können abweichen, maßgeblich ist die 3D-Vorschau');
   check(imgs.every((i) => / width="\d+" height="\d+"/.test(i) && / sizes="[^"]+"/.test(i) && / alt="[^"]*"/.test(i) && / decoding="async"/.test(i))
-    && imgs.filter((i) => /fetchpriority="high"/.test(i)).length === 1 && imgs.filter((i) => / loading="lazy"/.test(i)).length === 4 && /fetchpriority="high"/.test(imgs[0]),
+    && imgs.filter((i) => /fetchpriority="high"/.test(i)).length === 1 && imgs.filter((i) => / loading="lazy"/.test(i)).length === 5 && /fetchpriority="high"/.test(imgs[0]),
   'Fotos mit festen Maßen (kein Layout-Sprung), sizes und alt; nur das Hero-Foto sofort und priorisiert, die übrigen lazy');
   const marken = (html.match(/<mark class="ki-tag ss-b-ki"( aria-hidden="true")?>KI-Inszenierung<\/mark>/g) || []).length;
-  check(marken === 5 && [...html.matchAll(/<img class="ss-b-foto-bild"[^>]*>(?:<\/picture>)?<mark class="ki-tag ss-b-ki"/g)].length === 5,
+  check(marken === 6 && [...html.matchAll(/<img class="ss-b-foto-bild"[^>]*>(?:<\/picture>)?<mark class="ki-tag ss-b-ki"/g)].length === 6,
     'jedes Foto trägt direkt daneben die sichtbare Kennzeichnung „KI-Inszenierung“', marken);
-  check(/alt="[^"]*\(KI-Inszenierung\)"/.test(imgs[4]) && imgs.slice(0, 4).every((i) => / alt=""/.test(i)),
-    'Story-Foto mit Bildbeschreibung samt „KI-Inszenierung“; Hero und Kacheln dekorativ (Hero aria-hidden, Kacheln tragen Titel und Link)');
+  check(/alt="[^"]*\(KI-Inszenierung\)"/.test(imgs[5]) && /alt="[^"]*„Für Mama“[^"]*\(KI-Inszenierung\)"/.test(imgs[4]) && imgs.slice(0, 4).every((i) => / alt=""/.test(i)),
+    'Banner- und Story-Foto mit Bildbeschreibung samt „KI-Inszenierung“; Hero und Kacheln dekorativ (Hero aria-hidden, Kacheln tragen Titel und Link)');
   const doku = lies('docs/startseite-bilder.md');
   check(Object.keys(FOTOS).every((n) => doku.includes(n)) && /KI-Inszenierung/.test(doku) && /KI-Inszenierung/.test(lies('docs/LICENSES.md')),
     'Doku: Fotos mit Herkunft in docs/startseite-bilder.md, Hinweis in LICENSES.md');
@@ -147,17 +144,8 @@ console.log('\n— Herkunft: echte, bestellbare Konfigurationen');
     } catch (err) { masse.push(`${n}: ${err.message}`); }
   }
   check(!masse.length, 'jede Konfiguration baut mit geometry.js (wie Konfigurator und Druckdatei); mm-Höhe = BILDER', masse);
-  // Banner: echte Gravur — mit der Schrift des Konfigurators gebaut (ohne textFont übergeht buildModel den Text), nicht gesperrt, in voller Größe
-  {
-    const schrift = (f) => new Font(JSON.parse(readFileSync(path.join(ROOT, 'public/fonts', f), 'utf8')));
-    const c = HERKUNFT['banner-gravur'];
-    const { info } = buildModel({ ...c, quality: 0.5, textFont: schrift('helvetiker_bold.typeface.json'), fallbackFont: schrift('droid_sans_bold.typeface.json') });
-    const t = info.text;
-    check(c.text === 'Für Mia' && !t.disabled && t.style === 'gepraegt' && Math.abs(t.size - 12) < 1e-6 && !t.warn && t.arcDeg > 40 && t.arcDeg < 130,
-      'Banner-Vase: Gravur „Für Mia“ baubar wie im Konfigurator (geprägt, 12 mm, ohne Hinweis, von vorn lesbar)', t);
-  }
   const doku = lies('docs/startseite-bilder.md');
-  check(['banner-gravur', 'design-<id>', 'form-<id>', 'Neu rendern'].every((x) => doku.includes(x))
+  check(['foto-geschenk', 'design-<id>', 'form-<id>', 'Neu rendern'].every((x) => doku.includes(x))
     && /startseite-bilder\.md/.test(lies('docs/LICENSES.md')) && /startseite-bilder\.md/.test(lies('README.md')), 'Doku: docs/startseite-bilder.md (alle Renders, Neu rendern), LICENSES.md, README');
 }
 
@@ -171,8 +159,8 @@ console.log('\n— Zuordnung Entwurf → Bild (bildFuerKonfig)');
     && bildFuerKonfig(null) === null && bildFuerKonfig('x') === null, 'mit Gravur, anderer Farbe, Höhe, Rand, Verlauf oder Produkt: kein Bild (nie etwas anderes zeigen)');
   const own = designConfig(STUDIO_DESIGNS.find((d) => d.id === 'own'));
   check(bildFuerKonfig(own) === 'design-own' && bildFuerKonfig({ ...own, customPoints: [[0, 0.6], [0.5, 0.9], [1, 0.7], [0.8, 0.8]] }) === null, 'Freiform nur mit genau ihren Silhouettenpunkten');
-  check(['banner', 'sets', 'karte', 'uhren'].every((n) => SZENEN_NAMEN.includes(n)) && !['hero', 'story', 'kachel-gestalten', 'kachel-designs', 'kachel-sets'].some((n) => SZENEN_NAMEN.includes(n)),
-    'Szenen-Namen: banner, sets, karte, uhren (Hero, Kacheln und Story sind Fotos)');
+  check(['sets', 'karte', 'uhren'].every((n) => SZENEN_NAMEN.includes(n)) && !['banner', 'hero', 'story', 'kachel-gestalten', 'kachel-designs', 'kachel-sets'].some((n) => SZENEN_NAMEN.includes(n)),
+    'Szenen-Namen: sets, karte, uhren (Hero, Kacheln, Banner und Story sind Fotos)');
 }
 
 // ---------------------------------------------------------------------------
@@ -202,9 +190,8 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
     && /const alle = \$\('a\[data-ss-alle-designs\]'\);\s*if \(alle\) alle\.click\(\); else location\.href = '\/entwuerfe';/.test(sbJs) && !/#ss-kacheln \[data-ss-alle-designs\]/.test(sbJs),
   'Kachel „Beliebte Designs“ ohne Karussell bzw. „Sets“ ohne Sets → alle Entwürfe (sonst /entwuerfe)');
   check(/id="ss-banner-titel">Mit persönlicher Gravur\.<\/h2>/.test(banner) && /href="#gestalten" data-ss-gravur>Jetzt gestalten<\/a>/.test(banner)
-    && /data-ss-szene="banner"/.test(banner) && /class="ss-szene ss-szene-dunkel/.test(banner), 'Banner: dunkle Szene, Überschrift, Knopf zum Konfigurator (Fokus ins Gravurfeld)');
-  check(/data-ss-szene="banner" role="img" aria-label="[^"]*Gravur „Für Mia“[^"]*"/.test(banner) && !/data-ss-szene="banner"[^>]*aria-hidden/.test(banner)
-    && SZENEN.banner.vasen[0].bild === 'banner-gravur', 'Banner-Szene zeigt die Vase mit Gravur und nennt sie im Namen (role="img", „Für Mia“)');
+    && /<div class="ss-banner-foto ss-b-foto"><img class="ss-b-foto-bild" src="\/img\/startseite\/foto-geschenk-960\.webp"/.test(banner) && !/data-ss-szene/.test(banner) && !SZENEN.banner,
+  'Banner: Foto (Gravur „Für Mama“), Überschrift, Knopf zum Konfigurator (Fokus ins Gravurfeld)');
   check(/Eierbechern aus dem/.test(story) && /<span class="ss-b-name">Julian<\/span><span class="ss-b-rolle">Gründer<\/span>/.test(story) && /<span class="ss-b-name">Chris<\/span><span class="ss-b-rolle">Gründer<\/span>/.test(story) && (story.match(/<li class="ss-tag">/g) || []).length === 3
     && (story.match(/<li><b>/g) || []).length === 3 && /<details class="ss-b-mehr">\s*<summary class="ss-link">Mehr über <span class="nm">formsam<\/span><\/summary>/.test(story)
     && /<div class="ss-b-story-szene ss-b-foto"><picture><source media="\(max-width: 700px\)" srcset="[^"]*foto-alltag-handy-480\.webp 480w[^"]*"[^>]*><img class="ss-b-foto-bild" src="\/img\/startseite\/foto-alltag-1000\.webp"[^>]* alt="[^"]+"/.test(story)
@@ -220,7 +207,7 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
     && /@media \(min-width: 1441px\) \{[^@]*\.ss-hero-szene \.ss-b-foto-bild \{ width: auto; max-width: none; margin-left: auto; object-fit: contain;[^}]*mask-image: linear-gradient\(90deg, transparent 0, #000 18%\); \}/.test(css)
     && !/\.ss-b-(hero|story) \.ss-b-v\d|\.ss-b-deko|--d-(x|h|u|clip)/.test(css),
   'Fotos füllen ihre Fläche (cover); Hero über die ganze Breite (Kennzeichnung oben rechts), ab 1441 px in voller Höhe rechtsbündig mit weichem Übergang, bis 860 px als 4:3-Band über dem Text; Kacheln oben links gekennzeichnet; keine Reste der Szenen-Vasen');
-  check(/\.ss-b-banner \.ss-b-v1 \{ --x: 74%;/.test(css) && /max-width: 1440px/.test(css) && /aspect-ratio: 410 \/ 480/.test(css) && /aspect-ratio: 600 \/ 560/.test(css),
+  check(/\.ss-banner-foto \{ position: absolute; inset: 0 0 0 auto; width: min\(50%, 860px\);/.test(css) && /max-width: 1440px/.test(css) && /aspect-ratio: 410 \/ 480/.test(css) && /aspect-ratio: 600 \/ 560/.test(css),
     'Banner-Vase bei 74 %, Bühne auf 1440 px begrenzt, Kacheln 410 × 480, Story-Szene 600 × 560');
   check(!/https?:\/\/|@import|url\((?!#)/i.test(css), 'Szenen-CSS ohne fremde Adressen und ohne Bilder per url() (alles lazy über <img>)');
   const js = lies('public/js/ss-bilder.js');
@@ -257,9 +244,9 @@ console.log('\n— Handy (bis 700 px): Kacheln, Banner, Story (Team b, Block am 
   check(/<ul class="ss-b-kacheln ss-wischreihe">/.test(html) && /\.ss-b-kacheln\.ss-wischreihe \{ display: flex; gap: var\(--ss-kacheln\); margin: 0 calc\(-1 \* var\(--ss-rand\)\); padding: 0 var\(--ss-rand\); --ss-wisch-breite: min\(78%, 300px\); \}/.test(block)
     && /\.ss-b-kachel \{ aspect-ratio: 3 \/ 4; \}/.test(block) && /\.ss-b-kachel-titel \{ margin-bottom: 14px; font-size: 24px; \}/.test(block),
   'Kacheln am Handy: Wischreihe des Gerüsts (.ss-wischreihe), Kachel 78 % (höchstens 300 px), 3:4 wie die Fotos (Vasenfüße über dem Text), Titel Jost 24 px, Pfeil-Link');
-  check(/\.ss-banner \{ display: block; min-height: 0; \}/.test(block) && /\.ss-banner-in \{ padding-block: 44px 340px; \}/.test(block) && /\.ss-banner-in \.ss-btn \{ width: 100%; \}/.test(block)
-    && /\.ss-b-banner \.ss-b-buehne \{ top: auto; height: 360px; \}/.test(block) && /\.ss-b-banner \.ss-b-v1 \{ --x: 60%; --y: 6\.5%; --h: 80%; \}/.test(block) && /mask-image: linear-gradient/.test(block),
-  'Banner am Handy: Text oben mit weißem Knopf über die volle Breite, darunter die Tropfen-Vase (80 % von 360 px ≈ 288 px), Strahl nur hinter der Vase');
+  check(/\.ss-banner \{ display: flex; flex-direction: column; min-height: 0; \}/.test(block) && /\.ss-banner-in \{ order: 1; padding-block: 44px 32px; \}/.test(block) && /\.ss-banner-in \.ss-btn \{ width: 100%; \}/.test(block)
+    && /\.ss-banner-foto \{ order: 2; position: relative; inset: auto; width: 100%; aspect-ratio: 4 \/ 3; \}/.test(block),
+  'Banner am Handy: Text oben mit weißem Knopf über die volle Breite, darunter das Foto in 4:3');
   check(/setTimeout\(versuch, 100\)/.test(js) && /\.mtab\[data-tab="gravur"\]/.test(js) && /\$\('#i-text'\), \$\('#c-gravur'\)/.test(js) && /fokusSelbst\(ev\.detail === 0\)/.test(js),
     'Banner-Knopf öffnet den Gravur-Reiter und führt zum Feld, sobald es sichtbar ist (bis 1,5 s): Fokus mit Maus/Tastatur, am Touchgerät hervorheben');
   check(/\.ss-b-druck \{ --ss-b-druck-h: 96px; margin-bottom: 24px; \}/.test(block) && /\.ss-b-story-szene \{ max-width: none; aspect-ratio: 4 \/ 5; max-height: 420px; \}/.test(block)
@@ -287,7 +274,7 @@ async function main() {
     for (let i = 0; i < 120 && !bereit; i++) { try { bereit = (await fetch(`http://127.0.0.1:${port}/api/pricing`)).ok; } catch { /* startet */ } if (!bereit) await sleep(150); }
     if (!bereit) throw new Error(`Shop startet nicht:\n${log.slice(-600)}`);
     const r1 = await fetch(`http://127.0.0.1:${port}/img/startseite/foto-hero-1440.webp`);
-    const r2 = await fetch(`http://127.0.0.1:${port}/img/startseite/banner-gravur-1x.webp`);
+    const r2 = await fetch(`http://127.0.0.1:${port}/img/startseite/design-twist-1x.webp`);
     check(r1.status === 200 && r1.headers.get('content-type') === 'image/webp' && r2.status === 200 && r2.headers.get('content-type') === 'image/webp', 'Fotos und Renders werden als image/webp ausgeliefert');
     const r3 = await fetch(`http://127.0.0.1:${port}/img/startseite/gibtsnicht.webp`);
     check(r3.status === 404, 'unbekanntes Bild → 404');

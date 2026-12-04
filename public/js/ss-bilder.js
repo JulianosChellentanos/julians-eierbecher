@@ -1,12 +1,12 @@
-// formsam — Startseite: Szenen und Bilder (Banner, Sets, Karten; Hero-Preiszeile, Kacheln, Story-Bildzeichen) — Team bilder.
+// formsam — Startseite: Szenen und Bilder (Sets, Karten; Hero-Preiszeile, Kacheln, Banner-Knopf, Story-Bildzeichen) — Team bilder.
 // Lädt auf allen Breiten (js/startseite.js importiert es und ruft einmal init(kontext) auf; Fehler hier halten die anderen Teile nicht auf).
 // kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite), preise: Promise von /api/pricing }.
 //
-// Hero, Kategorie-Kacheln und Story zeigen Fotos (KI-Inszenierungen, gekennzeichnet) statisch im HTML — hier nichts zu füllen.
+// Hero, Kategorie-Kacheln, Banner und Story zeigen Fotos (KI-Inszenierungen, gekennzeichnet) statisch im HTML — hier nichts zu füllen.
 // Szenen: jedes Element mit data-ss-szene="<name>" (Klasse .ss-szene, css/startseite-szenen.css) bekommt hier seine Vasen —
 // freigestellte WebP aus den ECHTEN 3D-Modellen des Konfigurators (public/img/startseite/, Herkunft und Konfigurationen:
 // docs/startseite-bilder.md), Schatten und Lichtstrahl als CSS. Ohne Füllung (kein JS, unbekannter Name) bleibt die reine CSS-Szene
-// (Wand, Strahl, Tisch). Namen: banner, sets (aus einem Set: data-ss-set="<id>", sonst das erste), karte (data-ss-design="<studioId>"),
+// (Wand, Strahl, Tisch). Namen: sets (aus einem Set: data-ss-set="<id>", sonst das erste), karte (data-ss-design="<studioId>"),
 // uhren (nur Wand — es gibt noch keine Uhren).
 // Auch später eingefügte Szenen (Karten, Sets der anderen Module) werden gefüllt (MutationObserver); fuelleSzenen(root) geht direkt.
 // Sets/Karten zeigen nur Vasen, die genau so im Set bzw. Entwurf stecken (bildFuerKonfig) — sonst bleibt die Szene leer, statt etwas
@@ -18,7 +18,6 @@ import { abPreis, fmt, versandHTML, onAktionEnde, getColors } from './pricing.js
 export const BILD_ORDNER = '/img/startseite/';
 /** Bildbestand: Name → [Breite, Höhe] der 2×-Fassung (1× = <name>-1x.webp, halbe Größe), Höhe der Vase in mm (maßstäbliche Gruppen) */
 export const BILDER = {
-  'banner-gravur': [335, 740, 200],
   'design-twist': [335, 660, 180], 'design-orbit': [502, 660, 130], 'design-flow': [339, 660, 180], 'design-drop': [360, 660, 170],
   'design-column': [303, 660, 170], 'design-own': [317, 660, 180], 'design-hammer': [342, 660, 170], 'design-voronoi': [337, 660, 180],
   'design-fjord': [326, 660, 200],
@@ -27,7 +26,6 @@ export const BILDER = {
 };
 /** Feste Szenen: Vasen in Reihenfolge v1, v2 … (Lage, Höhe und Tiefe stehen je Breite in css/startseite-szenen.css) */
 export const SZENEN = {
-  banner: { buehne: true, vasen: [{ bild: 'banner-gravur' }] },   // Tropfen mit Hammerschlag und Gravur „Für Mia“ (geprägt, 12 mm)
   uhren: { vasen: [] },
 };
 
