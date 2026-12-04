@@ -13,7 +13,8 @@
 //   Setpreis) der Setpreis über pricing.js setPreisVon — dieselbe Rechnung wie Warenkorb und Kasse (auch während einer Aktion). Angezeigt
 //   als „Setpreis 79,00 €“ mit „einzeln zusammen 89,70 €“ und „Du sparst 10,70 €“ (Vergleich mit den heutigen Einzelpreisen — kein
 //   Streichpreis, keine Prozentangabe). „Set in den Warenkorb“ legt alle Positionen auf einmal ab (mit galerieId wie die Galerie); der
-//   Warenkorb erkennt das Set daran. Ohne Sets bleibt der Abschnitt aus.
+//   Warenkorb erkennt das Set daran. Ohne Sets bleibt der Abschnitt aus. Bild: Foto, wenn das Set genau aus den Vasen eines Fotos besteht
+//   (ss-bilder.js SET_FOTOS: Trio Column/Freiform/Orbit, Duo Fjordwelle/Drop), sonst Szene aus Renders bzw. die Bilder der Entwürfe.
 // Entdecken-Menü: „Mit formsam Geld verdienen“ nur bei laufendem Programm. Suche: js/ss-suche.js.
 // Alle Texte aus Konten und Admin nur über esc().
 import { $, $$, esc } from './startseite-daten.js';
@@ -244,8 +245,22 @@ const VORTEIL_SVG = [
   '<path d="M15.2 4.8 19.2 8.8 8.6 19.4l-4.8.8.8-4.8z"/><path d="m13.4 6.6 4 4"/>',
   '<path d="M7 4h10M6 8h12M5 12h14M6 16h12M8 20h8"/>',
 ];
-/** Bild eines Sets: Szene mit den Renders (Team bilder, nur wenn ALLE Entwürfe kuratiert und unverändert sind), sonst die Bilder der Entwürfe */
+/**
+ * Bild eines Sets: Foto, wenn das Set genau aus dessen Vasen besteht (ss-bilder.js setFotoFuer; mit KI-Kennzeichnung und dem Hinweis, dass
+ * Oberfläche und Details abweichen können — die Column im Trio-Foto hat wellige Rippen — und die Deko nicht dazugehört), sonst die Szene mit den Renders (Team bilder, nur wenn ALLE Entwürfe kuratiert und unverändert sind), sonst
+ * die Bilder der Entwürfe
+ */
 function setBild(set, { mini = false } = {}) {
+  let foto = null;
+  try { foto = bilder.setFotoFuer?.(set.eintraege) || null; } catch { foto = null; }
+  if (foto) {
+    const f = `${bilder.BILD_ORDNER}${foto.name}`;
+    if (mini) return `<span class="ss-d-mini ss-d-mini-foto" aria-hidden="true"><img src="${esc(f)}-mini.webp" alt="" width="96" height="96" loading="lazy" decoding="async" data-ss-d-img></span>`;
+    return `<figure class="ss-d-sets-foto"><div class="ss-d-sets-foto-bild"><img src="${esc(f)}-900.webp" srcset="${[600, 900, 1216].map((w) => `${esc(f)}-${w}.webp ${w}w`).join(', ')}" `
+      + `sizes="(max-width: 1023px) min(560px, 100vw), min(608px, 50vw)" width="1216" height="1216" alt="${esc(foto.alt)}" loading="lazy" decoding="async">`
+      + '<mark class="ki-tag ss-d-ki" aria-hidden="true">KI-Inszenierung</mark></div>'
+      + '<figcaption class="ss-d-sets-foto-text">Oberfläche und Details können abweichen, maßgeblich ist die 3D-Vorschau. Pflanzen und Deko gehören nicht zum Set.</figcaption></figure>';
+  }
   const namen = (set.eintraege || []).map(renderName);
   const titel = (set.eintraege || []).map((e) => e.titel).join(', ');
   if (namen.length >= 2 && namen.every(Boolean)) {

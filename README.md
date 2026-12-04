@@ -193,9 +193,15 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
 - **Bestellung ohne Druckdatei-Upload (04.12.2026, Julian: „Ich hab Angst, dass so Schadsoftware zu mir gelangen kann“):** Die Kasse
   schickt nur noch die Gestaltung; die STL/3MF erzeugt der Admin per „⬇ STL erzeugen“ im eigenen Browser aus der geprüften Konfiguration
   (siehe [Druckdateien](#druckdateien-ohne-upload-seit-04122026)). Datenschutzerklärung angepasst (Stand 4. Dezember 2026).
+- **Set-Fotos (04.12.2026 abends, Julian: „bei Duo und Trio einbauen“, gewählt „Sets an Fotos anpassen“):** Trio und Duo zeigen Julians
+  Fotos `foto-set-trio` (Column Schwarz, Freiform Lavendel, Orbit Weiß) bzw. `foto-set-duo` (Fjordwelle Salbei, Drop Weiß) — groß links
+  und als Mini in der Set-Zeile, mit „KI-Inszenierung“ und „Oberfläche und Details können abweichen … Pflanzen und Deko gehören nicht zum
+  Set.“ (die Column auf dem Foto hat wellige Rippen, der Entwurf gerade). Damit Foto und Inhalt
+  übereinstimmen, sind die Sets auf Prod eigene Sets aus genau diesen Vasen (Column Schwarz, Orbit Weiß, Drop Weiß als neue formsam-Entwürfe
+  mit Galerie-Bildern aus den Fotos). Ein Foto erscheint nur für ein Set aus genau seinen Vasen (`js/ss-bilder.js SET_FOTOS`).
 - **Banner-Foto (04.12.2026, Julians zweites Bilderpaket — „passend einbauen“):** Banner „Mit persönlicher Gravur.“ zeigt
   `foto-geschenk-*` (weiße Vase mit Gravur „Für Mama“ in der Geschenkbox) rechts in halber Breite statt des Renders `banner-gravur`; die
-  übrigen vier Bilder des Pakets haben keinen passenden Platz (Begründung in `docs/startseite-bilder.md`).
+  Packshot- und Detailbilder des Pakets haben keinen passenden Platz (Begründung in `docs/startseite-bilder.md`).
 - **Fotos (03.12.2026, Julians Bilder — „so clean bleibt“):** Hero, Kategorie-Kacheln und Story zeigen KI-Inszenierungen der Entwürfe
   statt der gezeichneten Szenen — Kacheln wie in Julians Vorher/Nachher-Vorstellung, jedes Foto sichtbar „KI-Inszenierung“. Damit entfallen
   die Hero-/Kachel-/Story-Szenen samt Pampasgras/Zweigen und Deko-Lage aus dem Feinschliff vom 30.11. (Banner, Sets und Designkarten bleiben
@@ -525,8 +531,8 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
   `pricing.js linePrice` — Mengenrabatt nur je gleichem Design, wie im Warenkorb. „Set ansehen“
   klappt die Teile auf (Einzelpreise, Detail-Dialog), „Set in den Warenkorb“ legt alle Positionen auf einmal ab — mit `galerieId` wie aus
   der Galerie (unverändert bestellt zählt es für den Entwurf und seine Provision); Farbe nur auf Anfrage → „Farbe anfragen“, voller Warenkorb
-  → Hinweis statt halbem Set. Links die Szene des Sets (Team bilder, nur wenn alle Entwürfe kuratiert und unverändert sind), sonst die Bilder
-  der Entwürfe. Drei Vorteile, alle wahr: ein Klick für alle Vasen, jede einzeln anpassbar, „Einzeln für dich gedruckt – Auf Bestellung, Schicht für Schicht.“ (kein „Unikat“: Sets aus Galerie-Entwürfen sind baugleich)
+  → Hinweis statt halbem Set. Links das Foto des Sets, wenn es genau aus dessen Vasen besteht (`SET_FOTOS`: Trio, Duo), sonst die Szene
+  des Sets (Team bilder, nur wenn alle Entwürfe kuratiert und unverändert sind), sonst die Bilder der Entwürfe. Drei Vorteile, alle wahr: ein Klick für alle Vasen, jede einzeln anpassbar, „Einzeln für dich gedruckt – Auf Bestellung, Schicht für Schicht.“ (kein „Unikat“: Sets aus Galerie-Entwürfen sind baugleich)
 - **Set-Preise** (je eigenem Set im Admin unter „Preis“; `settings.startseite.sets[].preis`, geprüft in `lib/startseite.js setPreisAus`):
   „Summe der Entwürfe“ (`{ art: 'summe' }`, Vorgabe — auch für ältere Daten ohne `preis` und für den Startbestand), „Set-Rabatt in %“
   (`{ art: 'prozent', wert }`, ganze Zahl 1–50) oder „Fester Setpreis in €“ (`{ art: 'fest', wert }`, > 0 in ganzen Cent, höchstens

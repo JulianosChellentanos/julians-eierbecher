@@ -10,7 +10,8 @@
 // uhren (nur Wand — es gibt noch keine Uhren).
 // Auch später eingefügte Szenen (Karten, Sets der anderen Module) werden gefüllt (MutationObserver); fuelleSzenen(root) geht direkt.
 // Sets/Karten zeigen nur Vasen, die genau so im Set bzw. Entwurf stecken (bildFuerKonfig) — sonst bleibt die Szene leer, statt etwas
-// anderes zu zeigen. Alle Bilder lazy.
+// anderes zu zeigen. Alle Bilder lazy. Für Sets aus genau den Vasen eines Fotos (SET_FOTOS, setFotoFuer) zeigt js/ss-designs.js das Foto
+// statt der Szene.
 import { $, fokusSelbst, hervorheben, nachDemScrollen } from './startseite-daten.js';
 import { STUDIO_DESIGNS } from './studio-designs.js';
 import { abPreis, fmt, versandHTML, onAktionEnde, getColors } from './pricing.js';
@@ -74,20 +75,43 @@ function buehne(szene, vasen, mitBuehne) {
 const KONFIG_FELDER = ['preset', 'height', 'width', 'pattern', 'ribs', 'depth', 'twist'];
 const gleich = (a, b) => (typeof a === 'number' || typeof b === 'number' ? Math.abs(Number(a) - Number(b)) < 1e-6 : a === b);
 /**
+ * Kuratierte Entwürfe (STUDIO_DESIGNS), denen eine Konfiguration in Form, Maßen und Oberfläche GENAU entspricht — die Farbe zählt hier nicht;
+ * mit Gravur oder anderem Verlauf/Rand keiner → Liste (leer = keiner)
+ */
+function gleicheForm(cfg) {
+  if (!cfg || typeof cfg !== 'object' || (cfg.product && cfg.product !== 'vase')) return [];
+  if (String(cfg.text || '').trim()) return [];
+  if ((cfg.rim || 'glatt') !== 'glatt' || (cfg.flow || 'spirale') !== 'spirale') return [];
+  return STUDIO_DESIGNS.filter(({ config: c }) => KONFIG_FELDER.every((k) => gleich(cfg[k], c[k]))
+    && (c.preset !== 'eigene' || JSON.stringify(cfg.customPoints || null) === JSON.stringify(c.customPoints)));
+}
+/**
  * Bild zu einer Konfiguration (z. B. eines Galerie-Entwurfs): nur wenn sie GENAU einem kuratierten Entwurf (STUDIO_DESIGNS) entspricht —
  * Form, Maße, Oberfläche, Farbe; mit Gravur oder anderem Verlauf/Rand nicht (das Bild würde etwas anderes zeigen) → 'design-<id>' | null
  */
 export function bildFuerKonfig(cfg) {
-  if (!cfg || typeof cfg !== 'object' || (cfg.product && cfg.product !== 'vase')) return null;
-  if (String(cfg.text || '').trim()) return null;
-  if ((cfg.rim || 'glatt') !== 'glatt' || (cfg.flow || 'spirale') !== 'spirale') return null;
-  for (const d of STUDIO_DESIGNS) {
-    const c = d.config;
-    if (!KONFIG_FELDER.every((k) => gleich(cfg[k], c[k]))) continue;
-    if ((cfg.color || '') !== d.color) continue;
-    if (c.preset === 'eigene' && JSON.stringify(cfg.customPoints || null) !== JSON.stringify(c.customPoints)) continue;
-    return BILDER[`design-${d.id}`] ? `design-${d.id}` : null;
-  }
+  const d = gleicheForm(cfg).find((x) => (cfg.color || '') === x.color);
+  return d && BILDER[`design-${d.id}`] ? `design-${d.id}` : null;
+}
+/**
+ * Fotos der Sets (Julians KI-Inszenierungen, docs/startseite-bilder.md): <name>-{600,900,1216}.webp quadratisch, <name>-mini.webp 192 px.
+ * vasen = je Vase „<kuratierter Entwurf>/<Farbe>“ — das Foto gilt nur für ein Set aus GENAU diesen Vasen (Form, Maße, Oberfläche wie der
+ * kuratierte Entwurf, dazu die Farbe; Reihenfolge egal). Ein anders zusammengestelltes Set zeigt weiter Szene bzw. Collage, nie ein Foto
+ * mit anderen Vasen.
+ */
+export const SET_FOTOS = {
+  'foto-set-trio': { vasen: ['column/graphit', 'own/lavendel', 'orbit/elfenbein'],
+    alt: 'Drei Vasen auf hellen Sockeln: Column in Schwarz, Freiform in Lavendel mit Trockengräsern und Orbit in Weiß (KI-Inszenierung)' },
+  'foto-set-duo': { vasen: ['fjord/salbei', 'drop/elfenbein'],
+    alt: 'Zwei Vasen auf einem Holzregal: Fjordwelle in Salbei mit Eukalyptus und Drop in Weiß, dazwischen Bücher (KI-Inszenierung)' },
+};
+/** Foto zu den Entwürfen eines Sets → { name, alt } | null (siehe SET_FOTOS) */
+export function setFotoFuer(eintraege) {
+  const ist = (eintraege || []).map((e) => {
+    const d = gleicheForm(e?.config);
+    return d.length === 1 ? `${d[0].id}/${e.config.color || ''}` : '?';
+  }).sort().join('|');
+  for (const [name, f] of Object.entries(SET_FOTOS)) if ([...f.vasen].sort().join('|') === ist) return { name, alt: f.alt };
   return null;
 }
 

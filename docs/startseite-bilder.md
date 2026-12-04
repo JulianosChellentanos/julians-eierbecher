@@ -41,12 +41,41 @@ Werkzeug außerhalb des Repos: `tmp-tests/bilder-20261203/bauen.cjs` (Originale 
 | `foto-alltag-handy` | `alltag-1`, Ausschnitt 4:5 um die Vase (x 691–2419) | 480, 720, 1080 | Story bis 700 px (`<source media>`) |
 | `foto-geschenk` | `05-geschenk-gravur` (4:3, Batch 2 vom 04.12.2026) — weiße Vase mit Rippen und Gravur „Für Mama“ in der Geschenkbox | 640, 960, 1280, 1720 | Banner „Mit persönlicher Gravur.“: rechts, halbe Breite (höchstens 860 px), volle Höhe; am Handy 4:3 unter dem Text |
 
-Batch 2 (04.12.2026, JPG 3072 px, `tmp-tests/bilder-20261204/`): verwendet nur `05-geschenk-gravur`. Nicht verwendet: `01-packshot-hammerschlag-kupfer`
-und `02-detail-drop-kirschrot` (Produkt- bzw. Detailbild — kein Platz auf der Startseite ohne neuen Abschnitt), `03-set-column-freiform-orbit`
-(zeigt Column, Freiform und Orbit — die Sets im Shop sind andere, der Sets-Abschnitt zeigt das jeweils geöffnete Set), `04-lifestyle-regal-
-fjordwelle-drop` (Story und Kacheln sind belegt). Aus Batch 1 nicht verwendet: `alltag-2` (Voronoi am Abend mit Lampe) — dunkle Abendstimmung direkt unter dem dunklen Banner wäre zu schwer, Voronoi steht schon
+Batch 2 (04.12.2026, JPG 3072 px, `tmp-tests/bilder-20261204/`): verwendet `05-geschenk-gravur` (Banner) sowie `03-set-column-freiform-orbit`
+und `04-lifestyle-regal-fjordwelle-drop` (Sets, siehe unten). Nicht verwendet: `01-packshot-hammerschlag-kupfer` und `02-detail-drop-kirschrot`
+(Produkt- bzw. Detailbild — kein Platz auf der Startseite ohne neuen Abschnitt). Aus Batch 1 nicht verwendet: `alltag-2` (Voronoi am Abend mit Lampe) — dunkle Abendstimmung direkt unter dem dunklen Banner wäre zu schwer, Voronoi steht schon
 im Hero. Tausch gegen `foto-alltag`: Ausschnitte in `bauen.cjs` und der Alternativtext in `index.html`. Bekannt: ein feiner heller Halm
 zwischen Hand und Voronoi-Rand im Hero-Foto (in Bildgröße kaum zu sehen).
+
+### Fotos der Sets (seit 04.12.2026 abends)
+
+Julian wollte die Fotos 03 und 04 bei Trio und Duo. Damit Foto und Inhalt übereinstimmen, wurden die Sets auf die Vasen der Fotos umgestellt
+(Julians Wahl „Sets an Fotos anpassen“): **Trio** = Column in Matte Black (`graphit`), Freiform in Lavendel, Orbit in Matte White
+(`elfenbein`); **Duo** = Fjordwelle in Salbei, Drop in Matte White. Column Schwarz, Orbit Weiß und Drop Weiß sind dafür neue
+formsam-Entwürfe der Galerie (gleiche Form wie der kuratierte Entwurf, andere Farbe); Freiform und Fjordwelle sind die bestehenden.
+
+| Datei | Quelle | Größen | Verwendung |
+|---|---|---|---|
+| `foto-set-trio` | `03-set-column-freiform-orbit`, quadratisch (x 0–2304, y 400–2704) | 600, 900, 1216 (+ `-mini` 192 px aus x 230–2130, y 700–2600) | Sets-Abschnitt: großes Bild beim Trio, Mini in der Set-Zeile |
+| `foto-set-duo` | `04-lifestyle-regal-fjordwelle-drop`, quadratisch (x 0–2304, y 330–2634) | 600, 900, 1216 (+ `-mini` 192 px aus x 300–2200, y 700–2600) | dasselbe beim Duo |
+| `public/img/studio/fdm-card-column-graphit-700` | **nicht aus dem Foto:** die gelbe KI-Karte `fdm-card-column` umgefärbt (`umfaerben-column.cjs`, Vase per Farbton/Sättigung maskiert) | 700 × 875 | Galerie-Bild des Entwurfs „Column“ in Matte Black |
+| `public/img/studio/fdm-card-orbit-elfenbein-700` | `03`, 4:5 um die weiße Orbit (x 1240–2280, y 1190–2490) | 700 × 875 | Galerie-Bild „Orbit“ in Weiß |
+| `public/img/studio/fdm-card-drop-elfenbein-700` | `04`, 4:5 um die weiße Drop (x 1184–2304, y 1180–2580) | 700 × 875 | Galerie-Bild „Drop“ in Weiß |
+
+Werkzeug: `tmp-tests/bilder-20261204/bauen-sets.cjs` (`vorschau` = nur JPEG-Ausschnitte zum Ansehen). Die Galerie-Karten liegen unter
+`/img/studio/` wie die übrigen KI-Karten: im Admin wählbar und automatisch als „KI-Inszenierung“ gekennzeichnet (`lib/galerie.js kiBild`).
+
+**Zuordnung:** `js/ss-bilder.js SET_FOTOS` nennt je Foto die Vasen als „kuratierter Entwurf/Farbe“; `setFotoFuer(eintraege)` gibt das Foto
+nur für ein Set aus genau diesen Vasen (Form, Maße und Oberfläche wie der kuratierte Entwurf, ohne Gravur, dazu die Farbe; Reihenfolge egal).
+Stellt der Inhaber ein Set um, zeigt es wieder Szene bzw. Collage — nie ein Foto mit anderen Vasen. **Einbau:** `js/ss-designs.js setBild`:
+großes Bild im Kasten der Szene (608/560, einspaltig quadratisch und höchstens 560 px breit, `object-fit: cover`), Kennzeichnung
+„KI-Inszenierung“ unten rechts und im Alternativtext, darunter „Oberfläche und Details können abweichen, maßgeblich ist die 3D-Vorschau.
+Pflanzen und Deko gehören nicht zum Set.“; in der Set-Zeile das Mini.
+
+**Bekannte Abweichung:** Die schwarze Column auf dem Trio-Foto hat wellige Zickzack-Rippen über die Höhe; der Entwurf Column (Zylinder,
+Zickzack, ohne Verdrehung) hat gerade, senkrechte Facetten. Deshalb der Abweichungs-Hinweis unter dem Foto und als Galerie-Bild die
+umgefärbte gelbe Karte statt eines Ausschnitts aus dem Foto (Gegenprüfung 04.12.2026). Orbit und Drop in Weiß, Freiform und Fjordwelle
+entsprechen den Entwürfen. Genauer ginge es nur mit einem neuen Foto mit gerader Column.
 
 Ausschnitte statt `object-fit`-Anschnitt, wo der Kasten ein anderes Format hat (Hero bis 860 px, Story): so stimmen `sizes` und die geladene
 Datei (vorher wurde das Story-Foto 1,5–2,2-fach hochskaliert).
@@ -78,7 +107,7 @@ Teams des Umbaus). Farben = echte Filamente aus dem Admin, die dem Entwurf am n�
 
 | Name | Inhalt |
 |---|---|
-| `sets` | die Vasen eines Sets (`data-ss-set="<id>"`, sonst das erste aus `/api/startseite`), maßstäblich nach mm — **nur wenn alle Einträge einem kuratierten Entwurf entsprechen** (`bildFuerKonfig`), sonst bleibt die Wand leer |
+| `sets` | die Vasen eines Sets (`data-ss-set="<id>"`, sonst das erste aus `/api/startseite`), maßstäblich nach mm — **nur wenn alle Einträge einem kuratierten Entwurf entsprechen** (`bildFuerKonfig`), sonst bleibt die Wand leer; Sets mit Foto (`SET_FOTOS`) zeigen statt der Szene das Foto |
 | `karte` | ein kuratierter Entwurf: `data-ss-design="<studioId>"` |
 | `uhren` | nur Wand (es gibt noch keine Uhren) |
 

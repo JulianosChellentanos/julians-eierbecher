@@ -23,7 +23,7 @@ function check(ok, label, detail) {
 }
 const lies = (f) => readFileSync(path.join(ROOT, f), 'utf8');
 
-const { BILDER, bildFuerKonfig, SZENEN_NAMEN, SZENEN } = await import(path.join(ROOT, 'public/js/ss-bilder.js'));
+const { BILDER, bildFuerKonfig, SZENEN_NAMEN, SZENEN, SET_FOTOS, setFotoFuer } = await import(path.join(ROOT, 'public/js/ss-bilder.js'));
 const { Font } = await import(path.join(ROOT, 'public/js/font.js'));
 const { STUDIO_DESIGNS, designConfig } = await import(path.join(ROOT, 'public/js/studio-designs.js'));
 const { buildModel } = await import(path.join(ROOT, 'public/js/geometry.js'));
@@ -61,6 +61,9 @@ const FOTOS = {
   'foto-geschenk': { breiten: [640, 960, 1280, 1720], seite: 4 / 3, kb: 100 },
 };
 const FOTO_DATEIEN = new Set(Object.entries(FOTOS).flatMap(([n, f]) => f.breiten.map((b) => `${n}-${b}.webp`)));
+// Fotos der Sets (js/ss-bilder.js SET_FOTOS, js/ss-designs.js setBild): quadratisch 600/900/1216 + Mini 192 px
+const SET_FOTO_BREITEN = [600, 900, 1216];
+const SET_FOTO_DATEIEN = new Set(Object.keys(SET_FOTOS).flatMap((n) => [...SET_FOTO_BREITEN.map((b) => `${n}-${b}.webp`), `${n}-mini.webp`]));
 const FARBEN = ['elfenbein', 'graphit', 'salbei', 'terrakotta', 'mokka', 'sand', 'staubblau', 'senf', 'lavendel', 'kirschrot', 'gold', 'silber', 'kupfer', 'feuerrot', 'tiefschwarz', 'perlmutt'];
 
 // ---------------------------------------------------------------------------
@@ -85,8 +88,8 @@ console.log('\n— Bildbestand (public/img/startseite/)');
   check(!gross.length, 'jede Datei ≤ 80 KB', gross);
   const vereinbart = ['twist', 'orbit', 'flow', 'drop', 'column', 'own'].map((x) => `form-${x}`).concat(['twist', 'orbit', 'flow', 'drop', 'column', 'own', 'hammer', 'voronoi', 'fjord'].map((x) => `design-${x}`));
   check(vereinbart.every((n) => BILDER[n]) && STUDIO_DESIGNS.every((d) => BILDER[`design-${d.id}`]), 'vereinbarte Namen: form-* (6) und design-<studioId> für alle kuratierten Entwürfe');
-  const ueberzaehlig = readdirSync(BILDDIR).filter((f) => !FOTO_DATEIEN.has(f) && !BILDER[f.replace(/(-1x)?\.webp$/, '')]);
-  check(!ueberzaehlig.length, 'keine Dateien ohne Eintrag in BILDER bzw. FOTOS (auch keine Deko-SVG mehr)', ueberzaehlig);
+  const ueberzaehlig = readdirSync(BILDDIR).filter((f) => !FOTO_DATEIEN.has(f) && !SET_FOTO_DATEIEN.has(f) && !BILDER[f.replace(/(-1x)?\.webp$/, '')]);
+  check(!ueberzaehlig.length, 'keine Dateien ohne Eintrag in BILDER, FOTOS bzw. SET_FOTOS (auch keine Deko-SVG mehr)', ueberzaehlig);
   check(!existsSync(path.join(BILDDIR, 'banner-gravur.webp')) && !BILDER['banner-gravur'], 'Banner-Render entfernt (das Banner zeigt seit 04.12.2026 ein Foto)');
 }
 
@@ -130,6 +133,55 @@ console.log('\n— Fotos (KI-Inszenierungen): Dateien, Breiten, Größen');
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n— Fotos der Sets (SET_FOTOS, setFotoFuer, js/ss-designs.js setBild)');
+{
+  const fehlt = [], falsch = [], gross = [];
+  for (const d of SET_FOTO_DATEIEN) {
+    const pfad = path.join(BILDDIR, d);
+    if (!existsSync(pfad)) { fehlt.push(d); continue; }
+    const buf = readFileSync(pfad), k = webpKopf(buf), mini = d.endsWith('-mini.webp');
+    const b = mini ? 192 : Number(d.match(/-(\d+)\.webp$/)[1]);
+    if (!k || k.breite !== b || k.hoehe !== b) falsch.push(`${d} ${k?.breite}x${k?.hoehe}`);
+    if (buf.length > (mini ? 8 : 90) * 1024) gross.push(`${d} ${Math.round(buf.length / 1024)} KB`);
+  }
+  check(Object.keys(SET_FOTOS).join() === 'foto-set-trio,foto-set-duo' && !fehlt.length, `Set-Fotos Trio und Duo: alle ${SET_FOTO_DATEIEN.size} Dateien vorhanden`, fehlt);
+  check(!falsch.length && !gross.length, 'quadratisch in Breite = Dateiname (Mini 192 px); ≤ 90 KB, Mini ≤ 8 KB', [...falsch, ...gross]);
+  const studio = (id) => STUDIO_DESIGNS.find((d) => d.id === id);
+  const vase = (id, color, mehr = {}) => ({ id: `${id}-${color}`, titel: studio(id).name, config: { ...designConfig(studio(id)), color, ...mehr } });
+  const trio = [vase('column', 'graphit'), vase('own', 'lavendel'), vase('orbit', 'elfenbein')];
+  const duo = [vase('fjord', 'salbei'), vase('drop', 'elfenbein')];
+  check(setFotoFuer(trio)?.name === 'foto-set-trio' && setFotoFuer([trio[2], trio[0], trio[1]])?.name === 'foto-set-trio' && setFotoFuer(duo)?.name === 'foto-set-duo'
+    && setFotoFuer([duo[1], duo[0]])?.name === 'foto-set-duo', 'Trio Column Schwarz/Freiform Lavendel/Orbit Weiß und Duo Fjordwelle Salbei/Drop Weiß → ihr Foto (Reihenfolge egal)');
+  const startbestand = ['twist', 'orbit', 'flow'].map((id) => vase(id, studio(id).color));
+  check([startbestand, [vase('drop', 'staubblau'), vase('column', 'senf')], [vase('column', 'senf'), trio[1], trio[2]], [...trio, duo[0]], trio.slice(0, 2),
+    [trio[0], trio[0], trio[2]], [vase('column', 'graphit', { text: 'Mia' }), trio[1], trio[2]], [duo[0], vase('drop', 'elfenbein', { height: 171 })],
+    [duo[0], vase('drop', 'elfenbein', { rim: 'wulst' })], [], null].every((l) => setFotoFuer(l) === null),
+  'jedes andere Set (Startbestand, andere Farbe, Form, Größe, Gravur, Rand, Anzahl, doppelte Vase) → kein Foto, nie fremde Vasen');
+  check(Object.values(SET_FOTOS).every((f) => f.vasen.every((v) => { const [id, c] = v.split('/'); return studio(id) && FARBEN.includes(c) && !pruefeKonfig({ ...designConfig(studio(id)), color: c }, { farbeBekannt: (x) => FARBEN.includes(x) }); })),
+    'jede Vase eines Set-Fotos ist ein kuratierter Entwurf in einer echten Filamentfarbe (bestellbar)');
+  check(Object.values(SET_FOTOS).every((f) => /\(KI-Inszenierung\)$/.test(f.alt)) && /Column in Schwarz, Freiform in Lavendel[^']*Orbit in Weiß/.test(SET_FOTOS['foto-set-trio'].alt)
+    && /Fjordwelle in Salbei[^']*Drop in Weiß/.test(SET_FOTOS['foto-set-duo'].alt), 'Bildbeschreibung nennt die Vasen und „KI-Inszenierung“');
+  const dj = lies('public/js/ss-designs.js'), dcss = lies('public/css/startseite-designs.css');
+  const setBild = dj.slice(dj.indexOf('function setBild('), dj.indexOf('function setTeilHTML('));
+  check(/setFotoFuer\?\.\(set\.eintraege\)/.test(setBild) && setBild.indexOf('setFotoFuer') < setBild.indexOf('renderName')
+    && /\$\{\[600, 900, 1216\]\.map/.test(setBild) && /width="1216" height="1216" alt="\$\{esc\(foto\.alt\)\}" loading="lazy" decoding="async"/.test(setBild)
+    && /<mark class="ki-tag ss-d-ki" aria-hidden="true">KI-Inszenierung<\/mark>/.test(setBild) && /Oberfläche und Details können abweichen, maßgeblich ist die 3D-Vorschau\. Pflanzen und Deko gehören nicht zum Set\./.test(setBild)
+    && /-mini\.webp" alt="" width="96" height="96" loading="lazy"/.test(setBild),
+  'setBild: Foto vor Szene und Collage — srcset 600/900/1216, alt, lazy, sichtbar „KI-Inszenierung“, Hinweis „Oberfläche und Details können abweichen … Pflanzen und Deko gehören nicht zum Set.“, Mini 192 px');
+  check(/\.ss-d-sets-foto-bild \{ position: relative; width: 100%; aspect-ratio: 608 \/ 560;/.test(dcss) && /\.ss-d-sets-foto-bild img \{ display: block; width: 100%; height: 100%; object-fit: cover; \}/.test(dcss)
+    && /\.ss-d-sets-foto \{ max-width: 560px; margin-inline: auto; \}\s*body\.ss \.ss-d-sets-foto-bild \{ aspect-ratio: 1 \/ 1; \}/.test(dcss),
+  'CSS: Foto im Kasten der Szene (608/560), einspaltig quadratisch und höchstens 560 px breit');
+  const doku = lies('docs/startseite-bilder.md');
+  check(['foto-set-trio', 'foto-set-duo', 'fdm-card-column-graphit-700', 'fdm-card-orbit-elfenbein-700', 'fdm-card-drop-elfenbein-700'].every((x) => doku.includes(x)), 'Doku: Set-Fotos und Galerie-Karten in docs/startseite-bilder.md');
+  const karten = ['fdm-card-column-graphit-700', 'fdm-card-orbit-elfenbein-700', 'fdm-card-drop-elfenbein-700'].map((n) => {
+    const pfad = path.join(ROOT, 'public', 'img', 'studio', `${n}.webp`);
+    const k = existsSync(pfad) ? webpKopf(readFileSync(pfad)) : null;
+    return k && k.breite === 700 && k.hoehe === 875 && statSync(pfad).size < 60 * 1024 ? '' : n;
+  }).filter(Boolean);
+  check(!karten.length, 'Galerie-Karten der drei Farbvarianten 700 × 875 wie fdm-card-*-700 (< 60 KB, unter /img/studio/ → im Admin wählbar, als KI-Bild gekennzeichnet)', karten);
+}
+
+// ---------------------------------------------------------------------------
 console.log('\n— Herkunft: echte, bestellbare Konfigurationen');
 {
   const ohne = Object.keys(BILDER).filter((n) => !HERKUNFT[n]);
@@ -159,6 +211,7 @@ console.log('\n— Zuordnung Entwurf → Bild (bildFuerKonfig)');
     && bildFuerKonfig(null) === null && bildFuerKonfig('x') === null, 'mit Gravur, anderer Farbe, Höhe, Rand, Verlauf oder Produkt: kein Bild (nie etwas anderes zeigen)');
   const own = designConfig(STUDIO_DESIGNS.find((d) => d.id === 'own'));
   check(bildFuerKonfig(own) === 'design-own' && bildFuerKonfig({ ...own, customPoints: [[0, 0.6], [0.5, 0.9], [1, 0.7], [0.8, 0.8]] }) === null, 'Freiform nur mit genau ihren Silhouettenpunkten');
+  check(STUDIO_DESIGNS.every((d) => bildFuerKonfig({ ...designConfig(d), color: d.color === 'graphit' ? 'elfenbein' : 'graphit' }) === null), 'kuratierte Form in anderer Farbe: kein Render');
   check(['sets', 'karte', 'uhren'].every((n) => SZENEN_NAMEN.includes(n)) && !['banner', 'hero', 'story', 'kachel-gestalten', 'kachel-designs', 'kachel-sets'].some((n) => SZENEN_NAMEN.includes(n)),
     'Szenen-Namen: sets, karte, uhren (Hero, Kacheln, Banner und Story sind Fotos)');
 }

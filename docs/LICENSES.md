@@ -8,7 +8,9 @@ Eigene Entwürfe von Julian (formsam) — nicht frei, alle Rechte vorbehalten. L
 ## Startseiten-Bilder (`public/img/startseite/`)
 - **Renders** (`design-*`, `form-*`): eigene Renders von formsam — nicht frei, alle Rechte vorbehalten. Vasen aus der eigenen
   Konfigurator-Geometrie (`public/js/geometry.js`) mit three.js (MIT) gerendert; keine Fremdbilder.
-- **Fotos** (`foto-*`: Hero, Kategorie-Kacheln, Banner, Story): KI-Inszenierungen der formsam-Entwürfe, von formsam selbst mit einem KI-Bildgenerator
+- **Fotos** (`foto-*`: Hero, Kategorie-Kacheln, Banner, Story, Sets Trio und Duo; dazu die Galerie-Karten
+  `public/img/studio/fdm-card-{orbit-elfenbein,drop-elfenbein}-700.webp` als Ausschnitte daraus und `fdm-card-column-graphit-700.webp`, die
+  umgefärbte KI-Karte `fdm-card-column`): KI-Inszenierungen der formsam-Entwürfe, von formsam selbst mit einem KI-Bildgenerator
   erstellt und am 03.12. bzw. 04.12.2026 übergeben — auf der Seite sichtbar als „KI-Inszenierung“ gekennzeichnet. Welcher Generator und unter welchen
   Nutzungsbedingungen, ist hier nicht festgehalten.
 
