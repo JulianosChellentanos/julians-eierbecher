@@ -4,10 +4,12 @@
 // kontext = { daten: Promise der öffentlichen Startseiten-Daten (GET /api/startseite), preise: Promise von /api/pricing }.
 //
 // Beliebte Designs (#ss-designs, Platz „Meistgeliebte Designs“ des Entwurfs): bis zu 8 freigegebene Galerie-Entwürfe in der Reihenfolge der
-//   Galerie (/api/galerie?sort=beliebt: hervorgehoben → Herzen → Bestellungen). Bild: Render des kuratierten Entwurfs (Team bilder,
+//   Galerie (/api/galerie?sort=beliebt: hervorgehoben → Herzen → Bestellungen); ein Entwurf in einer Farbe auf Anfrage weicht der bestellbaren
+//   Variante derselben Form (galerie-regel.js kartenAuswahl), sonst rückt er ans Ende. Bild: Render des kuratierten Entwurfs (Team bilder,
 //   data-ss-szene="karte"), sonst das Bild des Eintrags (KI-Bilder mit Kennzeichnung). Badge nur, wenn es stimmt (BADGE-Regeln unten) oder
 //   der Inhaber es gesetzt hat (label). Keine Sterne — es gibt keine Bewertungen je Entwurf. Herz, Detail-Dialog und Warenkorb laufen über
-//   js/galerie.js (gleiche Regeln wie die Galerie). Preis = genauer Preis der Konfiguration (pricing.js), bei Aktion mit Bezugspreis.
+//   js/galerie.js (gleiche Regeln wie die Galerie). Preis = genauer Preis der Konfiguration (pricing.js), bei Aktion mit Bezugspreis
+//   (durchgestrichen und darunter sichtbar „Niedrigster Preis der letzten 30 Tage: …“).
 // Sets (#sets): /api/startseite → sets (Admin → Startseite → Sets; ohne Pflege Startbestand). Preis = Summe der Positionen über pricing.js
 //   linePrice — Mengenrabatt nur je gleichem Design (wie im Warenkorb); mit Preisregel des Sets (set.preis: Set-Rabatt in % oder fester
 //   Setpreis) der Setpreis über pricing.js setPreisVon — dieselbe Rechnung wie Warenkorb und Kasse (auch während einer Aktion). Angezeigt
@@ -17,12 +19,13 @@
 //   (ss-bilder.js SET_FOTOS: Trio Column/Freiform/Orbit, Duo Fjordwelle/Drop), sonst Szene aus Renders bzw. die Bilder der Entwürfe.
 // Entdecken-Menü: „Mit formsam Geld verdienen“ nur bei laufendem Programm. Suche: js/ss-suche.js.
 // Alle Texte aus Konten und Admin nur über esc().
-import { $, $$, esc } from './startseite-daten.js';
+import { $, $$, esc, nachDemScrollen } from './startseite-daten.js';
 import * as bilder from './ss-bilder.js';
 import { fmt, unitParts, referenzpreis, referenzText, versandHTML, linePrice, setPreisVon, getColors, colorByRef, onAktionEnde } from './pricing.js';
 import { addToCart, getCart, openCart, MAX_POSITIONEN } from './cart.js';
 import { getAuthHeaders } from './auth.js';
 import { galerieAnmelden, galerieHerz, galerieDetail, galerieZeile, galeriePosten } from './galerie.js';
+import { kartenAuswahl } from './galerie-regel.js';
 import { openAnfrage } from './anfrage.js';
 import { showToast, bumpCart } from './mobile.js';
 import { PRODUCTS, PATTERNS } from './geometry.js';
@@ -102,7 +105,8 @@ const pfeilSvg = '<svg class="ss-i" viewBox="0 0 24 24" aria-hidden="true" focus
 
 function herzKnopf(e) {
   const n = Math.max(0, e.likes | 0);
-  const label = `${e.geliked ? 'Herz zurücknehmen' : 'Herz geben'}: „${e.titel}“ (${n} ${n === 1 ? 'Herz' : 'Herzen'})`;
+  // Zahl nur, wenn es Herzen gibt (sichtbar wie vorgelesen — keine „0“)
+  const label = `${e.geliked ? 'Herz zurücknehmen' : 'Herz geben'}: „${e.titel}“${n ? ` (${n} ${n === 1 ? 'Herz' : 'Herzen'})` : ''}`;
   return `<button type="button" class="ss-d-herz${e.geliked ? ' an' : ''}" data-ss-d-herz="${esc(e.id)}" aria-pressed="${e.geliked ? 'true' : 'false'}" aria-label="${esc(label)}"${e.eigener ? ' title="Dein eigener Entwurf"' : ''}>${herzSvg}${n ? `<span aria-hidden="true">${n}</span>` : ''}</button>`;
 }
 /** Bild einer Karte: Render (Szene „karte“, Team bilder) oder Bild des Eintrags (KI gekennzeichnet) oder ruhiger Platzhalter */
@@ -118,7 +122,9 @@ function platzhalter(e) {
   const hex = /^#[0-9a-f]{6}$/i.test(farbeVon(e)?.hex || '') ? farbeVon(e).hex : '#d9cfbf';
   return `<span class="ss-d-platzhalter" style="--ss-d-farbe:${hex}" aria-hidden="true"><svg viewBox="0 0 78.99 100" focusable="false"><use href="#fs-l5"/><use href="#fs-l4"/><use href="#fs-l3"/><use href="#fs-l2"/><use href="#fs-l1"/></svg></span>`;
 }
-/** Preis einer Karte: genauer Stückpreis der Konfiguration; bei Aktion mit niedrigstem Preis der letzten 30 Tage (§ 11 PAngV) */
+/** Preis einer Karte: genauer Stückpreis der Konfiguration; bei Aktion mit niedrigstem Preis der letzten 30 Tage (§ 11 PAngV) — sichtbar als
+ *  eigene Zeile unter dem Preis (wie #price-ref im Konfigurator und .ref-zeile in der Galerie; ein title allein sieht am Handy niemand).
+ *  Der durchgestrichene Betrag ist für Screenreader aus: die Zeile nennt ihn schon, sonst käme er zweimal */
 function preisHTML(e) {
   const it = galeriePosten(e);
   const q = unitParts(it);
@@ -126,7 +132,8 @@ function preisHTML(e) {
   const ref = referenzpreis(it), ship = versandHTML({ kurz: true });
   const zzgl = ship ? ` <small class="ss-d-versand">${ship}</small>` : '';
   if (!ref) return `<span class="ss-preis">${fmt(q.unit)}</span>${zzgl}`;
-  return `<span class="ss-preis ss-d-aktion">${fmt(q.unit)}</span> <s class="ss-d-streich" title="${esc(referenzText(ref.tiefst))}"><span class="ss-unsichtbar">${esc(referenzText(ref.tiefst))}: </span>${fmt(ref.tiefst)}</s>${zzgl}`;
+  const t = esc(referenzText(ref.tiefst));
+  return `<span class="ss-preis ss-d-aktion">${fmt(q.unit)}</span> <s class="ss-d-streich" title="${t}" aria-hidden="true">${fmt(ref.tiefst)}</s>${zzgl}<small class="ss-d-ref">${t}</small>`;
 }
 /** Farbe des Entwurfs (wahr: genau diese Farbe) und wie viele weitere bestellbare Farben es im Konfigurator gibt */
 function farbenHTML(e) {
@@ -139,19 +146,21 @@ function farbenHTML(e) {
 }
 function karteHTML(e, i, n, badge) {
   const meta = [e.von ? `von ${e.von}` : 'formsam-Entwurf', e.bestellt > 0 ? `${e.bestellt}-mal bestellt` : ''].filter(Boolean).join(' · ');
-  return `<li class="ss-d-folie" role="group" aria-roledescription="Folie" aria-label="${i + 1} von ${n}">
+  // Bild aus dem Eintrag mit KI-Kennzeichnung (kein Render): steht nur im Bild (aria-hidden) → auch im Namen des Titelknopfs
+  const ki = !renderName(e) && e.bild && e.ki ? ', Bild: KI-Inszenierung' : '';
+  return `<div class="ss-d-folie" role="group" aria-roledescription="Folie" aria-label="${i + 1} von ${n}">
     <article class="ss-d-karte" data-ss-d="${esc(e.id)}">
       <div class="ss-d-bild">
         <button type="button" class="ss-d-bild-knopf" data-ss-d-open="${esc(e.id)}" tabindex="-1" aria-hidden="true">${kartenBild(e)}</button>
         ${badge ? `<span class="ss-d-badge">${esc(badge)}</span>` : ''}
         ${herzKnopf(e)}
       </div>
-      <h3 class="ss-d-name"><button type="button" data-ss-d-open="${esc(e.id)}" aria-label="${esc(`„${e.titel}“ ansehen: ${merkmale(e)}`)}">${esc(e.titel)}</button></h3>
+      <h3 class="ss-d-name"><button type="button" data-ss-d-open="${esc(e.id)}" aria-label="${esc(`„${e.titel}“ ansehen: ${merkmale(e)}${ki}`)}">${esc(e.titel)}</button></h3>
       <p class="ss-d-meta">${esc(meta)}</p>
       <p class="ss-d-preis">${preisHTML(e)}</p>
       ${farbenHTML(e)}
     </article>
-  </li>`;
+  </div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -160,12 +169,13 @@ function karteHTML(e, i, n, badge) {
 function designsRender() {
   const sek = $('#ss-designs'), box = $('#ss-designs-inhalt');
   if (!sek || !box) return;
-  const karten = galerie.alle.slice(0, KARTEN);
+  // bis zu 8 Karten, Farben auf Anfrage nicht vorn: an ihrer Stelle die bestellbare Variante derselben Form (galerie-regel.js kartenAuswahl)
+  const karten = kartenAuswahl(galerie.alle, KARTEN, (e) => !!galerieZeile(e).zeile);
   sek.hidden = !karten.length;
   if (!karten.length) { box.innerHTML = ''; return; }
   const spurAlt = $('#ss-d-spur');
   const pos = spurAlt ? spurAlt.scrollLeft : 0;
-  box.innerHTML = `<div class="ss-d-spur" id="ss-d-spur" role="region" aria-roledescription="Karussell" aria-label="Beliebte Designs – mit ← und → blättern" tabindex="0"><ul class="ss-d-reihe">${karten.map((e, i) => karteHTML(e, i, karten.length, badgeFuer(e, galerie))).join('')}</ul></div>`;
+  box.innerHTML = `<div class="ss-d-spur" id="ss-d-spur" role="region" aria-roledescription="Karussell" aria-label="Beliebte Designs – mit ← und → blättern" tabindex="0"><div class="ss-d-reihe">${karten.map((e, i) => karteHTML(e, i, karten.length, badgeFuer(e, galerie))).join('')}</div></div>`;
   const spur = $('#ss-d-spur');
   spur.scrollLeft = pos;
   for (const img of $$('img[data-ss-d-img]', spur)) {
@@ -301,8 +311,13 @@ function setSummeHTML(preis, ship) {
   return `<div class="ss-d-summe-box"><p class="ss-d-summe"><span>Setpreis</span> <span class="ss-preis">${fmt(preis.setpreis)}</span>${zzgl}</p>`
     + `<p class="ss-d-set-spar">Einzeln zusammen ${fmt(preis.einzeln)} · <b>Du sparst ${fmt(preis.ersparnis)}</b></p></div>`;
 }
+/** Set so nicht bestellbar: 'anfrage' (eine Farbe nur auf Anfrage) | 'fehler' (ein Entwurf gesperrt) | '' — dann kein Betrag, wie /vasen und /sets/<slug> */
+function setZustand(set) {
+  const z = (set.eintraege || []).map(galerieZeile);
+  return z.some((x) => x.fehler) ? 'fehler' : z.some((x) => x.anfrage) ? 'anfrage' : '';
+}
 function setZeileHTML(set, offen) {
-  const preis = setPreis(set), n = set.eintraege.length, id = esc(set.id);
+  const zustand = setZustand(set), preis = zustand ? null : setPreis(set), n = set.eintraege.length, id = esc(set.id);
   const ship = versandHTML({ kurz: true }), mitSetpreis = preis?.ersparnis > 0;
   return `<li class="ss-d-set${offen ? ' offen' : ''}" data-ss-d-set="${id}">
     <div class="ss-d-set-zeile">
@@ -312,13 +327,13 @@ function setZeileHTML(set, offen) {
         <h3 class="ss-d-set-name">${esc(set.name)}</h3>
         <p class="ss-d-set-text">${esc([set.beschreibung, `${n}${setLuecke()}Vasen`].filter(Boolean).join(`${setLuecke()}·${setLuecke()}`))}</p>
       </div>
-      <p class="ss-d-set-preis">${setZeilenPreisHTML(preis)}</p>
+      <p class="ss-d-set-preis">${zustand === 'anfrage' ? 'Preis auf Anfrage' : setZeilenPreisHTML(preis)}</p>
       <button type="button" class="ss-d-set-auf ss-link" aria-expanded="${offen ? 'true' : 'false'}" aria-controls="ss-d-set-${id}">Set ansehen<svg class="ss-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <div class="ss-d-set-detail" id="ss-d-set-${id}"${offen ? '' : ' hidden'}>
       <ul class="ss-d-teile">${set.eintraege.map(setTeilHTML).join('')}</ul>
       <div class="ss-d-set-fuss">
-        ${setSummeHTML(preis, ship)}
+        ${zustand === 'anfrage' ? '<p class="ss-d-summe"><span>Preis auf Anfrage</span></p>' : zustand ? '' : setSummeHTML(preis, ship)}
         ${setKnopf(set)}
       </div>
       <p class="ss-klein ss-d-set-hinweis">Jede Vase ist ein eigener Entwurf aus der Galerie.${mitSetpreis ? ' Den Setpreis rechnet der Warenkorb, solange alle Vasen des Sets unverändert darin liegen.' : ''} Mengenrabatt gilt je gleichem Design.</p>
@@ -326,12 +341,20 @@ function setZeileHTML(set, offen) {
   </li>`;
 }
 let setOffen = null;   // ID des aufgeklappten Sets (Szene links zeigt es); null = keins aufgeklappt, Szene zeigt das erste
+let setsGesprungen = false;
+/** „Set im Shop ansehen“ der Set-Seite (/sets/<slug> → /?set=<id>#sets): dieses Set aufgeklappt zeigen — einmal, danach ohne ?set */
+let setAusAdresse = (() => { try { return new URL(location.href).searchParams.get('set'); } catch { return null; } })();
 function setsRender() {
   const sek = $('#sets'), box = $('#ss-sets-inhalt');
   if (!sek || !box) return;
   sek.hidden = !sets.length;
   // „Sets“ in Kopf und Fuß nur, wenn es den Abschnitt gibt (sonst führte #sets ins Leere) — wie Kachel und Suche
   for (const el of $$('[data-ss-sets-link]')) el.hidden = !sets.length;
+  if (setAusAdresse !== null) {
+    if (sets.some((s) => s.id === setAusAdresse)) setOffen = setAusAdresse;
+    setAusAdresse = null;
+    try { const u = new URL(location.href); u.searchParams.delete('set'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch { /* Adresse bleibt */ }
+  }
   if (!sets.length) { box.innerHTML = ''; return; }
   const zeige = sets.find((s) => s.id === setOffen) || sets[0];
   box.innerHTML = `<div class="ss-zwei ss-d-sets${sets.some((s) => s.id === setOffen) ? ' ss-d-offen' : ''}">
@@ -346,6 +369,12 @@ function setsRender() {
   </div>`;
   for (const img of $$('img[data-ss-d-img]', box)) img.addEventListener('error', () => img.remove(), { once: true });
   try { bilder.fuelleSzenen?.(box); } catch { /* Szene bleibt CSS */ }
+  // Ankunft über /#sets (Link „Sets“ auf /faq, /uhren, aus Mails): Der Abschnitt ist beim Laden noch verborgen, der Browser fand den Anker
+  // nicht — einmal selbst hinspringen, sobald er steht (nicht, wenn die Besucherin inzwischen selbst gescrollt hat)
+  if (location.hash === '#sets' && !setsGesprungen) {
+    setsGesprungen = true;
+    if (scrollY < 40) nachDemScrollen(() => { if (scrollY < 40 && location.hash === '#sets') sek.scrollIntoView({ block: 'start' }); });
+  }
 }
 function setUmschalten(id) {
   setOffen = setOffen === id ? null : id;

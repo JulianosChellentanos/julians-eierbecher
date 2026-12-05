@@ -13,7 +13,7 @@ export const getAuthHeaders = () => token() ? { 'x-auth': token() } : {};
 
 // E-Mail-Adresse für Kasse und Registrierung: vor dem @ nur ASCII, wie der Server (lib/eingaben.js EMAIL_LOKAL_FEHLER — Text
 // wörtlich gleich, tools/test-eingaben.mjs prüft das). Umlaute in der Domain sind erlaubt.
-export const EMAIL_LOKAL_FEHLER = 'Vor dem @ gehen leider keine Umlaute, kein ß und keine anderen Sonderzeichen – solche Adressen erreichen meine E-Mails nicht zuverlässig. Bitte gib eine E-Mail-Adresse ohne sie an (in der Domain nach dem @ sind Umlaute in Ordnung).';
+export const EMAIL_LOKAL_FEHLER = 'Vor dem @ gehen leider keine Umlaute, kein ß und keine anderen Sonderzeichen – solche Adressen erreichen unsere E-Mails nicht zuverlässig. Bitte gib eine E-Mail-Adresse ohne sie an (in der Domain nach dem @ sind Umlaute in Ordnung).';
 export function emailLokalFehler(v) {
   const s = String(v ?? '').trim().slice(0, 255);
   const at = s.lastIndexOf('@');
@@ -40,7 +40,7 @@ export function plzFehler(zip) {
   const de = nurDeutschland();
   if (de ? /^(?!00)[0-9]{5}$/.test(v) : /^[0-9]{4,5}$/.test(v)) return '';   // deutsche PLZ beginnen nie mit 00
   if (de && /^[0-9]{4}$/.test(v)) return 'Postleitzahlen in Deutschland haben 5 Ziffern – fehlt vorne eine 0 (z. B. 01067)?';
-  return de ? 'Bitte gib deine Postleitzahl mit 5 Ziffern an – ich liefere nach Deutschland.' : 'Bitte gib eine gültige Postleitzahl an (4 oder 5 Ziffern).';
+  return de ? 'Bitte gib deine Postleitzahl mit 5 Ziffern an – wir liefern nach Deutschland.' : 'Bitte gib eine gültige Postleitzahl an (4 oder 5 Ziffern).';
 }
 /** PLZ-Feld nach dem Liefergebiet einstellen (pattern, title) und seine Meldung setzen — leer bleibt Sache von required */
 export function plzFeldPruefen(input) {
@@ -105,11 +105,11 @@ function reklaHtml(o) {
   // Link kommt fertig vom Server (mit Zugriffsschlüssel ?k=); ohne Link nur die Nummer — der Link steht dann in der Mail
   const link = !r.gutschriftNo ? ''
     : r.gutschriftUrl ? ` · <a href="${esc(r.gutschriftUrl)}" target="_blank" rel="noopener">🧾 Gutschrift ${esc(r.gutschriftNo)}</a>${r.gutschriftPdfUrl ? ` · <a href="${esc(r.gutschriftPdfUrl)}" target="_blank" rel="noopener" title="Gutschrift als PDF">PDF</a>` : ''}`
-      : ` · 🧾 Gutschrift ${esc(r.gutschriftNo)} <small>(Link in meiner Mail an dich)</small>`;
-  // Code nur bei Bestellungen dieses Kontos — bei Bestellungen, die über die E-Mail-Adresse zugeordnet sind, steht er in meiner Mail
+      : ` · 🧾 Gutschrift ${esc(r.gutschriftNo)} <small>(Link in unserer Mail an dich)</small>`;
+  // Code nur bei Bestellungen dieses Kontos — bei Bestellungen, die über die E-Mail-Adresse zugeordnet sind, steht er in unserer Mail
   const code = r.status === 'erledigt' && r.art === 'gutschein' && r.gutscheinCode
     ? `<div class="ao-code" style="margin-top:4px">🎟️ Dein Gutschein-Code: <code style="font-size:.92rem;letter-spacing:.06em;font-weight:700;user-select:all">${esc(r.gutscheinCode)}</code> <small>– markieren, kopieren und bei deiner nächsten Bestellung in der Kasse im Feld „Gutscheincode“ einlösen</small></div>`
-    : r.status === 'erledigt' && r.art === 'gutschein' && r.gutscheinPerMail ? '<div class="ao-code" style="margin-top:4px"><small>🎟️ Den Gutschein-Code findest du in meiner Mail an dich.</small></div>' : '';
+    : r.status === 'erledigt' && r.art === 'gutschein' && r.gutscheinPerMail ? '<div class="ao-code" style="margin-top:4px"><small>🎟️ Den Gutschein-Code findest du in unserer Mail an dich.</small></div>' : '';
   return `<div class="ao-rekla" style="flex-basis:100%;font-size:.76rem;line-height:1.45;color:var(--ink-soft)">↩️ Reklamation: ${parts.map(esc).join(' · ')}${link}${code}</div>`;
 }
 /**
@@ -222,7 +222,7 @@ function verifyBox() {
   const offen = currentUser && !currentUser.emailVerified;
   box.hidden = !offen && !verifyMsg;
   box.innerHTML = offen
-    ? `✉️ <b>Bitte bestätige deine E-Mail-Adresse.</b> Erst danach zeige ich dir hier auch Bestellungen, die du ohne Anmeldung mit dieser Adresse aufgegeben hast.${ohneWillkommen ? '' : ' Den Link hast du nach der Registrierung per E-Mail bekommen.'}
+    ? `✉️ <b>Bitte bestätige deine E-Mail-Adresse.</b> Erst danach zeigen wir dir hier auch Bestellungen, die du ohne Anmeldung mit dieser Adresse aufgegeben hast.${ohneWillkommen ? '' : ' Den Link hast du nach der Registrierung per E-Mail bekommen.'}
        <br><button type="button" class="linkbtn" id="acc-verify-send">Link erneut senden</button> <span id="acc-verify-msg">${esc(verifyMsg)}</span>`
     : esc(verifyMsg);
   $('#acc-verify-send')?.addEventListener('click', resendVerify);
@@ -256,7 +256,7 @@ async function doAuth(path, body) {
   const r = await api(path, body);
   if (!r.ok) { showErr(r.error); return; }
   // Konto angelegt, Willkommensmail aber gerade gedeckelt (viele Registrierungen): Link im Konto anfordern
-  if (r.ohneMail) { ohneWillkommen = true; verifyMsg = 'Die Mail mit dem Bestätigungslink konnte ich gerade nicht verschicken – fordere sie bitte mit „Link erneut senden“ an.'; }
+  if (r.ohneMail) { ohneWillkommen = true; verifyMsg = 'Die Mail mit dem Bestätigungslink konnten wir gerade nicht verschicken – fordere sie bitte mit „Link erneut senden“ an.'; }
   await startSession(r);
 }
 
@@ -266,7 +266,7 @@ async function requestReset() {
   const btn = $('#af-submit');
   btn.disabled = true;
   const r = await api('/api/auth/forgot', { email: $('#af-email').value.trim() },
-    'Passwort-Zurücksetzen ist gerade nicht verfügbar – schreib mir einfach kurz eine E-Mail.');
+    'Passwort-Zurücksetzen ist gerade nicht verfügbar – schreib uns einfach kurz eine E-Mail.');
   btn.disabled = false;
   if (!r.ok) { showErr(r.error); return; }
   $('#auth-forgot').hidden = true;
@@ -531,7 +531,7 @@ export async function initAuth() {
     verifyToken = vt;
     if (currentUser) { await confirmEmail(); openAccount(); return; }
     showAuthTab('login');
-    showInfo('Melde dich an – dann bestätige ich deine E-Mail-Adresse.');
+    showInfo('Melde dich an – dann bestätigen wir deine E-Mail-Adresse.');
     $('#auth-modal').showModal();
   }
   // „Bestellung im Konto ansehen“ aus den Mails: ?konto öffnet das Konto (abgemeldet erst die Anmeldung)

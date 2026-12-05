@@ -8,8 +8,8 @@
 
 const ST_V_QUELLEN = [['mail', 'per E-Mail'], ['bestellung', 'aus einer Bestellung'], ['andere', 'auf anderem Weg']];
 // Vorschläge für den Pflichthinweis — die beiden ehrlichen Fälle (§ 5b Abs. 3 UWG: ob und wie geprüft wird, dass die Stimmen von echten Kund:innen stammen)
-const ST_V_HINWEIS_GEPRUEFT = 'Ich zeige nur Kundenstimmen, die ich anhand der Bestellnummer einer Bestellung bei formsam zugeordnet habe.';
-const ST_V_HINWEIS_OFFEN = 'Ich prüfe nicht, ob die Kundenstimmen von Personen stammen, die bei formsam gekauft haben. Stimmen mit dem Vermerk „Kauf geprüft“ habe ich anhand der Bestellnummer einer Bestellung zugeordnet.';
+const ST_V_HINWEIS_GEPRUEFT = 'Wir zeigen nur Kundenstimmen, die wir anhand der Bestellnummer einer Bestellung bei formsam zugeordnet haben.';
+const ST_V_HINWEIS_OFFEN = 'Wir prüfen nicht, ob die Kundenstimmen von Personen stammen, die bei formsam gekauft haben. Stimmen mit dem Vermerk „Kauf geprüft“ haben wir anhand der Bestellnummer einer Bestellung zugeordnet.';
 let stV = null;   // { hinweis, liste[], siegel[], presse[], code, zuhauseZeigen, kundenfotos } — Arbeitsstand des Formulars
 let stVLogos = [];   // /api/gallery-Dateien der Kategorie „logo“
 

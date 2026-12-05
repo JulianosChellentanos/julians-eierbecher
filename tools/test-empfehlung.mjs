@@ -843,8 +843,15 @@ async function main() {
   const index = readFileSync(path.join(ROOT, 'public/index.html'), 'utf8'), appJs = readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8'), css = readFileSync(path.join(ROOT, 'public/css/style.css'), 'utf8');
   check(index.includes('id="btn-download"') && index.includes('id="mb-download"') && index.includes('class="stl-aus" hidden') && /body\.stl-aus #btn-download, body\.stl-aus #mb-download, body\.stl-aus \.hh-stl \{ display: none !important; \}/.test(css)
     && /if \(!downloadErlaubt\(\)\) return;/.test(appJs) && /applyDownloadSchalter\(\);/.test(appJs), 'Shop: Knöpfe per Klasse stl-aus weg, Klick löst nichts aus, Satz unter dem Kaufknopf getauscht');
+  // Schon im ausgelieferten HTML (server.js startseite → lib/startseite.js kerninfoEinsetzen): ohne JS kein Download-Satz sichtbar
+  const ausHtml = (await req('GET', '/')).text;
+  const sichtbarAus = ausHtml.replace(/<script\b[\s\S]*?<\/script>/g, '').replace(/<span class="stl-an" hidden>[^<]*<\/span>/g, '').replace(/\stitle="[^"]*"/g, '');
+  check(/<body class="ss stl-aus">/.test(ausHtml) && !/<span class="stl-an">/.test(ausHtml) && !/<span class="stl-aus" hidden>/.test(ausHtml) && /<span class="stl-aus">Einzeln für dich gedruckt/.test(ausHtml)
+    && !/Bambu Studio|3MF/.test(sichtbarAus), 'aus: ausgelieferte Startseite mit body.stl-aus, Download-Sätze nur noch versteckt (bzw. im title)');
   await admin('POST', '/api/admin/settings', { baseRev: await rev(), shop: { stlDownload: true } });
   check((await req('GET', stl)).status === 200, 'wieder an: Druckdatei mit Schlüssel abrufbar');
+  const anHtml = (await req('GET', '/')).text;
+  check(/<body class="ss">/.test(anHtml) && /<span class="stl-an">Druckfertige STL/.test(anHtml) && /<span class="stl-aus" hidden>/.test(anHtml), 'wieder an: ausgelieferte Startseite wie die Datei (Download-Sätze sichtbar)');
 
   console.log('\n— Rechtsseite /mitmachen, Startseite');
   r = await req('GET', '/mitmachen');

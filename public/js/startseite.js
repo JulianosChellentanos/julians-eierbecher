@@ -56,7 +56,7 @@ function alleDesigns() {
   document.addEventListener('click', (ev) => {
     const a = ev.target.closest?.('[data-ss-alle-designs]');
     const ew = $('#entwuerfe');
-    if (!a || !ew || ew.hidden) return;   // ohne Einträge: normaler Link (/entwuerfe)
+    if (!a || !ew || ew.hidden) return;   // ohne Einträge: normaler Link (/vasen, Produktliste vom Server)
     ev.preventDefault();
     schliesseMenue();
     document.body.classList.add('ss-alle-designs');
@@ -304,7 +304,7 @@ function fuss() {
     if (steuer && ust) steuer.textContent = ust === 'inkl. MwSt.' ? 'Preise inkl. MwSt.' : 'Endpreise, keine USt. nach § 19 UStG';
     const pp = $('#ss-zahl-paypal');
     if (pp) pp.hidden = !p?.paypal?.enabled;
-    // Hersteller = Anbieter (wie Impressum) — Herstellerangabe nach GPSR Art. 19, wie im Fuß der Handy-Seite (cart.js fillShopInfo)
+    // Hersteller = Anbieter (wie Impressum) — Herstellerangabe nach GPSR Art. 19, wie in der Kasse (cart.js fillShopInfo, [data-hersteller])
     const a = p?.anbieter, h = $('#ss-hersteller');
     if (h && a && (a.street || a.email)) {
       const land = a.country && a.country !== 'Deutschland' ? a.country : '';

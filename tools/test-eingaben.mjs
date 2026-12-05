@@ -371,6 +371,7 @@ for (const [lbl, it] of [['Höhe 5000', { config: { height: 5000 } }], ['Muster 
   check(emailLokalFehler('max@beispiel.de') === '' && emailLokalFehler('max@bäckerei.de') === '' && emailLokalFehler('mäx@x.de') === ML && emailLokalFehler('ä'.repeat(200) + '@x.de') === ML && emailLokalFehler('ä'.repeat(5000)) === '', 'emailLokalFehler(): nur der Teil vor dem @ zählt');
   const authJs = readFileSync(path.join(ROOT, 'public/js/auth.js'), 'utf8');
   check(authJs.includes(`export const EMAIL_LOKAL_FEHLER = '${ML}';`), 'Browser (public/js/auth.js) meldet wörtlich denselben Text wie der Server');
+  check(/erreichen unsere E-Mails nicht/.test(ML) && !/\b(meine?[mnrs]?|ich|mir|mich)\b/i.test(ML), 'Meldung in Wir-Form („unsere E-Mails“, Audit 12/2026)', ML);
   const wseite = await req('GET', '/widerruf');
   check(wseite.text.includes(`data-email-lokal="${ML}"`) && /lokalFehler\(d\.email\)/.test(wseite.text), 'Widerrufsseite prüft im Browser mit demselben Text');
 }

@@ -17,26 +17,29 @@ Marke, Farben, Schriften und Logo-Dateien: [docs/marke.md](docs/marke.md).
 
 Interaktive 3D-Formenwelt mit sechs direkt übernehmbaren Entwürfen, Live-Silhouetteneditor, KI-Produktfotos auf Basis der tatsächlichen Modelle, Scroll-Animationen, Darkmode und responsivem Layout. Die Szenen pausieren außerhalb des Sichtbereichs und respektieren reduzierte Bewegung. Gestaltung und Bildherkunft: [docs/studio-redesign.md](docs/studio-redesign.md).
 Seit der Handy-Fassung der neuen Startseite (01.12.2026) lädt die Startseite diese Formenwelt, die Oberflächen-Story und den Darkmode auf keiner
-Breite mehr (siehe „Startseite“); Code und Bilder bleiben bis zum Aufräumen im Projekt.
+Breite mehr (siehe „Startseite“); ihre Abschnitte sind seit dem 05.12.2026 aus `public/index.html` entfernt, die Dateien (`studio.js`,
+`mobile-home.js` …) bleiben bis zu Julians OK im Projekt.
 
 ## Startseite
 
 **Eine Gestaltung für alle Breiten** (seit dem Handy-Gerüst, 30.11.2026, Plan `tmp-tests/redesign/handy-plan.md`): Die Startseite zeigt auf
 dem Desktop wie auf dem Handy die Neugestaltung nach Chris' Entwurf (Laptop 1440 px, Raster 1360 px): Aktionsleiste, Kopf (Logo, Navigation
-„Vasen gestalten · Beliebte Designs · Sets · Uhren (Coming soon) · Entdecken“, Suche, Konto, Warenkorb), Hero, USP-Leiste, Konfigurator
+„Vasen gestalten · Beliebte Designs · Sets · Entdecken“, Suche, Konto, Warenkorb), Hero, USP-Leiste, Konfigurator
 (`#konfigurator`, Sprungziel `#gestalten`), Kategorie-Kacheln, „Meistgeliebte Designs“, Sets (`#sets`), Bewertungen, Siegel/Presse,
 redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause“ (nur eingeschaltet), Kontakt, Fuß — in dieser festen Reihenfolge. Ab 701 px gilt alles
 unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite einspaltig und handygerecht angeordnet in je einem Block
 `@media (max-width: 700px)` am Ende der zuständigen Startseiten-Datei. Die alte Handy-Startseite (`mobile.css`, `mobile-home.js`,
-3D-Formenwelt `studio.js`, `surface-story.js`) lädt nicht mehr; ihre Abschnitte stehen bis zum Aufräumen ausgeblendet im HTML.
+3D-Formenwelt `studio.js`, `surface-story.js`) lädt nicht mehr; ihre Abschnitte sind seit dem 05.12.2026 aus dem HTML entfernt (Audit,
+Aufräumen: zweite H1, doppelte Story, FAQ-Kopie, alter Kopf und Fuß); übrig sind nur die unsichtbaren Stellvertreter-Knöpfe
+`.ss-alt-knoepfe` (`#account-btn`, `#cart-btn`, `#cart-count`), die Kopf, Menü-Blatt, Suche und Empfehlungsprogramm per `.click()` auslösen.
 
 - **Aufbau:** Bausteine der neuen Gestaltung tragen historisch `.nur-desktop` (heißt nur so, sichtbar auf allen Breiten), Klassen mit
-  Präfix `ss-`; `<body class="ss">`. Sichtbarkeit je Breite nur über `.ss-nur-handy` (ab 701 px aus) und `.ss-ab-701` (bis 700 px aus). Die
-  alten Abschnitte blendet `css/startseite.css` auf allen Breiten aus. Es gibt **einen** Konfigurator und **einen** Satz Dialoge.
+  Präfix `ss-`; `<body class="ss">`. Sichtbarkeit je Breite nur über `.ss-nur-handy` (ab 701 px aus) und `.ss-ab-701` (bis 700 px aus). Alte
+  Abschnitte gibt es nicht mehr (seit 05.12.2026). Es gibt **einen** Konfigurator und **einen** Satz Dialoge.
   `#entwuerfe` und `#geld-verdienen` zieht `js/startseite.js` an ihre Plätze (alle Breiten); „Alle Entwürfe“ erscheint nach „Alle Designs
   ansehen“ bzw. über `/entwuerfe`, `/?entwurf=`, `/?von=` (`body.ss-alle-designs`).
 - **Laden:** `css/startseite.css`, `startseite-dialoge.css` (direkt danach: Dialoge und Toast), `-szenen`, `-konfigurator`, `-designs`,
-  `-vertrauen` ohne `media`; Jost vorgeladen, `startseite.js` und `ss-bilder.js` per `modulepreload` (Fraunces nur noch ab 701 px). Das
+  `-vertrauen` ohne `media`; Jost vorgeladen, `startseite.js` und `ss-bilder.js` per `modulepreload` (Fraunces lädt die Startseite nicht mehr: `--serif` = Jost im `body.ss`-Block). Das
   Lade-Skript am Ende von `index.html` importiert immer `js/startseite.js` (Kopf, Menü-Blatt, Suche, Fuß, Plätze, Bereichsmodule `ss-*.js`).
   Das Hero-Foto steht **statisch** im HTML (`<picture>` mit eigenem Handy-Ausschnitt, `fetchpriority="high"`) — der Browser findet das
   größte Bild beim Lesen des HTML statt erst nach der Modulkette; `tools/test-startseite.mjs` prüft das Markup.
@@ -81,8 +84,8 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
     „Fotos“ von `startseite-szenen.css`; vorher die gezeichnete Szene), dann Eyebrow, H1, Satz, „Jetzt gestalten“ und „Beliebte Designs“
     untereinander, darunter in zwei festen Zeilen „Vasen ab … zzgl. Versand“ (bzw. mit Kundenstimmen die Bewertungszeile) und „Made in
     Germany“ — die erste Zeile steht schon vor dem Laden (22 px), Preis und Sterne rutschen nichts weiter (kein Trennstrich am Zeilenanfang). *USP:* drei gleich breite Spalten, Icon über dem Text. *Fuß:* zwei Spalten (Navigation │ Service,
-    Rechtliches │ Social), Zeilen ≥ 44 px, unten Platz für die feste Leiste und die Safe-Area; „Uhren“ und „Coming soon“ teilen sich bei 320 px
-    zwei Zeilen statt das Wort zu trennen; „© 2026 formsam · Preise … · Versandinformationen“ bricht ohne Trennpunkt am Zeilenanfang um
+    Rechtliches │ Social), Zeilen ≥ 44 px, unten Platz für die feste Leiste und die Safe-Area; „Uhren“ und „Coming soon“ teilten sich bei 320 px
+    zwei Zeilen statt das Wort zu trennen (seit 05.12.2026 ohne Uhren-Eintrag; die `.ss-bald`-Regeln in `startseite.css` sind ungenutzt); „© 2026 formsam · Preise … · Versandinformationen“ bricht ohne Trennpunkt am Zeilenanfang um
     (Punkt in der Lücke, am Rand abgeschnitten, `.ss-fuss-recht`).
   - *Vertrag für die Bereiche:* `body.ss-menue-offen`, `body.ss-suche-offen`, `body.ss-kopf-weg` (dann `--ss-kopf-oben: 0`), Ereignis
     `ss:kopf` bei jeder Änderung der Kopflage; `--ss-unten-h` = Höhe der gerade sichtbaren festen Leiste unten (setzt der Konfigurator-Teil,
@@ -105,7 +108,7 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
   | Aktionsleiste | laufende Aktion (Admin → Aktionen), sonst beworbener Gutschein (Admin → 🏠 Startseite → Gutschein) | neutraler Satz „3D-gedruckt in Deutschland · Lieferung in …“ |
   | Hero-Sterne, Bewertungen, Fuß-Bewertungszeile | Kundenstimmen samt Pflichthinweis (Admin → 🏠 Startseite → Kundenstimmen) | Hero zeigt „Vasen ab … zzgl. Versand“, Abschnitt aus |
   | Kacheln, Hero, Banner, Story | fest (Fotos, KI-Inszenierungen, `public/img/startseite/foto-*`) | — |
-  | Konfigurator | `app.js`, Preise/Farben/Lieferzeit aus `/api/pricing`, `/api/colors` | — |
+  | Konfigurator | `app.js`, Preise/Farben/Lieferzeit aus `/api/pricing`, `/api/colors` (beide schon im Kopf von `index.html` angefordert, `window.__vorab`; Rückfall: eigener Abruf) | — |
   | Beliebte Designs | freigegebene Galerie-Entwürfe (`/api/galerie?sort=beliebt`), Labels aus Admin → Galerie-Entwürfe | Abschnitt aus |
   | Sets | Admin → 🏠 Startseite → Sets (ohne Pflege Trio/Duo aus den formsam-Entwürfen; je eigenem Set Preis: Summe, Set-Rabatt in % oder fester Setpreis) | bei „Keine Sets“ aus; Kachel führt dann zu allen Entwürfen, „Sets“ in Kopf und Fuß (auch auf `/uhren`, `/faq`) entfällt |
   | Siegel/Presse | Admin → 🏠 Startseite → Siegel & Presse (nur „bestätigt“) | aus |
@@ -113,13 +116,14 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
   | „Zuhause“ | nur mit Häkchen „Abschnitt auf der Startseite zeigen“ (Admin → 🏠 Startseite → Fotos „bei dir zuhause“, Vorgabe aus); Fotos aus Admin → Produktfotos & Galerie (Kategorie galerie), Häkchen „Kundenfotos“ für die Überschrift | aus (auch ohne Häkchen) |
   | Kontakt, Fuß | Einstellungen (E-Mail, Telefon nur mit Häkchen, Social-Links), Zahlarten (PayPal nur aktiv) | nur E-Mail, keine Social-Spalte |
 - **Erreichbar außerhalb der festen Abschnittsfolge:** „So funktioniert es“ und die FAQ auf `/faq` (Entdecken, Fuß „Service“, Suche), alle
-  Entwürfe auf `/entwuerfe` („Alle Designs ansehen“, Entdecken „Entwürfe der Community“, Suche, Fuß; die Kachel „Beliebte Designs“ führt seit
-  dem 01.12.2026 wie Kopf und Hero zum Karussell), „Mit formsam Geld verdienen“ (nur bei laufendem
-  Programm, nach der Story und im Entdecken-Menü), Uhren auf `/uhren` (Kopf und Fuß, „Coming soon“). Formenwelt und Oberflächen-Story der
+  Entwürfe auf `/entwuerfe` („Alle Designs ansehen“, Entdecken „Alle Entwürfe“, Suche, Fuß — die Links mit `data-ss-alle-designs` zeigen seit
+  05.12.2026 auf `/vasen`, mit JavaScript fängt `startseite.js` den Klick ab und zeigt alle Entwürfe auf der Startseite; die Kachel „Beliebte
+  Designs“ führt seit dem 01.12.2026 wie Kopf und Hero zum Karussell), die Produktseiten `/vasen` (siehe [Produktseiten](#produktseiten-vasen-vasenslug-setsslug)),
+  „Mit formsam Geld verdienen“ (nur bei laufendem Programm, nach der Story und im Entdecken-Menü), `/uhren` (nicht verlinkt, noindex). Formenwelt und Oberflächen-Story der
   alten Handy-Seite entfallen auf allen Breiten; Formen und Oberflächen wählt man im Konfigurator. Die Druck-Animation des Bildzeichens steht
   groß über der Story („Schicht für Schicht, nur für dich.“, siehe „Feinschliff“, am Handy 96 px): dieselben Keyframes `sm-*` (studio.css) mit eigenen Klassen
-  (`.ss-b-druck`, `.ss-b-bereit`/`.ss-b-drucken`, `css/startseite-szenen.css`, Start `ss-bilder.js druckZeichen`) — bewusst ohne `.story-mark`
-  und `.reveal`, weil `studio.js` am Handy die erste `.story-mark` der Seite nimmt und `.reveal` das ganze Element ausblendet.
+  (`.ss-b-druck`, `.ss-b-bereit`/`.ss-b-drucken`, `css/startseite-szenen.css`, Start `ss-bilder.js druckZeichen`) — ohne `.reveal`
+  (blendete das ganze Element aus); `.story-mark` gibt es auf der Seite nicht mehr.
 - **Zusammenführung der vier Bereiche** (Zweig `redesign`): Navigation und Hero-Knopf führen zum Karussell (`#ss-designs`), die Kachel „Beliebte
   Designs“ seit dem 01.12.2026 ebenso (vorher zu allen Entwürfen; ohne Karussell — keine freigegebenen Entwürfe — dorthin, `ss-bilder.js kacheln`). Die Form-Kacheln des Konfigurators zeigen die gerenderten Mini-Vasen (`data-bilder="an"`).
   Farbige Emoji vor den Texten aus `app.js` (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) blendet `ss-konfigurator.js` am Desktop aus
@@ -131,8 +135,10 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
 - *Verlauf der Desktop-Startseite* — die folgenden Punkte beschreiben den Stand vor der Handy-Fassung; „am Handy unverändert“ heißt dort:
   die damalige alte Handy-Seite.
 - **Nacharbeit nach der Prüfung (30.11.2026):**
-  - *Sprecherrolle:* Julian spricht als „ich“ wie im übrigen Shop („Du entwirfst, ich drucke.“, Rechtstexte, FAQ) — auch in den neuen Texten
-    (Hero, Kontakt, Story, Sets, `/uhren`, `/faq`, Vorschläge für den Bewertungs-Hinweis). „Unsere Sets“ heißt „Sets“, „Unsere Vasen bei dir
+  - *Sprecherrolle:* Seit 05.12.2026 spricht der Shop als „wir“ (Julian und Chris, beide Gründer): „Du entwirfst, wir drucken.“, Hero,
+    Kontakt, Story, FAQ, `/uhren`, `/faq`, Meldungen, Kundenmails, Vorschläge für den Bewertungs-Hinweis (bis dahin „ich“). Die Rechtstexte
+    (`lib/legal.js`) bleiben in Julians Ich-Form (Verkäufer Julian Elias Killer); Sätze aus Sicht der Kundschaft bleiben „ich“ („Ich habe die
+    AGB gelesen“, „Mein Konto“, „Gib mir Bescheid“). „Unsere Sets“ heißt „Sets“, „Unsere Vasen bei dir
     zuhause“ „formsam bei dir zuhause“. Banner „Mit persönlicher Gravur.“ (die Gravur ist keine Neuheit), FAQ „Ja, gern.“, Countdown
     „endet in 5 Tagen“ (Kurzform „noch 5 Tage“).
   - *Kopf:* ab 1400 px steht die Navigation in der Seitenmitte (`minmax(0, 1fr) auto minmax(0, 1fr)`, die Suche gibt bis 150 px nach);
@@ -190,6 +196,55 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
     darunter in der Vase (bei Voronoi durch die Zellen sichtbar), unter dem Boden abgeschnitten — Hero (Voronoi, Twist) und Kacheln („Vasen
     gestalten“, „Beliebte Designs“), bei jeder Breite (`ss-bilder.js OEFFNUNG`, `dekoLage`; docs „Deko in der Vase“). Neue Zeichnungen
     unter gleichem Namen, daher Service Worker `formsam-v6`.
+- **SEO-/UX-Audit (05.12.2026, Julian: „alles einbauen, was nicht elementar das Frontend verändert“):** Umgesetzt ist, was ein externes
+  SEO-/UX-Audit gefunden hat und ohne neue Gestaltung geht — Aussehen der Startseite, Preise und Höhen bleiben. Warum: Suchmaschinen und
+  Sprachmodelle sahen eine Seite mit zwei H1, vielen Kommentaren, ohne Preise im HTML und ohne eigene Seite je Vase; dazu Angaben, die nicht
+  stimmten („ich“, obwohl Julian und Chris gemeinsam gründen, „Uhren – Coming soon“, ein nur vorgelesener 30-Tage-Preis).
+  - *Aufräumen & Auslieferung:* Die ausgeblendeten Alt-Abschnitte der Startseite sind aus `index.html` entfernt (eine H1, ≈ 435 DOM-Knoten
+    und 19 KB HTML weniger; am Desktop kein `/api/gallery`-Abruf und kein Showcase-Foto mehr), `app.js` ohne den toten Füllcode. Der Server
+    liefert die Startseite ohne HTML-Kommentare und mit den Kerninfos schon im HTML (Hero „Vasen ab …“, Preis des Konfigurators, Lieferzeit,
+    Kontakt, Steuer, PayPal, Download-Schalter), JSON-LD als OnlineStore (founder, contactPoint, sameAs, areaServed), Sitemap ohne `/entwuerfe`, neu `/llms.txt`.
+    Siehe [Aufräumen und Auslieferung](#startseite-aufräumen-und-auslieferung-audit-05122026).
+  - *Gemeinsamer Preisstand im Server* (reiner Umbau): `preisRegelStand()`, `oeffentlicheFarben()` und `vaseDaten(e)` setzen `pricing.js` im
+    Server auf den Stand von `/api/pricing` und `/api/colors` — Grundlage für Preise in Seiten, die der Server schreibt. Golden-Test: Bezugspreis
+    an der Bestellung und `/api/colors` bytegleich wie vorher (siehe Features „Preise in Seiten, die der Server schreibt“).
+  - *Produktseiten* `/vasen`, `/vasen/<slug>`, `/sets/<slug>`: eine Seite je formsam-Entwurf und Set (Preis wie die Kasse, sichtbarer
+    30-Tage-Satz bei Aktionen, Maße aus dem 3D-Modell, Hersteller, Product/Offer), Adressen in `data/vasen-adressen.json`. Sitemap und
+    `/llms.txt` listen sie; „Beliebte Designs“ im Kopf von `/faq` und `/uhren` und die „Alle Designs“-Links der Startseite zeigen auf `/vasen`
+    (mit JavaScript bleibt man auf der Startseite). Siehe [Produktseiten](#produktseiten-vasen-vasenslug-setsslug).
+  - *Ehrliche Karten & Konfigurator:* Karten „Beliebte Designs“ zeigen bei einer Aktion sichtbar „Niedrigster Preis der letzten 30 Tage: …“
+    (vorher nur für Screenreader; die Karten sind dann 19 px, am Handy 35 px höher); das Karussell zeigt vorn nur bestellbare Farben (Prod: Drop
+    Staubblau → Drop Matte White, Column Senf → Column Matte Black), als `div` statt `ul`/`li`; Herzen ohne „0“, Galerie-Preis ohne „ab“,
+    `/#sets` springt zum Abschnitt. Konfigurator: „inkl. … Größenaufschlag (höher als 15 cm | breiter als 100 % | höher und breiter – mehr
+    Material)“ statt „XL-Format“, Hinweis unter dem Breite-Regler, Form-Kacheln mit dem sichtbaren Text im Namen, „Inspiration“ nur mit
+    bestellbaren Farben. Laden: `/api/pricing` und `/api/colors` fordert schon der Kopf an (`window.__vorab`), die Holz-Textur kommt erst mit
+    der ersten Holz-Szene. Kachel-Höhen und Klickverhalten bleiben (die gewählte Kachel zeigt die aktuelle Höhe, die übrigen die ihres Klicks).
+  - *Wir-Form, Navigation, Schrift:* Shop-Texte, `content.json` (Schritte, FAQ, Hinweise), Produkthinweise auf neuen Rechnungen, `/uhren`,
+    `/faq`, Meldungen und alle Kundenmails sprechen als „wir“ (Julian und Chris, beide Gründer); die Rechtstexte aus `lib/legal.js` bleiben in
+    Julians Ich-Form, beide Adressen bleiben (julian@ im Impressum, hallo@ als Antwortadresse). „Uhren – Coming soon“ ist aus Kopf, Menü-Blatt,
+    Fuß, Seitenkopf und Suche entfernt (`/uhren` bleibt erreichbar, noindex), „Alle Entwürfe“ statt „Entwürfe der Community“ (Menü, Suche und
+    die Überzeile der Ansicht „Alle Designs“, CSS-`content`). Die Hero-Unterzeile („Wir drucken deine Vase …“) ist 490 statt 460 px breit, damit
+    sie ab 1024 px zweizeilig bleibt (sonst 3 Zeilen und bei 1024 px ein 27 px höherer Hero). Admin → Aktionen
+    warnt bei „Neukunden“, „Vorrat“ oder „nur heute“ — der Shop selbst behauptet so etwas nie. `#ss-leiste` und `#aktion-bar` sind benannte
+    Regionen, das Hero-Foto hat einen Alternativtext; die Startseite lädt Fraunces nicht mehr (Preise und Aktionsleiste in Jost).
+  - Tests: alle 32 `tools/test-*.mjs` grün (neu `node tools/test-produktseiten.mjs`; erweitert u. a. test-startseite, -startseite-designs,
+    -kasse, -admin, -referenzpreis, -startseite-konfigurator); im Browser geprüft bei 390 und 1440 px.
+  - **Offen (braucht Julian):**
+    - *Prod-Daten:* Aktion „Exklusiv für Neukunden“ mit Hinweis „nur solange der Vorrat reicht“ umbenennen bzw. leeren (übernimmt die
+      Hauptsitzung; der Admin warnt künftig selbst). Pinterest: statt des Kurzlinks `https://pin.it/…` die volle Profiladresse eintragen
+      (Admin → Startseite → Social), sonst bleibt `sameAs` leer. Drop Matte White (QNM5KDU3) und Column Matte Black (PWD3CTJG) müssen
+      freigegeben bleiben, damit sie im Karussell vorn stehen. Im Admin nachsehen, ob ein eigener Wartungstext, eine Mail-Signatur oder ein
+      Mail-Fuß noch „ich“ sagt (per GET nicht prüfbar).
+    - *Entscheidungen:* Drop Staubblau und Column Senf (nur auf Anfrage) behalten, zurückziehen oder bestellbar machen? Flasche-Kachel 15 statt
+      18 cm bzw. Start mit 18 cm, damit die Beschriftung nach einem Formwechsel nicht von 15 auf 18 cm springt (ändert, was ein Klick bzw. der
+      Start setzt)? Produktseiten ausrollen: Umfang (nur formsam-Entwürfe) und Adressschema bestätigen (Farbnamen wie „Matte White“ vorher
+      vereinheitlichen?), längere Beschreibungen je Entwurf liefern. Rechtstexte „ich“, Shop „wir“ — vereinheitlichen? Dazu der Satz
+      `EMAIL_LOKAL_FEHLER` („… erreichen unsere E-Mails nicht zuverlässig“, Registrierung und Kasse), der auch im Widerrufsformular aus
+      `lib/legal.js` steckt. `hasMerchantReturnPolicy` im JSON-LD erst nach der Widerrufsfrage (AGB § 10).
+    - *Bewusst nicht in diesem Schritt:* WebGL erst bei Bedarf (G10), Auslieferungsweg und Service-Worker-Caching (G11), Skripte nach dem
+      ersten Bild (C7), Löschen der alten Dateien (`studio.js`, `mobile-home.js` …) samt totem CSS („Schritt E“, braucht Julians OK und einen
+      Pixelvergleich), weitere Zahlarten, neue Fotos, Kundenstimmen sammeln, Satz zu Transportschäden (S9), Preis- oder Höhenänderungen,
+      Search Console/Bing, ein Link „ganzes Set in den Warenkorb“ für die Set-Seiten.
 - **Größenvergleich (05.12.2026, Julian: „Es reicht ein Front Bild in dem die Person einfach als Skizze die Silhouette der aktuellen Vase in
   der Handfläche stehen hat“):** Auf der Bühne steht hinter den Szenen ein Chip „Größe“ (Titel „Größenvergleich: …“). Er zeigt statt der
   3D-Ansicht eine ruhige Bleistift-Skizze in 2D: eine 1,70 m große Person (Vorderansicht, gesichtslos, T-Shirt und Hose) hält die aktuelle Vase
@@ -374,7 +429,7 @@ keine zweite Handy-Optik. Bei der Gesamtabnahme nachgezogen:
   Bewertungszeile zum Inline-Block (Sterne klebten am Text). Strich jetzt in der Lücke (umbrochen am Rand abgeschnitten, `clip-path` statt
   `overflow`, damit die Treffer bleiben), die Treffer-Regel gilt nur dem Preis-Link.
 - **Fuß bei 320 px:** „Uhren“ wurde zu „Uhre|n“ getrennt (`overflow-wrap: anywhere` im schmalen Flex-Link); jetzt rückt „Coming soon“ ganz
-  in die nächste Zeile.
+  in die nächste Zeile. (Seit 05.12.2026 steht kein Uhren-Eintrag mehr im Fuß.)
 - **Schrift:** Allein die unsichtbare Überschrift „Kategorien“ erbte Fraunces aus `style.css` — das Handy lud dafür 67 kB. Am Handy Inter;
   geladen werden nur noch Jost und Inter.
 - **Banner „Mit persönlicher Gravur.“:** Am Handy übernimmt `ss-handy-konfigurator.js` den Klick in der Erfassungsphase (ein Ablauf: Reiter
@@ -412,7 +467,8 @@ keine zweite Handy-Optik. Bei der Gesamtabnahme nachgezogen:
   Markup, gleiche Lage); Entdecken, Warenkorb, Konto, Kasse offen ebenso.
 - Leistung 390 × 844 (CPU 4×, 9 Mbit/s, 60 ms, kalt) gegen `main` (alte Handy-Seite): Long Tasks Σ 2,2–2,4 s statt 4,7–4,8 s (größter
   1,1 statt 2,6 s), 767 statt 853–865 kB, CLS 0,003; LCP 1,34–1,51 s statt 0,92–0,99 s — LCP-Element ist weiter `pampas.svg`.
-- Offen: Prüfung auf echten Geräten (iOS Safari, Android) vor dem Produktivserver; Aufräumen der ausgeblendeten Alt-Bausteine. (LCP am Handy
+- Offen: Prüfung auf echten Geräten (iOS Safari, Android) vor dem Produktivserver. (Aufräumen der ausgeblendeten Alt-Bausteine: erledigt am
+  05.12.2026, nur die alten Dateien bleiben bis zu Julians OK. LCP am Handy
   mit `pampas.svg`: erledigt mit den Fotos vom 03.12.2026 — LCP-Element ist jetzt das Hero-Foto.)
 
 ### Startseite am Handy: Nachbesserung nach der Gegenprüfung (01.12.2026)
@@ -442,6 +498,44 @@ Zwei unabhängige Prüfungen (Gestaltung/Bedienung und Funktion/Rückschritte, B
   Render-Werkzeuge und ändern den Desktop nicht, sind aber ein eigener Schritt); Aufräumen der Altdateien (`mobile-home.js`, `studio.js`,
   `surface-story.js`, `mobile.css` …, nach Julians OK); Rechtsseiten und `/mitmachen` im neuen Design (Folgeschritt).
 
+### Startseite: Aufräumen und Auslieferung (Audit, 05.12.2026)
+
+- **Altabschnitte entfernt** (vorher auf allen Breiten `display: none !important`): `.announcement`, alter Kopf `header.topbar` mit
+  Hell/Dunkel-Knopf, `.form-hero` samt zweiter H1, `.studio-strip`, „So geht’s“, Formenwelt, Formlabor, Showcase `#produkte`,
+  Oberflächen-Story, „Neue Muster“, `.scene-journal`, `.usps-band`, `#galerie`, Handy-Story `#story`, FAQ-Kopie `#faq`, alter Fuß; im
+  Konfigurator `.studio-heading`, `.viewer-heading`, `.viewer-watermark`. Es bleibt genau eine H1 (`.ss-h1`). Der alte Kopf ist durch die
+  unsichtbaren Stellvertreter `.ss-alt-knoepfe` (`#account-btn`, `#cart-btn`, `#cart-count`) ersetzt. HTML 132 → 113 KB, ≈ 435 DOM-Knoten
+  weniger.
+- **app.js ohne toten Füllcode:** keine Füller mehr für Hero, Fuß, USPs, Schritte, FAQ und Vertrauenszeile, kein Hell/Dunkel-Schalter, kein
+  `productShot`/`loadGallery`/`renderShowcase`. Am Desktop entfallen damit ein `/api/gallery`-Abruf und das Showcase-Foto (186 KB live).
+  Übrig (für später, „Schritt E“): der `zeile`-Zweig von `abPriceHTML` und die CSS-Regeln der entfernten Blöcke in `style.css`/`studio.css`.
+- **Auslieferung:** HTML-Kommentare werden beim Ausliefern entfernt (`lib/startseite.js ohneHtmlKommentare`; Import-Map und Inline-Skripte
+  bytegleich, Kommentare in script/style bleiben, `<!--[` und `<!-->` unberührt). Die Kerninfos stehen schon ohne JS im HTML
+  (`kerninfoEinsetzen` ersetzt nur genau bekannte Tags; Werte aus `server.js startseiteWerte` über dieselben Module wie im Browser); die
+  Module setzen sie nach dem Laden noch einmal (gleicher Inhalt). Der Preis des Konfigurators (`#price`, `#cta-mini-price`, `#mb-price`) ist
+  der Stückpreis der Startgestaltung (`KONFIGURATOR_START`: Flasche, 15 cm, 100 % Breite, Rippen, erste Farbe der Farbleiste) — während einer
+  Aktion also der Aktionspreis statt eines festen „24,90 €“ (vorher stand ohne JS „24,90 €“ neben „In den Warenkorb“, gerechnet wurde 18,67 €).
+  Ändert sich die Startgestaltung in `app.js`/`geometry.js`, muss `KONFIGURATOR_START` mit (test-startseite vergleicht). Bei `stlDownload: false` liefert der Server schon `body.stl-aus` und die
+  Sätze ohne Download aus. Fehler beim Rechnen der Kerninfos → Auslieferung wie die Datei. Reihenfolge: Kommentare (einmal je Dateistand) →
+  Kerninfos → Canonical/OG → JSON-LD; der Zwischenspeicher hängt auch an den Kerninfos, das ETag wechselt also, wenn eine Aktion beginnt
+  oder endet.
+- **JSON-LD** als OnlineStore mit founder, contactPoint, sameAs und areaServed (siehe Routen `/`). Live steht dort noch kein sameAs: Der
+  einzige Social-Link ist der Kurzlink `https://pin.it/…` — für sameAs braucht es die volle Pinterest-Profiladresse. Die Produktseiten
+  verwenden denselben Knoten `#organisation`.
+- **Sitemap** ohne `/entwuerfe` (Canonical /), dafür `/vasen` samt Produkt- und Set-Seiten; neu `/llms.txt` (siehe Routen).
+- **Vorlauf im Kopf:** `index.html` fordert `/api/pricing` und `/api/colors` sofort an (`window.__vorab`, die Preise mit Empfangszeit für die
+  Server-Uhr der Countdowns); `content.json` lädt parallel. Fehlt eine gültige Antwort (Netz, 503 im Wartungsmodus), laden `cart.js
+  initPricing` bzw. `app.js loadContent` wie bisher selbst. Im Normalfall wird jeder Endpunkt genau einmal abgerufen.
+- **Schrift:** kein Fraunces-Preload mehr; `--serif: var(--ss-jost)` im `body.ss`-Block, die alten Regeln aus `style.css` (Preise,
+  Aktionsleiste, Countdown) setzen Jost. Die Datei bleibt für Admin, Rechtsseiten, PDFs und die Wartungsseite.
+- **Barrierefreiheit:** `#ss-leiste` (`role="region"`, „Hinweise“) und `#aktion-bar` („Aktion“) sind benannte Regionen; das Hero-Foto hat
+  den Alternativtext „Drei Vasen von formsam – Twist, Fjordwelle und Voronoi – auf einem Sideboard (KI-Inszenierung)“, die sichtbare Marke
+  daneben ist `aria-hidden`.
+- Geprüft bei 390 und 1440 px gegen den Stand davor: gleiche Seitenhöhe, gleicher sichtbarer Text, gleiche Lage aller Abschnitte, erster
+  Bildschirm 0 Pixel Unterschied (Unterschiede sonst nur in der Live-3D-Fläche und bei noch ladenden Bildern), 0 JS-Fehler. Konto,
+  Warenkorb, „In den Warenkorb“ (Zähler 1), Chip „Größe“, `/entwuerfe` und `/?entwurf=` funktionieren. Mit laufender Aktion ist der
+  Hero-Preis im ausgelieferten HTML gleich dem Wert nach JS.
+
 ### Desktop-Startseite: Szenen und Bilder
 
 Hero, USP-Leiste, Kategorie-Kacheln, redaktionelles Banner und Story samt der Bildwelt (`js/ss-bilder.js`, `css/startseite-szenen.css`,
@@ -464,7 +558,7 @@ Bilder `public/img/startseite/`; Herkunft, Konfigurationen und Neu-Rendern: [doc
   `/entwuerfe`). **Banner** „Mit persönlicher Gravur.“: links Text auf dunkler Fläche, rechts das Foto mit Gravur „Für Mama“ (seit 04.12.2026, KI-Inszenierung); „Jetzt gestalten“ springt zum Konfigurator und
   führt zum Gravurfeld (Maus/Tastatur: Fokus; Touch: kurzer Ring, siehe Handy-Fassung „Banner“).
   **Story:** großes gedrucktes Bildzeichen in Terrakotta (Druck-Animation, siehe oben), Julians Geschichte (Eierbecher), drei Fakten, „Julian · Gründer“ und „Chris · Gründer“, Tags,
-  „Mehr über formsam“ (aufklappbar: Herkunft des Namens, „Du entwirfst, ich drucke.“); rechts das Foto „Twist auf dem Frühstückstisch“.
+  „Mehr über formsam“ (aufklappbar: Herkunft des Namens, „Du entwirfst, wir drucken.“); rechts das Foto „Twist auf dem Frühstückstisch“.
 - **Leistung:** sofort lädt das Hero-Foto (1440 px: 42 KB; am Handy 25–46 KB), Kacheln und Story sind `loading="lazy"` mit festen Maßen
   (die Kacheln kommen beim ersten Aufbau meist gleich mit, sie liegen im Vorlade-Abstand); das verborgene KI-Bild des alten Heros lädt nicht
   (`<source>` mit Platzhalter). Tablet (701–1023 px) mit eigener Anordnung, bis 860 px Hero-Foto als Band über dem Text.
@@ -487,7 +581,11 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
   formsam-Entwürfe (`studio-designs.js` Twist, Orbit, Flow, Drop, Column, Freiform), Namen der Grundformen wie in Warenkorb, Rechnung und
   Galerie. Ein Klick übernimmt **nur** Grundform, Höhe und Breite (Ereignis `ovju:form`, app.js); Oberfläche, Farbe und Gravur bleiben. Die
   gewählte Kachel zeigt die Höhe, die die Vase gerade hat (wie Kopf, Infoleiste und Preis), die übrigen die Höhe, die ein Klick übernimmt; ein
-  zweiter Klick auf die gewählte ändert nichts.
+  zweiter Klick auf die gewählte ändert nichts. Die Kacheln tragen kein `aria-label`: Der Name entsteht aus dem sichtbaren Text und
+  unsichtbaren Ergänzungen („Flasche, 15 cm hoch“, „Freiform, Eigene Linie ziehen“ — Label im Namen); `aktualisieren()` setzt nur die Zahl
+  (`.ss-k-form-zahl`). Der Wechsel der Flasche-Beschriftung von 15 auf 18 cm nach einem Formwechsel ist gewollt (Starthöhe 15 cm ≠
+  Kachelhöhe 18 cm des Twist-Entwurfs); ihn zu vermeiden hieße, die Höhe der Kachel oder die Starthöhe zu ändern (offen für Julian, siehe
+  oben „Offen (braucht Julian)“).
   Freiform nimmt die Linie des Entwurfs nur, solange es noch keine eigene gibt, und zeigt den Formen-Editor. Mini-Vasen: SVG aus dem echten
   Profil (`geometry.js`); darüber die gerenderten Mini-Vasen (`/img/startseite/form-<id>.webp`, eingeschaltet mit
   `<div id="ss-k-formen" … data-bilder="an">`) — fehlt ein Bild, bleibt die Silhouette.
@@ -561,14 +659,17 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
 
 - **Beliebte Designs** (Platz „Meistgeliebte Designs“ des Entwurfs; Superlativ und „beliebt bei unseren Kund:innen“ wären ohne Herzen nicht
   wahr): Karussell mit bis zu 8 freigegebenen Galerie-Entwürfen in der Reihenfolge der Galerie (`/api/galerie?sort=beliebt`: hervorgehoben →
-  Herzen → Bestellungen), Karten 290 px mit Pfeilen, Wischen (scroll-snap), ←/→/Pos1/Ende (Pos1/Ende auch mit Fokus auf der Spur). Bild: Render des kuratierten Entwurfs (Team bilder,
+  Herzen → Bestellungen; ein Entwurf in einer Farbe auf Anfrage — oder nicht mehr im Shop — weicht an seinem Platz der ersten bestellbaren
+  Variante derselben Form, `galerie-regel.js kartenAuswahl`, ohne Variante rückt er ans Ende; Folien als `div`, role=group, „Folie“), Karten 290 px mit Pfeilen, Wischen (scroll-snap), ←/→/Pos1/Ende (Pos1/Ende auch mit Fokus auf der Spur). Bild: Render des kuratierten Entwurfs (Team bilder,
   `data-ss-szene="karte"`, `ss-bilder.js bildFuerKonfig`), sonst das Bild des Eintrags (KI-Bilder gekennzeichnet). **Keine Sterne** (es gibt
   keine Bewertungen je Entwurf); statt dessen „formsam-Entwurf“/„von …“ und „N-mal bestellt“. Preis = genauer Preis der Konfiguration
-  (`pricing.js`, bei Aktion mit niedrigstem Preis der letzten 30 Tage), Farbpunkt = Farbe des Entwurfs, „+N“ = weitere bestellbare Farben im
-  Konfigurator. Herz, Detail-Dialog und Warenkorb laufen über `galerie.js` (gleiche Regeln: Herz nur angemeldet und bestätigt).
+  (`pricing.js`; bei Aktion durchgestrichen der niedrigste Preis der letzten 30 Tage und darunter sichtbar „Niedrigster Preis der letzten 30
+  Tage: …“, `.ss-d-ref`, der Streichpreis ist für Screenreader aus), Farbpunkt = Farbe des Entwurfs, „+N“ = weitere bestellbare Farben im
+  Konfigurator. Herz, Detail-Dialog und Warenkorb laufen über `galerie.js` (gleiche Regeln: Herz nur angemeldet und bestätigt); Herzen ohne „0“
+  (Zahl erst ab einem Herz).
 - **Badges** nur, wenn sie stimmen: Label des Inhabers (Admin → Galerie-Entwürfe → Bearbeiten → „Label auf der Startseite“, z. B.
   „Signature“) > „Bestseller“ (mindestens 5 gezählte Bestellungen und unter den 3 meistbestellten aller freigegebenen Entwürfe; nur, wenn die
-  ganze Galerie geladen ist) > „Neu“ (Entwurf aus der Community, vor höchstens 30 Tagen freigegeben — der Startbestand des Shops ist nicht neu)
+  ganze Galerie geladen ist) > „Neu“ (Entwurf aus einem Kundenkonto, vor höchstens 30 Tagen freigegeben — der Startbestand des Shops ist nicht neu)
   > „Empfohlen“ (vom Inhaber hervorgehoben). Regeln: `BADGE` in `js/ss-designs.js`.
 - **Sets** (`#sets`, Admin → 🏠 Startseite → Sets): „Startbestand“ (`null`: Trio aus den ersten drei, Duo aus den nächsten zwei
   formsam-Entwürfen nach der Reihenfolge-Zahl — stabil, ohne Label), „Eigene Sets“ (2–4 freigegebene Entwürfe, Name, Beschreibung, Label nur
@@ -580,7 +681,7 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
   klappt die Teile auf (Einzelpreise, Detail-Dialog), „Set in den Warenkorb“ legt alle Positionen auf einmal ab — mit `galerieId` wie aus
   der Galerie (unverändert bestellt zählt es für den Entwurf und seine Provision); Farbe nur auf Anfrage → „Farbe anfragen“, voller Warenkorb
   → Hinweis statt halbem Set. Links das Foto des Sets, wenn es genau aus dessen Vasen besteht (`SET_FOTOS`: Trio, Duo), sonst die Szene
-  des Sets (Team bilder, nur wenn alle Entwürfe kuratiert und unverändert sind), sonst die Bilder der Entwürfe. Drei Vorteile, alle wahr: ein Klick für alle Vasen, jede einzeln anpassbar, „Einzeln für dich gedruckt – Auf Bestellung, Schicht für Schicht.“ (kein „Unikat“: Sets aus Galerie-Entwürfen sind baugleich)
+  des Sets (Team bilder, nur wenn alle Entwürfe kuratiert und unverändert sind), sonst die Bilder der Entwürfe. Drei Vorteile, alle wahr: ein Klick für alle Vasen, jede einzeln anpassbar, „Einzeln für dich gedruckt – Auf Bestellung, Schicht für Schicht.“ (kein „Unikat“: Sets aus Galerie-Entwürfen sind baugleich). Ankunft über `/#sets` (Link „Sets“ auf `/faq`, `/uhren`): `setsRender` springt einmal zum Abschnitt, sobald er steht (nicht nach eigenem Scrollen); mit `/?set=<Set-ID>#sets` („Set im Shop ansehen“ der Set-Seite) ist genau dieses Set aufgeklappt (danach ohne `?set`). Enthält ein Set eine Farbe auf Anfrage, steht statt der Summe „Preis auf Anfrage“ (Knopf „Farbe anfragen“), mit einem gesperrten Entwurf gar kein Betrag (Knopf „Gerade nicht bestellbar“). Jedes Set hat außerdem eine Produktseite `/sets/<slug>`.
 - **Set-Preise** (je eigenem Set im Admin unter „Preis“; `settings.startseite.sets[].preis`, geprüft in `lib/startseite.js setPreisAus`):
   „Summe der Entwürfe“ (`{ art: 'summe' }`, Vorgabe — auch für ältere Daten ohne `preis` und für den Startbestand), „Set-Rabatt in %“
   (`{ art: 'prozent', wert }`, ganze Zahl 1–50) oder „Fester Setpreis in €“ (`{ art: 'fest', wert }`, > 0 in ganzen Cent, höchstens
@@ -623,26 +724,29 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
     Spalte „Set-Rabatt“) zeigen ihn. PayPal bekommt wie bisher nur den Gesamtbetrag (ohne Aufschlüsselung). Provision und Erstattung
     rechnen mit dem, was die Kundschaft für die Vasen zahlt (`lib/empfehlung.js zeilenPreis`: Zeile − Set-Anteil, dann der anteilige
     Gutschein). Test: `node tools/test-sets.mjs`.
-- **Entdecken-Menü:** Entwürfe der Community, Formen & Oberflächen, So funktioniert es (`/faq#so-gehts`), Häufige Fragen, Über formsam,
+- **Entdecken-Menü:** Alle Entwürfe (`/vasen`, mit JavaScript die Ansicht auf der Startseite; vorher „Entwürfe der Community“), Formen & Oberflächen, So funktioniert es (`/faq#so-gehts`), Häufige Fragen, Über formsam,
   „Mit formsam Geld verdienen“ (nur bei laufendem Programm), Design-Listen, Design-Code eingeben, Individuelles Angebot.
 - **Suche „Was suchst du?“** im Kopf, nur im Browser: Formen (Entwürfe der Formenwelt → in den Konfigurator), Oberflächen und Farben (im
   Konfigurator wählen), Galerie-Entwürfe (Titel, Ersteller → Detail), häufige Fragen (`/faq#frage-N`), wichtige Seiten und Funktionen (Konto,
   Warenkorb, Listen, Rechtsseiten …). combobox/listbox mit ↑/↓, Enter, Escape, Anzahl als Live-Region; nur Deutsch (keine Sprachumschaltung).
-- **Alle Entwürfe** (`/entwuerfe`, „Alle Designs ansehen“) und **Mit formsam Geld verdienen** am Desktop in der Gestaltung der Startseite
+- **Alle Entwürfe** (`/entwuerfe`; „Alle Designs ansehen“ → `/vasen`, ohne JavaScript die Produktliste des Servers) und **Mit formsam Geld verdienen** am Desktop in der Gestaltung der Startseite
   (gleiche Elemente und Skripte wie am Handy, nur andere Stile).
 - **`/uhren`** („Uhren. Coming soon.“): ein wahrer Satz („formsam arbeitet an Uhren aus dem 3D-Drucker.“), kein Bild, kein Preis, kein
   Bestellen; „Gib mir Bescheid“ → `/#uhren-bescheid` öffnet das vorhandene Anfrageformular mit Anlass **`uhren`** (ohne Farbe und
   Design-Code; Server: `ANFRAGE_ANLAESSE`, Admin → Anfragen „⌚ Uhren: Bescheid geben“, Meldung an den Shop, Datenschutzerklärung Abschnitt
-  Anfrageformular). Navigation „Uhren · Coming soon“ (`lang="en"`) im Kopf und Fuß. Nicht in der Sitemap. Seite und Formular sagen „ich“
+  Anfrageformular). Nicht verlinkt (weder Kopf, Fuß, Seitenkopf von `/faq` noch Suche – Audit 12/2026), `<meta name="robots" content="noindex,
+  follow">` (`lib/seiten.js rahmen({ robots })`), nicht in der Sitemap. Seite und Formular sagen „wir“
   und nennen, wie lange der Wunsch aufgehoben wird: „bis zu 12 Monate“ (= `ANFRAGE_MONATE`, `lib/seiten.js`, danach löscht der Shop die
   Anfrage; Datenschutzerklärung „Anfrageformular“).
 - **`/faq`**: „So funktioniert es“ (drei Schritte aus `content.json steps`) und die Fragen aus `content.json faq` mit Ankern `#frage-N`,
   Platzhalter wie im Shop (Lieferzeit inkl. „einzelne Farben länger“, Liefergebiet, Kontaktadresse), FAQPage-JSON-LD, in der Sitemap. Nur
   hier stehen die Fragen als FAQPage (die Startseite zeichnet sie nicht doppelt aus).
-- Beide Seiten: Startseiten-Look (Jost, hell, selbst gehostete Schriften), Kopf mit Bildzeichen und Navigation, Fuß mit allen Rechtsseiten,
+- Beide Seiten: Startseiten-Look (Jost, hell, selbst gehostete Schriften), Kopf mit Bildzeichen und Navigation (Vasen gestalten, „Beliebte
+  Designs“ → `/vasen`, Sets, FAQ — ohne Uhren), Fuß mit allen Rechtsseiten,
   funktionieren auch auf dem Handy; hinter dem Wartungstor wie die Startseite, Schutz-Kopfzeilen, ETag/Kompression, `/uhren/` → 301,
   POST → 405; Service Worker: in `PAGE_PATHS` (Netz zuerst, offline die Offline-Seite).
-- Test: `node tools/test-startseite-designs.mjs` (Seiten, Label, Sets, Anfrage „uhren“, Wartung, Quelltext-Regeln für Karussell/Suche,
+- Test: `node tools/test-startseite-designs.mjs` (Seiten, `/uhren` noindex, „Alle Entwürfe“, Label, Sets, Anfrage „uhren“, Karussell
+  (`kartenAuswahl`: nur bestellbare Farben vorn), 30-Tage-Zeile, Herz ohne 0, Sprung `/#sets`, Wartung, Quelltext-Regeln für Karussell/Suche,
   eingeklappte Entwürfe mit DOM-Attrappe, Teilen-Symbol).
 
 ### Desktop-Startseite: Bewertungen, Siegel, Story, Aktion, Kontakt, Fuß
@@ -706,13 +810,14 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
 - **Entwurf sichern & Zurücksetzen**: Die aktuelle Gestaltung liegt laufend im Browser (`localStorage` `ovju-entwurf`, nur auf diesem Gerät) und kommt beim nächsten Aufruf zurück — Hinweis im Panel „Dein letzter Entwurf ist wieder da · Neu beginnen“ (Handys verwerfen schwere Tabs gern beim App-Wechsel). Geladen wird über dieselbe Prüfung und Klemmung wie bei Design-Codes; ein unlesbarer oder 30 Tage nicht geänderter Stand wird gelöscht (ein bloßer Besuch schreibt den Stand nicht neu, die Frist läuft also ab der letzten Änderung), nach einer abgeschlossenen Bestellung ebenso (der offene Konfigurator behält das Design, gesichert wird wieder ab der nächsten Änderung) und mit „Zurücksetzen“/„Neu beginnen“; der unveränderte Grundzustand wird nicht gesichert und löscht keinen Entwurf von früher. Ein vor dem Laden angeklickter Entwurf der Formenwelt hat Vorrang.
   Design-Codes (Link `?d=`/`#d=`, Code-Eingabe): Der Code in der Adresse hat Vorrang. Solange das geladene Design unverändert ist, wird nichts gesichert — ein eigener, abweichender Entwurf bleibt erhalten („Dein vorheriger Entwurf ist noch gesichert · Wieder laden“). Bis die Antwort zum Link-Code da ist, wird gar nichts gesichert oder gelöscht; lässt er sich nicht laden (unbekannt, Netz, Neustart), bleibt der Entwurf gesichert und wird angeboten. Eine Änderung gleich nach dem Laden eines Codes zählt schon als Weitergestalten (der Referenzstand entsteht beim Laden). Beim ersten Weitergestalten verschwindet der Code aus der Adresse (sie zeigt dieses Design nicht mehr), Neuladen oder Tab-Verwurf bringt also den Entwurf. Der Entwurf merkt sich seinen Ursprungscode (`von`): Wer denselben Link erneut öffnet, bekommt den Entwurf mit „Original-Design laden“ (verwirft ihn, mit „Rückgängig“). „↺ Zurücksetzen“ (Panel-Kopf, im Touch-Layout am Panel-Ende) stellt alles auf den Anfang, mit „Rückgängig“
 - **Oberflächen**: Glatt, Rippen, Wellen, **Lamellen** (tiefe Plissee-Schlitze bis 6 mm), Zickzack (Facetten), Querwellen, **Gehämmert** (gejittertes Kugelkalotten-Gitter mit Facettenkanten — wie handgehämmertes Metall, reproduzierbar), **Voronoi** und **Fjordwelle** — mit Anzahl, Tiefe und **Verlauf**: Spirale, Gegenläufig (V-Optik), Wellenfluss (schlängelnde Rippen) oder Zickzack, jeweils mit Stärke und Anzahl Richtungswechsel. Ästhetik-Klemmen (aus einem Multi-Agent-Design-Review abgeleitet) halten jede Kombination kontrolliert: Rippenlinien-Neigung ≤ 55–62°, Tiefe an Rippenzahl gekoppelt, Wechselzahl an Rippendichte/Höhe gekoppelt, Muster laufen an den Rändern sauber aus. Mesh-Ringe drehen mit dem Verlauf mit und die Auflösung ist ein ganzzahliges Vielfaches der Rippenzahl → Gratspitzen liegen auf jedem Ring exakt auf einem Vertex (keine „Perlenketten“ bei Drall)
-- **Aktionen**: Rabatt je Muster, mehrere Aktionen gleichzeitig, Badges und Umschalt-Hinweis im Konfigurator (Admin → Aktionen). Mit einer Aktion zahlt niemand mehr als ohne: ist bei mehreren Stück der Normalpreis mit Mengenrabatt günstiger (Aktion ohne „Mengenrabatt zusätzlich“), gilt er für diese Warenkorb-Zeile — ohne Aktion, ohne Streichpreis. Ein nicht mit Aktionen kombinierbarer Gutschein wird nur abgelehnt, wenn eine Aktion in dieser Bestellung tatsächlich etwas spart. Streichpreis nach § 11 PAngV = **niedrigster Preis der letzten 30 Tage** vor Aktionsbeginn („Niedrigster Preis der letzten 30 Tage: …“), Prozentangaben beziehen sich darauf; Grundlage ist die Preis-Historie `data/preis-historie.json` (Momentaufnahme bei jedem Start und jeder Preis-/Aufpreis-/Aktionsänderung, 90 Tage). Test: `node tools/test-referenzpreis.mjs`
-- **Größenaufschlag**: Preis wächst mit dem Volumen relativ zur Normalgröße (relVol = Höhe/Normalhöhe × Breite²; %- und €-Satz im Admin einstellbar, live im Konfigurator sichtbar, Server rechnet verbindlich)
+- **Aktionen**: Rabatt je Muster, mehrere Aktionen gleichzeitig, Badges und Umschalt-Hinweis im Konfigurator (Admin → Aktionen). Mit einer Aktion zahlt niemand mehr als ohne: ist bei mehreren Stück der Normalpreis mit Mengenrabatt günstiger (Aktion ohne „Mengenrabatt zusätzlich“), gilt er für diese Warenkorb-Zeile — ohne Aktion, ohne Streichpreis. Ein nicht mit Aktionen kombinierbarer Gutschein wird nur abgelehnt, wenn eine Aktion in dieser Bestellung tatsächlich etwas spart. Streichpreis nach § 11 PAngV = **niedrigster Preis der letzten 30 Tage** vor Aktionsbeginn („Niedrigster Preis der letzten 30 Tage: …“), Prozentangaben beziehen sich darauf; Grundlage ist die Preis-Historie `data/preis-historie.json` (Momentaufnahme bei jedem Start und jeder Preis-/Aufpreis-/Aktionsänderung, 90 Tage). Test: `node tools/test-referenzpreis.mjs`. Admin → Aktionen warnt (ohne Sperre), wenn Name oder Hinweis etwas verspricht, das der Shop nicht umsetzt: „Neukunden/Erstbestellung“, „Vorrat/solange … reicht/Restposten/limitiert/nur noch N“ oder „nur heute“ ohne Ende am selben Tag (§ 5 UWG; `admin.js akIrrefuehrend`, Kasten `#ak-uwg-<i>`); Platzhalter des Hinweisfelds „z. B. gilt auch für Sets“
+- **Größenaufschlag**: Preis wächst mit dem Volumen relativ zur Normalgröße (relVol = Höhe/Normalhöhe × Breite²; %- und €-Satz im Admin einstellbar, live im Konfigurator sichtbar, Server rechnet verbindlich). Im Konfigurator mit Grund: „inkl. 1,21 € Größenaufschlag (höher als 15 cm | breiter als 100 % | höher und breiter – mehr Material)“ (`pricing.js groesseGrund`), im Warenkorb „Größenaufschlag +…“, Hinweis unter dem Breite-Regler (`#groesse-note`, nur bei Volumen-Aufschlag > 0) — nie „XL“
 - **Gravur**: zuschaltbares Extra (Aufpreis im Admin einstellbar, Standard 3 €), 7 Schriftarten (inkl. „Edel" Marcellus & „Kalligrafie" Great Vibes, OFL → Lizenzen in docs/LICENSES.md), Größe & Höhen-Position einstellbar; der Text folgt der Silhouette (Taille/Bauch) und wird um die Wand gebogen. Das Feld zeigt den Text genau so, wie er graviert wird (keine Versalien-Darstellung). Häkchen aus = keine Gravur in Preis, Code und Bestellung, der getippte Text bleibt aber im Feld und kommt mit dem Häkchen zurück. Farbschrift in derselben Farbe wie die Vase: nur ein Hinweis, keine Sperre. Die Gravurschriften (≈ 150 kB) lädt der Konfigurator erst, wenn jemand die Gravur ansteuert
 - **16 PLA-Farben mit Finishes**: matt (Bambu-Matte-Palette), glänzend (Glossy) und metallic/Silk (Gold, Silber, Kupfer, Perlmutt) — Finish pro Farbe im Admin einstellbar, gerendert mit MeshPhysicalMaterial (Clearcoat/Metalness) + RoomEnvironment-Reflexionen im Studio. Je Farbe eine eigene **Lieferzeit** und das Häkchen **„auf Anfrage“** (siehe [Farben: Lieferzeit, „auf Anfrage“ und Anfragen](#farben-lieferzeit-auf-anfrage-und-anfragen))
 - **Galerie & Produktfotos**: Im Admin (Produktfotos & Galerie) hochgeladene Fotos erscheinen sofort in der „Zuhause bei formsam“-Galerie (sofern der Abschnitt unter 🏠 Startseite eingeschaltet ist); Fotos der Kategorie Vase ersetzen die Render-Bilder der Produktkarten
 - **Entwürfe zum Nachbestellen** (Entwürfe-Galerie): freigegebene Entwürfe aus Kundenkonten und von formsam mit Herzen, Teilen-Seite und Direktbestellung — siehe [Entwürfe zum Nachbestellen](#entwürfe-zum-nachbestellen-galerie)
-- **Szenen-Vorschau**: Studio + 4 fotoreale CC0-HDRI-Szenen von Poly Haven (Esstisch mit echter Holztisch-Textur, Fensterbrett mit Ausblick, Café, Abend) — Environment-Beleuchtung, Trockengräser in der Vase
+- **Produktseiten** `/vasen`, `/vasen/<slug>`, `/sets/<slug>`: eine Seite je formsam-Entwurf und Set, vom Server geschrieben (ohne JavaScript lesbar, Preis wie die Kasse, Maße, Product/Offer) — siehe [Produktseiten](#produktseiten-vasen-vasenslug-setsslug)
+- **Szenen-Vorschau**: Studio + 4 fotoreale CC0-HDRI-Szenen von Poly Haven (Esstisch mit echter Holztisch-Textur — lädt auf allen Breiten erst mit der ersten Holz-Szene, bis dahin Holzton —, Fensterbrett mit Ausblick, Café, Abend) — Environment-Beleuchtung, Trockengräser in der Vase
 - **📸 Foto-Shooting**: rendert das aktuelle Design in 4 Szenen als speicherbare PNGs
 - **Größenvergleich**: letzter Szenen-Chip „Größe“ — Skizze einer 1,70 m großen Person, die die aktuelle Vase maßstäblich auf der Handfläche hält (2D, live; siehe „Desktop-Startseite: Konfigurator“)
 - **Design-Codes & Listen**: jedes Design als kurzer Code zum Teilen und Nachbestellen (alte Codes bleiben gültig; ein unbekannter Code im Link `?d=`/`?l=` meldet sich mit „Diesen Design-Code gibt es nicht …“ bzw. „Diese Liste gibt es nicht …“ und verschwindet aus der Adresse, statt still das Standard-Design zu zeigen; bei vorübergehenden Fehlern — Netz weg, Neustart, Fehlerseite von nginx — kommt „… ließ sich gerade nicht laden – bitte versuch es gleich noch einmal“ und der Code bleibt in der Adresse; dasselbe deutsch im Code-Dialog und bei „Original-Design laden“. Ein Listen-Code im Code-Dialog schließt den Dialog erst, wenn die Liste geladen ist — sonst steht der Grund im Dialog), Design-Listen (z. B. für eine Hochzeit) mit Vorschau, Code und Menge — teilbar per Link (neue Listen-Codes L + 9 Zeichen, angezeigt als `L-ABC-DEF-GHI`; ältere mit 6 Zeichen bleiben gültig; unbekannte Design- und Listen-Codes zählen je IP, siehe Bremsen). Eine Position aus der Entwürfe-Galerie bzw. einem Set behält in der Liste ihre `galerieId` (nur für einen freigegebenen Entwurf mit genau diesem Code, `cleanListItems`) und zählt zurück im Warenkorb wieder für Set-Rabatt und Galerie-Provision. Neue Codes nur mit Werten, die der Konfigurator erzeugen kann (siehe „Eingaben & Schutz“), Eierbecher-Codes nur mit eingeschaltetem Produkt. Vorschaubild je Code: nur das erste (echtes JPEG) gilt, spätere Uploads ändern nichts — ein verunglücktes oder vorab fremd belegtes Bild entfernt der Admin unter Produktfotos & Galerie → „Vorschaubild eines Design-Codes“ (`DELETE /api/design/<CODE>/thumb` mit Admin-Passwort); sobald der Code im Shop geöffnet (Link `?d=`, Code eingeben, Listeneintrag) oder das Design gespeichert wird, lädt der Browser ein neues hoch — auch für ältere Codes, deren Konfiguration der heutige Konfigurator anders speichert. Grenzen: Wer nach dem Entfernen zuerst hochlädt, belegt den Platz wieder (dann noch einmal entfernen); frühere Betrachter sehen das alte Bild bis zu 1 Stunde aus ihrem Browser-Cache
@@ -725,7 +830,7 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
   - **PLZ** wie das Liefergebiet (Admin → Shop-Angaben): „Deutschland“ (Standard) → 5 Ziffern, nicht mit 00, bei 4 Ziffern der Hinweis auf die führende 0; steht dort mehr, 4–5 Ziffern — gleich in Kasse, Konto-Adresse und Server (`plzFehler`).
   - **Danke-Ansicht**: Gesamtbetrag (mit Guthaben auch „zu zahlen“), bei 0 € „Nichts zu zahlen“, bei Vorkasse Empfänger, IBAN, BIC, Bank, Betrag und Verwendungszweck (Bestellnummer) wie auf der Rechnung, IBAN zum Kopieren — aus der Antwort von `/complete` (`zuZahlen`, `gesamtbetrag`, `bank`, nur mit dem Schlüssel der Bestellung; ältere Tabs lesen die Felder nicht).
   - **Farbschrift**: die Schriftfarbe steht mit Namen in Warenkorb, Kasse, Rechnung („Gravur „…“ (Farbschrift, Schriftfarbe Tiefschwarz)“) und Mails; neue Bestellungen speichern ihn als `lines[].textColorName`, ältere nehmen ihn aus der Farbliste — „3MF, 2 Filamente“ steht nur noch auf dem Druckzettel.
-  - **Aktions-Ersparnis wie in der Kasse**: Beim Bestellen rechnet der Server mit `public/js/pricing.js` (derselbe Stand wie `/api/pricing`) nach und speichert je Aktionszeile `aktionRef` = `{ preis, prozent, ersparnis }` gegenüber dem niedrigsten Preis der letzten 30 Tage (bzw. `null`) und je Aktion `ersparnisRef`/`prozentOk`. Rechnung und Mails nennen danach „Aktionspreis (Name): −11 % gegenüber dem niedrigsten Preis der letzten 30 Tage (für 2 Stück: 44,82 €)“ bzw. ohne Bezugspreis nur „Aktionspreis (Name)“, unter der Zwischensumme „Aktion „Name“ [−20 %] auf …: Ersparnis gegenüber dem niedrigsten Preis der letzten 30 Tage“ — die Prozentzahl der Aktion nur, wenn die Kasse sie auch nennt. Ältere Bestellungen (ohne die Felder) behalten „Normalpreis … · Aktion −X %“.
+  - **Aktions-Ersparnis wie in der Kasse**: Beim Bestellen rechnet der Server mit `public/js/pricing.js` (derselbe Stand wie `/api/pricing` und `/api/colors`, gesetzt von `preisRegelStand()`) nach und speichert je Aktionszeile `aktionRef` = `{ preis, prozent, ersparnis }` gegenüber dem niedrigsten Preis der letzten 30 Tage (bzw. `null`) und je Aktion `ersparnisRef`/`prozentOk`. Rechnung und Mails nennen danach „Aktionspreis (Name): −11 % gegenüber dem niedrigsten Preis der letzten 30 Tage (für 2 Stück: 44,82 €)“ bzw. ohne Bezugspreis nur „Aktionspreis (Name)“, unter der Zwischensumme „Aktion „Name“ [−20 %] auf …: Ersparnis gegenüber dem niedrigsten Preis der letzten 30 Tage“ — die Prozentzahl der Aktion nur, wenn die Kasse sie auch nennt. Ältere Bestellungen (ohne die Felder) behalten „Normalpreis … · Aktion −X %“.
   - **Konto**: Standard-Lieferadresse mit `autocomplete`/`inputmode`, nur vollständig (Straße, PLZ, Ort) oder ganz leer; „Speichern“ meldet den Grund (auch ohne Verbindung), bei abgelaufener Anmeldung öffnet sich die Anmeldung. Nach dem Abmelden leert die Kasse Name, E-Mail und Adresse, soweit sie noch die Kontowerte zeigen (selbst Getipptes, Gutschein und Warenkorb bleiben). Eingegangene Widerrufe stehen im Konto an der Bestellung („↩️ Widerruf eingegangen: Datum (WR-…)“, `/api/auth/me` → `orders[].widerrufe` nur Referenz und Zeitpunkt).
   - Kundentexte zu Voronoi sprechen nicht mehr vom Slicer („Brücken und Stützen prüfe ich vor dem Druck“); der Slicer-Hinweis steht auf dem Druckzettel.
 - **Versand, Gutscheine, Guthaben** (Server `computeTotals`, Browser `pricing.js summen` — gleiche Regel): Die Versandfreigrenze misst den Warenwert nach Aktion und Mengenrabatt, aber **vor** Set-Rabatt, Gutschein und Guthaben — ein Set oder Gutschein macht eine Bestellung nie teurer. Set-Rabatte (siehe Set-Preise) kommen vor dem Gutschein; Prozent und Höchstbetrag eines Gutscheins gelten am Warenwert nach Set-Rabatt, der Mindestbestellwert wie die Versandfreigrenze an der Zwischensumme davor (AGB § 14). Ein Rabatt-Gutschein mindert höchstens den Warenwert; ein Guthaben ist ein Zahlungsmittel und deckt auch den Versand. Ist danach nichts mehr zu zahlen (0,00 €), gilt die Bestellung mit dem Abschluss der Kasse als bezahlt („Nichts zu zahlen“ in Kasse, Erfolgsmeldung und Rechnung, ohne PayPal) — eine nie abgeschlossene 0-€-Kasse bleibt offen wie jede abgebrochene Kasse. Freigrenze 0 € = immer versandkostenfrei. Optional je Gutschein: „gültig bis“ (Datum, einschließlich) und „höchstens n Einlösungen“ (nicht für Guthaben; es zählen abgeschlossene bzw. bezahlte Bestellungen und eingezogene PayPal-Zahlungen, dazu laufende Kassen anderer Kundinnen der letzten 30 Minuten bzw. ihre PayPal-Zahlungen der letzten 2 Stunden — je E-Mail-Adresse höchstens ein Platz, egal wie oft sie klickt, und keiner zusätzlich, wenn dieselbe Adresse den Code schon fest eingelöst hat (eine nach dem geschlossenen PayPal-Fenster liegen gebliebene Zahlung neben der bezahlten hält keinen zweiten Platz); eigene offene Kassen und eigene, nicht eingezogene PayPal-Zahlungen sperren den Code nie, auch nicht nach einem Geräte- oder Anschlusswechsel; beim Abschluss wird nachgeprüft, sonst „bitte starte die Kasse neu“; je IP und Code höchstens 3 verschiedene E-Mail-Adressen in der Stunde, damit nie abgeschlossene Kassen mit Wegwerf-Adressen eine „die ersten 50“-Aktion nicht für alle belegen — wiederholte Klicks und die Vorkasse derselben Kundin zählen nie neu). **PayPal — doppelte Einlösung wird beim Geld verhindert:** Beim Anlegen (`/api/paypal/create`) wird nichts gelöst oder ersetzt; jede Zahlung reserviert mit ihrem eigenen Zeitpunkt, sofort, noch bevor PayPal antwortet (zwei gleichzeitige Kassen bekommen den letzten Platz nicht beide; scheitert die Anlage, ist er wieder frei). Vor dem Einzug (`/api/paypal/capture`, synchron vor dem Aufruf bei PayPal) prüft der Server, ob die Einlösung noch passt — gezählt werden feste Einlösungen und andere eingezogene bzw. gerade einziehende PayPal-Zahlungen, auch eigene (zwei Tabs, Gerätewechsel, Vorkasse derselben Kundin, letzter Platz an zwei Kundinnen gleichzeitig, Zahlung jenseits ihres 2-Stunden-Fensters). Passt sie nicht mehr: 409 `code: 'gutschein'` „Der Gutschein … ist inzwischen vergeben – es wurde nichts abgebucht. Bitte starte die Bezahlung ohne ihn neu.“ (Guthaben: „… inzwischen anderweitig eingelöst …“), PayPal wird nicht aufgerufen, die ID ist verbraucht. Ab dem Einzug zählt die Reservierung fest, bis die Bestellung sie übernimmt (der Checkout bucht über die Preisgarantie ohne neue Prüfung und vermerkt die Einlösung der Bestellung im selben Schritt schon fest — ein gleichzeitiger Einzug einer zweiten Zahlung, während der Checkout noch schreibt, bekommt 409) bzw. bis die Preisgarantie nach 3 Stunden aufgeräumt wird (nicht bei unklarem Einzug, siehe `/api/paypal/*`); bei „abgelehnt“ und sicher nicht erfolgtem Einzug („fehler“, bzw. ein unklarer Einzug, zu dem die Nachfrage später keinen Einzug findet) gilt sie wieder wie vorher bzw. ist frei. Blockiert die eigene noch ungeklärte PayPal-Zahlung den Gutschein bzw. das Guthaben der Kundin, sagt die Kasse „Deine PayPal-Zahlung mit „…“ wird gerade noch geklärt – bitte bezahl nicht noch einmal …“ statt „vergeben“ bzw. „vollständig eingelöst“. Dasselbe gilt für ein Guthaben: Eine Kundin hält ihr Guthaben gegenüber anderen einmal, egal wie viele PayPal-Fenster sie öffnet — offene Reservierungen nur, soweit sie über das hinausgehen, was dieselbe Adresse schon fest eingelöst hat —, für sich selbst gar nicht. **Codes nicht erratbar wählen:** Unbekannte Codes zählen in der Bremse gegen Code-Raten (siehe Bremsen), ein Wort wie „FREUNDE“ findet ein Wörterbuch trotzdem schneller als „FREUNDE-7KQ2“ — der Admin schlägt für Gutscheine mit hohem Rabatt oder Höchstzahl eine zufällige Endung vor (🎲). Ein Guthaben hält eine nie abgeschlossene Kasse höchstens 2 Stunden fest, gegenüber derselben Kundin (gleiche E-Mail-Adresse, ohne PayPal-Zahlung) gar nicht — etwa nach einem Abschluss ohne Antwort und einer Änderung in der Kasse; doppelt einlösen geht trotzdem nicht, weil der Abschluss nachprüft und die Einlösung im selben Schritt fest vermerkt. Preis-/Warenkorb-/Kassentexte nennen bei Regelbesteuerung „inkl. MwSt.“, als Kleinunternehmer „keine USt. nach § 19 UStG“. Tests: `node tools/test-referenzpreis.mjs` (Regeln im Browser, pricing.js) und `node tools/test-kasse.mjs` (Server, Belege, Admin-Abläufe)
@@ -762,6 +867,17 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
   Bühne, einzeilige Reiter und Preisleiste). Vollbild-3D legt einen eigenen History-Eintrag an: Android-Zurück und Escape schließen es,
   ✕ nimmt den Eintrag wieder weg.
 - **Preise auf der Startseite**: Beispielpreise stehen als „ab …“ — „Vasen ab …“ im Hero, in der Gestalten-Leiste am Handy und auf den Produktkarten. Gerechnet wird mit `pricing.js` `abPreis(produkt, muster?)`: günstigste tatsächlich bestellbare Variante (Normalgröße oder kleiner, also ohne Größenaufschlag; bestellbare Farbe mit dem niedrigsten Aufpreis, nicht „auf Anfrage“; ohne Gravur; mit Muster-Aufpreis und der Aktion, die der Warenkorb für diese Zeile rechnet; ohne Muster das Minimum über alle Muster). Streichpreis dazu nur nach § 11 PAngV: niedrigster Preis irgendeiner Variante dieses „ab“ in den 30 Tagen vor der Aktion (`node tools/test-referenzpreis.mjs`, Abschnitt 11). Den genauen Preis einer konkreten Gestaltung zeigen der Konfigurator und im Detailblatt die Zeile „So wie gezeigt: …“ (genau die Vase, die dessen Knopf öffnet). Kundenbegriff für Rippen, Wellen, Hammerschlag … ist durchgehend „Oberfläche“ (Startseite, Hero-Kapsel, Konfigurator-Reiter „02 Oberfläche“); Belege, Mails und Rechtstexte nennen das Positionsmerkmal weiter „Muster“
+- **Preise in Seiten, die der Server schreibt** (`server.js`, seit 05.12.2026): `preisRegelStand(laufende = aktiveAktionen())` setzt
+  `pricing.js` auf den Stand von `/api/pricing` und `/api/colors` (Preise, Produkte, laufende Aktionen, Serverzeit, Preis-Historie der
+  30-Tage-Fenster, Farben samt „auf Anfrage“ aus `oeffentlicheFarben()` — dieselbe Funktion liefert `/api/colors`) und gibt ihn zurück. Danach
+  rechnen `abPreis`, `referenzpreis`, `linePrice` und `versandText(stand)` im Server genau wie im Browser. Das muss synchron geschehen, ohne
+  `await` dazwischen, denn der Stand ist Modulzustand und eine andere Anfrage könnte ihn sonst neu setzen. Nicht im Stand sind `shop`, `sets`
+  und `kontakt`: den Steuerhinweis liefert `vaseDaten().ust`, Set-Rabatte rechnet nur `computeTotals`. `vaseDaten(e)` liefert für einen
+  sichtbaren Galerie-Entwurf (1 Stück in seiner Farbe, wie die Karte) `{ item, farbe, preis, ref, aktionEnde, bestellbar, sperre, anfrage,
+  lieferzeit, ust, versandText, versand }`, also dieselben Zahlen wie `/api/quote` und die Karte im Browser, und `null`, wenn der Entwurf nicht
+  sichtbar ist. Nutzer: Startseite (Kerninfos im HTML, `startseiteWerte`), `/llms.txt` (`llmsDaten`), Produktseiten (`vasenPreis`). Test:
+  `node tools/test-kasse.mjs` (Abschnitt 9 Golden-Test Bezugspreis und `/api/colors`; Abschnitt 10 `vaseDaten` als Auszug von `server.js` in
+  einer VM gegen `/api/quote` und `pricing.js`, dazu „ab …“ nach `preisRegelStand()` wie im Browser).
 - **PWA**: Manifest („formsam – Vasen selbst gestalten“), Service Worker (`public/sw.js`), Home-Screen-Icons mit dem formsam-Zeichen, Theme-Color der Startseite Weiß (kein Darkmode mehr). Kein Install-Banner — wer mag, legt die Seite selbst über das Browser-Menü auf den Home-Bildschirm.
   Service Worker: `/vendor`, `/fonts`, `/env`, `/img/gallery` cache-first (geänderte Dateien bekommen einen neuen Namen); `/img/studio`, `/img/brand`, `/img/icons` stale-while-revalidate (sofort aus dem Cache, im Hintergrund nachgefragt — ein unter gleichem Namen getauschtes Bild ist beim nächsten Aufruf da); CSS/JS network-first mit Kopie. Seitenaufrufe gehen immer ans Netz (ohne Zeitlimit); ohne Netz kommt die Offline-Seite „Du bist offline“ — auch für die Startseite (vorher eine gespeicherte Hülle mit endlosem „Lade 3D-Studio …“), im Design der Startseite (Jost, 2-px-Ecken, immer hell). **Bei Änderungen an `sw.js` `VERSION` erhöhen** (verwirft alte Caches; zuletzt `formsam-v7`: Handy im neuen Design — dieselben Styles und Module auf allen Breiten, neue Offline-Seite; davor `formsam-v6`: Deko-Zeichnungen `pampas.svg`/`zweige.svg` unter gleichem Namen neu — sonst käme beim ersten Besuch die alte Zeichnung zur neuen Lage; davor `formsam-v5`: Desktop-Startseite — neue Styles/Module, Jost, `/img/startseite/` stale-while-revalidate; davor `formsam-v4`: `/mitmachen` wie die übrigen Rechtsseiten network-first unter eigener Adresse, `/entwuerfe`, `/e/<id>` und `/von/<Kennung>` nur übers Netz)
 - **Ohne WebGL** (abgeschaltete Hardwarebeschleunigung, alte Treiber, Suchmaschinen-Renderer): Inhalte, Preise, Warenkorb und Konto laden normal; die Bühne erklärt statt „Lade 3D-Studio …“, was fehlt (Hardwarebeschleunigung/aktueller Browser, Kontakt über das Impressum). Der Renderer wird abgesichert erzeugt, alles Zeichnende prüft ihn
@@ -1114,12 +1230,14 @@ sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
   anzahl, ref?, eigene }`, unbekannt → 404. Der Anzeigename beim Einreichen durchläuft zusätzlich die Prüfung des Empfehlungsprogramms
   (kein „formsam“, keine Web-/E-Mail-Adressen).
 - **Karten** (Desktop 4 bzw. 3/2 Spalten, Handy als Wischreihe): Bild, Titel, „von <Anzeigename>“ bzw. „formsam-Entwurf“, Form · Muster ·
-  Höhe, Preis „ab …“ für ein Stück über `public/js/pricing.js` (während einer Aktion mit dem niedrigsten Preis der letzten 30 Tage),
-  „zzgl. Versand“, Herz mit Zahl, Teilen (Symbol `#ss-i-teilen` wie das Teilen-Zeichen von iOS — Kasten oben offen, Pfeil nach oben; seit
+  Höhe, genauer Preis für ein Stück (ohne „ab“, die Gestaltung steht fest) über `public/js/pricing.js` (während einer Aktion mit dem
+  niedrigsten Preis der letzten 30 Tage, sichtbar als „Niedrigster Preis der letzten 30 Tage: …“),
+  „zzgl. Versand“, Herz (Zahl erst ab einem Herz, keine „0“), Teilen (Symbol `#ss-i-teilen` wie das Teilen-Zeichen von iOS — Kasten oben offen, Pfeil nach oben; seit
   01.12.2026 statt „↗“, ebenso „Teilen“ im Detail, auf der Ersteller-Seite, im Konto, beim Empfehlungslink und bei den Listen;
   `designcode.js TEILEN_ICON`, `style.css .teilen-i`; „↗ Design-Code“ bleibt), „x-mal bestellt“, Knöpfe „In den Warenkorb“ (genau dieser Entwurf: Form, Farbe, Gravur — bei
   einer Farbe „auf Anfrage“ heißt er „Farbe anfragen“, ohne verfügbare Farbe ist er gesperrt) und „Anpassen“ (öffnet den Entwurf im
-  Konfigurator wie einen Design-Code). Klick aufs Bild öffnet den Entwurf groß (`#ew-modal`, mit allen Merkmalen wie im Warenkorb).
+  Konfigurator wie einen Design-Code). Klick aufs Bild öffnet den Entwurf groß (`#ew-modal`, mit allen Merkmalen wie im Warenkorb); der Bildknopf nennt
+  „KI-Inszenierung“/„Empfohlen“ im Namen.
   Sortierung „Beliebt“ (hervorgehobene zuerst, untereinander nach „Reihenfolge“; dann Herzen, dann Bestellungen) und „Neu“ (Freigabe);
   12 je Abruf, „Mehr zeigen“. **Eingeklappt** (seit 01.12.2026, Julian: „nur ein paar zeigen und dann Fläche zum Ausklappen“): zuerst nur
   eine Reihe (Desktop 4, Laptop 3), bei zwei Spalten zwei Reihen (Handy, Tablet: 4), bei einer Spalte zwei Karten — die Spaltenzahl steht
@@ -1215,6 +1333,83 @@ sind (nachgemessen bei 1280×720 und 1440×900 in allen vier Reitern).
   (Teilnahmebedingungen § 7: nur eigene Entwürfe; ein Farbwechsel wird im Admin gemeldet). Teilnahmebedingungen `/mitmachen` § 7 und
   Datenschutz `#galerie` beschreiben genau dieses Verhalten (Bild, Gravur öffentlich, Ersteller-Seite, Herzen, Teilen-Link mit Code).
 - Tests: `node tools/test-galerie.mjs`, Zusammenspiel mit dem Empfehlungsprogramm `node tools/test-mitmachen.mjs`.
+
+## Produktseiten (/vasen, /vasen/<slug>, /sets/<slug>)
+
+Seit 05.12.2026 (SEO-Audit, G7 + SEO-10): Seiten zum Finden und Teilen, die auch ohne JavaScript funktionieren, im Look von `/faq`
+(`lib/seiten.js rahmen`). Rechnung und Daten: `server.js`, Abschnitt „Produktseiten“; HTML und JSON-LD: `lib/produktseiten.js`. Texte in der
+Wir-Form des Shops („wir drucken jede Vase nach deiner Bestellung einzeln“), die Kundin wird geduzt.
+
+- **Umfang:** nur formsam-Entwürfe (freigegeben, Produkt aktiv, ohne Konto). Kundenentwürfe behalten ihre Teilen-Seite `/e/<id>` (noindex).
+  Sets wie auf der Startseite (`/api/startseite`).
+- **Adressen:** `slugAus(„<Titel> <Farbe>“)` – klein, ä→ae usw., höchstens 60 Zeichen (z. B. `/vasen/twist-terrakotta`); Sets
+  `slugAus(<Name>)`. Hält ein anderer Eintrag, den es noch gibt, den Slug, kommt „-<id>“ dazu. Gehört er einem versteckten, gelöschten oder
+  ersetzten Eintrag, übernimmt ihn der neue mit gleichem Namen (bei Vasen: gleicher Titel und gleiche Farbe) — sonst antwortete z. B.
+  `/sets/trio` nach „Startbestand als Vorlage“ (neue Set-IDs) dauerhaft 410 mit noindex, obwohl „Trio“ im Shop ist; eine schon vergebene
+  „trio-<id>“-Adresse leitet dann per 301 auf `/sets/trio`. `data/vasen-adressen.json` `{ vasen: { slug: Galerie-ID }, sets: { slug:
+  Set-ID } }` wird beim Start, bei jedem Aufruf der Seiten, der Sitemap und von `/llms.txt` ergänzt (bzw. ein Slug neu zugeordnet), nie gekürzt. Steckt in der täglichen
+  Sicherung (ganzer Ordner `data/`); beschädigt → beiseitegelegt, ohne Startabbruch. Die Farbnamen bestimmen die Adressen (Prod:
+  „Matte White“ → `…-matte-white`); ein späteres Umbenennen ist sicher, alte Adressen leiten mit 301 weiter.
+- **Antworten:**
+  - 200 für die aktuelle Adresse.
+  - 301 bei abschließendem Slash, anderer Schreibweise, `/vasen/<Galerie-ID>`, `/vasen/<nur-titel>` und bei einem alten Slug nach dem
+    Umbenennen von Titel oder Farbe. `/sets` ohne Namen → `/vasen#sets`. Die Abfrage bleibt erhalten und steht vor dem Anker
+    (`/sets?utm_source=x` → `/vasen?utm_source=x#sets`).
+  - 410 (noindex), wenn die Adresse bekannt war, der Entwurf bzw. das Set aber versteckt oder gelöscht ist und kein neuer gleichen Namens da ist.
+  - Sonst 404. Nur GET/HEAD (sonst 405).
+  - Gepackt mit ETag, `Cache-Control: no-cache`, bei jeder Anfrage neu gerechnet (Aktionen). Hinter dem Wartungstor (503). Der Service
+    Worker reicht die Seiten unverändert ans Netz (offline die Offline-Seite).
+- **Preis:** `vaseDaten` → `priceItem`/`pricing.js`, also gleich Overlay, Warenkorb und Kasse. Dazu Steuerhinweis (`ustText`), Versandtext mit
+  Link `/versand` und Lieferzeit der Position.
+  - Streichpreis nur mit gültigem Bezugspreis, dann sichtbar „Niedrigster Preis der letzten 30 Tage: …“ und „Aktionspreis bis <Datum,
+    Uhrzeit>“.
+  - Nie den Namen oder Hinweis einer Aktion.
+  - Die Preisaufstellung (Standardgröße, „Größenaufschlag für mehr Volumen“, Aufpreise) erscheint nur ohne Aktion (sonst wirkte die Summe
+    wie ein zweiter Vergleichspreis).
+  - Preis nur, wenn „In den Warenkorb“ geht: Ist die Farbe aus dem Shop genommen (bzw. der Entwurf gesperrt), stehen statt Preis,
+    Streichpreis, „Aktionspreis bis“ und Lieferzeit nur „Derzeit nicht bestellbar.“ und der Hinweis mit „Im Konfigurator kannst du den Entwurf
+    anpassen.“; die Karte auf `/vasen` zeigt „Derzeit nicht bestellbar“. Die Beschreibung (description/og) sagt „So bestellen oder im
+    Konfigurator anpassen.“ nur bei bestellbaren Entwürfen, sonst „Im Konfigurator anpassen.“ (auch bei Farbe auf Anfrage).
+  - Sets: Preis wie `js/ss-designs.js setPreis` (Setpreis mit Ersparnis bzw. „zusammen“). Während einer Aktion je Vase Streichpreis und
+    30-Tage-Satz wie auf `/vasen/<slug>`, das Ende einmal am Preis („Aktionspreis bis …“; bei verschiedenen Enden je Vase). Mit einer Farbe
+    auf Anfrage kein Betrag — auf der Set-Seite, auf der Karte in `/vasen` („Preis auf Anfrage“) und in der Set-Zeile der Startseite; mit
+    einem gesperrten Entwurf ebenso kein Betrag („Derzeit nicht bestellbar.“ bzw. „Gerade nicht bestellbar“).
+- **Maße:** Höhe aus dem Design; größte Breite und Öffnung aus `buildModel` (`geometry.js`) in `lib/vasen-masse-worker.js` – ein
+  Hintergrund-Thread, der erst bei Bedarf startet, `unref` läuft und sich nach 60 s ohne Arbeit beendet. Aufgewärmt wird 1,5 s nach dem
+  Start; eine Seite wartet höchstens 2,5 s darauf. Fehlen die Werte, steht nur die Höhe da. Gleiche Werte wie im Konfigurator (Twist 180 mm ·
+  Ø 92 · Öffnung Ø 32).
+- **Bilder:** zuerst der Render (`/img/startseite/design-<id>`, nur wenn die Gestaltung genau ihm entspricht), dann das Bild des Eintrags mit
+  Marke „KI-Inszenierung“, Alternativtext und Hinweis. Nie `/api/design/<CODE>/thumb`. Sets: Foto (`setFotoFuer`) oder die Renders
+  maßstäblich nebeneinander. Am Handy wischbar, damit der Preis im ersten Bildschirm steht; mit mehr als einem Bild ist die Leiste per
+  Tastatur erreichbar (`tabindex="0"`, `role="region"`, Name „Bilder“, sichtbarer Fokusring — sonst nur in Chrome/Firefox, nicht in Safari).
+  Am Desktop (ab 1024 px und 940 px Fensterhöhe) bleibt die Infospalte mit Preis und Knöpfen neben den großen Bildern stehen (sticky unter dem
+  Kopf); in niedrigeren Fenstern und mit aufgeklappter Preisaufstellung nicht, sonst wäre ihr unteres Ende erst am Ende der Bilder zu sehen
+  (Spalte gemessen ≈ 800 px; werden die Texte deutlich länger, die Schwelle in `PRODUKT_CSS` neu messen).
+- **Pflichtangaben:** Hersteller (Firma, Inhaber, Anschrift, E-Mail wie im Impressum, Art. 19 GPSR) und die Hinweise aus
+  `lib/produkthinweise.js` (Wir-Form wie auf der Rechnung; Voronoi- und Standfestigkeits-Satz nur, wenn sie zutreffen).
+- **Knöpfe:**
+  - „In den Warenkorb“ → `/?entwurf=<ID>&kaufen=1`: `galerie.js` öffnet den Entwurf und legt ihn wie der Dialog-Knopf einmal in den
+    Warenkorb, danach ohne `?kaufen`.
+  - „Im Konfigurator anpassen“ → `/?d=<CODE>#gestalten`.
+  - Farbe auf Anfrage: „Farbe anfragen“ (`/#angebot`), kein Warenkorb-Knopf, kein Offer.
+  - Sets: „Set im Shop ansehen“ → `/?set=<Set-ID>#sets`: `js/ss-designs.js setsRender` klappt genau dieses Set auf (einmal, danach ohne
+    `?set`), dort liegt „Set in den Warenkorb“ (einen Link, der ein ganzes Set in den Warenkorb legt, gibt es nicht).
+- **JSON-LD:**
+  - Vase: BreadcrumbList, Product (sku = Design-Code, Höhe/Breite in mm, Bilder, Render zuerst) und der Anbieter-Knoten `#organisation`
+    (OnlineStore wie auf der Startseite; Hersteller und Verkäufer verweisen per @id darauf).
+  - Offer: Preis als Text mit zwei Nachkommastellen, MadeToOrder, Versand DE (0 ab Versandfrei-Grenze), `priceValidUntil` nur mit Aktion.
+  - Set: ProductCollection. `/vasen`: CollectionPage mit ItemList.
+  - Bewusst ohne aggregateRating, review und hasMerchantReturnPolicy (Widerrufsfrage AGB § 10 offen).
+  - Die Startseite bleibt ohne Product/Offer.
+- **Verlinkung:**
+  - Sitemap: `/`, `/vasen`, alle `/vasen/<slug>` und `/sets/<slug>`, `/faq`, Rechtsseiten (nicht `/entwuerfe`, Canonical /).
+  - `/llms.txt`: Abschnitt „Fertige Entwürfe“ mit `/vasen` und allen Vasen- und Set-Seiten (Namen, keine Preise).
+  - Kopf von `/faq`, `/uhren` und den Produktseiten: „Beliebte Designs“ → `/vasen` (auf den Produktseiten `aria-current`).
+  - Startseite: „Alle Designs ansehen“ und Entdecken „Alle Entwürfe“ (Kopf und Fuß) zeigen auf `/vasen`; `js/startseite.js` fängt den Klick
+    weiter ab (mit JS die Ansicht „Alle Designs“ auf der Startseite).
+- **Ausrollen:** erst nach Julians OK zu Umfang (nur formsam-Entwürfe) und Adressschema; längere Beschreibungen je Entwurf kommen von Julian
+  (bis dahin die Galerie-Beschreibung).
+- **Test:** `node tools/test-produktseiten.mjs`.
 
 ## Rechnungen und Rechtstexte als PDF
 
@@ -1508,7 +1703,8 @@ mit leeren Konten oder Standard-Einstellungen weiter und überschreibt nichts. A
 `/var/backups/formsam` (14 Tage) zurückholen oder von Hand reparieren (`node -e "JSON.parse(require('fs').readFileSync('data/users.json','utf8'))"`
 zeigt die Stelle), dann neu starten. Ausnahme `sessions.json` (nur Anmeldungen): wird als `sessions.json.defekt-<Zeit>` beiseitegelegt,
 alle melden sich neu an; ebenso `admin-sitzungen.json` (Admins melden sich neu an), `galerie.json`/`galerie-likes.json` (der Shop läuft ohne
-Galerie weiter) und `empfehlung-sperren.json` (nur der Sperrvermerk gelöschter Konten fehlt dann). Eine beschädigte `orders/<ID>/order.json` erscheint als Hinweis in der Admin-Übersicht.
+Galerie weiter), `vasen-adressen.json` (Adressen der Produktseiten; die aktuellen Adressen entstehen neu, nur Weiterleitungen alter Adressen
+fehlen dann) und `empfehlung-sperren.json` (nur der Sperrvermerk gelöschter Konten fehlt dann). Eine beschädigte `orders/<ID>/order.json` erscheint als Hinweis in der Admin-Übersicht.
 
 ## Starten
 
@@ -1518,8 +1714,10 @@ node server.js          # → http://localhost:4488
 
 | Route | Zweck |
 |---|---|
-| `/` | Landingpage + Konfigurator; Canonical und Vorschau-Adressen (og:url, og:image, twitter:image) setzt der Server aus der öffentlichen Shop-Adresse ein (leer/lokal → `https://www.formsam.com`), dazu strukturierte Daten (JSON-LD: Organization aus den Firmendaten — Anschrift/Telefon/E-Mail nur, wenn eingetragen und kein Platzhalter — und WebSite; die FAQPage steht nur auf `/faq`; bewusst kein Product/Offer, die Preise hängen von der Gestaltung ab), ETag aus dem Ergebnis |
-| `/robots.txt`, `/sitemap.xml` | vom Server aus der öffentlichen Adresse: gesperrt sind `/admin`, `/orders/`, `/api/admin/`, `/api/auth/` (Preise, Farben, Texte, JS, CSS bleiben frei); Sitemap = Startseite, `/entwuerfe` (solange die Galerie Einträge zeigt) und sechs Rechtsseiten (mit `/mitmachen`); Teilen- und Ersteller-Seiten nicht (noindex). Im Wartungsmodus `Disallow: /` |
+| `/` | Landingpage + Konfigurator; ausgeliefert ohne HTML-Kommentare (`lib/startseite.js ohneHtmlKommentare` — script/style bleiben unberührt, die Doku bleibt im Quelltext) und mit den Kerninfos schon im HTML (`kerninfoEinsetzen`: Hero „Vasen ab …“, Preis des Konfigurators für die Startgestaltung, Lieferzeit, Liefergebiet, Kontaktadresse, Steuerzeile, PayPal, Telefon/Erreichbarkeit nur mit Häkchen, Download-Schalter — Werte aus `server.js startseiteWerte` über `preisRegelStand` und `pricing.js`, also dieselben wie im Browser); Canonical und Vorschau-Adressen (og:url, og:image, twitter:image) aus der öffentlichen Shop-Adresse (leer/lokal → `https://www.formsam.com`), dazu JSON-LD: OnlineStore (@id `#organisation`) aus den Firmendaten — Anschrift/Telefon/E-Mail nur, wenn eingetragen und kein Platzhalter; founder = Inhaber laut Impressum; contactPoint mit der Kontaktadresse (Antwortadresse), Telefon nur mit „Telefon zeigen“; sameAs nur volle https-Profiladressen ohne Kurzlinks (pin.it, youtu.be, fb.com); areaServed Deutschland — und WebSite; die FAQPage steht nur auf `/faq`; bewusst kein Product/Offer (die Preise hängen von der Gestaltung ab; Product/Offer tragen die Produktseiten). ETag aus dem Ergebnis (wechselt auch, wenn eine Aktion beginnt oder endet) |
+| `/robots.txt`, `/sitemap.xml` | vom Server aus der öffentlichen Adresse: gesperrt sind `/admin`, `/orders/`, `/api/admin/`, `/api/auth/` (Preise, Farben, Texte, JS, CSS bleiben frei); Sitemap = Startseite, `/vasen` mit allen Produkt- und Set-Seiten, `/faq` und sechs Rechtsseiten (mit `/mitmachen`); nicht `/entwuerfe` (liefert die Startseite mit Canonical /) und nicht `/uhren` (noindex), Teilen- und Ersteller-Seiten nicht (noindex). Im Wartungsmodus `Disallow: /` |
+| `/llms.txt` | Kurzbeschreibung für Sprachmodelle (Markdown, text/plain, no-cache, `lib/seiten.js llmsText`, Werte aus `server.js llmsDaten`): „Vasen ab …“ ohne Aktion, bei laufender Aktion deren ab-Preis nur mit dem niedrigsten Preis der letzten 30 Tage (nie der Aktionsname), Größenaufschlag im Wortlaut des Konfigurators („Bis zum Volumen einer 15 cm hohen Vase mit 100 % Breite kein Größenaufschlag, darüber anteilig …“), Aufpreise > 0, Mengenrabatt (läuft eine Aktion ohne „Mengenrabatt zusätzlich“: „(nicht zusätzlich zu Aktionspreisen)“), Steuerzeile, Versand, Liefergebiet, Lieferzeit, Zahlarten (PayPal nur, wenn aktiv), Material und Pflege, Kontakt (Telefon nur mit „Telefon zeigen“), „Fertige Entwürfe“ (`/vasen` und alle Vasen- und Set-Seiten, ohne Preise), Links auf Startseite, FAQ und Rechtsseiten; mit Datum und „maßgeblich sind die Angaben im Shop“. Im Wartungsmodus 503 |
+| `/vasen`, `/vasen/<slug>`, `/sets/<slug>` | Produktseiten der formsam-Entwürfe und Sets (Server-HTML, Preis wie die Kasse, Maße, Product/Offer; 301/410/404, siehe [Produktseiten](#produktseiten-vasen-vasenslug-setsslug)) |
 | `/admin` | Admin: Bestellungen, Status, Einstellungen (Anmeldung mit Passkey oder E-Mail + Passwort, siehe [Admin-Benutzer](#admin-benutzer-und-passkeys)); `/admin?einladung=…` = Einrichtung über einen Einladungslink |
 | `/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand`, `/mitmachen` | Rechtsseiten, aus den Einstellungen gerendert (`lib/legal.js`); `/mitmachen` = Teilnahmebedingungen Galerie + Empfehlungsprogramm |
 | `/api/pricing`, `/api/quote` | Preise, Rabatte, Lieferzeit/Liefergebiet (Server = einzige Preisquelle); `/api/pricing` liefert während einer Aktion unter `preisHistorie` die Momentaufnahmen für den 30-Tage-Tiefstpreis und unter `sets`/`setEntwuerfe` die Sets mit Preisregel samt Vergleichsschlüssel je Entwurf (Warenkorb); `/api/quote` antwortet mit `sets`, `setRabatt` und `lines[].setOff` |
@@ -1626,7 +1824,11 @@ lib/
   empfehlung.js            Empfehlungsprogramm: Einstellungen, Codes, Provision je Position, Status aus der Bestellung, Summen (ohne Server-Zustand)
   finanzen.js              Financial Deep Dive: P&L je Position und Zeitraum, Kostensätze (settings.finanzen), CSV (ohne Server-Zustand)
   galerie.js               Entwürfe-Galerie: Texte und Bilder prüfen, öffentliche Felder, Sortierung, Teilen-Seite /e/<id>, Wortlaut des Häkchens
-  startseite.js            Desktop-Startseite: settings.startseite (Vorgaben, Prüfung, öffentliche Sicht für /api/startseite)
+  startseite.js            Startseite: settings.startseite (Vorgaben, Prüfung, öffentliche Sicht für /api/startseite); Auslieferung
+                           (ohneHtmlKommentare, kerninfoEinsetzen, sameAsAdressen)
+  seiten.js                Eigene Seiten /faq und /uhren, Seitenrahmen rahmen() (auch für die Produktseiten), /llms.txt (llmsText)
+  produktseiten.js         HTML und JSON-LD der Produktseiten /vasen, /vasen/<slug>, /sets/<slug>
+  vasen-masse-worker.js    Maße der Produktseiten (Ø, Öffnung aus buildModel) im Hintergrund-Thread
   webauthn.js              Passkeys für den Admin: CBOR, COSE → JWK (ES256/EdDSA/RS256), Prüfung von Registrierung und Anmeldung (nur node:crypto)
 public/
   index.html               Landing + Konfigurator
@@ -1650,7 +1852,7 @@ public/
   js/galerie-regel.js      „Position = Galerie-Entwurf?“ — gemeinsame Vergleichsregel für Browser und Server
   js/designcode.js, js/lists.js   Design-Codes und Listen (Links ?d= / ?l=)
   js/mobile.js                    Handy-Bedienung des Konfigurators (Reiter, Wischen, Andocken, Preisleiste, Vollbild)
-  js/studio.js, js/mobile-*.js    alte Handy-Startseite (3D-Formenwelt, Kataloge) — lädt nicht mehr, bleibt bis zum Aufräumen
+  js/studio.js, js/mobile-*.js    alte Handy-Startseite (3D-Formenwelt, Kataloge) — lädt nicht mehr, Markup entfernt (05.12.2026), Dateien bis zu Julians OK
   js/startseite.js, js/ss-*.js    Startseite auf allen Breiten (Kopf, Menü-Blatt, Suche, Fuß, Plätze; Bereiche), Daten js/startseite-daten.js;
                                   js/ss-handy-konfigurator.js nur unter 701 px (Weiter-Knöpfe, Leisten, Ankunft)
   css/startseite*.css             Startseite: Designsystem/Kopf/Fuß, Dialoge, Szenen, Konfigurator, Designs, Vertrauen — je ein Block bis 700 px
@@ -1670,7 +1872,7 @@ tools/
   wartung.mjs              Wartungsmodus bei gestopptem Server schalten (an <kennwort> | an | aus)
   pdf-fonts-bauen.py       Baut die Schnitte in lib/pdf-fonts/ neu (nur bei neuem Zeichenvorrat, braucht fontTools)
   fixtures/                Beleg- und Textvorlagen für die PDF-Prüfskripte
-  test-kasse.mjs           Kasse, Belege, Steuerstatus, Storno/Reklamation, Einstellungs-Prüfung gegen eine eigene Instanz
+  test-kasse.mjs           Kasse, Belege, Steuerstatus, Storno/Reklamation, Einstellungs-Prüfung, gemeinsamer Preisstand (Golden-Test Bezugspreis und /api/colors, vaseDaten) gegen eine eigene Instanz
   test-kasse-ui.mjs        Kassen-/Konto-Oberfläche serverseitig: Farbschrift, Meldungen je Feld, PLZ, Konto-Adresse, Aktions-Bezugspreis auf Belegen, Danke-Angaben, Widerruf im Konto
   test-admin.mjs           Admin: Reihenfolge, veraltete Tabs (409), Statuswechsel; Kompression, ETag, JSON-LD (eigene Instanz)
   test-finanzen.mjs        Financial Deep Dive: Rabatte/Kosten je Position, USt, Sommerzeit, ISO-Wochen, YTD, Abgleich auf den Cent, Kostensätze, CSV, Rollen (eigene Instanz)
@@ -1680,8 +1882,8 @@ tools/
   test-admins.mjs          Admin-Benutzer, Rollen je Route, Sitzungen, Einladungen, Passkeys (nachgebauter Authenticator, eigene Instanz), geschützte Einstellungen samt Formular-Rundlauf aus admin.js
   mail-test.mjs            Mail-Versand und Vorlagen testen
   test-mail.mjs            Wiederholung, Outbox, Vermerke, Vorlagen-Texte — mit eigener Shop-Instanz und Fake-SMTP
-  test-referenzpreis.mjs   Unit-Test 30-Tage-Tiefstpreis (§ 11 PAngV) in public/js/pricing.js
-  test-recht.mjs           Rechtstexte, Wartungsmodus, öffentliche Adresse, Produkthinweise (startet eigene Instanz)
+  test-referenzpreis.mjs   Unit-Test 30-Tage-Tiefstpreis (§ 11 PAngV) und Größenaufschlag-Grund (groesseGrund) in public/js/pricing.js
+  test-recht.mjs           Rechtstexte, Wartungsmodus (auch /llms.txt), öffentliche Adresse, robots/sitemap (mit /vasen und den Produktseiten), Produkthinweise (startet eigene Instanz)
   test-betrieb.mjs         Sicherungs- und Update-Skripte unter deploy/
   test-eingaben.mjs        Eingaben, Fehlerantworten, Schutz-Kopfzeilen, 404, Dateirechte (startet eine eigene Instanz)
   test-paypal.mjs          PayPal-Einzug gegen eine PayPal-Attrappe (ohne Netz, eigene Instanz; Betrag beim Anlegen auch mit Set-Rabatt; Einzug COMPLETED/DECLINED/FAILED/PENDING, INSTRUMENT_DECLINED, kurze Antwort ohne Einzug → Nachfrage; 500 nach dem Einzug → Nachfrage; unklar → `code: 'unklar'`, Admin-Hinweis, derselbe Einzug noch einmal → bezahlt; nach einem unklaren Einzug nie „nichts abgebucht“: nach 3 Stunden, bei 422/401 auf den nächsten Versuch, nach einem Neustart; Neustart mitten im Einzug (Lauf K, mit und ohne Rückkehr der Kundin) und Aufräumen mitten im Einzug (Lauf T); unbekannte ID eingezogen/nicht eingezogen/Nachfrage gescheitert samt Bremse und ohne Überbuchung; Nachfrage im 10-Minuten-Aufräumen mit und ohne Einzug (U9/U10); Admin „Bei PayPal prüfen“ und „freigeben“ (auch freigeben erst nach 10 Minuten), zu früh geprüft, während PayPal noch bucht (RACE2: „frueh“, „Zahlung prüfen“ bleibt „unklar“, danach eingezogen sofort bzw. über das Aufräumen); Kasse in der VM: offener Einzug übersteht ein Neuladen, 404 nur mit Meldung des Servers, mit dem echten submitOrder: danach dazugelegte Vase bleibt im Warenkorb, Hinweis im Danke; 422 PREVIOUS_REQUEST_IN_PROGRESS beim ersten Einzug → „unklar“; Checkout mit erfundenen IDs gebremst)
@@ -1694,11 +1896,12 @@ tools/
   test-pdf.mjs, test-html-pdf.mjs, test-legal-pdf.mjs   PDF-Kern, PDF-Satz, Druckfassung der Rechtstexte
   test-pdf-einbau.mjs      PDF-Belege/-Rechtstexte im Shop: Mail-Anhänge, Route, Erneut, Rückfälle (eigene Instanz + Fake-SMTP)
   test-konfigurator.mjs    Maßangabe Ø, Entwürfe in Reglerbereichen, Service Worker (nachgebaut), Startseite/CSS/Bedienhilfen (ohne Browser)
-  test-startseite.mjs      Desktop-Startseite: settings.startseite, /api/startseite, Gerüst in index.html, Kontraste, Jost (eigene Instanz)
+  test-startseite.mjs      Startseite: Regeln, Gerüst, Auslieferung (ohne Kommentare, Kerninfos, JSON-LD OnlineStore, /llms.txt), Vorlauf der Preise, Wir-Form, /api/startseite (eigene Instanz)
   test-startseite-bilder.mjs        Desktop-Startseite: Renders (Maße, Alpha, Konfigurationen gültig), Szenen, Hero/Kacheln/Banner/Story
   test-startseite-konfigurator.mjs  Desktop-Startseite: Konfigurator-Markup, Stil nur body.ss, Form-Kacheln, Lieferzeit, Haken in app.js, Zurücksetzen/Gravur-Banner am Handy
   test-groessenvergleich.mjs        Größenvergleich: Silhouette aus echten Modellen, Skizze (Beschriftung, Fuß auf der Hand, Maßstab, Rahmen, Schrift, Kontrast), Einbau und Aufnahmen am Quelltext
-  test-startseite-designs.mjs       Desktop-Startseite: /uhren, /faq, Galerie-Label, Sets, Anfrage „uhren“, Karussell/Suche, eingeklappte Entwürfe, Teilen-Symbol (eigene Instanz)
+  test-startseite-designs.mjs       Desktop-Startseite: /uhren (noindex), /faq, Galerie-Label, Sets, Anfrage „uhren“, Karussell (kartenAuswahl, 30-Tage-Zeile)/Suche, Sprung /#sets, eingeklappte Entwürfe, Teilen-Symbol (eigene Instanz)
+  test-produktseiten.mjs            Produktseiten /vasen, /vasen/<slug>, /sets/<slug>: Status, Preis = Kasse, 30-Tage-Satz, JSON-LD, Maße, XSS, Sitemap, /llms.txt, Wartung (eigene Instanz)
   test-sicherheit.mjs      Bremsen gegen Code-Raten und Platzhalten: Gutscheine auch ohne Empfehlungsprogramm (Quote und Checkout, gebremst → kein Code mehr), Design-/Listen-Codes (Fehlgriffe, L + 9 Zeichen), Höchstzahl-Gutscheine (3 E-Mail-Adressen je Anschluss, 30-Minuten-Reservierung; per PayPal mit Attrappe und vorgestellter Uhr: wiederholte Klicks + Vorkasse + Mitbewohner, zwei Tabs nacheinander und gleichzeitig eingezogen, letzter Platz gleichzeitig angelegt und gleichzeitig eingezogen, Gerätewechsel mit Gutschein und Guthaben, erneuter Klick spät im Fenster, Guthaben doppelt, gescheiterte Anlage, Einzug einer zweiten Zahlung während des Checkouts der ersten mit Gutschein und Guthaben, liegen gebliebene Zahlung neben einer bezahlten hält keinen zweiten Platz bzw. kein Guthaben) (eigene Instanz)
   test-sets.mjs            Set-Preise: Preisregel, Set-Rabatt (vollständig/unverändert, zwei Stück, Festpreis samt 50-%-Bremse, Rundung in ganzen Cent, überlappende Sets), mit Gutschein (Mindestwert vor Set-Rabatt)/Aktion/Versand, alter Kassen-Tab, Liste aus dem Warenkorb, Browser = Server (cart.js in einer VM), Bestellung, Rechnung/PDF, Mail, CSV, Provision, Admin-Vorschau (eigene Instanz)
   test-startseite-vertrauen.mjs     Desktop-Startseite: Kundenstimmen, Siegel/Presse, Zuhause, Aktion/Code, Logo-Upload, Datenschutz (eigene Instanz)
@@ -1929,7 +2132,7 @@ berechnet …“. Warenkorb, Download, Design-Code und Listen warten automatisch
 Download und Kasse entstehen ebenfalls im Worker. Ohne Worker-Unterstützung rechnet die Seite wie früher selbst.
 Die Startseite hat neben dem Konfigurator keine zweite WebGL-Szene und keine Hintergrundarbeit mehr (die 3D-Formenwelt und die
 Muster-Vorschaubilder der alten Handy-Seite laden nicht mehr), es gibt also nichts mehr zu pausieren; Seitenschriften am Handy nur Jost und
-Inter (Fraunces nicht mehr). Bedienung und Messwerte des Konfigurators am Handy (Bildrate der Bühne, Rechenzeiten, Andocken, „Weiter“):
+Inter (Fraunces nicht mehr – seit 05.12.2026 auch am Desktop nicht mehr). Bedienung und Messwerte des Konfigurators am Handy (Bildrate der Bühne, Rechenzeiten, Andocken, „Weiter“):
 „Startseite am Handy: Konfigurator und Dialoge“, „… Zusammenführung und Abnahme“ und „… Nachbesserung“ (die randlose Bühne lässt an
 beiden Rändern je 24 px zum Scrollen der Seite, hinter offenen Blättern steht die Seite still, beim Laden rutscht nichts). Die Gravurschriften lädt der Worker erst
 auf Zuruf (`model-builder.js` `preloadFonts`: Gravur-Reiter, „Weiter: Gravur“, Häkchen, Feld, Schriftwahl) oder mit dem ersten Text.
@@ -1943,13 +2146,13 @@ npm run check   # erzeugt eine Referenz-Vase als STL und validiert sie
 node tools/check-stl.mjs orders/<ID>/<datei>.stl   # Bestellung prüfen
 node tools/check-printability.mjs <datei.stl>      # Überhänge einer STL
 node tools/check-studio-designs.mjs && node tools/check-skeleton.mjs && node tools/check-voronoi-topology.mjs && node tools/check-coral.mjs   # Geometrie (nach npm run setup)
-node tools/test-kasse.mjs                          # Kasse/Belege/Einstellungen (startet eine eigene Instanz unter tmp-tests/)
+node tools/test-kasse.mjs                          # Kasse/Belege/Einstellungen, Preisstand des Servers (startet eine eigene Instanz unter tmp-tests/)
 node tools/test-kasse-ui.mjs                       # Kasse/Konto: Farbschrift, Feldmeldungen, PLZ, Aktions-Bezugspreis, Danke-Angaben (eigene Instanz)
 node tools/test-admin.mjs                          # Admin (veraltete Tabs, Reihenfolge), Kompression/ETag, JSON-LD (eigene Instanz)
 node tools/mail-test.mjs --smoke                   # Mail-Versand und alle Vorlagen
 node tools/test-mail.mjs                           # Zustellung/Wiederholung, Protokoll, Vermerke, Vorlagen (eigene Instanz)
-node tools/test-referenzpreis.mjs                  # Streichpreis = niedrigster Preis der letzten 30 Tage
-node tools/test-recht.mjs                          # Rechtstexte, Wartungstor, Startseite/robots/sitemap, Produkthinweise (eigene Instanz)
+node tools/test-referenzpreis.mjs                  # Streichpreis = niedrigster Preis der letzten 30 Tage, Größenaufschlag-Grund
+node tools/test-recht.mjs                          # Rechtstexte, Wartungstor, Startseite/robots/sitemap (mit /vasen und den Produktseiten), Produkthinweise (eigene Instanz)
 node tools/test-betrieb.mjs                        # deploy/: Sicherung und prod-update.sh in einer Attrappe
 node tools/test-eingaben.mjs                       # Eingaben, 400/404/405/413, Kopfzeilen, Dateirechte (eigene Instanz, Port 4545–4549)
 node tools/test-daten.mjs                          # Dateien, Admin-Passwort, Bremsen, Uploads, Aufräumen, Konto (eigene Instanz)
@@ -1964,11 +2167,12 @@ node tools/test-empfehlung-ui.mjs                  # Oberfläche der Partner-Cod
 node tools/test-pdf.mjs && node tools/test-html-pdf.mjs && node tools/test-legal-pdf.mjs   # PDF-Kern, Satz, Druckfassung
 node tools/test-pdf-einbau.mjs                     # PDF-Belege und -Rechtstexte in Mails, Route, Erneut, Rückfälle (eigene Instanz)
 node tools/test-konfigurator.mjs                   # Ø-Angabe, Entwürfe, Service Worker, Startseite/Bedienhilfen (ohne Server, ohne Browser)
-node tools/test-startseite.mjs                     # Startseite: Datenmodell, /api/startseite, Gerüst samt Handy, Offline-Seite, Kontraste (eigene Instanz)
+node tools/test-startseite.mjs                     # Startseite: Regeln, Gerüst, Auslieferung (ohne Kommentare, Kerninfos, JSON-LD OnlineStore, /llms.txt), /api/startseite (eigene Instanz)
 node tools/test-startseite-bilder.mjs              # Startseite: Renders und Szenen, Handy-Abschnitte (eigene Instanz, ohne Browser)
 node tools/test-startseite-konfigurator.mjs        # Startseite: Konfigurator, am Handy samt Leisten und Dialogen (ohne Server, ohne Browser)
 node tools/test-groessenvergleich.mjs              # Größenvergleich: Silhouette, Skizze, Einbau und Aufnahmen am Quelltext (ohne Server, ohne Browser)
-node tools/test-startseite-designs.mjs             # Startseite: Uhren, FAQ, Sets, Label, Suche (eigene Instanz)
+node tools/test-startseite-designs.mjs             # Startseite: /uhren (noindex), FAQ, Sets, Label, Karussell (kartenAuswahl: nur bestellbare Farben vorn), 30-Tage-Zeile, Sprung /#sets, Suche (eigene Instanz)
+node tools/test-produktseiten.mjs                 # Produktseiten /vasen, /vasen/<slug>, /sets/<slug>: Status, Preis = Kasse, 30-Tage-Satz, JSON-LD, Maße, XSS, Sitemap, /llms.txt, Wartung (eigene Instanz)
 node tools/test-sicherheit.mjs                      # Bremsen gegen Code-Raten (Gutscheine, Design-/Listen-Codes) und Höchstzahl-Gutscheine (eigene Instanz)
 node tools/test-sets.mjs                           # Set-Preise: Set-Rabatt in Warenkorb, Kasse, Belegen, Provision (eigene Instanz)
 node tools/test-startseite-vertrauen.mjs           # Startseite: Bewertungen, Siegel/Presse, Zuhause, Aktion (eigene Instanz)

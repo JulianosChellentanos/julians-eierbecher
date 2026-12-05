@@ -41,7 +41,8 @@ export function formKachelDaten() {
       const c = d.config, eigene = c.preset === 'eigene', name = formName(c.preset);
       return {
         id: d.id, preset: c.preset, name, mass: eigene ? 'Eigene Linie' : cm(c.height),
-        label: eigene ? 'Freiform – eigene Linie ziehen' : `${name}, ${cm(c.height)} hoch`,
+        // Name = sichtbarer Text + unsichtbare Ergänzung (Label im Namen): „Flasche, 18 cm hoch“, „Freiform, Eigene Linie ziehen“
+        label: eigene ? `${name}, Eigene Linie ziehen` : `${name}, ${cm(c.height)} hoch`,
         // was ein Klick übernimmt (app.js „ovju:form“): Freiform nur die Linie (eine schon gezogene eigene bleibt), Höhe bleibt
         detail: eigene ? { preset: 'eigene', customPoints: c.customPoints } : { preset: c.preset, height: c.height, width: c.width ?? 1 },
         config: c,
@@ -117,17 +118,16 @@ function aktualisieren() {
   // Die Kacheln sind Vasenformen; ist (nach Freischalten im Admin) ein anderes Produkt gewählt, gelten wieder dessen Form-Knöpfe
   const produkt = item?.product || 'vase';
   $('#konfigurator')?.classList.toggle('ss-k-andere-form', produkt !== 'vase');
-  // 01 Form: aktive Kachel mit der Höhe, die die Vase gerade hat (Kopf, Infoleiste und Preis rechnen mit ihr); die übrigen zeigen die Höhe,
-  // die ein Klick übernimmt
+  // 01 Form: aktive Kachel mit der Höhe, die die Vase gerade hat (Kopf, Infoleiste und Preis rechnen mit ihr; ein Klick darauf ändert
+  // nichts); die übrigen zeigen die Höhe, die ein Klick übernimmt. Der Name der Kachel folgt dem sichtbaren Text (Label im Namen, kein
+  // aria-label): nur die Zahl wechselt
   for (const b of $$('#ss-k-formen .ss-k-form')) {
     const an = b.dataset.preset === s.preset;
     if (b.getAttribute('aria-pressed') !== String(an)) b.setAttribute('aria-pressed', String(an));
     const k = kachelDaten.find((x) => x.id === b.dataset.id);
     if (!k || k.preset === 'eigene') continue;
     const h = an && s.hoehe ? s.hoehe : k.config.height;
-    setzeText($('.ss-k-form-mass', b), cm(h));
-    const label = `${k.name}, ${cm(h)} hoch`;
-    if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
+    setzeText($('.ss-k-form-zahl', b), cm(h));
   }
   const form = s.preset ? `${formName(s.preset, produkt)}${s.hoehe ? ` · ${cm(s.hoehe)}` : ''}` : '';
   setzeText($('[data-ss-k-wert="form"]'), form);
@@ -191,8 +191,12 @@ function formKacheln() {
   const bilder = box.dataset.bilder === 'an';
   box.innerHTML = kacheln.map((k, i) => {
     const bild = bilder ? `<img src="/img/startseite/form-${esc(k.id)}-1x.webp" srcset="/img/startseite/form-${esc(k.id)}-1x.webp 1x, /img/startseite/form-${esc(k.id)}.webp 2x" alt="" width="48" height="60" loading="lazy" decoding="async">` : '';
-    return `<button type="button" class="ss-k-form" data-preset="${esc(k.preset)}" data-id="${esc(k.id)}" aria-pressed="false" aria-label="${esc(k.label)}">`
-      + `<span class="ss-k-form-bild">${silhouette(k, i)}${bild}</span><span class="ss-k-form-name">${esc(k.name)}</span><span class="ss-k-form-mass">${esc(k.mass)}</span></button>`;
+    // Name aus dem sichtbaren Text (Label im Namen, kein aria-label): „Flasche“ + „,“ + „18 cm“ + „ hoch“ — Komma und „hoch“ bzw. „ziehen“
+    // nur für Screenreader („Flasche, 18 cm hoch“, „Freiform, Eigene Linie ziehen“)
+    const nach = k.preset === 'eigene' ? ' ziehen' : ' hoch';
+    return `<button type="button" class="ss-k-form" data-preset="${esc(k.preset)}" data-id="${esc(k.id)}" aria-pressed="false">`
+      + `<span class="ss-k-form-bild">${silhouette(k, i)}${bild}</span><span class="ss-k-form-name">${esc(k.name)}<span class="ss-unsichtbar">,</span></span>`
+      + `<span class="ss-k-form-mass"><span class="ss-k-form-zahl">${esc(k.mass)}</span><span class="ss-unsichtbar">${nach}</span></span></button>`;
   }).join('');
   box.addEventListener('click', (e) => {
     const knopf = e.target.closest('.ss-k-form');

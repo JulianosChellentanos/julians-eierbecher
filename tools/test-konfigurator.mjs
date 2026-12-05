@@ -149,13 +149,7 @@ function swUmgebung({ online }) {
 
 // ---------------------------------------------------------------------------
 console.log('D Startseite, Styles, Bedienhilfen');
-const content = JSON.parse(lies('public/content.json'));
-const h1 = html.match(/<h1 id="hero-headline">([^<]*)<\/h1>/)?.[1];
-check(h1 === content.hero.headline, `Überschrift im HTML = content.json („${h1}“) — kein Umbruch-Sprung beim Laden`);
-const trustHTML = html.match(/<div class="trust-row" id="trust-row">([\s\S]*?)<\/div>/)?.[1] || '';
-const erwartet = content.hinweise.trust.map((t, i) => { const k = content.hinweise.trustKurz?.[i]; return `<span>${k ? `<span class="tr-long">${t}</span><span class="tr-short">${k}</span>` : t}</span>`; }).join('');
-check(trustHTML === erwartet, 'Vertrauenszeile im HTML vorbefüllt, identisch zu dem, was app.js aus content.json setzt');
-check(/#hero-hint:empty \{ min-height: 3\.1em; \}/.test(lies('public/css/style.css')), 'Platz für den Preis-Hinweis reserviert');
+// (Hero-Überschrift #hero-headline und Vertrauenszeile #trust-row der alten Startseite sind entfernt — eine h1 prüft test-startseite.mjs)
 const style = lies('public/css/style.css');
 const iText = style.match(/#i-text \{[^}]*\}/)?.[0] || '';
 check(iText && !/text-transform/.test(iText) && !/letter-spacing/.test(iText), 'Gravurfeld ohne Versalien/Sperrung (zeigt, was graviert wird)');
@@ -265,17 +259,7 @@ check(/30 Tagen ohne Änderung/.test(lies('lib/legal.js')), 'Datenschutzerkläru
 // ---------------------------------------------------------------------------
 console.log('F Startseite: Reihenfolge, „ab“-Preise, Kacheln, Begriff „Oberfläche“');
 {
-  const main = html.slice(html.indexOf('<main>'), html.indexOf('</main>'));
-  // Abschnitte der obersten Ebene (direkt in <main>, ohne Einrückung) in Seitenreihenfolge — das ist die Handy-Startseite; die Container der
-  // Desktop-Startseite ab 701 px stehen eingerückt (.nur-desktop) und haben ihre eigene Reihenfolge-Prüfung in tools/test-startseite.mjs
-  const top = [...main.matchAll(/^<(?:section|div)\b[^>]*?(?:id="([^"]+)"|class="([^"]+)")/gm)].map((m) => m[1] || m[2]).slice(0, 4);
-  check(top.join(',') === 'hero form-hero,studio-strip,sogehts,shape-collection', '„Drei Schritte“ (#sogehts) direkt nach Hero (+ ausgeblendetem Band), vor #formen', top);
-  check(/\.form-hero\+\.studio-strip\{display:none\}/.test(lies('public/css/studio.css')), 'Band bleibt direkter Nachbar des Heros (ausgeblendet, Desktop-Optik unverändert)');
-  const kicker = [...main.matchAll(/<p class="eyebrow">(\d\d) \/ /g)].map((m) => +m[1]);
-  check(kicker.length === 5 && kicker.every((n, i) => n === i + 1), `Abschnitts-Kicker in Seitenreihenfolge 01–05 (${kicker.join(', ')})`, kicker);
-  check(/<p class="eyebrow">01 \/ Von der Idee zu dir<\/p>/.test(main), '„01 / Von der Idee zu dir“');
-  const nav = [...(html.match(/<nav>([\s\S]*?)<\/nav>/)?.[1] || '').matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
-  check(nav[0] === 'sogehts' && nav.includes('formen') && nav.includes('faq'), `Navigation in Seitenreihenfolge (${nav.join(', ')})`, nav);
+  // (Reihenfolge, Kicker 01–05 und Navigation der alten Handy-Startseite: entfernt; Reihenfolge der Startseite prüft test-startseite.mjs)
   // Gestalten-Leiste am Handy (Nachfolger der Pille, früher mobile-home.js syncCta/quietBand): weicht dem Konfigurator (dort die Preisleiste),
   // Dialogen, Menü, Suche, Vollbild und dem Fuß — statt zweier Ruhezonen („Drei Schritte“, FAQ) der alten Seite, die es nicht mehr gibt
   check(/const zeigen = heroWeg && !konfNah && !barAn && !fussDa && !anders && !bannerDa;/.test(hk) && /const konfNah = k\.top < H - 40 && k\.bottom > H \* 0\.4;/.test(hk),
@@ -291,14 +275,14 @@ console.log('F Startseite: Reihenfolge, „ab“-Preise, Kacheln, Begriff „Obe
   check(/\$\$\('\.mtab\[data-tab\]', tabs\)\.map/.test(hk) && !/\b0\d \/ /.test(hk), 'Handy: Reihenfolge und Namen der Weiter-Knöpfe aus der Reiterleiste (keine eigene Zählweise)');
   check(/abPreis\(product\)/.test(app) && !/config: \{ pattern: 'glatt' \} \}/.test(app.slice(app.indexOf('function abPriceHTML'), app.indexOf('function aktionAlternative'))), '„Vasen ab …“ (Hero-Hinweis, Produktkarten) aus abPreis — Minimum über alle Muster');
   check(/\['muster', '02', 'Oberfläche'\]/.test(lies('public/js/mobile.js')), 'Konfigurator-Reiter „02 Oberfläche“ (wie Abschnittstitel und Startseite)');
-  for (const t of ['Form, Oberfläche, Farbe, Gravur', 'Form, Oberfläche, Gravur und Farbe', 'Wähle deine Oberfläche']) check(html.includes(t), `Text „${t}“`);
+  for (const t of ['Form, Oberfläche, Gravur und Farbe']) check(html.includes(t), `Text „${t}“`);
   check(!/09 Muster|02 Muster|Wähle ein Muster|Form, Muster,/.test(html), 'kein „Muster“ als Bereichsname mehr in Startseiten-Texten');
   { // „Struktur“ meinte dasselbe wie „Oberfläche“ (Hero, Formen-Hinweis, Drei Schritte) – „Ganz ohne Struktur“ (Glatt) beschreibt nur die Wand.
     // Hero „Verändere Form, Oberfläche und Farbe.“ statt „Silhouette, Oberfläche …“: so bleibt er am Desktop zweizeilig wie abgenommen (981–1920 px)
     const ct = JSON.parse(lies('public/content.json')), handy = (hk.match(/'[^'\n]*'|`[^`\n]*`/g) || []).join(' ');
-    const stellen = { 'Hero (content.json)': ct.hero.subheadline, 'Hero (index.html)': html.match(/id="hero-sub">([^<]*)</)?.[1] || '', 'Formen-Hinweis': html.match(/<div class="collection-note">([\s\S]*?)<\/div>/)?.[1] || '', 'Drei Schritte (Desktop)': ct.steps.map((x) => x.text).join(' '), 'Konfigurator am Handy': handy };
+    const stellen = { 'Hero (content.json)': ct.hero.subheadline, 'Drei Schritte (/faq)': ct.steps.map((x) => x.text).join(' '), 'Konfigurator am Handy': handy };
     const mit = Object.entries(stellen).filter(([, t]) => !t || /[Ss]truktur/.test(t)).map(([k]) => k);
-    check(!mit.length && /Verändere Form, Oberfläche und Farbe\./.test(ct.hero.subheadline) && /Form \+ Oberfläche \+ Farbe/.test(stellen['Formen-Hinweis']), `ein Begriff „Oberfläche“ statt „Struktur“ (${mit.join(', ') || 'Hero, Formen-Hinweis, Drei Schritte, Konfigurator am Handy'})`, mit);
+    check(!mit.length && /Verändere Form, Oberfläche und Farbe\./.test(ct.hero.subheadline), `ein Begriff „Oberfläche“ statt „Struktur“ (${mit.join(', ') || 'content.json, Drei Schritte, Konfigurator am Handy'})`, mit);
   }
   { // Story-Bildzeichen (alle Breiten, js/ss-bilder.js druckZeichen — studio.js lädt nicht mehr): gedruckt wird erst mit .ss-b-drucken, wenn das
     // Zeichen selbst zu ≥ 90 % im Bild steht (nicht mit der Fläche, kein .reveal); am Handy unten mindestens 96 px frei (Gestalten-Leiste)

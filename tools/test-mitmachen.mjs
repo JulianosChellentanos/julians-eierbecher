@@ -233,10 +233,10 @@ async function main() {
   // Texte des Abschnitts prüft test-empfehlung-ui (Partner-Links: Entwürfe- bzw. Link-Fassung) — hier nur Bestand: Abschnitt, hidden, Reihenfolge
   check(/<section id="geld-verdienen" class="[^"]*geld-band[^"]*"[^>]*hidden>/.test(r.text) && /Geld verdienen/.test(r.text)
     && r.text.includes('href="/mitmachen"') && /als Werbung/.test(r.text)
-    && r.text.indexOf('id="entwuerfe"') < r.text.indexOf('id="geld-verdienen"') && r.text.indexOf('id="geld-verdienen"') < r.text.indexOf('id="story"'),
-  'Startseite: Abschnitt „Mit formsam Geld verdienen“ (bis zum Laden verborgen) nach den Entwürfen, vor der Story, mit Werbe-Hinweis und /mitmachen');
+    && r.text.indexOf('id="entwuerfe"') < r.text.indexOf('id="geld-verdienen"') && r.text.indexOf('id="geld-verdienen"') < r.text.indexOf('</main>'),
+  'Startseite: Abschnitt „Mit formsam Geld verdienen“ (bis zum Laden verborgen) nach den Entwürfen, im Hauptteil, mit Werbe-Hinweis und /mitmachen');
   const locs = [...(await req('GET', '/sitemap.xml')).text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(BASE, ''));
-  check(locs.includes('/entwuerfe') && locs.includes('/mitmachen') && !locs.some((l) => l.startsWith('/e/') || l.startsWith('/von/')), 'Sitemap mit /entwuerfe und /mitmachen, ohne Einzelseiten', locs);
+  check(!locs.includes('/entwuerfe') && locs.includes('/mitmachen') && !locs.some((l) => l.startsWith('/e/') || l.startsWith('/von/')), 'Sitemap mit /mitmachen, ohne /entwuerfe (Canonical /) und ohne Einzelseiten', locs);
   const sw = readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
   check(/const PAGE_PATHS = \[[^\]]*'\/mitmachen'/.test(sw) && /const VERSION = 'formsam-v7'/.test(sw) && !/PAGE_PATHS = \[[^\]]*'\/(entwuerfe|e\/|von)/.test(sw), 'Service Worker: /mitmachen wie Rechtsseiten, VERSION v7 (seit der Desktop-Startseite v5, Deko-Zeichnungen v6, Handy im neuen Design v7), Galerie-Seiten nur übers Netz');
 

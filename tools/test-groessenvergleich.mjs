@@ -279,11 +279,11 @@ const aufrufe = [...app.matchAll(/captureThumb\(\)/g)].map((m) => m.index).filte
 check(aufrufe.length >= 5 && aufrufe.every((i) => app.slice(Math.max(0, i - 700), i).includes('zeichne();')),
   `alle ${aufrufe.length} Aufrufe von captureThumb() zeichnen vorher frisch (zeichne())`);
 const fn = (name) => { const i = app.indexOf(`function ${name}(`); return app.slice(i, app.indexOf('\n}\n', i)).replace(/\/\/.*$/gm, ''); };   // ohne Kommentare
-check(['captureThumb', 'galerieFoto', 'fotoShooting', 'productShot'].every((f) => !/vergleich/.test(fn(f)))
-  && /renderer\.render\(scene, camera\);/.test(fn('galerieFoto')) && /renderer\.render\(scene, camera\);/.test(fn('fotoShooting')) && /renderer\.render\(scene, camera\);/.test(fn('productShot'))
-  && /await shotRestore\(saved\);/.test(fn('fotoShooting')) && /await shotRestore\(saved\);/.test(fn('galerieFoto')) && /await shotRestore\(saved\);/.test(fn('productShot'))
+check(['captureThumb', 'galerieFoto', 'fotoShooting'].every((f) => !/vergleich/.test(fn(f)))
+  && /renderer\.render\(scene, camera\);/.test(fn('galerieFoto')) && /renderer\.render\(scene, camera\);/.test(fn('fotoShooting'))
+  && /await shotRestore\(saved\);/.test(fn('fotoShooting')) && /await shotRestore\(saved\);/.test(fn('galerieFoto'))
   && /await applyScene\(vergleich \? 'studio' : saved\.scene\);/.test(fn('shotRestore')) && (fn('shotRestore').match(/vergleich/g) || []).length === 1,
-  'Galerie-Bild, Szenenbilder und Produktfotos rendern selbst und stellen danach die Szene wieder her — im Vergleich das Studio, auch wenn er erst während der Aufnahme kam');
+  'Galerie-Bild und Szenenbilder rendern selbst und stellen danach die Szene wieder her — im Vergleich das Studio, auch wenn er erst während der Aufnahme kam');
 {
   // Szenenbilder: je Bild nach dem Warten (Umgebungslicht) 1200 × 900 — animate (resize) stellt den Renderer im Studio sonst auf die Bühne zurück
   const f = fn('fotoShooting'), schleife = f.slice(f.indexOf('for (const [n, s] of setups.entries())'));

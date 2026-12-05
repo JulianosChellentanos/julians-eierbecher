@@ -145,7 +145,7 @@ function vorlagen() {
     'Anrede: nur namensartige Wörter (Domain mit U+2800 statt Leerzeichen → „Hallo!“)', ['Gewinn\u2800abholen:\u2800phish.example/preis', 'Anna2'].map(hallo));
   // Bestätigung: Annahme (AGB § 3), Frist (AGB § 8), Steuerhinweis, Konto-Link, nbsp
   const b = T.orderConfirmation({ order: ORDER(), settings: SET, baseUrl: BASE });
-  check(/Mit dieser Bestätigung nehme ich dein Angebot an/.test(b.text) && /nehme ich dein Angebot an/.test(b.html), 'Bestätigung: Annahmesatz wie AGB § 3');
+  check(/Mit dieser Bestätigung nehmen wir dein Angebot an/.test(b.text) && /nehmen wir dein Angebot an/.test(b.html), 'Bestätigung: Annahmesatz wie AGB § 3');
   check(b.text.includes(`innerhalb von ${T.ZAHLUNGSFRIST_TAGE} Tagen`) && T.ZAHLUNGSFRIST_TAGE === 14 && b.html.includes('innerhalb von 14 Tagen'), 'Bestätigung (Vorkasse): Zahlungsfrist 14 Tage (lib/lieferfrist.js)');
   check(/§ 19 UStG/.test(nb(b.text)) && /§\u00a019 UStG/.test(b.html), 'Bestätigung: § 19-Hinweis bei Kleinunternehmer (geschütztes Leerzeichen)');
   const bu = T.orderConfirmation({ order: ORDER(), settings: { ...SET, company: { ...SET.company, kleinunternehmer: false } }, baseUrl: BASE });
@@ -155,7 +155,7 @@ function vorlagen() {
   check(b.html.includes('Mengenrabatt −10&nbsp;%'), 'HTML: „−10&nbsp;%“ bricht nicht um');
   // Null-Betrag: keine Zahlungsaufforderung
   const z = T.orderConfirmation({ order: ORDER({ coupon: { code: 'GS-AAAA-BBBB', off: 44.82, guthaben: true }, total: 0 }), settings: SET, baseUrl: BASE });
-  check(/Nichts zu zahlen – Dein Guthaben deckt den Gesamtbetrag\. Ich starte jetzt den Druck\./.test(z.text) && /<b>Nichts zu zahlen<\/b>/.test(z.html) && !/IBAN/.test(z.text) && !/sobald deine Zahlung da ist/.test(z.text) && !/innerhalb von 14 Tagen/.test(z.text), 'Bestätigung über 0 €: „Nichts zu zahlen“, keine Zahlungsaufforderung, keine IBAN, Druck ohne Warten auf Zahlung', z.text.slice(0, 900));
+  check(/Nichts zu zahlen – Dein Guthaben deckt den Gesamtbetrag\. Wir starten jetzt den Druck\./.test(z.text) && /<b>Nichts zu zahlen<\/b>/.test(z.html) && !/IBAN/.test(z.text) && !/sobald deine Zahlung da ist/.test(z.text) && !/innerhalb von 14 Tagen/.test(z.text), 'Bestätigung über 0 €: „Nichts zu zahlen“, keine Zahlungsaufforderung, keine IBAN, Druck ohne Warten auf Zahlung', z.text.slice(0, 900));
   // Guthaben: Summen wie auf der Rechnung (Gesamtbetrag ohne Abzug, „abzüglich Guthaben“, „Zu zahlen“); Rabatt-Gutschein vor dem Versand
   const gh = T.orderConfirmation({ order: ORDER({ coupon: { code: 'GH-AAAA-BBBB', off: 10, guthaben: true }, total: 34.82 }), settings: SET, baseUrl: BASE });
   check(/Gesamtbetrag: 44,82 €\nabzüglich Guthaben GH-AAAA-BBBB: −10,00 €\nZu zahlen: 34,82 €/.test(nb(gh.text)) && /Betrag: 34,82 €/.test(nb(gh.text)) && /den zu zahlenden Betrag/.test(gh.text) && gh.html.includes('Zu zahlen'),
@@ -183,11 +183,11 @@ function vorlagen() {
   // Storno: Betrag wie Stornorechnung (frühere Gutschrift abgezogen und genannt), „Stornorechnung“, kein „Design wartet“
   const so = ORDER({ status: 'storniert', paymentStatus: 'bezahlt', storno: { nr: 'GS-2026-0009', at: '2026-11-25T10:00:00Z' } });
   const s1 = T.orderStatus({ order: so, status: 'storniert', settings: SET, baseUrl: BASE, storno: { gutschrift: 10, gutschriftNo: 'GS-2026-0008' } });
-  check(/erstatte ich dir zurück: 34,82 €/.test(nb(s1.text)) && /abzüglich der Gutschrift GS-2026-0008 über 10,00 €/.test(nb(s1.text)) && !/44,82 € erstatte/.test(nb(s1.text)),
+  check(/erstatten wir dir zurück: 34,82 €/.test(nb(s1.text)) && /abzüglich der Gutschrift GS-2026-0008 über 10,00 €/.test(nb(s1.text)) && !/44,82 € erstatte/.test(nb(s1.text)),
     'Storno nach Teil-Gutschrift: Erstattung 34,82 € (44,82 € − 10 €), Gutschrift genannt', s1.text.match(/storniert\..*$/m)?.[0]);
   check(/Stornorechnung GS-2026-0009/.test(s1.text) && !/Stornobeleg/.test(s1.text) && !/wartet jederzeit/.test(s1.text), 'Storno: „Stornorechnung“, kein Versprechen „dein Design wartet“');
   const s2 = T.orderStatus({ order: so, status: 'storniert', settings: SET, baseUrl: BASE, storno: { gutschrift: 44.82, gutschriftNo: 'GS-2026-0008' } });
-  check(/bereits vollständig zurückbekommen/.test(s2.text) && !/erstatte ich dir zurück/.test(s2.text), 'Storno nach voller Gutschrift: nichts weiter zu erstatten');
+  check(/bereits vollständig zurückbekommen/.test(s2.text) && !/erstatten wir dir zurück/.test(s2.text), 'Storno nach voller Gutschrift: nichts weiter zu erstatten');
   const s3 = T.orderStatus({ order: { ...so, payment: 'paypal' }, status: 'storniert', settings: SET, baseUrl: BASE, storno: { gutschrift: 0, guthaben: { code: 'GS-AAAA-BBBB', off: 5 } } });
   check(/über PayPal zurück: 44,82 €/.test(nb(s3.text)) && /Guthaben „GS-AAAA-BBBB“ über 5,00 € steht dir wieder zur Verfügung/.test(nb(s3.text)), 'Storno PayPal ohne Gutschrift: voller Betrag, freigegebenes Guthaben genannt');
   // Status-Mails und Meldung an den Shop: Gesamtbetrag wie Rechnung/Stornorechnung — bei Guthaben vor dessen Abzug, samt beglichenem Teil
@@ -202,7 +202,7 @@ function vorlagen() {
   // Zahlungserinnerung: 7 Tage Nachfrist ab heute, aber nie vor dem Ende der Zahlungsfrist (AGB § 8: 14 Tage nach Vertragsschluss)
   const ze = T.zahlungserinnerung({ order: ORDER({ userId: null }), settings: SET, baseUrl: BASE, heute: new Date('2026-12-20T10:00:00Z') });
   check(/Erinnerung/.test(ze.subject) && /DE00 1111 2222 3333 4444 55/.test(ze.text) && /Verwendungszweck: FS-261125-ABC123/.test(ze.text) && /bis spätestens Sonntag, 27\. Dezember 2026/.test(ze.text) &&
-    /storniere ich die Bestellung \(AGB § 8\)/.test(nb(ze.text)) && /44,82 €/.test(nb(ze.text)) && /Viele Grüße/.test(ze.text), 'Zahlungserinnerung nach Ablauf der Zahlungsfrist: Betrag, Bankverbindung, Verwendungszweck, Nachfrist 7 Tage, Folge nach AGB § 8', ze.text.slice(0, 500));
+    /stornieren wir die Bestellung \(AGB § 8\)/.test(nb(ze.text)) && /44,82 €/.test(nb(ze.text)) && /Viele Grüße/.test(ze.text), 'Zahlungserinnerung nach Ablauf der Zahlungsfrist: Betrag, Bankverbindung, Verwendungszweck, Nachfrist 7 Tage, Folge nach AGB § 8', ze.text.slice(0, 500));
   const zf = T.zahlungserinnerung({ order: ORDER({ userId: null }), settings: SET, baseUrl: BASE, heute: new Date('2026-11-25T10:00:00Z') });
   const zc = T.zahlungserinnerung({ order: ORDER({ userId: null, completedAt: '2026-11-26T08:00:00Z' }), settings: SET, baseUrl: BASE, heute: new Date('2026-12-05T10:00:00Z') });
   check(/bis spätestens Mittwoch, 9\. Dezember 2026/.test(zf.text) && !/2\. Dezember/.test(zf.text + zf.html) && /bis spätestens Samstag, 12\. Dezember 2026/.test(zc.text),
@@ -217,18 +217,18 @@ function vorlagen() {
   const fs = (o = {}) => T.empfehlungFreigeschaltet({ user: { name: 'Dr. Mia <b>Muster</b>', email: 'mia@example.com' }, alias: 'Mia <i>', code: 'MIA10', codeAnzeige: 'MIA10',
     link: `${BASE}/?ref=MIA10`, rabatt: 10, mitAktion: false, satzLink: 12.5, satzGalerie: 15, halteTage: 30, mindestAuszahlung: 25, zustimmungOffen: true, settings: SET, baseUrl: BASE, ...o });
   const f1 = fs(), t1 = nb(f1.text);
-  check(f1.subject === 'Dein persönlicher Empfehlungslink bei formsam' && t1.startsWith('Hallo Mia,') && /ich habe dich für „Empfehlen & verdienen“ freigeschaltet/.test(t1)
+  check(f1.subject === 'Dein persönlicher Empfehlungslink bei formsam' && t1.startsWith('Hallo Mia,') && /wir haben dich für „Empfehlen & verdienen“ freigeschaltet/.test(t1)
     && t1.includes(`Dein Link: ${BASE}/?ref=MIA10`) && t1.includes('Dein Code: MIA10') && /bekommt 10 % Rabatt auf den Preis der Vasen \(ohne Versand\); nicht zusammen mit einer laufenden Aktion/.test(t1)
     && /Du bekommst 12,5 % vom Preis der Vasen jeder Bestellung über deinen Link oder Code \(nach dem Rabatt\) und 15 % für jede bestellte Vase deiner Galerie-Entwürfe/.test(t1)
-    && /30 Tage nach dem Versand/.test(t1) && /ab 25,00 €/.test(t1) && /Bevor ich dir etwas auszahlen kann/.test(t1) && t1.includes(`${BASE}/mitmachen`) && /„Anzeige“/.test(t1)
+    && /30 Tage nach dem Versand/.test(t1) && /ab 25,00 €/.test(t1) && /Bevor wir dir etwas auszahlen können/.test(t1) && t1.includes(`${BASE}/mitmachen`) && /„Anzeige“/.test(t1)
     && t1.includes(`Zu meinem Konto: ${BASE}/?konto`) && /Viele Grüße/.test(t1) && !/undefined|NaN|null/.test(f1.text + f1.html),
-  'Freischaltung: Ich-Form, Link, Code, Rabatt (nicht mit Aktion), beide Sätze, Haltefrist, Mindestbetrag, Zustimmung, /mitmachen, Werbung, Konto-Knopf', t1.slice(0, 700));
+  'Freischaltung: Wir-Form, Link, Code, Rabatt (nicht mit Aktion), beide Sätze, Haltefrist, Mindestbetrag, Zustimmung, /mitmachen, Werbung, Konto-Knopf', t1.slice(0, 700));
   check(f1.html.includes('Mia &lt;i&gt;') && !f1.html.includes('<i>') && !f1.html.includes('<b>Muster') && f1.html.includes(`href="${BASE}/?ref=MIA10"`) && f1.html.includes(`href="${BASE}/mitmachen"`),
     'Freischaltung: Eingaben maskiert (Anzeigename, Name), Links im HTML');
   check(f1.html.includes('10&nbsp;% Rabatt') && f1.html.includes('12,5&nbsp;%') && !/\d %/.test(f1.html), 'Freischaltung: „10&nbsp;%“ bricht im HTML nicht um');
   const f0 = nb(fs({ rabatt: 0, halteTage: 0, zustimmungOffen: false, mitAktion: true }).text);
   check(/wird dir zugeordnet – am Preis ändert das für die Bestellenden nichts/.test(f0) && !/Rabatt auf den Preis/.test(f0) && !/\(nach dem Rabatt\)/.test(f0)
-    && /sobald die Bestellung bezahlt und versendet ist/.test(f0) && !/Bevor ich dir etwas auszahlen kann/.test(f0), 'Rabatt 0: nur Zuordnung; Haltefrist 0: „sobald … bezahlt und versendet“; Zustimmung erledigt → kein Satz', f0.slice(0, 500));
+    && /sobald die Bestellung bezahlt und versendet ist/.test(f0) && !/Bevor wir dir etwas auszahlen können/.test(f0), 'Rabatt 0: nur Zuordnung; Haltefrist 0: „sobald … bezahlt und versendet“; Zustimmung erledigt → kein Satz', f0.slice(0, 500));
   check(!/nicht zusammen mit einer laufenden Aktion/.test(nb(fs({ mitAktion: true }).text)) && /1 Tag nach dem Versand/.test(nb(fs({ halteTage: 1 }).text)), 'mit Aktion kombinierbar: kein Aktions-Satz; 1 Tag (Einzahl)');
   // Gleicher Satz für Link und Galerie (Standard 10/10, eigener Satz gilt für beides): einmal genannt statt „10 % … und 10 % …“
   const fgl = fs({ satzLink: 10, satzGalerie: 10 }), tgl = nb(fgl.text);
@@ -244,7 +244,7 @@ function vorlagen() {
     && !/bisheriger Code/.test(nb(fg.text)) && !/bisheriger Code/.test(nb(fs({ geaendert: true, alterCode: 'MIA10' }).text)), 'Code-Wechsel: „Dein bisheriger Code … gilt nicht mehr“ (nur bei anderem Code)', nb(fa.text).slice(0, 600));
   const fe = (o = {}) => T.empfehlungFreischaltungBeendet({ user: { name: 'Dr. Mia <b>Muster</b>', email: 'mia@example.com' }, codeAnzeige: 'MIA10', settings: SET, baseUrl: BASE, ...o });
   const e1 = fe(), te = nb(e1.text);
-  check(e1.subject === 'Dein Empfehlungslink bei formsam gilt nicht mehr' && te.startsWith('Hallo Mia,') && /ich habe deine Freischaltung für „Empfehlen & verdienen“ beendet: Dein persönlicher Link und dein Code „MIA10“ gelten ab sofort nicht mehr/.test(te)
+  check(e1.subject === 'Dein Empfehlungslink bei formsam gilt nicht mehr' && te.startsWith('Hallo Mia,') && /wir haben deine Freischaltung für „Empfehlen & verdienen“ beendet: Dein persönlicher Link und dein Code „MIA10“ gelten ab sofort nicht mehr/.test(te)
     && /Provisionen, die du schon verdient hast, bleiben dir erhalten/.test(te) && /Deine Teilnahme mit Galerie-Entwürfen bleibt bestehen/.test(te) && te.includes(`${BASE}/mitmachen`) && te.includes(`Zu meinem Konto: ${BASE}/?konto`)
     && !/neuen Link/.test(te) && !/undefined|NaN|null/.test(e1.text + e1.html) && !e1.html.includes('<b>Muster'), 'Freischaltung beendet: Code, verdiente Provisionen bleiben, Galerie bleibt, /mitmachen, Konto, maskiert', te.slice(0, 700));
   check(/hast du einen neuen Link ohne Rabatt für Bestellende: https:\/\/[^ ]+\?ref=ABC2345/.test(nb(fe({ neuerLink: `${BASE}/?ref=ABC2345` }).text)), 'Freischaltung beendet mit „Link für alle“: nennt den neuen Link ohne Rabatt');
@@ -252,7 +252,7 @@ function vorlagen() {
   const ge = (mitLink) => T.galerieEntscheidung({ eintrag: { id: 'ABCDEFGH', titel: 'Wiese', alias: 'Anna' }, user: { name: 'Anna' }, ergebnis: 'frei', settings: SET, baseUrl: BASE, teilenLink: `${BASE}/e/ABCDEFGH`, mitLink }).text;
   check(/über deinen Teilen-Link auch für alles andere/.test(ge(true)) && !/Teilen-Link auch für alles andere/.test(ge(false)) && /bekommst du für Bestellungen deines Entwurfs eine Provision\./.test(ge(false)),
     'Galerie-Freigabe: „auch für alles andere“ nur mit persönlichem Link, sonst nur die Provision für den Entwurf');
-  check(fg.subject === 'Deine Empfehlungsangaben bei formsam haben sich geändert' && /ich habe deine Angaben für „Empfehlen & verdienen“ geändert/.test(fg.text) && fg.text.includes('Dein Code: MIA20'), 'geändert: eigener Betreff und Einleitung', fg.subject);
+  check(fg.subject === 'Deine Empfehlungsangaben bei formsam haben sich geändert' && /wir haben deine Angaben für „Empfehlen & verdienen“ geändert/.test(fg.text) && fg.text.includes('Dein Code: MIA20'), 'geändert: eigener Betreff und Einleitung', fg.subject);
 }
 
 // ---------------------------------------------------------------------------
@@ -558,7 +558,7 @@ async function shopTests() {
     await warte(() => delivered().filter((m) => m.subject.includes(a.orderId)).length >= 2);
     const conf = delivered().find((m) => m.subject.includes(a.orderId) && m.rcpts[0] === 'erika@formsam.example');
     const adm = delivered().find((m) => m.subject.includes(a.orderId) && m.rcpts.includes('admin@formsam.example'));
-    check(conf && /^Hallo Erika,/.test(conf.text) && /nehme ich dein Angebot an/.test(conf.text) && /innerhalb von 14 Tagen/.test(conf.text) && /§ 19 UStG/.test(nb(conf.text)) && mitBelegen(conf) && conf.auto === 'auto-generated',
+    check(conf && /^Hallo Erika,/.test(conf.text) && /nehmen wir dein Angebot an/.test(conf.text) && /innerhalb von 14 Tagen/.test(conf.text) && /§ 19 UStG/.test(nb(conf.text)) && mitBelegen(conf) && conf.auto === 'auto-generated',
       'Bestellung: Bestätigung mit Anrede, Annahmesatz, Frist, § 19-Hinweis, Rechtstexten, Auto-Submitted', conf?.text.slice(0, 300));
     check(adm && adm.rcpts.join() === 'admin@formsam.example,zweit@formsam.example' && /erika@formsam\.example/.test(adm.replyTo), 'Admin-Kopie an beide Adressen der Liste, Reply-To = Kundin', adm && { rcpts: adm.rcpts, replyTo: adm.replyTo });
     await warte(() => mailHist(a.orderId).length >= 1);
@@ -657,7 +657,7 @@ async function shopTests() {
     const beleg = readFileSync(path.join(dir, 'orders', s.orderId, 'storno.html'), 'utf8');
     const belegBetrag = (beleg.match(/Stornobetrag<\/td><td class="r">−([^<]+)/) || [])[1];
     const want = (Math.round((s.total - 10) * 100) / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-    check(sm && nb(sm.text).includes(`erstatte ich dir zurück: ${nb(want)}`) && nb(belegBetrag || '') === nb(want) && /Gutschrift GS-/.test(sm.text) && /IBAN …3000/.test(sm.text),
+    check(sm && nb(sm.text).includes(`erstatten wir dir zurück: ${nb(want)}`) && nb(belegBetrag || '') === nb(want) && /Gutschrift GS-/.test(sm.text) && /IBAN …3000/.test(sm.text),
       `Storno nach Teil-Gutschrift: Mail nennt ${nb(want)} wie die Stornorechnung, die Gutschrift und die bekannte IBAN`, sm?.text.match(/storniert\..*$/m)?.[0]);
     // Zahlungserinnerung: einmal am Tag (auch bei Doppelklick), nur offen und nur nach abgeschlossener Kasse
     const z = await bestellung({ name: 'Zora Zahlt', email: 'zora@formsam.example' });

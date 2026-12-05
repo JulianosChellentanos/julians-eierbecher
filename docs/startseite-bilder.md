@@ -13,7 +13,8 @@ und der Einbau folgen dem. Alles andere bleibt **gestaltet** aus echten Renders:
   Salbei, Flow Elfenbein) — **Oberfläche und Material nicht genau**: keine sichtbaren Druckschichten, eher matte Keramik-Anmutung, die Rippen der
   Fjordwelle anders als im Entwurf. Sie sind KI-Bilder und keine Produktfotos — jedes trägt sichtbar die Marke **„KI-Inszenierung“** (`.ki-tag`
   wie bei den Designkarten; Hero oben rechts — auch bei niedrigen Fenstern im ersten Blick —, Kacheln oben links, Story unten rechts), das
-  Story-Foto zusätzlich im Alternativtext. Unter den Kacheln steht: „Fotos: KI-Inszenierungen der formsam-Entwürfe – Oberfläche und Details
+  Hero- und Story-Foto zusätzlich im Alternativtext (Hero seit 05.12.2026: „Drei Vasen von formsam – Twist, Fjordwelle und Voronoi – auf
+  einem Sideboard (KI-Inszenierung)“, die sichtbare Marke daneben dann `aria-hidden`, damit sie nicht doppelt vorgelesen wird). Unter den Kacheln steht: „Fotos: KI-Inszenierungen der formsam-Entwürfe – Oberfläche und Details
   können abweichen, maßgeblich ist die 3D-Vorschau im Konfigurator.“ (wie früher `.scene-disclosure` der alten Seite).
 - Die **Sets-Kachel** zeigt fest Orbit, Twist und Flow (das Trio). Werden Sets geändert, das Foto prüfen.
 - **Szenen** (Sets, Designkarten): **Wand** als Verlauf `#efe7db → #e3d8c7 → #d3c5b1`, **Lichtstrahl** von oben, **Sideboard/Tisch**

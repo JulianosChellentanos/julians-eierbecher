@@ -384,6 +384,17 @@ export function expireAktion(id) {
 
 /** Größenaufschlag (identische Formel wie auf dem Server) */
 export function volumeSurcharge(product, config) { return volumeSurchargeWith(pricing, product, config); }
+/**
+ * Warum es einen Größenaufschlag gibt (für den Text am Preis, die Rechnung bleibt volumeSurchargeWith): Der Aufschlag hängt am Volumen
+ * (Höhe/Normalhöhe × Breite²) — eine 13-cm-Kugel mit 110 % Breite kostet ihn auch. → null (kein Aufschlag), 'hoehe' (höher als die
+ * Normalhöhe), 'breite' (breiter als 100 %) oder 'beides'
+ */
+export function groesseGrund(product, config, pr = pricing) {
+  if (!(volumeSurchargeWith(pr, product, config) > 0)) return null;
+  const h0 = pr?.normalHeight?.[product] || pricing?.normalHeight?.[product] || 1;
+  const hoeher = (Number(config?.height) || h0) > h0, breiter = (Number(config?.width) || 1) > 1;
+  return hoeher && breiter ? 'beides' : breiter ? 'breite' : 'hoehe';
+}
 /** Größenaufschlag mit einem bestimmten Preisstand pr (aktuelle Preise oder Momentaufnahme der Preis-Historie) */
 function volumeSurchargeWith(pr, product, config) {
   const vol = pr?.volumen || {};

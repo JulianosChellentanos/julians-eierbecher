@@ -87,7 +87,16 @@ let cart = [];
 const pricing = () => getPricing(); // immer der aktuelle Stand (aktion.js lädt die Preise nach dem Aktionsende neu)
 
 export async function initPricing() {
-  if (!getPricing()) setPricing(await (await fetch('/api/pricing')).json());
+  if (!getPricing()) {
+    // Vorlauf aus dem Kopf der Startseite (index.html window.__vorab.preise → { p, t: Empfangszeit } | null): schon unterwegs, während app.js
+    // lädt. Die Server-Uhr auf „jetzt“ vorrücken (setPricing rechnet den Uhrenabstand ab dem Aufruf). Fehlt er oder kam keine gültige
+    // Antwort (Netz, 503 im Wartungsmodus), wie bisher selbst laden
+    const v = await (globalThis.__vorab?.preise || null);
+    if (v?.p && typeof v.p === 'object') {
+      const sn = Date.parse(v.p.serverNow || '');
+      setPricing(Number.isFinite(sn) && v.t > 0 ? { ...v.p, serverNow: new Date(sn + Math.max(0, Date.now() - v.t)).toISOString() } : v.p);
+    } else setPricing(await (await fetch('/api/pricing')).json());
+  }
   // Farbliste (mit Aufpreisen) setzt normalerweise der Konfigurator per setColors(); Fallback: selbst laden
   if (!getColors().length) {
     try { const live = await (await fetch('/api/colors')).json(); if (Array.isArray(live)) setColors(live); } catch { /* ohne Farbaufpreise weiter */ }
@@ -202,7 +211,7 @@ export function itemSub(it) {
   return `${muster}${plus(q.muster)} · Höhe ${c.height}\u00a0mm${breite}${rim} · ${it.colorName}${plus(q.farbe)}` +
     (c.text ? ` · ${icon} „${c.text}“ (+${fmt(q.gravur)}${q.farbschrift > 0 ? ` · Farbschrift +${fmt(q.farbschrift)}` : ''})${schrift ? ` · Schriftfarbe ${schrift}` : ''}` : '') +
     (it.saucer ? ` · 🍽️ Untersetzer${plus(q.untersetzer)}` : '') +
-    (q.groesse > 0 ? ` · XL-Format${plus(q.groesse)}` : '');
+    (q.groesse > 0 ? ` · Größenaufschlag${plus(q.groesse)}` : '');   // mehr Volumen als die Normalgröße (Höhe und Breite stehen davor)
 }
 
 // ---------------------------------------------------------------------------
@@ -321,7 +330,7 @@ function renderCart() {
   // Kasse erst, wenn alles bestellbar ist: keine aus dem Shop genommene Farbe, höchstens MAX_POSITIONEN Positionen (ältere Warenkörbe)
   const anf = anfrageFehler();
   const sperre = farbFehler() ? 'Eine Farbe in deinem Warenkorb gibt es gerade nicht – bitte die markierte Position ändern.'
-    : anf ? `${anf.schrift ? 'Die Schriftfarbe' : 'Die Farbe'} „${anf.farbe.name}“ gibt es inzwischen nur auf Anfrage – bestellen lässt sich der Warenkorb erst ohne diese Position. Frag die Farbe gern an, ich melde mich bei dir.`
+    : anf ? `${anf.schrift ? 'Die Schriftfarbe' : 'Die Farbe'} „${anf.farbe.name}“ gibt es inzwischen nur auf Anfrage – bestellen lässt sich der Warenkorb erst ohne diese Position. Frag die Farbe gern an, wir melden uns bei dir.`
       : cart.length > MAX_POSITIONEN ? ZU_VIELE : '';
   if (sperre) $('#cart-totals').insertAdjacentHTML('beforeend', `<small class="warn-msg">${esc(sperre)}</small>`);
   $('#cart-checkout').disabled = !cart.length || !!sperre;
@@ -368,7 +377,7 @@ let paypalReady = false;
 // Mit den Kassendaten der Zahlung (paypalOffenDaten) auch in sessionStorage: Nach einem Neuladen des Tabs bleibt „Zahlung prüfen“, und
 // die Bestellung entsteht mit genau der Adresse, dem Warenkorb und dem Gutschein, für die bezahlt wurde (paypalOffenMerken)
 const PAYPAL_OFFEN_KEY = 'formsam-paypal-einzug';
-const PAYPAL_PRUEFEN = 'Bitte schau in dein PayPal-Konto und versuch es nicht mit einer neuen Zahlung – tipp stattdessen auf „Zahlung prüfen“, dann sehe ich mit derselben Zahlung nach, es wird nichts doppelt abgebucht. Klärt sich das nicht, melde ich mich bei dir und ordne die Zahlung zu oder erstatte sie.';
+const PAYPAL_PRUEFEN = 'Bitte schau in dein PayPal-Konto und versuch es nicht mit einer neuen Zahlung – tipp stattdessen auf „Zahlung prüfen“, dann sehen wir mit derselben Zahlung nach, es wird nichts doppelt abgebucht. Klärt sich das nicht, melden wir uns bei dir und ordnen die Zahlung zu oder erstatten sie.';
 /** Offener Einzug dieses Tabs aus sessionStorage (nach dem Neuladen) → { id, daten } bzw. leer */
 function paypalOffenGemerkt() {
   try {
@@ -466,7 +475,7 @@ function renderCheckoutSummary() {
     <div><span>💳 abzüglich Guthaben „${esc(coupon.code)}“</span><b>−${fmt(coupon.off)}</b></div>` : ''}
     <div class="ct-grand"><span>${coupon?.guthaben ? 'Zu zahlen' : 'Gesamt'}</span><b>${fmt(t.total)}</b></div>
     ${mwstZeile('co-ref')}
-    ${cart.length ? `<small class="co-ref co-lz">📦 Lieferzeit: ${esc(lz.text)}${lz.abweichend ? ' (die längste deiner Positionen – ich schicke alles zusammen)' : ''}</small>` : ''}
+    ${cart.length ? `<small class="co-ref co-lz">📦 Lieferzeit: ${esc(lz.text)}${lz.abweichend ? ' (die längste deiner Positionen – wir schicken alles zusammen)' : ''}</small>` : ''}
     ${cart.length && t.total <= 0 ? `<small class="co-ref">Nichts zu zahlen – dein ${coupon?.guthaben ? 'Guthaben' : 'Gutschein'} deckt den Gesamtbetrag.</small>` : ''}
     ${t.mitRef ? `<small class="co-ref">${REF_FUSSNOTE}</small>` : ''}`;
   zahlartFuerBetrag(t);
@@ -774,7 +783,7 @@ async function paypalEinziehen(id, { nochmal = true } = {}) {
     r = await kassenAnfrage(`/api/paypal/capture/${encodeURIComponent(id)}`, { method: 'POST' });
     erstOffen = !r.ok && (r.code === 'unklar' || r.netz || r.kaputt || r.httpStatus === 429 || r.httpStatus === 503);
     if (erstOffen && nochmal) {
-      prog.textContent = 'Ich frage bei PayPal noch einmal nach …';
+      prog.textContent = 'Wir fragen bei PayPal noch einmal nach …';
       await new Promise((ok) => setTimeout(ok, 4000));
       r = await kassenAnfrage(`/api/paypal/capture/${encodeURIComponent(id)}`, { method: 'POST' });
     }
@@ -794,7 +803,7 @@ async function paypalEinziehen(id, { nochmal = true } = {}) {
   if (r.code === 'unklar' || r.netz || r.kaputt || r.httpStatus === 429 || r.httpStatus === 503 || (!r.error && (erstOffen || daten))) {
     paypalOffenMerken(id, daten || kassenDaten('paypal', id));
     kassenMeldung(r.netz || r.kaputt ? `Die Verbindung zum Shop ist während der PayPal-Zahlung abgebrochen. ${PAYPAL_PRUEFEN}`
-      : r.code === 'unklar' || !r.error ? r.error || `Ich konnte nicht sicher feststellen, ob PayPal abgebucht hat. ${PAYPAL_PRUEFEN}`
+      : r.code === 'unklar' || !r.error ? r.error || `Wir konnten nicht sicher feststellen, ob PayPal abgebucht hat. ${PAYPAL_PRUEFEN}`
         : `${String(r.error).replace(/[.!\s]+$/, '')}. Deine PayPal-Zahlung ist freigegeben – bitte bezahl nicht noch einmal, sondern tipp in ein paar Minuten auf „Zahlung prüfen“.`);
     zahlungPruefenKnopf(true);
     return;
@@ -869,7 +878,7 @@ async function preisNeu() {
  */
 async function gutscheinVorBestellen() {
   const ok = await applyCoupon();
-  if (ok === 'zuordnung') kassenMeldung(`Den Code habe ich als Empfehlung übernommen – Gesamtbetrag ${fmt(checkoutTotals().total)}. Bitte prüf ihn und bestell dann noch einmal.`);
+  if (ok === 'zuordnung') kassenMeldung(`Den Code haben wir als Empfehlung übernommen – Gesamtbetrag ${fmt(checkoutTotals().total)}. Bitte prüf ihn und bestell dann noch einmal.`);
   else if (ok) kassenMeldung(`Dein ${coupon?.partner ? 'Code' : coupon?.guthaben ? 'Guthaben' : 'Gutschein'} „${coupon?.code || ''}“ ist jetzt eingelöst – neuer Gesamtbetrag ${fmt(checkoutTotals().total)}. Bitte prüf ihn und bestell dann noch einmal.`);
   else kassenMeldung('Der Gutscheincode im Feld gilt nicht – den Grund siehst du direkt unter dem Feld. Bitte korrigiere oder entferne ihn, dann bestell noch einmal.', 'coupon');
 }
@@ -1020,12 +1029,12 @@ async function submitOrder(payment, paypalOrderId = null, daten = null) {
     const mitBank = dankeZahlung(payment, done, gesamt);
     // PayPal prüft den Einzug noch (Antwort von /complete: paypalPruefung) — kein „eingegangen“, nie eine Überweisung
     const hinweis = payment === 'paypal' && done.paypalPruefung
-      ? `PayPal prüft deine Zahlung noch – sobald sie bestätigt ist, lege ich los. Du musst nichts weiter tun und nichts überweisen. Lieferzeit: ${lieferzeit}. ${frist}`
+      ? `PayPal prüft deine Zahlung noch – sobald sie bestätigt ist, legen wir los. Du musst nichts weiter tun und nichts überweisen. Lieferzeit: ${lieferzeit}. ${frist}`
       : payment === 'paypal'
-      ? `Deine Zahlung ist eingegangen, ich starte jetzt den Druck. Lieferzeit: ${lieferzeit}. ${frist}`
+      ? `Deine Zahlung ist eingegangen, wir starten jetzt den Druck. Lieferzeit: ${lieferzeit}. ${frist}`
       : nichtsZuZahlen
-        ? `Es ist nichts zu zahlen – dein Gutschein bzw. Guthaben deckt den Gesamtbetrag. Ich starte jetzt den Druck. Lieferzeit: ${lieferzeit}. ${fristOhneZahlung}`
-        : `${mitBank ? 'Die Bankverbindung steht auch auf deiner Rechnung und in deiner Bestellbestätigung.' : 'Alle Zahlungsdaten (IBAN & Betrag) findest du auf deiner Rechnung.'} Sobald dein Geld da ist, starte ich den Druck. Lieferzeit: ${lieferzeit}. ${frist}`;
+        ? `Es ist nichts zu zahlen – dein Gutschein bzw. Guthaben deckt den Gesamtbetrag. Wir starten jetzt den Druck. Lieferzeit: ${lieferzeit}. ${fristOhneZahlung}`
+        : `${mitBank ? 'Die Bankverbindung steht auch auf deiner Rechnung und in deiner Bestellbestätigung.' : 'Alle Zahlungsdaten (IBAN & Betrag) findest du auf deiner Rechnung.'} Sobald dein Geld da ist, starten wir den Druck. Lieferzeit: ${lieferzeit}. ${frist}`;
     $('#confirm-pay-hint').textContent = geaendert
       ? `${hinweis} ${AENDERUNG_NICHT_DRIN}${restImKorb ? ' Was nicht in dieser Bestellung ist, liegt weiter in deinem Warenkorb.' : ''}` : hinweis;
     $('#confirm-modal').showModal();

@@ -125,8 +125,9 @@ console.log('\n— Fotos (KI-Inszenierungen): Dateien, Breiten, Größen');
   const marken = (html.match(/<mark class="ki-tag ss-b-ki"( aria-hidden="true")?>KI-Inszenierung<\/mark>/g) || []).length;
   check(marken === 6 && [...html.matchAll(/<img class="ss-b-foto-bild"[^>]*>(?:<\/picture>)?<mark class="ki-tag ss-b-ki"/g)].length === 6,
     'jedes Foto trägt direkt daneben die sichtbare Kennzeichnung „KI-Inszenierung“', marken);
-  check(/alt="[^"]*\(KI-Inszenierung\)"/.test(imgs[5]) && /alt="[^"]*„Für Mama“[^"]*\(KI-Inszenierung\)"/.test(imgs[4]) && imgs.slice(0, 4).every((i) => / alt=""/.test(i)),
-    'Banner- und Story-Foto mit Bildbeschreibung samt „KI-Inszenierung“; Hero und Kacheln dekorativ (Hero aria-hidden, Kacheln tragen Titel und Link)');
+  check(/alt="[^"]*\(KI-Inszenierung\)"/.test(imgs[5]) && /alt="[^"]*„Für Mama“[^"]*\(KI-Inszenierung\)"/.test(imgs[4]) && imgs.slice(1, 4).every((i) => / alt=""/.test(i))
+    && / alt="Drei Vasen von formsam – Twist, Fjordwelle und Voronoi – auf einem Sideboard \(KI-Inszenierung\)"/.test(imgs[0]),
+    'Hero-, Banner- und Story-Foto mit Bildbeschreibung samt „KI-Inszenierung“ (Audit 12/2026, C13); Kacheln dekorativ (tragen Titel und Link)');
   const doku = lies('docs/startseite-bilder.md');
   check(Object.keys(FOTOS).every((n) => doku.includes(n)) && /KI-Inszenierung/.test(doku) && /KI-Inszenierung/.test(lies('docs/LICENSES.md')),
     'Doku: Fotos mit Herkunft in docs/startseite-bilder.md, Hinweis in LICENSES.md');
@@ -222,13 +223,13 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
   const html = lies('public/index.html'), css = lies('public/css/startseite-szenen.css'), ss = lies('public/css/startseite.css');
   const abschnitt = (id) => { const i = html.indexOf(`id="${id}"`); return html.slice(html.lastIndexOf('<section', i), html.indexOf('</section>', i)); };
   const hero = abschnitt('ss-hero'), kacheln = abschnitt('ss-kacheln'), banner = abschnitt('ss-banner'), story = abschnitt('ss-story');
-  check(/<div class="ss-hero-szene ss-b-foto" id="ss-hero-szene" aria-hidden="true"><picture>/.test(hero) && /<h1 class="ss-h1" id="ss-hero-titel">Deine Idee\.<br>Deine Form\.<\/h1>/.test(hero)
+  check(/<div class="ss-hero-szene ss-b-foto" id="ss-hero-szene"><picture>/.test(hero) && /<\/picture><mark class="ki-tag ss-b-ki" aria-hidden="true">KI-Inszenierung<\/mark>/.test(hero)
+    && /<h1 class="ss-h1" id="ss-hero-titel">Deine Idee\.<br>Deine Form\.<\/h1>/.test(hero)
     && /id="ss-hero-bewertung" hidden><\/span><span class="ss-b-hero-preis" id="ss-hero-preis" hidden><\/span><span>Made in Germany<\/span>/.test(hero),
-  'Hero: Foto, h1 „Deine Idee. Deine Form.“, Preiszeile (erst mit Preisen) neben der Bewertungszeile (nur mit Daten)');
+  'Hero: Foto mit Alternativtext (die Marke „KI-Inszenierung“ steht schon im alt und wird nicht doppelt vorgelesen), h1 „Deine Idee. Deine Form.“, Preiszeile (erst mit Preisen) neben der Bewertungszeile (nur mit Daten)');
   check(/\.ss-hero-bewertung:not\(\[hidden\]\) ~ \.ss-b-hero-preis \{ display: none; \}/.test(css), 'mit echter Bewertungszeile entfällt die Preiszeile');
-  // Handy-Gerüst (Planprüfung E1): der alte Hero ist auf allen Breiten ausgeblendet — die Platzhalter-Quelle gilt jetzt überall
-  check(/<picture><source srcset="data:image\/gif;base64,[A-Za-z0-9+/=]+"><img class="hero-fallback" src="\/img\/studio\/fdm-collection\.webp"/.test(html),
-    'altes Hero-Bild (KI, 190 KB) lädt auf keiner Breite (Platzhalter ohne Leerzeichen im srcset, ohne media)');
+  // Der alte Hero (.form-hero) samt Bild ist aus dem HTML entfernt
+  check(!/hero-fallback|fdm-collection\.webp/.test(html), 'altes Hero-Bild (KI, 190 KB) steht nicht mehr im HTML');
   const links = [...kacheln.matchAll(/<a class="ss-b-kachel" href="([^"]+)"([^>]*)>/g)].map((m) => m[1] + (m[2].includes('data-ss-alle-designs') ? '+alle' : ''));
   const titel = [...kacheln.matchAll(/<h3 class="ss-b-kachel-titel">([^<]+)<\/h3>/g)].map((m) => m[1]);
   check(links.join(',') === '#gestalten,#ss-designs,#sets' && titel.join(',') === 'Vasen gestalten,Beliebte Designs,Sets' && /<h2 class="ss-unsichtbar" id="ss-kacheln-titel">/.test(kacheln)

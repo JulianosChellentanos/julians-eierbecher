@@ -10,7 +10,6 @@
 
 /* ---------- Abschnitt und Kopf ---------- */
 body.ss #konfigurator.configurator { background: var(--ss-grund); padding: 72px 0 80px; }
-body.ss #konfigurator .studio-heading { display: none; }
 body.ss #konfigurator .ss-k-kopf { max-width: 680px; margin: 0 auto 56px; padding-inline: var(--ss-rand); text-align: center; }
 body.ss #konfigurator .ss-k-kopf .ss-h2 { margin-bottom: 16px; }
 body.ss #konfigurator .ss-k-kopf .ss-text { max-width: 460px; margin: 0 auto; }
@@ -39,7 +38,7 @@ body.ss #konfigurator .ss-k-szene::before { clip-path: polygon(40% 0, 85% 0, 75%
 /* 3D-Fläche 91 % hoch (oben 6 %, unten 3 % frei): app.js rahmt die Vase auf ≈ 77 % der Flächenhöhe ein — so steht sie wie im Entwurf mit
    ≈ 70 % Bildhöhe, der Fuß bei 83–86 % (Grundformen 9–22 cm) knapp hinter der Tischkante (82 %), über der Infoleiste */
 body.ss #konfigurator .stage:not(.stage-full) #viewer { z-index: 1; inset: 6% 0 3% 0; height: 91%; }
-body.ss #konfigurator .stage :is(.viewer-heading, .viewer-watermark, .stage-color, #dim-info, .stage-dice-btn) { display: none !important; }
+body.ss #konfigurator .stage :is(.stage-color, #dim-info, .stage-dice-btn) { display: none !important; }
 body.ss #konfigurator .loading { background: transparent; color: var(--ss-gedaempft-band); font: 400 14px/1.4 var(--ss-inter); z-index: 5; }
 body.ss #konfigurator .loading.no3d { background: var(--ss-wand-hell); padding: 32px; text-align: center; color: var(--ss-sekundaer); }
 body.ss #konfigurator .loading.no3d a { color: var(--ss-tinte); }
@@ -259,7 +258,8 @@ body.ss #konfigurator .panel :is(.flow-btn, .rim-btn, .font-chip, .style-chip).a
 body.ss #konfigurator .panel .rim-btn { flex-direction: row; }
 body.ss #konfigurator .panel .rim-btn svg { width: 20px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 body.ss #konfigurator .panel .seg-rim.disabled { opacity: .45; }
-body.ss #konfigurator .panel .rim-note, body.ss #konfigurator .panel #depth-note, body.ss #konfigurator .panel #style-hint { margin: 10px 0 0; font: 400 12px/1.5 var(--ss-inter); color: var(--ss-gedaempft); text-align: left; }
+body.ss #konfigurator .panel .rim-note, body.ss #konfigurator .panel .groesse-note, body.ss #konfigurator .panel #depth-note, body.ss #konfigurator .panel #style-hint { margin: 10px 0 0; font: 400 12px/1.5 var(--ss-inter); color: var(--ss-gedaempft); text-align: left; }
+body.ss #konfigurator .panel .groesse-note { margin-bottom: 16px; }   /* Abstand zu „Oberer Rand“ darunter */
 
 /* 03 Gravur: Feld mit Zähler rechts im Feld; Haken (#c-gravur) am Desktop aus — die Gravur gilt, sobald Text im Feld steht */
 body.ss #konfigurator .ctrl[data-tab="gravur"] > .check-row { display: none; }

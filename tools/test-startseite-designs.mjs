@@ -9,7 +9,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = path.join(ROOT, 'tmp-tests', 'test-startseite-designs');
@@ -43,14 +43,19 @@ console.log('\n— Seiten /uhren und /faq (lib/seiten.js)');
   const ut = sichtbarerText(u);
   check(/<h1[^>]*>Uhren\.<br><span lang="en">Coming soon\.<\/span><\/h1>/.test(u) && u.includes(Seiten.UHREN_SATZ) && u.includes('href="/#uhren-bescheid"') && /Gib mir Bescheid/.test(ut),
     '/uhren: „Uhren – Coming soon“ (englisch ausgezeichnet), ein wahrer Satz, „Gib mir Bescheid“ → Anfrageformular');
-  // Sprecherrolle „ich“ (Julian) wie im Formular; das Versprechen „sobald es sie gibt“ nennt die Aufbewahrung (Anfragen: höchstens 12 Monate)
+  // Sprecherrolle „wir“ (Julian, 05.12.2026: Julian und Chris) wie im Formular — „Gib mir Bescheid“ spricht die Kundin; das Versprechen
+  // „sobald es sie gibt“ nennt die Aufbewahrung (Anfragen: höchstens 12 Monate)
   const ft = sichtbarerText(Seiten.faqSeite({ faq: [], schritte: [], werte, jahr: 2026 }));
-  check(!/\b(wir|Wir|uns|unsere[mnrs]?)\b/.test(ut + ' ' + ft) && /sage ich dir Bescheid/.test(ut) && /bis zu 12 Monate/.test(ut) && Seiten.ANFRAGE_MONATE === 12
-    && /hebe ich dafür bis zu 12 Monate auf/.test(lies('public/js/anfrage.js')) && /const ANFRAGE_MONATE = seitenLib\.ANFRAGE_MONATE/.test(lies('server.js')),
-    '/uhren, /faq und Uhren-Formular: „ich“, Aufbewahrung des Wunsches (bis zu 12 Monate) genannt', (ut + ft).match(/.{0,30}\b(wir|Wir|uns|unsere[mnrs]?)\b.{0,30}/)?.[0]);
+  const ichForm = /\b(ich|Ich|mich|mir|Mir|meine?[mnrs]?|Meine?[mnrs]?)\b/;
+  check(!ichForm.test((ut + ' ' + ft).replace(/Gib mir Bescheid/g, '')) && /sagen wir dir Bescheid/.test(ut) && /bis zu 12 Monate/.test(ut) && Seiten.ANFRAGE_MONATE === 12
+    && /heben wir dafür bis zu 12 Monate auf/.test(lies('public/js/anfrage.js')) && /const ANFRAGE_MONATE = seitenLib\.ANFRAGE_MONATE/.test(lies('server.js')),
+    '/uhren, /faq und Uhren-Formular: „wir“, Aufbewahrung des Wunsches (bis zu 12 Monate) genannt', (ut + ft).replace(/Gib mir Bescheid/g, '').match(/.{0,30}\b(ich|Ich|mich|mir|Mir|meine?[mnrs]?|Meine?[mnrs]?)\b.{0,30}/)?.[0]);
   check(!Seiten.uhrenSeite({ mitSets: false, jahr: 2026 }).includes('/#sets') && Seiten.uhrenSeite({ jahr: 2026 }).includes('/#sets'), '/uhren: „Sets“ im Kopf nur mit Sets');
   check(!/€|in den warenkorb|bestellen\b(?! kannst du sie noch nicht)/i.test(ut.replace('Bestellen kannst du sie noch nicht', '')) && !/<form|<img/.test(u), '/uhren: kein Preis, kein Kauf, keine Bilder von Uhren, die es nicht gibt');
-  check(/<title>Uhren – Coming soon · formsam<\/title>/.test(u) && u.includes('<link rel="canonical" href="https://www.formsam.example/uhren">') && u.includes('aria-current="page">Uhren'), '/uhren: Titel, Canonical, aktueller Menüpunkt');
+  check(/<title>Uhren – Coming soon · formsam<\/title>/.test(u) && u.includes('<link rel="canonical" href="https://www.formsam.example/uhren">') && u.includes('<meta name="robots" content="noindex, follow">')
+    && !u.includes('content="index, follow"'), '/uhren: Titel, Canonical, noindex (nicht verlinkt, Adresse bleibt für geteilte Links)');
+  const fs0 = Seiten.faqSeite({ faq: [], schritte: [], werte, jahr: 2026 });
+  check(![u, fs0].some((h) => /href="\/uhren"|Coming soon<\/span><\/a>/.test(h)) && fs0.includes('<meta name="robots" content="index, follow">'), 'Kopf von /faq und /uhren ohne Menüpunkt „Uhren“; /faq weiter index');
   const content = JSON.parse(lies('public/content.json'));
   const f = Seiten.faqSeite({ faq: content.faq, schritte: content.steps, werte, base: 'https://www.formsam.example', zeichen: 'M0 0z', jahr: 2026 });
   const ld = JSON.parse(f.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] || 'null');
@@ -89,12 +94,17 @@ console.log('\n— Startseite (index.html, ss-designs.js, ss-suche.js, CSS, Admi
 {
   const html = lies('public/index.html'), js = lies('public/js/ss-designs.js'), su = lies('public/js/ss-suche.js'), css = lies('public/css/startseite-designs.css');
   const menue = html.slice(html.indexOf('id="ss-entdecken-menue"'), html.indexOf('</div>', html.indexOf('id="ss-entdecken-menue"')));
-  check(['href="/entwuerfe" data-ss-alle-designs>Entwürfe der Community', 'href="#gestalten">Formen &amp; Oberflächen', 'href="/faq#so-gehts">So funktioniert es', 'href="/faq">Häufige Fragen',
+  check(['href="/vasen" data-ss-alle-designs>Alle Entwürfe</a>', 'href="#gestalten">Formen &amp; Oberflächen', 'href="/faq#so-gehts">So funktioniert es', 'href="/faq">Häufige Fragen',
     'href="#ss-story">Über formsam', '<li id="ss-d-menue-geld" hidden><a href="#geld-verdienen">Mit formsam Geld verdienen', 'data-open-lists', 'data-open-code="enter"', 'data-anfrage="angebot"'].every((x) => menue.includes(x)),
   'Entdecken: Entwürfe, Formen & Oberflächen, So funktioniert es, FAQ, Über formsam, Geld verdienen (erst bei laufendem Programm), Listen, Code, Angebot');
+  check(!/Community/.test(sichtbarerText(html)) && /titel: 'Alle Entwürfe'/.test(su) && /worte: 'community entwuerfe/.test(su) && !/\/uhren|titel: 'Uhren'/.test(su),
+    'kein „Community“ im sichtbaren Text, solange es kaum Kunden-Entwürfe gibt („Alle Entwürfe“; Suchwort bleibt); Suche ohne Uhren (Audit 12/2026)');
+  const cssMitCommunity = readdirSync(path.join(ROOT, 'public/css')).filter((f) => f.endsWith('.css') && /content:\s*(['"])[^'"]*Community/i.test(lies(`public/css/${f}`)));
+  check(cssMitCommunity.length === 0 && /#entwuerfe \.section-title::before \{ content: 'Alle Entwürfe'/.test(css),
+    'auch per CSS-content kein „Community“ (Überzeile über „Alle Designs“ heißt „Alle Entwürfe“ wie der Menüpunkt)', cssMitCommunity);
   const designs = html.slice(html.indexOf('<section class="ss-abschnitt ss-designs'), html.indexOf('</section>', html.indexOf('<section class="ss-abschnitt ss-designs')));
-  check(/id="ss-d-zurueck"[^>]*aria-label="Vorherige Designs"/.test(designs) && /id="ss-d-weiter"[^>]*aria-label="Weitere Designs"/.test(designs) && /href="\/entwuerfe" data-ss-alle-designs>Alle Designs ansehen/.test(designs)
-    && !TON.test(sichtbarerText(designs)), 'Karussell: Pfeile mit Namen, „Alle Designs ansehen“ → /entwuerfe, kein Superlativ („Beliebte Designs“ statt „Meistgeliebte“)');
+  check(/id="ss-d-zurueck"[^>]*aria-label="Vorherige Designs"/.test(designs) && /id="ss-d-weiter"[^>]*aria-label="Weitere Designs"/.test(designs) && /href="\/vasen" data-ss-alle-designs>Alle Designs ansehen/.test(designs)
+    && !TON.test(sichtbarerText(designs)), 'Karussell: Pfeile mit Namen, „Alle Designs ansehen“ → /vasen (ohne JavaScript die Produktliste; mit JavaScript fängt js/startseite.js den Klick ab), kein Superlativ („Beliebte Designs“ statt „Meistgeliebte“)');
   check(/aria-roledescription="Karussell"/.test(js) && /aria-roledescription="Folie"/.test(js) && /ArrowLeft/.test(js) && /scroll-snap-type: x mandatory/.test(css) && /\/api\/galerie\?sort=beliebt/.test(js),
     'Karussell: Rolle/Folien benannt, Pfeiltasten, Wischen (scroll-snap), Daten aus /api/galerie?sort=beliebt');
   check(!/sterne|★/i.test(js.replace(/keine Sterne|Keine Sterne/g, '')) && /bestsellerMin: 5/.test(js) && /neuTage: 30/.test(js) && /e\.label/.test(js) && /'Empfohlen'/.test(js),
@@ -158,8 +168,8 @@ console.log('\n— Handy (bis 700 px): Beliebte Designs, Alle Entwürfe, Sets, G
   const werte = { lieferzeit: '5–8 Werktage', liefergebiet: 'Deutschland', kontaktMail: 'a@b.example' };
   const an = Seiten.faqHtml(content.faq[stl]?.a, werte), aus = Seiten.faqHtml(content.faq[stl]?.a, { ...werte, stlDownload: false });
   check(stl === 4 && /^Bekomme ich eine Vase/.test(content.faq[stl - 1 + 1].q) && /^Was ist, wenn mir meine Vase/.test(content.faq[3].q) && /<span data-stl-download> Wer selbst einen 3D-Drucker hat[^<]*<\/span>$/.test(content.faq[stl].a)
-    && an === 'Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir. Wer selbst einen 3D-Drucker hat, kann sein Design im Konfigurator zusätzlich als STL-Datei herunterladen – ohne Aufpreis.'
-    && aus === 'Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir.' && Seiten.faqText(content.faq[stl].a, { stlDownload: false }) === aus,
+    && an === 'Eine echte Vase: Wir drucken sie nach deinem Design und schicken sie dir. Wer selbst einen 3D-Drucker hat, kann sein Design im Konfigurator zusätzlich als STL-Datei herunterladen – ohne Aufpreis.'
+    && aus === 'Eine echte Vase: Wir drucken sie nach deinem Design und schicken sie dir.' && Seiten.faqText(content.faq[stl].a, { stlDownload: false }) === aus,
   'FAQ: „Bekomme ich eine Vase oder eine Datei?“ (nach Frage 4 wie früher am Handy); der Satz zum STL-Download nur, solange er erlaubt ist', [an, aus]);
   check(/stlDownload: settings\.shop\?\.stlDownload !== false \};/.test(lies('server.js')) && /getPricing\(\)\?\.stlDownload === false \? String\(a \?\? ''\)\.replace\(\/<span data-stl-download>/.test(lies('public/js/ss-suche.js')),
     '/faq bekommt den Download-Schalter (server.js), die Suche lässt den Satz bei abgeschaltetem Download weg');
@@ -261,6 +271,56 @@ console.log('\n— Entwürfe zum Nachbestellen eingeklappt (Julian: „nur ein p
     'style.css: Symbol in Textknöpfen 1,15 em vor dem Wort, im runden Knopf 18 px wie das Herz');
 }
 
+console.log('\n— Ehrliche Karten (Audit 12/2026): 30-Tage-Bezug sichtbar, nur bestellbare Farben vorn, Herz ohne 0, Karussell-Markup, Sprung zu #sets');
+{
+  const js = lies('public/js/ss-designs.js'), gal = lies('public/js/galerie.js'), css = lies('public/css/startseite-designs.css');
+  const { kartenAuswahl, formSig } = await import(path.join(ROOT, 'public/js/galerie-regel.js'));
+  // Prod-ähnlich (05.12.2026): Drop in Staubblau und Column in Senf nur auf Anfrage; Matte White bzw. Matte Black derselben Form bestellbar,
+  // weiter hinten in der Galerie-Reihenfolge
+  const form = (preset, height, extra = {}) => ({ product: 'vase', preset, height, width: 1, pattern: 'rippen', ribs: 24, depth: 1.2, ...extra });
+  const E = (id, cfg, color) => ({ id, titel: id, config: { ...cfg, color } });
+  const twist = E('TWIST', form('flasche', 180, { twist: 1 }), 'terrakotta'), orbit = E('ORBIT', form('kugel', 130), 'elfenbein'), flow = E('FLOW', form('kurve', 180), 'salbei');
+  const dropBlau = E('DROPBLAU', form('tropfen', 170), 'staubblau'), columnSenf = E('COLSENF', form('zylinder', 170, { pattern: 'lamellen' }), 'senf');
+  const frei = E('FREI', form('eigene', 160), 'lavendel'), hammer = E('HAMMER', form('kurve', 160, { pattern: 'gehaemmert' }), 'sand'), voronoi = E('VORONOI', form('tropfen', 150, { pattern: 'skelett' }), 'mokka');
+  const extra = E('EXTRA', form('kugel', 120, { pattern: 'glatt' }), 'gold'), colSchwarz = E('COLSCHWARZ', columnSenf.config, 'matte-black'), dropWeiss = E('DROPWEISS', dropBlau.config, 'matte-white');
+  const galerieListe = [twist, orbit, flow, dropBlau, columnSenf, frei, hammer, voronoi, extra, colSchwarz, E('X2', form('kurve', 150), 'elfenbein'), dropWeiss];
+  const anfrage = new Set(['staubblau', 'senf', 'mokka', 'sand']);
+  const bestellbar = (e) => !anfrage.has(e.config.color);
+  const ids = (l) => l.map((e) => e.id).join(',');
+  const acht = kartenAuswahl(galerieListe, 8, bestellbar);
+  check(formSig(colSchwarz.config) === formSig(columnSenf.config) && formSig(dropWeiss.config) !== formSig(colSchwarz.config), 'Vergleich nur der Form (ohne Farbe)');
+  check(ids(acht) === 'TWIST,ORBIT,FLOW,DROPWEISS,COLSCHWARZ,FREI,EXTRA,X2' && acht.every(bestellbar),
+    'Karussell: Drop Staubblau → Drop Matte White, Column Senf → Column Matte Black an derselben Stelle; Gehämmert/Voronoi (auf Anfrage, ohne Variante) rücken ans Ende', ids(acht));
+  check(ids(kartenAuswahl(galerieListe, 20, bestellbar)) === 'TWIST,ORBIT,FLOW,DROPWEISS,COLSCHWARZ,FREI,EXTRA,X2,HAMMER,VORONOI',
+    'genug Platz: nicht bestellbare ohne Variante hinten; ersetzte nicht noch einmal (dieselbe Form zweimal), keine Karte doppelt');
+  check(ids(kartenAuswahl(galerieListe, 8, () => false)) === ids(galerieListe.slice(0, 8)) && ids(kartenAuswahl(galerieListe.slice(0, 3), 8, bestellbar)) === 'TWIST,ORBIT,FLOW' && kartenAuswahl(null, 8, bestellbar).length === 0,
+    'nichts bestellbar (Farben noch nicht geladen) → Reihenfolge unverändert; kurze Liste, leere Liste');
+  check(/const karten = kartenAuswahl\(galerie\.alle, KARTEN, \(e\) => !!galerieZeile\(e\)\.zeile\);/.test(js), 'ss-designs.js: Karten über kartenAuswahl, bestellbar = galerieZeile liefert eine Warenkorb-Zeile (gleiche Regel wie „In den Warenkorb“)');
+  // § 11 PAngV: Bezug sichtbar unter dem Kartenpreis, der durchgestrichene Betrag nicht doppelt vorgelesen
+  const preis = js.slice(js.indexOf('function preisHTML(e)'), js.indexOf('function farbenHTML(e)'));
+  check(/<s class="ss-d-streich" title="\$\{t\}" aria-hidden="true">\$\{fmt\(ref\.tiefst\)\}<\/s>\$\{zzgl\}<small class="ss-d-ref">\$\{t\}<\/small>/.test(preis) && /const t = esc\(referenzText\(ref\.tiefst\)\);/.test(preis)
+    && !/ss-unsichtbar/.test(preis) && /body\.ss \.ss-d-ref \{ display: block; margin-top: 2px; font: 400 12px\/1\.4 var\(--ss-inter\); color: var\(--ss-gedaempft\); \}/.test(css),
+  'Kartenpreis bei Aktion: „Niedrigster Preis der letzten 30 Tage: …“ sichtbar als eigene Zeile, Streichpreis für Screenreader aus (nicht doppelt)');
+  check(/<s class="uvp" title="\$\{esc\(referenzText\(ref\.tiefst\)\)\}" aria-hidden="true">/.test(gal) && /<small class="ref-zeile">/.test(gal) && !/`ab <b/.test(gal),
+    'Galerie: Bezugszeile wie bisher, Streichpreis nicht doppelt vorgelesen; genauer Preis ohne „ab“ (wie die Karten der Startseite)');
+  // Karussell: gültiges Markup (kein li role=group in ul)
+  check(/<div class="ss-d-reihe">\$\{karten\.map/.test(js) && /<div class="ss-d-folie" role="group" aria-roledescription="Folie"/.test(js) && !/<li class="ss-d-folie"|<ul class="ss-d-reihe"/.test(js) && /<\/article>\n  <\/div>`;/.test(js),
+    'Karussell: div-Reihe mit Folien (role=group, „Folie“) statt ul/li');
+  // Herzen: keine „0“ (sichtbar wie vorgelesen)
+  const herzGal = gal.slice(gal.indexOf('const herzKnopf = (e)'), gal.indexOf('/** Platzhalter ohne Bild'));
+  check(/\$\{n \? `<b>\$\{n\}<\/b>` : ''\}/.test(herzGal) && /“\$\{n \? ` \(\$\{n\} \$\{n === 1 \? 'Herz' : 'Herzen'\}\)` : ''\}/.test(herzGal)
+    && /“\$\{n \? ` \(\$\{n\} \$\{n === 1 \? 'Herz' : 'Herzen'\}\)` : ''\}/.test(js.slice(js.indexOf('function herzKnopf(e)'), js.indexOf('function kartenBild(e)'))),
+  'Herz: Zahl und „(n Herzen)“ nur bei mindestens einem Herz — Galerie, Detail-Dialog und Karten');
+  // Bildknopf der Galerie: sichtbare Marken im Namen (Label im Namen); Karte der Startseite: KI-Kennzeichnung auch im Namen des Titelknopfs
+  check(/const bildKnopfName = \(e\) => `Entwurf „\$\{e\.titel\}“ ansehen\$\{e\.ki \? ', KI-Inszenierung' : ''\}\$\{e\.hervorgehoben \? ', Empfohlen' : ''\}`;/.test(gal)
+    && /class="ew-bild" data-ew-open="\$\{esc\(e\.id\)\}" aria-label="\$\{esc\(bildKnopfName\(e\)\)\}"/.test(gal) && /const ki = !renderName\(e\) && e\.bild && e\.ki \? ', Bild: KI-Inszenierung' : '';/.test(js),
+  'Bildknöpfe: „KI-Inszenierung“ und „Empfohlen“ auch im Namen');
+  // Sprung /#sets (Abschnitt beim Laden verborgen → der Browser findet den Anker nicht)
+  const sr = js.slice(js.indexOf('function setsRender()'), js.indexOf('function setUmschalten('));
+  check(/if \(location\.hash === '#sets' && !setsGesprungen\) \{\s*setsGesprungen = true;\s*if \(scrollY < 40\) nachDemScrollen\(\(\) => \{ if \(scrollY < 40 && location\.hash === '#sets'\) sek\.scrollIntoView\(\{ block: 'start' \}\); \}\);/.test(sr)
+    && /import \{ \$, \$\$, esc, nachDemScrollen \} from '\.\/startseite-daten\.js';/.test(js), '/#sets von anderen Seiten: einmal zum Abschnitt springen, sobald er steht (nicht nach eigenem Scrollen)');
+}
+
 console.log('\n— Shop-Instanz: /uhren, /faq, Anfrage „uhren“, Label, Sets');
 const listen = (srv) => new Promise((ok) => srv.listen(0, '127.0.0.1', () => ok(srv.address().port)));
 async function freePort() { const s = net.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; }
@@ -300,6 +360,7 @@ async function main() {
     check(r.status === 200 && /text\/html/.test(r.headers['content-type']) && r.text.includes('Coming soon') && r.text.includes('href="/#uhren-bescheid"') && r.headers['x-content-type-options'] === 'nosniff'
       && /frame-ancestors/.test(r.headers['content-security-policy'] || '') && r.headers.etag && r.text.includes('<link rel="canonical" href="https://www.formsam.example/uhren">'),
     'GET /uhren: Seite mit Schutz-Kopfzeilen, ETag und Canonical der öffentlichen Adresse', { status: r.status, h: r.headers });
+    check(r.text.includes('<meta name="robots" content="noindex, follow">') && !/href="\/uhren"/.test(r.text), 'GET /uhren: noindex, follow; nirgends verlinkt (auch nicht im eigenen Kopf)');
     const etag = r.headers.etag;
     check((await req('GET', '/uhren', undefined, { 'if-none-match': etag })).status === 304, '/uhren: 304 bei gleichem ETag');
     r = await req('GET', '/uhren/');
@@ -360,7 +421,7 @@ async function main() {
       '/faq: STL-Frage mit Satz zum Download (Schalter an)');
     r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), shop: { lieferzeit: '6–9 Werktage', liefergebiet: 'Deutschland', stlDownload: false } });
     const ohne = (await req('GET', '/faq')).text;
-    check(r.status === 200 && /<h3>Bekomme ich eine Vase oder eine Datei\?<\/h3><p>Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir\.<\/p>/.test(ohne) && !/STL/.test(ldStl(ohne)) && ldStl(ohne),
+    check(r.status === 200 && /<h3>Bekomme ich eine Vase oder eine Datei\?<\/h3><p>Eine echte Vase: Wir drucken sie nach deinem Design und schicken sie dir\.<\/p>/.test(ohne) && !/STL/.test(ldStl(ohne)) && ldStl(ohne),
       '/faq: bei abgeschaltetem Download ohne den Satz (Seite und JSON-LD)', r.json);
     await admin('POST', '/api/admin/settings', { baseRev: await rev(), shop: { lieferzeit: '6–9 Werktage', liefergebiet: 'Deutschland', stlDownload: true } });
 

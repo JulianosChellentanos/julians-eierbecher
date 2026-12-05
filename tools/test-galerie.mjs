@@ -123,8 +123,8 @@ console.log('\n— Mail-Vorlagen');
   'Ablehnung: Grundlage § 7 mit Link, selbst entschieden, Rechtsbehelf (Art. 17 Abs. 3 DSA)');
   const v = T.galerieEntscheidung({ eintrag: e, user: { name: 'Anna' }, ergebnis: 'versteckt', settings: SET, baseUrl: 'https://formsam.example' });
   const x = T.galerieEntscheidung({ eintrag: e, user: { name: 'Anna' }, ergebnis: 'entfernt', settings: SET, baseUrl: 'https://formsam.example' });
-  check(v.subject === 'Zu deinem Entwurf in der formsam-Galerie' && v.text.includes('„Wiese <b>“ zeige ich ab sofort nicht mehr in der Galerie') && v.html.includes('Wiese &lt;b&gt;') && v.text.includes('Grund: Bitte ohne <Markenname>')
-    && x.text.includes('habe ich aus der Galerie entfernt') && x.text.includes('Weg zu den Gerichten') && !x.text.includes('noch einmal einreichen'),
+  check(v.subject === 'Zu deinem Entwurf in der formsam-Galerie' && v.text.includes('„Wiese <b>“ zeigen wir ab sofort nicht mehr in der Galerie') && v.html.includes('Wiese &lt;b&gt;') && v.text.includes('Grund: Bitte ohne <Markenname>')
+    && x.text.includes('haben wir aus der Galerie entfernt') && x.text.includes('Weg zu den Gerichten') && !x.text.includes('noch einmal einreichen'),
   'Ausblenden und Entfernen: eigener Betreff und Satz, Grund, Grundlage und Rechtsbehelf');
 }
 
@@ -160,7 +160,7 @@ console.log('\n— Moderation (public/js/admin/admin.js gaItemHTML in einer VM):
     && !ge({ ownerUserId: null }, 'loeschen') && ge({}, 'ablehnen'), 'Grund nötig: Kunden-Entwürfe (nicht formsam-Entwürfe, nicht beim Löschen einer schon abgelehnten Einreichung)');
   const ix = readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
   check(ix.includes('Bitte nur allgemeine Texte – keine Namen, Datumsangaben, Kontaktangaben, Werbung oder Botschaften an bestimmte Personen; entferne sie sonst vorher im Konfigurator.')
-    && ix.includes('Ich sehe mir jeden Entwurf an und entscheide, ob er erscheint.'), 'Einreichen-Dialog: Gravur-Regel wie /mitmachen § 7, „entscheide, ob er erscheint“');
+    && ix.includes('Wir sehen uns jeden Entwurf an und entscheiden, ob er erscheint.'), 'Einreichen-Dialog: Gravur-Regel wie /mitmachen § 7, „entscheide, ob er erscheint“');
 }
 
 // ---------------------------------------------------------------------------
@@ -468,7 +468,7 @@ async function main() {
   'versteckt: öffentliche Bildadresse und alter Konto-Link → 404, Konto und Admin mit neuem Schlüssel → 200 (nicht zwischengespeichert)', [kontoBildVorher, kontoBildNeu, vB.status, aB.status]);
   await warte(() => mailsAn('anna@formsam.example').some((m) => m.subject === 'Zu deinem Entwurf in der formsam-Galerie'));
   const vmail = mailsAn('anna@formsam.example').find((m) => m.subject === 'Zu deinem Entwurf in der formsam-Galerie');
-  check(vmail && vmail.text.includes('zeige ich ab sofort nicht mehr in der Galerie') && vmail.text.includes('Grund: Titel nennt eine Marke')
+  check(vmail && vmail.text.includes('zeigen wir ab sofort nicht mehr in der Galerie') && vmail.text.includes('Grund: Titel nennt eine Marke')
     && vmail.text.includes(`Grundlage ist § 7 der Teilnahmebedingungen (${BASE}/mitmachen#galerie)`) && vmail.text.includes('ohne automatische Filter') && vmail.text.includes('Weg zu den Gerichten'),
   'Mail an die Einreicherin beim Ausblenden: Grund, Grundlage § 7, keine Automatik, Rechtsbehelf', vmail?.text?.slice(0, 600));
   check((await als(A)('GET', '/api/galerie/meine')).json.eintraege.find((e) => e.id === ea.id)?.ablehnGrund === 'Titel nennt eine Marke', 'Konto zeigt den Grund auch bei „versteckt“');
@@ -496,7 +496,7 @@ async function main() {
   r = await admin('POST', '/api/admin/galerie', { id: extra[3].id, aktion: 'loeschen', grund: 'Doppelt eingereicht' });
   await warte(() => mailsAn('anna@formsam.example').length > vorLoeschen);
   let lm = mailsAn('anna@formsam.example').at(-1);
-  check(r.json?.geloescht && lm?.subject === 'Zu deinem Entwurf für die formsam-Galerie' && lm.text.includes('Leider kann ich ihn so nicht in der Galerie zeigen') && lm.text.includes('Grund: Doppelt eingereicht'),
+  check(r.json?.geloescht && lm?.subject === 'Zu deinem Entwurf für die formsam-Galerie' && lm.text.includes('Leider können wir ihn so nicht in der Galerie zeigen') && lm.text.includes('Grund: Doppelt eingereicht'),
     'wartende Einreichung gelöscht → Ablehnungs-Mail mit Grund', lm?.subject);
   check((await admin('POST', '/api/admin/galerie', { id: extra[2].id, aktion: 'bearbeiten', bild: '/img/studio/fdm-card-flow-700.webp' })).json?.ok
     && (await admin('POST', '/api/admin/galerie', { id: extra[2].id, aktion: 'freigeben' })).json?.eintrag?.status === 'frei', 'weitere Einreichung mit Bild freigegeben');
@@ -505,7 +505,7 @@ async function main() {
   r = await admin('POST', '/api/admin/galerie', { id: extra[2].id, aktion: 'loeschen', grund: 'Bild zeigt eine andere Vase' });
   await warte(() => mailsAn('anna@formsam.example').length > vorLoeschen);
   lm = mailsAn('anna@formsam.example').at(-1);
-  check(r.json?.geloescht && lm?.subject === 'Zu deinem Entwurf in der formsam-Galerie' && lm.text.includes('habe ich aus der Galerie entfernt') && lm.text.includes('Grund: Bild zeigt eine andere Vase')
+  check(r.json?.geloescht && lm?.subject === 'Zu deinem Entwurf in der formsam-Galerie' && lm.text.includes('haben wir aus der Galerie entfernt') && lm.text.includes('Grund: Bild zeigt eine andere Vase')
     && lm.text.includes('Grundlage ist § 7'), 'freigegebener Kunden-Entwurf gelöscht → Mail „entfernt“ mit Grund und Grundlage', lm?.text?.slice(0, 300));
   for (const [b, was] of [[{ titel: 'x' }, 'Titel zu kurz'], [{ bild: '/img/studio/gibtsnicht-700.webp' }, 'unbekanntes Bild'], [{ bild: '../../data/users.json' }, 'Pfad'], [{ sort: 1.5 }, 'Reihenfolge keine ganze Zahl'], [{ hervorgehoben: 'ja' }, 'hervorgehoben kein Wahrheitswert']]) {
     r = await admin('POST', '/api/admin/galerie', { id: ea.id, aktion: 'bearbeiten', ...b });

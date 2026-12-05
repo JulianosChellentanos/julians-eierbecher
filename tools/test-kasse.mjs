@@ -9,13 +9,17 @@
 // Leistungszeitpunkt, Zahlungshinweis), Steuerwechsel bei Gutschrift/Storno (auch Altbestand ohne order.steuer),
 // Storno-Aufheben-Sperre, Storno einer 0-€-Rechnung, Reklamationsgrenzen, Einstellungs-Prüfung (400 statt 500, nichts
 // gespeichert), CSV-Spalten, Design-Code, Gutschein-Grenzen (Höchstzahl: eigene abgebrochene Kasse sperrt nicht, Nachprüfung
-// beim Abschluss). Exit 0 = alles bestanden.
+// beim Abschluss), gemeinsamer Preisstand (preisRegelStand): Bezugspreis an der Bestellung und /api/colors wie vor dem Umbau (Golden),
+// vaseDaten = Kasse und Browser. Exit 0 = alles bestanden.
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import vm from 'node:vm';
 import { mkdirSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as P from '../public/js/pricing.js';
+import { ohneFinish, pruefePositionen } from '../lib/eingaben.js';
+import { lieferzeitText } from '../lib/lieferfrist.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = path.join(ROOT, 'tmp-tests', `test-kasse-${process.pid}`);
@@ -83,10 +87,13 @@ async function guthaben(betrag, menge = 3) {
   return r.json?.order?.reklamation?.gutscheinCode;
 }
 
-async function start() {
-  rmSync(TMP, { recursive: true, force: true });
-  mkdirSync(DATA, { recursive: true }); mkdirSync(ORDERS, { recursive: true });
-  writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ adminKey: ADMIN }));
+/** Server starten — frisch: leere Instanz; sonst Neustart mit den Daten des Laufs (DATA_DIR und ORDERS_DIR bleiben) */
+async function start({ frisch = true } = {}) {
+  if (frisch) {
+    rmSync(TMP, { recursive: true, force: true });
+    mkdirSync(DATA, { recursive: true }); mkdirSync(ORDERS, { recursive: true });
+    writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({ adminKey: ADMIN }));
+  }
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', DATA_DIR: DATA, ORDERS_DIR: ORDERS, TRUST_PROXY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -97,6 +104,12 @@ async function start() {
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error(`Server startet nicht:\n${log}`);
+}
+/** Server beenden und auf das Ende warten (vor einem Neustart mit veränderten Dateien) */
+async function stopp() {
+  const c = child;
+  child = null;
+  if (c && c.exitCode === null) await new Promise((r) => { c.once('exit', r); c.kill(); });
 }
 
 let serverLog = () => '';
@@ -238,7 +251,7 @@ try {
   check(lies(k1.orderId).total === 0 && near(lies(k1.orderId).coupon.off, 29.8), 'Guthaben deckt auch den Versand (29,80 → 0 € zu zahlen)', lies(k1.orderId).coupon);
   check((await status(k1.orderId, 'storniert')).status === 200 && lies(k1.orderId).storno?.nr, 'K1 storniert → Stornorechnung');
   const sb = beleg(k1.orderId, 'storno.html');
-  check(/Es war nichts zu zahlen|steht dir wieder zur Verfügung/.test(sb) && !/erstatte ich dir per Überweisung/.test(sb), 'Storno einer 0-€-Bestellung: keine Erstattung von Geld, Guthaben wieder frei', sb.match(/Stornobetrag.{0,240}/)?.[0]);
+  check(/Es war nichts zu zahlen|steht dir wieder zur Verfügung/.test(sb) && !/erstatten wir dir per Überweisung/.test(sb), 'Storno einer 0-€-Bestellung: keine Erstattung von Geld, Guthaben wieder frei', sb.match(/Stornobetrag.{0,240}/)?.[0]);
   const auf = await status(k1.orderId, 'neu');
   check(auf.status === 409 && /Stornorechnung/.test(auf.json?.error || '') && lies(k1.orderId).status === 'storniert', '„Storno aufheben“ nach Stornorechnung → 409', auf.json?.error);
   const auf2 = await admin('POST', '/api/admin/order-status', { orderId: k1.orderId, status: 'neu' });
@@ -359,6 +372,124 @@ try {
   const zeileG = csv.text.split('\n').find((l) => l.startsWith(`"${bG.orderId}"`))?.split(';') || [];
   check(kopf.slice(-4).join('|') === 'Rechnungsbetrag|davon Guthaben|Gutschriftbetrag|Set-Rabatt' && kopf[13] === 'Summe', 'CSV: neue Spalten hinten (zuletzt „Set-Rabatt“), „Summe“ an alter Stelle', kopf.slice(-5));
   check(zeileG[13] === '"34,82"' && zeileG.at(-4) === '"44,82"' && zeileG.at(-3) === '"10,00"' && zeileG.at(-1) === '""', 'CSV Guthaben-Bestellung: Summe 34,82, Rechnungsbetrag 44,82, davon Guthaben 10,00, ohne Set-Rabatt', [zeileG[13], zeileG.at(-4), zeileG.at(-3), zeileG.at(-1)]);
+
+  console.log('9) Golden: Bezugspreis an der Bestellung und /api/colors wie vor dem gemeinsamen Preisstand (preisRegelStand)');
+  // Feste Preise und Farben (Aufpreis, eigene Lieferzeit, „auf Anfrage“, inaktiv), drei laufende Aktionen auf Vasen: Wellen −20 % seit
+  // 40 Tagen, Lamellen −10 % mit Mengenrabatt und Rippen −10 % seit 12 Tagen. Neustart mit einer Preis-Historie, die 100 Tage vorher
+  // beginnt — dieselben Preise, dazu zwei kurze Vor-Aktionen vor 25 bis 20 Tagen (Lamellen −5 %, Rippen −15 %). Alle Bezugsfenster
+  // liegen so vor dem Testlauf: Die Zahlen hängen weder von den Standardpreisen noch von den Abschnitten oben ab.
+  // Erwartet: Wellen mit Bezugspreis und Prozentzahl (prozentOk), Lamellen mit kleinerem Bezugspreis (−5 % davor) ohne Prozentzahl,
+  // Rippen ohne Bezugspreis (aktionRef null, davor −15 %), Glatt ohne Aktion (kein aktionRef). Die Werte stammen aus dem Stand vor dem
+  // Umbau (aktionsBezug mit eigenem setPricing/setColors) — der gemeinsame Preisstand muss genau dasselbe festhalten.
+  const tage = (n) => new Date(Date.now() + n * 864e5).toISOString();
+  const aenderung9 = { graphit: { aufpreis: 2 }, senf: { lieferzeit: '10–14 Werktage' }, lavendel: { aufAnfrage: true, aufpreis: 1.5 }, kirschrot: { active: false } };
+  const farben9 = d0.settings.colors.map((c) => ({ ...c, ...(aenderung9[c.id] || {}) }));
+  const pricing9 = { ...pricing0, vase: { ...pricing0.vase, single: 24.9, discounts: [{ qty: 2, off: 10 }, { qty: 3, off: 15 }] }, farbschrift: 2 };
+  const ak9 = (id, name, prozent, start, muster, mengenrabatt) => ({ id, name, prozent, start: tage(start), ende: tage(1), produkte: 'vase', muster, mengenrabatt, hinweis: '', aktiv: true });
+  const aktionen9 = [ak9('gold-wellen', 'Wellen-Wochen', 20, -40, ['wellen'], false), ak9('gold-lamellen', 'Lamellen-Tage', 10, -12, ['lamellen'], true), ak9('gold-rippen', 'Rippen-Tage', 10, -12, ['rippen'], false)];
+  check((await setze({ pricing: pricing9, colors: farben9, aktionen: aktionen9 })).status === 200, 'Preise, Farben und drei laufende Aktionen gespeichert');
+  await stopp();
+  const s9 = JSON.parse(readFileSync(path.join(DATA, 'settings.json'), 'utf8')), pr9 = s9.pricing;
+  const histDatei = path.join(DATA, 'preis-historie.json'), hist = JSON.parse(readFileSync(histDatei, 'utf8'));
+  const vor9 = (id, prozent, muster) => ({ id, name: id, prozent, start: tage(-25), ende: tage(-20), produkte: 'vase', muster, mengenrabatt: false });
+  hist.eintraege.unshift({
+    at: tage(-100),
+    pricing: { products: { vase: { single: pr9.vase.single, discounts: pr9.vase.discounts }, eierbecher: { single: pr9.eierbecher.single, untersetzer: pr9.eierbecher.untersetzer, discounts: pr9.eierbecher.discounts } },
+      gravur: pr9.gravur, farbschrift: pr9.farbschrift, muster: pr9.muster, volumen: pr9.volumen },
+    colors: s9.colors.map((c) => ({ id: c.id, aufpreis: c.aufpreis })),
+    aktionen: [vor9('vor-lamellen', 5, ['lamellen']), vor9('vor-rippen', 15, ['rippen'])],
+  });
+  writeFileSync(histDatei, JSON.stringify(hist));
+  serverLog = await start({ frisch: false });
+  const farbe9 = (id) => s9.colors.find((c) => c.id === id);
+  const G9 = (qty, cfg, id = 'elfenbein') => V(qty, { ...cfg, color: id }, { color: id, colorName: farbe9(id).name });
+  const posten9 = [G9(2, { pattern: 'wellen' }), G9(1, { pattern: 'wellen', height: 180 }, 'graphit'), G9(2, { pattern: 'lamellen', depth: 4 }), G9(1, { pattern: 'rippen' }), G9(1, { pattern: 'glatt' }, 'senf')];
+  const b9 = await bestelle(posten9, null, { extra: { expectedLieferzeit: '10–14 Werktage' } });   // Senf hat eine eigene, längere Lieferzeit
+  check(!!b9.invoiceNo, 'Aktionsbestellung nach dem Neustart abgeschlossen (mit Rechnung)', b9.fehler?.json || b9.complete?.json);
+  const o9 = b9.orderId ? lies(b9.orderId) : { lines: [], aktionen: [] };
+  // je Zeile [Muster, Menge, Zeilenpreis, Aktionsprozent, aktionRef] — Wellen ×2: 19,92 × 2 = 39,84 gegen 24,90 × 2 − 10 % = 44,82 (−11 %);
+  // Wellen 18 cm in Graphit: 24,90 + 2 + 4,98 Größe = 31,88 → 25,50; Lamellen ×2: (24,90 + 3) − 10 % = 25,11, mit Mengenrabatt 45,20 gegen
+  // 50,22 (die −5 % davor ohne Mengenrabatt: 53,02); Rippen: 22,41 liegt über den −15 % davor (21,17) → null; Glatt in Senf: keine Aktion
+  const zeilen9 = JSON.stringify(o9.lines.map((l) => [l.config.pattern, l.qty, l.line, l.aktionProzent, 'aktionRef' in l ? l.aktionRef : 'ohne']));
+  check(zeilen9 === JSON.stringify([['wellen', 2, 39.84, 20, { preis: 44.82, prozent: 11, ersparnis: 4.98 }], ['wellen', 1, 25.5, 20, { preis: 31.88, prozent: 20, ersparnis: 6.38 }],
+    ['lamellen', 2, 45.2, 10, { preis: 50.22, prozent: 10, ersparnis: 5.02 }], ['rippen', 1, 22.41, 10, null], ['glatt', 1, 24.9, 0, 'ohne']]),
+  'lines[].aktionRef wie vor dem Umbau (Wellen mit −11 % und −20 %, Lamellen −10 % gegen 50,22, Rippen null, Glatt ohne)', zeilen9);
+  // je Aktion [id, prozent, ersparnis, ersparnisRef, prozentOk]: nur die Wellen-Aktion darf ihre Prozentzahl nennen
+  const aktionen9Ist = JSON.stringify(o9.aktionen.map(({ id, prozent, ersparnis, ersparnisRef, prozentOk }) => [id, prozent, ersparnis, ersparnisRef, prozentOk]));
+  check(aktionen9Ist === JSON.stringify([['gold-wellen', 20, 11.36, 11.36, true], ['gold-lamellen', 10, 5.02, 5.02, false], ['gold-rippen', 10, 2.49, 0, false]]),
+    'aktionen[].ersparnisRef und prozentOk wie vor dem Umbau (Wellen 11,36 mit Prozentzahl, Lamellen 5,02 und Rippen 0 ohne)', aktionen9Ist);
+  check(o9.lieferzeit === '10–14 Werktage' && near(o9.total, 157.85), 'Bestellung: Lieferzeit der Senf-Vase, Gesamt 157,85 (versandfrei)', [o9.lieferzeit, o9.total]);
+  // /api/colors: Bytes wie das bisherige Mapping (nur aktive; finish fehlt → matt; Aufpreis auf Cent; Lieferzeit '' = allgemeine; aufAnfrage)
+  const euro9 = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
+  const farbenBisher = JSON.stringify(s9.colors.filter((c) => c.active).map(({ id, name, hex, finish, aufpreis, lieferzeit, aufAnfrage }) => ({ id, name, hex, finish: finish || 'matt', aufpreis: euro9(aufpreis), lieferzeit: lieferzeit || '', aufAnfrage: aufAnfrage === true })));
+  const colors9 = await req('GET', '/api/colors');
+  check(colors9.status === 200 && colors9.text === farbenBisher, '/api/colors bytegleich zum bisherigen Mapping', colors9.text.slice(0, 300));
+  const c9 = (id) => colors9.json?.find((c) => c.id === id);
+  check(c9('graphit')?.aufpreis === 2 && c9('senf')?.lieferzeit === '10–14 Werktage' && c9('lavendel')?.aufAnfrage === true && !c9('kirschrot') && c9('elfenbein')?.finish === 'matt',
+    '/api/colors: Aufpreis, eigene Lieferzeit, „auf Anfrage“, inaktive Farbe fehlt', [c9('graphit'), c9('senf'), c9('lavendel')]);
+
+  console.log('10) vaseDaten (server.js-Auszug in einer VM) rechnet wie Kasse (/api/quote) und Browser (pricing.js)');
+  // vaseDaten hat noch keinen Aufrufer (kommt mit Preisen in Seiten, die der Server schreibt): Die Funktion läuft hier mit ihren echten
+  // Abhängigkeiten aus dem Quelltext von server.js auf dem Datenstand der laufenden Instanz (Abschnitt 9: drei Aktionen, Senf mit eigener
+  // Lieferzeit, Lavendel auf Anfrage; Startbestand der Galerie) — pricing.js als eigene Modul-Instanz, damit ihr Stand nicht den des Tests überschreibt
+  const SRC = readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+  /** Top-Level-Definition aus server.js: function/const <name> … bis vor die nächste Zeile, die nicht eingerückt ist (außer }, ), ]) */
+  const definition = (name) => {
+    const m = new RegExp(`\\n(?:function ${name}\\(|const ${name} = )`).exec(SRC);
+    if (!m) throw new Error(`server.js: ${name} fehlt`);
+    let ende = SRC.indexOf('\n', m.index + 1);
+    while (ende !== -1 && /^[\s})\]]/.test(SRC.slice(ende + 1, ende + 2))) ende = SRC.indexOf('\n', ende + 1);
+    return SRC.slice(m.index + 1, ende === -1 ? undefined : ende);
+  };
+  const AUSZUG = ['euro', 'MUSTER_KEYS', 'EIERBECHER_GESPERRT', 'NORMAL_HEIGHT', 'TAG_MS', 'REF_TAGE', 'aktionScopeSize', 'aktiveAktionen', 'aktionFuer', 'publicAktion',
+    'produktAktiv', 'produktSperre', 'galerieSichtbar', 'colorOfItem', 'farbSperre', 'LIEFER_FARBEN', 'lieferzeitDerZeilen', 'positionenFehler', 'volumeSurcharge',
+    'discountFor', 'gravurSichtbar', 'gravurAllowed', 'priceItem', 'preisHistorieFuer', 'oeffentlicheFarben', 'preisRegelStand', 'vaseDaten'];
+  const ctx10 = vm.createContext({ preisRegel: await import('../public/js/pricing.js?vaseDaten'), ohneFinish, pruefePositionen, lieferzeitText, console, settings: null, designs: null, preisHistorie: [] });
+  vm.runInContext([...AUSZUG.map(definition), 'globalThis.vaseDaten = vaseDaten;'].join('\n'), ctx10, { filename: 'server.js (Auszug)' });
+  const datei10 = (f) => JSON.parse(readFileSync(path.join(DATA, f), 'utf8'));
+  ctx10.settings = datei10('settings.json'); ctx10.designs = datei10('designs.json'); ctx10.preisHistorie = datei10('preis-historie.json').eintraege;
+  P.setPricing((await req('GET', '/api/pricing')).json); P.setColors((await req('GET', '/api/colors')).json);
+  const sichtbar10 = (await req('GET', '/api/galerie?anzahl=24')).json?.eintraege || [];
+  const farbName10 = (c) => (c ? (c.finish && c.finish !== 'matt' ? `${c.name} (${c.finish === 'metall' ? 'metallic' : 'glänzend'})` : c.name) : '');
+  const galerie10 = datei10('galerie.json'), daten10 = [];
+  const eur10 = (v) => `${v.toFixed(2).replace('.', ',')} €`;
+  for (const e of galerie10) {
+    const vd = ctx10.vaseDaten(e);
+    if (!vd) continue;
+    daten10.push(vd);
+    // Position wie im Browser (galerie.js posten: Konfiguration aus /api/galerie, Farbe aus /api/colors)
+    const cfg = sichtbar10.find((x) => x.id === e.id)?.config || {};
+    const it = { product: cfg.product || 'vase', config: cfg, color: cfg.color || null, colorName: farbName10(P.colorByRef(cfg.color, null)), qty: 1, saucer: false };
+    const q = await req('POST', '/api/quote', { items: [vd.item] });
+    const ak = ctx10.settings.aktionen.find((a) => a.id === vd.preis.aktionId);
+    const gleicheZeile = ['product', 'qty', 'saucer', 'color', 'colorName'].every((k) => vd.item[k] === it[k]) && JSON.stringify(vd.item.config) === JSON.stringify(cfg);
+    const kasse = vd.bestellbar ? q.status === 200 && near(q.json.lines[0].unit, vd.preis.unit) && q.json.lines[0].aktionProzent === vd.preis.aktionProzent && near(q.json.shipping, vd.versand)
+      : q.status === 400 && q.json?.error === vd.sperre;
+    const browser = near(P.unitPrice(it), vd.preis.unit) && JSON.stringify(P.referenzpreis(it)) === JSON.stringify(vd.ref) && vd.anfrage === !!P.itemAnfrageFarbe(it)
+      && vd.lieferzeit === P.warenkorbLieferzeit([it]).text && vd.versandText === P.versandText() && vd.ust === P.ustText() && (vd.farbe?.id ?? null) === (P.colorByRef(cfg.color, null)?.id ?? null);
+    check(gleicheZeile && kasse && browser && vd.aktionEnde === (ak ? ak.ende : null),
+      `„${e.titel}“ (${cfg.pattern}, ${cfg.color}): ${eur10(vd.preis.unit)}${vd.ref ? ` statt ${eur10(vd.ref.tiefst)} (−${vd.ref.prozent} %)` : ''}, ${vd.bestellbar ? 'bestellbar' : vd.anfrage ? 'auf Anfrage' : 'gesperrt'}, ${vd.lieferzeit} — wie Kasse und Browser`,
+      { gleicheZeile, kasse, browser, vd: { preis: vd.preis.unit, ref: vd.ref, aktionEnde: vd.aktionEnde, sperre: vd.sperre, lieferzeit: vd.lieferzeit }, quote: q.json, browserRef: P.referenzpreis(it) });
+  }
+  check(daten10.length >= 6 && daten10.length === sichtbar10.length, `vaseDaten für alle ${sichtbar10.length} sichtbaren Entwürfe (wie /api/galerie)`, daten10.length);
+  const wellen10 = daten10.find((d) => d.item.config.pattern === 'wellen'), rippen10 = daten10.find((d) => d.item.config.pattern === 'rippen' && d.bestellbar);
+  check(wellen10?.ref?.prozent === 20 && wellen10.aktionEnde === aktionen9[0].ende && rippen10?.preis.aktionProzent === 10 && rippen10.ref === null
+    && daten10.some((d) => d.anfrage && !d.bestellbar) && daten10.some((d) => d.lieferzeit === '10–14 Werktage' && d.bestellbar),
+  'abgedeckt: Wellen mit Bezugspreis (−20 %) und Aktionsende, Rippen in Aktion ohne Bezugspreis, Farbe auf Anfrage, eigene Lieferzeit der Farbe');
+  // Grundlage für Preise in Seiten, die der Server schreibt: nach preisRegelStand() rechnet pricing.js „ab …“ wie der Browser mit /api/pricing
+  const stand10 = ctx10.preisRegelStand();
+  const ab10 = [undefined, 'wellen', 'lamellen', 'rippen'].map((m) => [ctx10.preisRegel.abPreis('vase', m), P.abPreis('vase', m)]);
+  check(stand10 === ctx10.preisRegel.getPricing() && ctx10.preisRegel.versandText(stand10) === P.versandText()
+    && ab10.every(([s, b]) => JSON.stringify([s.unit, s.ref, s.item]) === JSON.stringify([b.unit, b.ref, b.item])) && ab10[1][0].ref?.prozent === 20,
+  `preisRegelStand: „ab …“ (abPreis, alle und je Oberfläche) und Versandhinweis wie im Browser — Vasen ab ${eur10(ab10[0][0].unit)}, Wellen ab ${eur10(ab10[1][0].unit)} statt ${eur10(ab10[1][0].ref?.tiefst ?? 0)}`, ab10.map(([s, b]) => [s.unit, s.ref, b.unit, b.ref]));
+  const e10 = galerie10.find((e) => ctx10.vaseDaten(e)?.bestellbar);
+  check(ctx10.vaseDaten({ ...e10, status: 'wartet' }) === null && ctx10.vaseDaten({ ...e10, code: 'GIBTESNICHT' }) === null, 'nicht freigegeben oder ohne Design → null');
+  const s10 = ctx10.settings;
+  ctx10.settings = structuredClone(s10);
+  ctx10.settings.colors.find((c) => c.id === ctx10.designs[e10.code].config.color).active = false;
+  const aus10 = ctx10.vaseDaten(e10);
+  check(aus10 && !aus10.bestellbar && aus10.farbe === null && !aus10.anfrage && /derzeit nicht verfügbar/.test(aus10.sperre), 'Farbe aus dem Shop genommen → nicht bestellbar, Meldung wie in der Kasse', aus10?.sperre);
+  ctx10.settings = s10;
 } catch (err) {
   fail++;
   console.log('  ✗ Abbruch:', err?.stack || err);

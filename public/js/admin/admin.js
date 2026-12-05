@@ -2194,6 +2194,25 @@ function akCdText(a, now = akNow()) {
 // dem Start endet(e) — aus der Liste (auch ungespeicherte Änderungen) und aus DATA.aktionenHistorie (auch gelöschte Aktionen).
 const AK_REF_TAGE = 30;
 const AK_PANGV_TEXT = 'Innerhalb von 30 Tagen nach einer Aktion zeigt der Shop als Streichpreis den Aktionspreis der Vor-Aktion; die Prozentzahl im Banner entfällt.';
+/**
+ * Aussagen in Name bzw. Hinweis einer Aktion, die der Shop nicht einhält (irreführend nach § 5 UWG): nur ein Hinweis unter der Karte,
+ * Speichern bleibt möglich (wie der Hinweis zu § 11 PAngV). [Muster, Text] — „nur heute“ nur, wenn die Aktion nicht heute endet.
+ */
+const AK_IRREFUEHREND = [
+  [/neu\s*-?\s*kund|erst\s*-?\s*bestell|erste[nr]? bestellung|nur f(?:ü|ue)r neue/i, 'Die Aktion gilt für alle – der Shop prüft nicht, ob jemand zum ersten Mal bestellt. „Neukunden“ bzw. „Erstbestellung“ im Namen oder Hinweis wäre irreführend.'],
+  [/vorrat|solange\b.*\breich|restposten|limitiert|nur noch \d+|wenige st(?:ü|ue)ck/i, 'Jede Vase wird erst nach der Bestellung gedruckt, es gibt keinen Vorrat – ein Hinweis auf knappe Ware trifft nicht zu.'],
+  [/nur (?:noch )?heute|heute letzter tag/i, '„Nur heute“ stimmt nur, wenn die Aktion heute endet – das Ende dieser Aktion liegt an einem anderen Tag.', (a, now) => !akEndetHeute(a, now)],
+];
+/** Endet die Aktion am heutigen Kalendertag (Ortszeit) und noch nicht vorbei? */
+function akEndetHeute(a, now) {
+  const e = new Date(a?.ende), n = new Date(now);
+  return Number.isFinite(e.getTime()) && e.getTime() > now && e.toDateString() === n.toDateString();
+}
+/** Hinweise zu irreführenden Aussagen in Name bzw. Hinweis einer Aktion → [Text] (leer = nichts auffällig) */
+function akIrrefuehrend(a, now = akNow()) {
+  const text = `${String(a?.name || '')} ${String(a?.hinweis || '')}`;
+  return AK_IRREFUEHREND.filter(([re, , gilt]) => re.test(text) && (!gilt || gilt(a, now))).map(([, t]) => t);
+}
 /** Vor-Aktion im 30-Tage-Fenster vor dem Start von a (überschneidender Geltungsbereich, Start vor a, Ende nach start − 30 Tage) — die zuletzt endende, sonst null */
 function akVorAktion(a, now = akNow()) {
   const s = Date.parse(a?.start);
@@ -2253,7 +2272,7 @@ function akCardHTML(a, i) {
         <label>Start <small>Ortszeit</small><input type="datetime-local" id="ak-start-${i}" value="${toLocalInput(a.start)}" onchange="akSet(${i},'start',this.value)"></label>
         <label>Ende <small>Ortszeit</small><input type="datetime-local" id="ak-ende-${i}" value="${toLocalInput(a.ende)}" onchange="akSet(${i},'ende',this.value)"></label>
         <label>Produkte<select onchange="akSet(${i},'produkte',this.value)">${Object.entries(AK_PRODUKTE).map(([k, l]) => `<option value="${k}" ${(a.produkte || 'alle') === k ? 'selected' : ''}${k === 'eierbecher' ? ` data-produkt="eierbecher"${!eierbecherAn() && (a.produkte || 'alle') !== k ? ' hidden disabled' : ''}` : ''}>${l}</option>`).join('')}</select></label>
-        <label>Hinweis <small>optional, Zusatz im Banner, ≤ 120</small><input type="text" maxlength="120" value="${esc(a.hinweis || '')}" placeholder="z. B. nur solange der Vorrat reicht" oninput="akSet(${i},'hinweis',this.value)"></label>
+        <label>Hinweis <small>optional, Zusatz im Banner, ≤ 120</small><input type="text" maxlength="120" value="${esc(a.hinweis || '')}" placeholder="z. B. gilt auch für Sets" oninput="akSet(${i},'hinweis',this.value)"></label>
       </div>
       ${akMusterHTML(a, i)}
       <div class="ak-quick"><span class="lbl">Dauer ab jetzt:</span>${Object.entries(AK_QUICK).map(([k, l]) => `<button class="ghost mini" onclick="akQuick(${i},'${k}')">${l}</button>`).join('')}</div>
@@ -2261,6 +2280,7 @@ function akCardHTML(a, i) {
       <div class="ak-banner-l">Vorschau der Bannerzeile im Shop</div>
       <div class="ak-banner" id="ak-banner-${i}"></div>
       <div class="hint ak-pangv" id="ak-pangv-${i}" hidden></div>
+      <div class="hint ak-uwg" id="ak-uwg-${i}" role="status" hidden></div>
       <div class="ak-err" id="ak-err-${i}"></div>
       <div class="ak-foot"><small class="muted">ID <code>${id}</code></small><button class="danger mini right" onclick="deleteAktion(${i})">🗑 Aktion löschen</button></div>
     </div>`;
@@ -2293,6 +2313,13 @@ function akRefresh(i) {
     const txt = vor ? `⚖️ ${AK_PANGV_TEXT} Vor-Aktion: „${String(vor.name || '').trim() || 'Aktion'}“ −${Math.round(Number(vor.prozent) || 0)} % ${aktionScopeLabel(vor)}, ${Date.parse(vor.ende) > Date.parse(a.start) ? 'läuft beim Start noch' : `endet${Date.parse(vor.ende) <= now ? 'e' : ''} am ${fmtDT(vor.ende)}`}.` : '';
     if (pangv.textContent !== txt) pangv.textContent = txt;
     pangv.hidden = !vor;
+  }
+  // Irreführende Aussagen (Neukunden, Vorrat, „nur heute“): Hinweis, kein Speicherverbot — der Shop setzt keine davon um
+  const uwg = $(`#ak-uwg-${i}`), uwgTexte = akIrrefuehrend(a, now);
+  if (uwg) {
+    const txt = uwgTexte.length ? `⚠️ ${uwgTexte.join(' ')}` : '';
+    if (uwg.textContent !== txt) uwg.textContent = txt;
+    uwg.hidden = !uwgTexte.length;
   }
   $(`#ak-err-${i}`).textContent = err;
 }

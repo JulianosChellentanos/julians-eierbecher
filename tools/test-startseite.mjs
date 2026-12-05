@@ -80,6 +80,48 @@ console.log('\n— Regeln (lib/startseite.js)');
 }
 
 // ---------------------------------------------------------------------------
+console.log('\n— Auslieferung (lib/startseite.js ohneHtmlKommentare, kerninfoEinsetzen, sameAsAdressen)');
+{
+  const roh = '<p>a</p>\n  <!-- ganz\n       zeilig -->\n<div>x</div><!-- inline --> <b>y</b>\n<script>var a = "<!-- bleibt -->"; // Kommentar\n</script>\n'
+    + '<style>/* <!-- */ .x{}</style>\n<!--[if IE]>alt<![endif]-->\n  <!-- a --><i>bleibt</i>\n  <!-- b -->\n<em>z</em>';
+  const ohne = S.ohneHtmlKommentare(roh);
+  check(ohne === '<p>a</p>\n<div>x</div> <b>y</b>\n<script>var a = "<!-- bleibt -->"; // Kommentar\n</script>\n<style>/* <!-- */ .x{}</style>\n<!--[if IE]>alt<![endif]-->\n  <i>bleibt</i>\n<em>z</em>',
+    'ohneHtmlKommentare: ganzzeilige samt Zeile, eingebettete nur selbst; <script>/<style> und <!--[ unberührt; kein Markup zwischen zwei Kommentaren geht verloren', ohne);
+  const datei = lies('public/index.html'), ohneDatei = S.ohneHtmlKommentare(datei);
+  const skripte = (h) => [...h.matchAll(/<script\b[\s\S]*?<\/script>/g)].map((m) => m[0]);
+  check(!ohneDatei.includes('<!--') && skripte(ohneDatei).join('\n') === skripte(datei).join('\n') && ohneDatei.replace(/\s+/g, '').length > 0.8 * datei.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, '').length,
+    'index.html: ohne Kommentare, alle <script>-Blöcke (Import-Map, Inline-Skripte) bytegleich');
+  const tpl = '<body class="ss"><span data-kontakt-mail></span><p data-kontakt-zeile hidden>x</p><li data-kontakt-zeile hidden>E-Mail: <a class="ss-t-mail" id="ss-t-mail" data-kontakt-mail></a></li>'
+    + '<span data-lieferzeit>5–8 Werktage</span><span data-lieferzeit="kurz">5–8 Werktage</span><span data-lieferzeit="dativ">5–8 Werktagen</span><span data-liefergebiet>Deutschland</span>'
+    + '<span class="ss-b-hero-preis" id="ss-hero-preis" hidden></span><span id="ss-fuss-steuer">Preise inkl. MwSt.</span><li id="ss-zahl-paypal" hidden>PayPal</li>'
+    + '<li id="ss-t-telefon" hidden>Telefon: <a id="ss-t-telefon-link"></a></li><li id="ss-t-erreichbar" hidden></li><span class="stl-an">STL</span><span class="stl-aus" hidden>Druck</span></body>';
+  const w = { mail: 'hallo@formsam.example', lieferzeit: { lang: '5–8 Werktage, einzelne Farben länger', kurz: '5–12 Werktage', dativ: '5–8 Werktagen, einzelne Farben länger' }, liefergebiet: 'Deutschland',
+    heroPreis: 'Vasen ab <span class="ss-preis">22,41 €</span>', steuer: 'Endpreise, keine USt. nach § 19 UStG', paypal: true, telefon: { text: '+49 30 1234567', nr: '+49 30 1234567' },
+    erreichbarkeit: 'Antwort <meist> am selben Tag', stlAus: true };
+  const k = S.kerninfoEinsetzen(tpl, w);
+  check(k.includes('<span data-kontakt-mail>hallo@formsam.example</span>') && k.includes('<p data-kontakt-zeile>x</p>')
+    && k.includes('<a class="ss-t-mail" id="ss-t-mail" data-kontakt-mail href="mailto:hallo@formsam.example">hallo@formsam.example</a>')
+    && k.includes('<span data-lieferzeit>5–8 Werktage, einzelne Farben länger</span><span data-lieferzeit="kurz">5–12 Werktage</span><span data-lieferzeit="dativ">5–8 Werktagen, einzelne Farben länger</span>')
+    && k.includes('<span class="ss-b-hero-preis" id="ss-hero-preis">Vasen ab <span class="ss-preis">22,41 €</span></span>') && k.includes('<span id="ss-fuss-steuer">Endpreise, keine USt. nach § 19 UStG</span>')
+    && k.includes('<li id="ss-zahl-paypal">PayPal</li>') && k.includes('<li id="ss-t-telefon">Telefon: <a id="ss-t-telefon-link" href="tel:+49301234567">+49 30 1234567</a></li>')
+    && k.includes('<li id="ss-t-erreichbar">Antwort &lt;meist&gt; am selben Tag</li>') && k.startsWith('<body class="ss stl-aus">') && k.includes('<span class="stl-an" hidden>STL</span><span class="stl-aus">Druck</span>'),
+    'kerninfoEinsetzen: Mail (Text und mailto), Kontaktzeilen sichtbar, Lieferzeit lang/kurz/Dativ, Hero-Preis, Steuerzeile, PayPal, Telefon, Erreichbarkeit (maskiert), Download aus', k);
+  const leer = S.kerninfoEinsetzen(tpl, { mail: '', lieferzeit: null, heroPreis: '', steuer: '', paypal: false, telefon: null, erreichbarkeit: '', stlAus: false });
+  check(leer === tpl && S.kerninfoEinsetzen(tpl, null) === tpl, 'kerninfoEinsetzen: ohne Werte bleibt alles wie in der Datei (verborgen, Platzhalter)');
+  check(S.kerninfoEinsetzen(tpl, { ...w, mail: 'x" onmouseover="y@z' }).includes('<span data-kontakt-mail>x&quot; onmouseover=&quot;y@z</span>') && !S.kerninfoEinsetzen(tpl, { ...w, mail: 'x" onmouseover="y@z' }).includes('mailto:x'),
+    'kerninfoEinsetzen: Mail maskiert, mailto nur mit gültiger Adresse');
+  // Preis des Konfigurators (#price, #cta-mini-price, #mb-price): ohne JS nicht mehr fest „24,90 €“ (falsch während einer Aktion)
+  const preisTpl = '<span class="price" id="price">24,90&nbsp;€</span><s id="price-uvp" hidden></s><span class="price" id="cta-mini-price">24,90&nbsp;€</span><b id="mb-price">24,90 €</b>';
+  const mitStart = S.kerninfoEinsetzen(preisTpl, { startPreis: '18,67 €' });
+  check(mitStart === '<span class="price" id="price">18,67 €</span><s id="price-uvp" hidden></s><span class="price" id="cta-mini-price">18,67 €</span><b id="mb-price">18,67 €</b>'
+    && S.kerninfoEinsetzen(preisTpl, { startPreis: '' }) === preisTpl && (datei.match(/<span class="price" id="(?:price|cta-mini-price)">[^<]*<\/span>/g) || []).length === 2 && /<b id="mb-price">[^<]*<\/b>/.test(datei),
+  'kerninfoEinsetzen: Preis der Startgestaltung in #price, #cta-mini-price und #mb-price (ohne Wert wie in der Datei)', mitStart);
+  check(JSON.stringify(S.sameAsAdressen({ pinterest: 'https://pin.it/7uo9qf9oR', instagram: 'https://www.instagram.com/formsam', youtube: 'https://youtu.be/x', facebook: 'https://fb.com/x', tiktok: 'https://www.tiktok.com/@formsam' }))
+    === JSON.stringify(['https://www.instagram.com/formsam', 'https://www.tiktok.com/@formsam']) && S.sameAsAdressen(undefined).length === 0,
+    'sameAs: nur volle https-Profiladressen, keine Kurzlinks (pin.it, youtu.be, fb.com)');
+}
+
+// ---------------------------------------------------------------------------
 console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
 {
   const html = lies('public/index.html'), style = lies('public/css/style.css'), ss = lies('public/css/startseite.css'), sw = lies('public/sw.js');
@@ -103,8 +145,29 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   const kopfHtml = html.slice(0, html.indexOf('</head>'));
   check(/<link rel="preload" href="fonts\/jost-latin\.woff2" as="font" type="font\/woff2" crossorigin>/.test(kopfHtml) && /<link rel="modulepreload" href="\/js\/startseite\.js">/.test(kopfHtml)
     && /<link rel="modulepreload" href="\/js\/ss-bilder\.js">/.test(kopfHtml) && !/modulepreload" href="\/js\/(studio|mobile-home)\.js"/.test(kopfHtml)
-    && /<link rel="preload" href="fonts\/fraunces-latin\.woff2" as="font" type="font\/woff2" crossorigin media="\(min-width: 701px\)">/.test(kopfHtml),
-  'Vorladen für alle Breiten: Jost, startseite.js, ss-bilder.js; keine Preloads der alten Handy-Seite; Fraunces nur noch ab 701 px (am Handy nicht im kritischen Pfad)');
+    && !/fraunces/i.test(kopfHtml),
+  'Vorladen für alle Breiten: Jost, startseite.js, ss-bilder.js; keine Preloads der alten Handy-Seite; kein Fraunces-Preload mehr (Audit 12/2026, C4)');
+  // Leichte Ladeschritte (Audit 12/2026, C6/C3): Preise und Farben schon im Kopf anfordern; ohne gültige Antwort (Netz, 503 im Wartungsmodus)
+  // laden cart.js und app.js wie bisher selbst. Holz-Textur erst mit der ersten Holz-Szene (auch am Desktop)
+  {
+    const korb = lies('public/js/cart.js'), app = lies('public/js/app.js');
+    const init = korb.slice(korb.indexOf('export async function initPricing()'), korb.indexOf('function loadCart()'));
+    const lc = app.slice(app.indexOf('async function loadContent()'), app.indexOf('// Matt zuerst, dann Glanz/Metallic'));
+    check(/preise: json\('\/api\/pricing'\)\.then\(\(p\) => \(p && typeof p === 'object' \? \{ p, t: Date\.now\(\) \} : null\)\)\.catch\(\(\) => null\),/.test(kopfHtml)
+      && /farben: json\('\/api\/colors'\)\.catch\(\(\) => null\),/.test(kopfHtml) && /const json = \(u\) => fetch\(u\)\.then\(\(r\) => \(r\.ok \? r\.json\(\) : null\)\);/.test(kopfHtml)
+      && /const v = await \(globalThis\.__vorab\?\.preise \|\| null\);/.test(init) && /\} else setPricing\(await \(await fetch\('\/api\/pricing'\)\)\.json\(\)\);/.test(init)
+      && /serverNow: new Date\(sn \+ Math\.max\(0, Date\.now\(\) - v\.t\)\)\.toISOString\(\)/.test(init)
+      && /await Promise\.all\(\[\s*fetch\('content\.json'\)\.then\(\(r\) => r\.json\(\)\),\s*Promise\.resolve\(globalThis\.__vorab\?\.farben\)\.then\(\(f\) => f \|\| fetch\('\/api\/colors'\)\.then\(\(r\) => r\.json\(\)\)\)\.catch\(\(\) => null\),\s*\]\);/.test(lc)
+      && (lc.match(/\/api\/colors/g) || []).length === 1 && !/await \(await fetch\('\/api\/colors'\)\)/.test(lc),
+    'Preise und Farben aus dem Kopf (window.__vorab, Server-Uhr ab Empfang), content.json parallel; Rückfall: selbst laden wie bisher (Wartung 503)');
+    check(/let woodRequested = false;/.test(app) && /new THREE\.MeshStandardMaterial\(\{ color: 0x9c7652, roughness: 0\.72 \}\)/.test(app) && !/IS_PHONE \? null : loadWoodMap\(\)/.test(app)
+      && /if \(!woodRequested && cfg\.surface === 'wood'\) \{/.test(app), 'Holz-Textur auf allen Breiten erst mit der ersten Holz-Szene (Start-Szene Studio braucht sie nicht)');
+  }
+  // C4: Altregeln aus style.css mit var(--serif) (Preise, Aktionsleiste, Countdown) setzen auf der Startseite Jost — Fraunces lädt dort nicht mehr
+  {
+    const ssCss = lies('public/css/startseite.css'), ssBlock = ssCss.slice(ssCss.indexOf('body.ss {'), ssCss.indexOf('\n}\n', ssCss.indexOf('body.ss {')));
+    check(/--serif: var\(--ss-jost\);/.test(ssBlock) && !/Fraunces/.test(ssCss.replace(/\/\*[\s\S]*?\*\//g, '')), 'Startseite: --serif = Jost im body.ss-Block, keine Fraunces-Regel in startseite.css');
+  }
   check(/<meta name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover, interactive-widget=resizes-visual">/.test(kopfHtml)
     && ![ss, sdl, lies('public/css/startseite-konfigurator.css'), lies('public/css/startseite-szenen.css'), lies('public/css/startseite-designs.css'), lies('public/css/startseite-vertrauen.css')]
       .some((c) => /@media[^{]*max-height: 500px/.test(c.replace(/@media \(min-width: 701px\)[^{]*max-height: 500px/g, ''))),
@@ -138,14 +201,16 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
     && !/ohneEmoji[\s\S]{0,200}DESKTOP\.matches/.test(lies('public/js/startseite-daten.js')) && !/const DESKTOP/.test(lies('public/js/startseite-daten.js')),
   'kein Dunkelmodus auf der Startseite (kein html.dark, beide theme-color hell); gespeicherte Hell/Dunkel-Wahl wird einmal entfernt (Rechtsseiten folgen dann dem System); Texte ohne Emoji auf allen Breiten');
   const h1 = [...html.matchAll(/<h1\b[^>]*>/g)].map((m) => m[0]);
-  const alteAbschnitte = ss.slice(ss.indexOf('body.ss .announcement, body.ss header.topbar'), ss.indexOf('{ display: none !important; }', ss.indexOf('body.ss .announcement, body.ss header.topbar')));
-  check(h1.length === 2 && h1.some((t) => /id="hero-headline"/.test(t)) && h1.some((t) => /class="ss-h1"/.test(t)) && /<section class="ss-hero nur-desktop"/.test(html)
-    && /body\.ss \.form-hero/.test(alteAbschnitte) && !/@media/.test(ss.slice(ss.lastIndexOf('}', ss.indexOf('body.ss .announcement, body.ss header.topbar')), ss.indexOf('body.ss .announcement, body.ss header.topbar'))),
-    'genau eine sichtbare h1 (.ss-h1) auf allen Breiten: die alten Abschnitte (samt #hero-headline) sind ohne Breitenbedingung aus');
-  check(!/body\.ss \.mobile-bar/.test(alteAbschnitte) && /@media \(min-width: 701px\) \{ body\.ss \.mobile-bar \{ display: none !important; \} \}/.test(ss),
+  check(h1.length === 1 && /class="ss-h1"/.test(h1[0]) && /<section class="ss-hero nur-desktop"/.test(html)
+    && !/class="hero form-hero"|<header class="topbar"|id="hero-headline"|class="studio-strip"|id="(sogehts|formen|formlabor|produkte|oberflaechen|neue-muster|galerie|story|faq|theme-btn)"|class="scene-journal|class="usps-band"|class="announcement"/.test(html)
+    && !/<footer>/.test(html) && (html.match(/<footer\b/g) || []).length === 1
+    && /<div class="ss-alt-knoepfe" hidden><button type="button" id="account-btn">Anmelden<\/button><button type="button" id="cart-btn" aria-label="Warenkorb, 0 Artikel"><span id="cart-count">0<\/span><\/button><\/div>/.test(html)
+    && !/body\.ss \.form-hero|body\.ss header\.topbar|body\.ss #story\b/.test(ss),
+    'genau eine h1 (.ss-h1): die alten Abschnitte (zweite h1, Story-, FAQ-Kopie, alter Kopf und Fuß) sind aus dem HTML entfernt; nur die unsichtbaren Stellvertreter #account-btn/#cart-btn/#cart-count bleiben');
+  check(/@media \(min-width: 701px\) \{ body\.ss \.mobile-bar \{ display: none !important; \} \}/.test(ss),
     'Preisleiste des Handys (#mobile-bar) nur ab 701 px aus');
-  const neu = html.slice(html.indexOf('<svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>\n  <symbol id="ss-i-suche"'), html.indexOf('<header class="topbar">'))
-    + html.slice(html.indexOf('<section class="ss-hero'), html.indexOf('<section class="hero form-hero">')) + html.slice(html.indexOf('<!-- ===== Desktop-Startseite: Abschnitte nach'), html.indexOf('<section class="scene-journal'))
+  const neu = html.slice(html.indexOf('<svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>\n  <symbol id="ss-i-suche"'), html.indexOf('<div class="ss-alt-knoepfe"'))
+    + html.slice(html.indexOf('<section class="ss-hero'), html.indexOf('<div class="ss-anker" id="gestalten"')) + html.slice(html.indexOf('<!-- ===== Desktop-Startseite: Abschnitte nach'), html.indexOf('<section id="entwuerfe"'))
     + html.slice(html.indexOf('<footer class="ss-fuss'), html.indexOf('</footer>', html.indexOf('<footer class="ss-fuss')));
   const sichtbar = neu.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ');
   check(neu.length > 3000 && !/\[[^\]]*\]/.test(sichtbar), 'kein Platzhalter in eckigen Klammern im sichtbaren Text der neuen Abschnitte');
@@ -153,10 +218,14 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   check(!/Newsletter|Apple Pay|Klarna|Mastercard|Visa|Amex|Öffnungszeiten/i.test(sichtbar) && /Überweisung \(Vorkasse\)/.test(sichtbar) && /id="ss-zahl-paypal" hidden/.test(html), 'Fuß: nur angebotene Zahlarten (PayPal erst, wenn aktiv), kein Newsletter, keine Öffnungszeiten');
   check(/<a href="\/widerruf#widerrufen">Vertrag widerrufen<\/a>/.test(neu) && ['/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].every((u) => neu.includes(`href="${u}"`)), 'Fuß: alle Rechtsseiten und „Vertrag widerrufen“');
   check(/Nicht spülmaschinengeeignet, nicht über 50&nbsp;°C/.test(neu) && /Voronoi hält kein Wasser/.test(neu) && /keine Standfestigkeit/.test(neu) && /id="ss-hersteller"/.test(neu), 'Fuß: Produkthinweise und Hersteller (GPSR)');
-  check(/<span class="ss-bald" lang="en">Coming soon<\/span>/.test(html) && /href="\/uhren"/.test(html), 'Navigation „Uhren“ mit Hinweis „Coming soon“ (lang="en")');
+  check(!/Coming soon/.test(html) && !/href="\/uhren"/.test(html), 'kein Menüpunkt „Uhren – Coming soon“ in Kopf und Fuß (Audit 12/2026; /uhren bleibt erreichbar, noindex)');
   check(/<a href="#sets" data-ss-sets-link>Sets<\/a>/.test(html) && /<li data-ss-sets-link><a href="#sets">Sets<\/a><\/li>/.test(html)
     && /for \(const el of \$\$\('\[data-ss-sets-link\]'\)\) el\.hidden = !sets\.length;/.test(lies('public/js/ss-designs.js')), '„Sets“ in Kopf und Fuß nur, wenn es Sets gibt (sonst kein toter Link)');
-  check(!/\b(Wir|wir|uns|unsere[mnrs]?|Unsere[mnrs]?)\b/.test(sichtbar), 'Sprecherrolle: Julian spricht als „ich“ (kein „wir/uns/unsere“ in den neuen Abschnitten)', (sichtbar.match(/.{0,30}\b(Wir|wir|uns|unsere[mnrs]?|Unsere[mnrs]?)\b.{0,30}/) || [])[0]);
+  // Sprecherrolle (Julian, 05.12.2026): der Shop spricht als „wir“ (Julian und Chris, beide Gründer) — kein „ich/mich/mir/mein“ des Shops
+  check(!/\b(ich|Ich|mich|mir|Mir|meine?[mnrs]?|Meine?[mnrs]?)\b/.test(sichtbar) && /Wir drucken deine Vase einzeln für dich/.test(sichtbar) && /Du entwirfst, wir drucken\./.test(sichtbar),
+    'Sprecherrolle: der Shop spricht als „wir“ (kein „ich/mich/mir/mein“ in den neuen Abschnitten)', (sichtbar.match(/.{0,30}\b(ich|Ich|mich|mir|Mir|meine?[mnrs]?|Meine?[mnrs]?)\b.{0,30}/) || [])[0]);
+  check(/body\.ss \.ss-hero-sub \{ max-width: 490px;/.test(ss) && /body\.ss \.ss-hero-text \{ max-width: min\(560px, 46vw\);/.test(ss),
+    'Hero-Unterzeile 490 px breit: „Wir drucken …“ bleibt ab 1024 px zweizeilig (bei 460 px drei Zeilen, Hero bei 1024 px 27 px höher); die Textspalte begrenzt weiter 46vw');
   check(/id="ss-banner-titel">Mit persönlicher Gravur\.<\/h2>/.test(html) && !/Jetzt auch/.test(sichtbar), 'Banner ohne „Jetzt auch“ (die Gravur ist keine Neuheit)');
   check(/@media \(min-width: 1400px\) \{\s*body\.ss \.ss-kopf-in \{ grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/.test(ss) && /body\.ss \.ss-suche input \{ width: 100%; \}/.test(ss),
     'Kopf: Navigation ab 1400 px in der Seitenmitte, die Suche gibt nach');
@@ -213,8 +282,8 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
       && /<div class="ss-b-story-text">\s*<!--[\s\S]*?-->\s*<div class="ss-b-druck"[^]*?<\/svg><\/div>\s*<p class="ss-eyebrow">Die Vase neu gedacht<\/p>\s*<h2 class="ss-h2" id="ss-story-titel">Schicht für Schicht, nur für dich\.<\/h2>/.test(story)
       && /body\.ss \.ss-b-druck \{ --ss-b-druck-h: clamp\(112px, 9vw, 128px\); width: calc\(var\(--ss-b-druck-h\) \* \.7899\);/.test(sz)
       && /body\.ss \.ss-b-druck svg \{ display: block; width: 100%; height: var\(--ss-b-druck-h\); fill: #c86f4a; \}/.test(sz) && /\.fs-build\{fill:#c86f4a/.test(lies('public/css/studio.css'))
-      && /body\.ss \.ss-b-druck \.sm-nozzle \{ transform: scale\(1\.5\); \}/.test(sz) && (html.match(/<div class="story-mark" aria-hidden="true">/g) || []).length === 1,
-    'Story am Desktop: Bildzeichen groß (112–128 px hoch) direkt über „Die Vase neu gedacht“, Terrakotta wie das Logo, Druckkopf zurückhaltend; nur einmal; Handy-Story (.story-mark) bleibt');
+      && /body\.ss \.ss-b-druck \.sm-nozzle \{ transform: scale\(1\.5\); \}/.test(sz) && !/class="story-mark/.test(html),
+    'Story: Bildzeichen groß (112–128 px hoch) direkt über „Die Vase neu gedacht“, Terrakotta wie das Logo, Druckkopf zurückhaltend; nur einmal (die alte Handy-Story mit .story-mark ist entfernt)');
   }
   check(/aria-expanded="false" aria-controls="ss-entdecken-menue"/.test(html) && /role="combobox"[^>]*aria-controls="ss-suche-liste"/.test(html) && /id="ss-korb" aria-label=/.test(html), 'Kopf: Entdecken-Menü, Suche (combobox) und Warenkorb mit Namen');
   const jost = path.join(ROOT, 'public/fonts/jost-latin.woff2');
@@ -295,8 +364,8 @@ console.log('\n— Handy-Gerüst (bis 700 px): Token, Leiste, Kopf, Menü-Blatt,
   'Menü-Blatt: eigener <dialog> nach dem Kopf (Top Layer über allen Leisten), Navigation nur einmal im HTML (wird beim Öffnen hineingehängt), Konto-Zeile');
   const nav = html.slice(html.indexOf('<nav class="ss-nav"'), html.indexOf('</nav>', html.indexOf('<nav class="ss-nav"')));
   check(/<button type="button" data-open-lists>Design-Listen<\/button>/.test(nav) && /<button type="button" data-open-code="enter">Design-Code eingeben<\/button>/.test(nav)
-    && /href="\/uhren">Uhren <span class="ss-bald" lang="en">Coming soon<\/span>/.test(nav) && /<ul aria-label="Entdecken">/.test(nav),
-  'Menü: Uhren „Coming soon“, Entdecken-Liste (benannt), data-open-lists/-code statisch im HTML (werden beim Start gebunden)');
+    && !/\/uhren|Coming soon/.test(nav) && /<ul aria-label="Entdecken">/.test(nav),
+  'Menü: ohne Uhren, Entdecken-Liste (benannt), data-open-lists/-code statisch im HTML (werden beim Start gebunden)');
   const fn = (name) => sj.slice(sj.indexOf(`function ${name}()`), sj.indexOf('\n}\n', sj.indexOf(`function ${name}()`)));
   const mb = fn('menueBlatt');
   check(/blatt\.showModal\(\)/.test(mb) && /platz\.append\(nav\)/.test(mb) && /heim\.insertBefore\(nav, nachbar\)/.test(mb) && /history\.pushState\(\{ \.\.\.\(history\.state \|\| \{\}\), ssMenue: 1 \}, ''\)/.test(mb)
@@ -321,10 +390,10 @@ console.log('\n— Handy-Gerüst (bis 700 px): Token, Leiste, Kopf, Menü-Blatt,
   check(/classList\.contains\('m-konf-out'\)/.test(kw) && /b\.classList\.toggle\('m-konf-out'/.test(lies('public/js/ss-handy-konfigurator.js')),
     'Kopf kommt unterhalb des Konfigurators zurück (body.m-konf-out, gesetzt von ss-handy-konfigurator.js) — konf-stuck bleibt dort stehen');
   // Hero: Foto statisch im HTML (LCP-Bild schon beim Lesen des HTML gefunden), am Handy eigener Ausschnitt; KI-Inszenierung gekennzeichnet
-  const heroSzene = html.match(/<div class="ss-hero-szene ss-b-foto" id="ss-hero-szene" aria-hidden="true">(.*?)<\/div>\n/)?.[1] || '';
+  const heroSzene = html.match(/<div class="ss-hero-szene ss-b-foto" id="ss-hero-szene">(.*?)<\/div>\n/)?.[1] || '';
   check(/^<picture><source media="\(max-width: 860px\)" srcset="\/img\/startseite\/foto-hero-schmal-480\.webp 480w, [^"]*foto-hero-schmal-1560\.webp 1560w" sizes="100vw" width="1170" height="878">/.test(heroSzene)
-    && /<img class="ss-b-foto-bild" src="\/img\/startseite\/foto-hero-1440\.webp" srcset="[^"]*foto-hero-960\.webp 960w, [^"]*foto-hero-2880\.webp 2880w" sizes="\(min-width: 1441px\) 1351px, \(min-width: 1024px\) 100vw, 1000px" width="1440" height="810" alt="" fetchpriority="high" decoding="async">/.test(heroSzene)
-    && !/loading="lazy"/.test(heroSzene) && /<\/picture><mark class="ki-tag ss-b-ki">KI-Inszenierung<\/mark>$/.test(heroSzene) && !/data-ss-szene="hero"/.test(html),
+    && /<img class="ss-b-foto-bild" src="\/img\/startseite\/foto-hero-1440\.webp" srcset="[^"]*foto-hero-960\.webp 960w, [^"]*foto-hero-2880\.webp 2880w" sizes="\(min-width: 1441px\) 1351px, \(min-width: 1024px\) 100vw, 1000px" width="1440" height="810" alt="Drei Vasen von formsam – Twist, Fjordwelle und Voronoi – auf einem Sideboard \(KI-Inszenierung\)" fetchpriority="high" decoding="async">/.test(heroSzene)
+    && !/loading="lazy"/.test(heroSzene) && /<\/picture><mark class="ki-tag ss-b-ki" aria-hidden="true">KI-Inszenierung<\/mark>$/.test(heroSzene) && !/data-ss-szene="hero"/.test(html),
     'Hero-Foto statisch im HTML (fetchpriority="high", nicht lazy, feste Maße, 960–2880 w; bis 860 px eigener 4:3-Ausschnitt 480–1560 w), gekennzeichnet „KI-Inszenierung“', heroSzene.slice(0, 300));
   check(/body\.ss \.ss-hero \{ display: block; min-height: 0; \}/.test(block) && !/\.ss-hero-szene \{/.test(block)
     && /@media \(max-width: 860px\) \{\s*body\.ss \.ss-hero-szene \{ position: relative; inset: auto; width: 100%; height: auto; aspect-ratio: 4 \/ 3; max-height: 50vh; max-height: 50svh; \}[^@]*\.ss-hero-szene \.ss-b-ki \{ inset: 12px 12px auto auto; \}/.test(sz)
@@ -345,12 +414,12 @@ console.log('\n— Handy-Gerüst (bis 700 px): Token, Leiste, Kopf, Menü-Blatt,
   check(/<p class="ss-fuss-recht"><span>© <span id="ss-jahr">2026<\/span> formsam<\/span> <span class="ss-fuss-punkt" aria-hidden="true">·<\/span>/.test(html)
     && /body\.ss \.ss-fuss-recht \{ display: flex; flex-wrap: wrap; gap: 4px 22px; clip-path: inset\(-24px 0 -24px 0\); \}/.test(block) && /body\.ss \.ss-fuss-recht > \.ss-fuss-punkt \{ display: none; \}/.test(block),
     'Fuß-Zeile am Handy: „© … · Preise … · Versandinformationen“ ohne Trennpunkt am Zeilenanfang (Punkt in der Lücke, am Rand abgeschnitten)');
-  check(/if \(!document\.body\.classList\.contains\('ss'\)\) document\.querySelectorAll\('meta\[name="theme-color"\]'\)/.test(lies('public/js/app.js'))
+  check(!/theme-color|syncThemeBtn|#theme-btn/.test(lies('public/js/app.js'))
     && (html.match(/<meta name="theme-color" content="#ffffff"/g) || []).length === 2,
-    'theme-color bleibt zur Laufzeit Weiß (app.js überschreibt es auf der Startseite nicht mehr mit dem Grund der alten Seite)');
+    'theme-color bleibt zur Laufzeit Weiß (app.js hat keinen Hell/Dunkel-Schalter mehr und fasst theme-color nicht an)');
   check(/body\.ss \.ss-unsichtbar \{ font-family: var\(--ss-inter\); \}/.test(block), 'Unsichtbare Überschriften am Handy ohne Serifenschrift — Fraunces wird dort nicht geladen');
-  check(/<picture><source srcset="data:image\/gif;base64,[A-Za-z0-9+/=]+"><img class="hero-fallback" src="\/img\/studio\/fdm-collection\.webp"/.test(html),
-    'altes Hero-Bild (190 KB, ausgeblendeter Abschnitt) lädt auf keiner Breite (Platzhalter-Quelle ohne media)');
+  check(!/hero-fallback|fdm-collection\.webp|\/img\/gallery\//.test(html) && !/loadGallery|renderShowcase|productShot|\/api\/gallery/.test(lies('public/js/app.js')),
+    'alte Bilder (Hero 190 KB, Showcase-Foto 186 KB) sind mit ihren Abschnitten entfernt; app.js holt keine Galerie-Fotos mehr');
 }
 
 // ---------------------------------------------------------------------------
@@ -445,6 +514,71 @@ async function main() {
     check(r.status === 400, 'Startseite als Text statt Objekt → 400');
     const home = await req('GET', '/');
     check(home.status === 200 && home.text.includes('id="ss-hero"') && /<link rel="canonical"/.test(home.text), 'Startseite wird ausgeliefert (mit Kopf-Ersetzungen)');
+    // Auslieferung: ohne HTML-Kommentare, Skripte bytegleich, Kerninfos schon im HTML (dieselben Module wie im Browser)
+    const quelle = lies('public/index.html'), skripte = (h) => [...h.matchAll(/<script\b(?![^>]*application\/ld\+json)[\s\S]*?<\/script>/g)].map((m) => m[0]);
+    const ew = await req('GET', '/entwuerfe');
+    check(!home.text.includes('<!--') && !ew.text.includes('<!--') && skripte(home.text).join('\n') === skripte(quelle).join('\n') && skripte(quelle).length >= 3
+      && home.text.includes('<script type="importmap">\n    { "imports": { "three": "./vendor/three.module.js" } }\n  </script>'),
+      'GET / und /entwuerfe ohne HTML-Kommentare; Import-Map und Inline-Skripte bytegleich zur Quelle');
+    const P = await import(path.join(ROOT, 'public/js/pricing.js'));
+    P.setPricing((await req('GET', '/api/pricing')).json); P.setColors((await req('GET', '/api/colors')).json);
+    const heroErwartet = `Vasen ab <span class="ss-preis">${P.fmt(P.abPreis('vase').unit)}</span> <span class="ss-b-versand">${P.versandHTML({ kurz: true })}</span>`;
+    // Preis des Konfigurators ohne JS = app.js renderPrices für die Startgestaltung (geometry.js DEFAULTS, erste Form und Standardhöhe der
+    // Vase, erste Farbe der Farbleiste: /api/colors, matt zuerst) — server.js KONFIGURATOR_START muss dazu passen
+    const G = await import(path.join(ROOT, 'public/js/geometry.js'));
+    const startPreis = async () => {
+      const farben = (await req('GET', '/api/colors')).json, reihe = { matt: 0, glanz: 1, metall: 2 };
+      const c = [...farben].sort((a, b) => (reihe[a.finish || 'matt'] ?? 0) - (reihe[b.finish || 'matt'] ?? 0))[0];
+      const cfg = { ...G.DEFAULTS, product: 'vase', preset: Object.keys(G.PRODUCTS.vase.presets)[0], height: G.PRODUCTS.vase.defaultHeight };
+      return P.fmt(P.unitPrice({ product: 'vase', saucer: false, config: cfg, color: c?.id || null, colorName: c?.name || '' }));
+    };
+    const konfPreisOk = (html, preis) => html.includes(`<span class="price" id="price">${preis}</span>`) && html.includes(`<span class="price" id="cta-mini-price">${preis}</span>`) && html.includes(`<b id="mb-price">${preis}</b>`);
+    const preis0 = await startPreis();
+    check(konfPreisOk(home.text, preis0) && /KONFIGURATOR_START = Object\.freeze\(\{ product: 'vase', preset: 'flasche', height: NORMAL_HEIGHT\.vase, width: 1, pattern: 'rippen'/.test(lies('server.js')),
+      `Preis des Konfigurators ohne JS (#price, #cta-mini-price, #mb-price) = Startgestaltung wie im Browser (${preis0})`, home.text.match(/<span class="price" id="price">[^<]*<\/span>/)?.[0]);
+    check(home.text.includes(`<span class="ss-b-hero-preis" id="ss-hero-preis">${heroErwartet}</span>`) && home.text.includes('<span id="ss-fuss-steuer">Endpreise, keine USt. nach § 19 UStG</span>') && !home.text.includes('Preise inkl. MwSt.')
+      && home.text.includes('<span data-kontakt-mail>hallo@formsam.example</span>') && home.text.includes('href="mailto:hallo@formsam.example">hallo@formsam.example</a>') && !/data-kontakt-zeile hidden/.test(home.text)
+      && /<span data-lieferzeit="dativ">5–8 Werktagen<\/span>/.test(home.text) && /<li id="ss-zahl-paypal" hidden>/.test(home.text) && /<li id="ss-t-telefon" hidden>/.test(home.text),
+      'Kerninfos ohne JS: Hero „Vasen ab …“ wie pricing.js im Browser, Kleinunternehmer-Zeile (kein „inkl. MwSt.“), Kontaktadresse, Lieferzeit; PayPal und Telefon nur, wenn an', heroErwartet);
+    const ldAus = (html) => JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] || 'null');
+    let org = ldAus(home.text)?.['@graph']?.find((x) => x['@type'] === 'OnlineStore');
+    check(org && /\/#organisation$/.test(org['@id']) && org.founder?.[0]?.name === 'Paula Probe' && org.founder.length === 1 && org.contactPoint?.[0]?.email === 'hallo@formsam.example' && !org.contactPoint[0].telephone
+      && JSON.stringify(org.sameAs) === '["https://www.instagram.com/formsam"]' && org.areaServed?.name === 'Deutschland' && !JSON.stringify(ldAus(home.text)).includes('"Product"'),
+      'JSON-LD: OnlineStore mit founder (Inhaber laut Impressum), contactPoint (Kontaktadresse, Telefon nur mit Häkchen), sameAs (volle https-Adresse), areaServed', org);
+    r = await speichern({ kontakt: { telefonZeigen: true, erreichbarkeit: 'Antwort per E-Mail meist innerhalb von zwei Werktagen' }, social: { instagram: 'https://www.instagram.com/formsam', pinterest: 'https://pin.it/7uo9qf9oR' } });
+    const home2 = await req('GET', '/');
+    org = ldAus(home2.text)?.['@graph']?.find((x) => x['@type'] === 'OnlineStore');
+    check(r.status === 200 && home2.text.includes('<li id="ss-t-telefon">Telefon: <a id="ss-t-telefon-link" href="tel:+49301234567">+49 30 1234567</a></li>') && home2.text.includes('<li id="ss-t-erreichbar">Antwort per E-Mail meist innerhalb von zwei Werktagen</li>')
+      && org?.contactPoint?.[0]?.telephone === '+49 30 1234567' && JSON.stringify(org.sameAs) === '["https://www.instagram.com/formsam"]' && home2.headers.etag !== home.headers.etag,
+      'mit „Telefon zeigen“: Telefon und Erreichbarkeit im HTML und im contactPoint; Pinterest-Kurzlink nicht in sameAs; neues ETag', [r.json?.error, org?.sameAs]);
+    // Aktion: Hero-Preis sinkt im HTML (gleich pricing.js), ETag wechselt; danach wieder zurück
+    const jetzt = Date.now();
+    r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), aktionen: [{ name: 'Exklusiv für Neukunden', prozent: 25, start: new Date(jetzt - 3600e3).toISOString(), ende: new Date(jetzt + 3600e3).toISOString(), produkte: 'alle', muster: [], mengenrabatt: false, aktiv: true }] });
+    const home3 = await req('GET', '/');
+    P.setPricing((await req('GET', '/api/pricing')).json);
+    const mitAktion = `Vasen ab <span class="ss-preis">${P.fmt(P.abPreis('vase').unit)}</span>`;
+    check(r.status === 200 && home3.text.includes(`id="ss-hero-preis">${mitAktion}`) && P.abPreis('vase').unit < 24.9 && home3.headers.etag !== home2.headers.etag && !/Neukunden/.test(home3.text),
+      'laufende Aktion: Hero-Preis im HTML = pricing.js (reduziert), neues ETag; kein Aktionsname im HTML', [r.json?.error, mitAktion]);
+    const preis3 = await startPreis();
+    check(preis3 !== preis0 && konfPreisOk(home3.text, preis3) && !home3.text.includes(`id="price">${preis0}`), `laufende Aktion: Preis des Konfigurators im HTML ist der Aktionspreis (${preis3} statt ${preis0})`, home3.text.match(/<span class="price" id="price">[^<]*<\/span>/)?.[0]);
+    const llms = await req('GET', '/llms.txt');
+    check(llms.status === 200 && /^text\/plain; charset=utf-8/.test(llms.headers['content-type']) && /no-cache/.test(llms.headers['cache-control'] || '') && /^# formsam\n/.test(llms.text)
+      && llms.text.includes(`Vasen ab ${P.fmt(24.9)} (Standardgröße 15 cm hoch`) && /Zurzeit (Aktionspreise: Vasen ab|gibt es Aktionspreise)/.test(llms.text) && !/Neukunden|Exklusiv/.test(llms.text)
+      && llms.text.includes(`- Versand: ${P.versandText()}`) && /zzgl\. 4,90\s€ Versand · ab 39\s€ versandfrei/.test(llms.text) && llms.text.includes('- Preise: Endpreise, keine USt. nach § 19 UStG') && llms.text.includes('- E-Mail: hallo@formsam.example')
+      && llms.text.includes('- Telefon: +49 30 1234567') && llms.text.includes('- Lieferzeit: 5–8 Werktage') && llms.text.includes('- Zahlung: Überweisung (Vorkasse)\n') && /maßgeblich sind die Angaben im Shop/.test(llms.text)
+      && llms.text.includes('(https://www.formsam.com/faq)') && llms.text.includes('(https://www.formsam.com/vasen)') && !/Bewertung|Made in/.test(llms.text),
+      '/llms.txt: text/plain, Preise, Versand, Steuer, Lieferzeit, Kontakt aus den Einstellungen; Aktion ohne Namen; Startseite, /vasen und FAQ verlinkt', llms.text);
+    check(/^- Mengenrabatt: ab 2 gleichen Vasen −\d+ % · ab 3 −\d+ % \(nicht zusätzlich zu Aktionspreisen\)$/m.test(llms.text)
+      && /^- Größe: Bis zum Volumen einer 15 cm hohen Vase mit 100 % Breite kein Größenaufschlag, darüber anteilig für das zusätzliche Material/m.test(llms.text) && !/Mehrvolumen|höher als 15 cm oder breiter/.test(llms.text),
+      '/llms.txt: Aktion ohne „Mengenrabatt zusätzlich“ → Mengenrabatt „nicht zusätzlich zu Aktionspreisen“; Größenaufschlag im Wortlaut des Konfigurators (erst über dem Volumen der Standardvase)', llms.text.match(/^- (Mengenrabatt|Größe).*$/gm));
+    check((await req('HEAD', '/llms.txt')).status === 200 && (await req('POST', '/llms.txt')).status !== 200, '/llms.txt: HEAD geht, POST nicht');
+    r = await admin('POST', '/api/admin/settings', { baseRev: await rev(), aktionen: [] });
+    const home4 = await req('GET', '/');
+    check(r.status === 200 && home4.headers.etag !== home3.headers.etag && home4.text.includes(`id="ss-hero-preis">Vasen ab <span class="ss-preis">${P.fmt(24.9)}</span>`), 'Aktion vorbei: Hero-Preis wieder normal, neues ETag');
+    P.setPricing((await req('GET', '/api/pricing')).json);
+    const llms4 = (await req('GET', '/llms.txt')).text;
+    check(konfPreisOk(home4.text, preis0) && /^- Mengenrabatt: ab 2 gleichen Vasen −\d+ % · ab 3 −\d+ %$/m.test(llms4), 'Aktion vorbei: Konfigurator-Preis im HTML wieder normal; llms.txt nennt den Mengenrabatt ohne Einschränkung', llms4.match(/^- Mengenrabatt.*$/m)?.[0]);
+    check(!/<loc>[^<]*\/entwuerfe<\/loc>/.test((await req('GET', '/sitemap.xml')).text), 'sitemap.xml ohne /entwuerfe (Canonical /)');
     check((await req('GET', '/fonts/jost-latin.woff2')).headers['content-type'] === 'font/woff2', 'Jost wird als font/woff2 ausgeliefert');
   } finally { await stop(); }
 }

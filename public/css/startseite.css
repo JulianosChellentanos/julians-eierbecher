@@ -36,6 +36,9 @@ body.ss {
   /* Schrift */
   --ss-jost: 'Jost', 'Inter', system-ui, sans-serif;
   --ss-inter: 'Inter', system-ui, sans-serif;
+  /* Altregeln aus style.css mit var(--serif) (Preise, Aktionsleiste, Countdown …) setzen auf der Startseite Jost — Fraunces wird hier
+     nicht mehr geladen (die Datei bleibt für Rechtsseiten, Admin, PDFs und Mails) */
+  --serif: var(--ss-jost);
   /* Raster und Abstände */
   --ss-breite: 1360px;          /* Inhaltsbreite */
   --ss-rand: 40px;              /* Seitenrand */
@@ -59,11 +62,7 @@ body.ss {
   color-scheme: light;   /* kein Dunkelmodus auf der Startseite (index.html setzt kein html.dark mehr) */
 }
 
-/* Alte Abschnitte der früheren Handy-Startseite auf allen Breiten aus (sie bleiben bis zum Aufräumen als Stellvertreter im HTML;
-   #entwuerfe und #geld-verdienen zieht js/startseite.js an ihre Plätze). Die Preisleiste des Handys (#mobile-bar) nur ab 701 px aus */
-body.ss .announcement, body.ss header.topbar, body.ss .form-hero, body.ss .studio-strip, body.ss #sogehts, body.ss #formen,
-body.ss #formlabor, body.ss #produkte, body.ss #oberflaechen, body.ss #neue-muster, body.ss .scene-journal, body.ss .usps-band,
-body.ss #galerie, body.ss #story, body.ss #faq, body.ss footer:not(.ss-fuss), body.ss #theme-btn { display: none !important; }
+/* Die Preisleiste des Handys (#mobile-bar) nur ab 701 px aus; #entwuerfe und #geld-verdienen zieht js/startseite.js an ihre Plätze */
 @media (min-width: 701px) { body.ss .mobile-bar { display: none !important; } }
 /* „Entwürfe zum Nachbestellen“: am Desktop erst nach „Alle Designs ansehen“ bzw. /entwuerfe, /?entwurf=, /?von= */
 body.ss:not(.ss-alle-designs) #entwuerfe { display: none !important; }
@@ -218,7 +217,7 @@ body.ss .ss-hero { position: relative; display: flex; align-items: center; min-h
 body.ss .ss-hero-szene { position: absolute; inset: 0; }   /* Foto über die ganze Fläche (startseite-szenen.css, Abschnitt „Fotos“) */
 body.ss .ss-hero-in { position: relative; z-index: 1; padding-block: 48px clamp(110px, 10vw, 144px); }
 body.ss .ss-hero-text { max-width: min(560px, 46vw); margin-left: var(--ss-rand); }
-body.ss .ss-hero-sub { max-width: 460px; margin: 0 0 36px; font: 400 18px/1.55 var(--ss-inter); color: var(--ss-sekundaer); }
+body.ss .ss-hero-sub { max-width: 490px; margin: 0 0 36px; font: 400 18px/1.55 var(--ss-inter); color: var(--ss-sekundaer); }
 body.ss .ss-hero-meta { display: flex; align-items: center; gap: 14px; margin: 26px 0 0; font: 400 13px/1.4 var(--ss-inter); color: var(--ss-sekundaer); }
 body.ss .ss-hero-meta > span:not([hidden]) + span::before { content: ''; display: inline-block; width: 1px; height: 14px; margin-right: 14px; background: var(--ss-rahmen); vertical-align: -2px; }
 body.ss .ss-hero .ss-eyebrow { color: var(--ss-gedaempft-band); }

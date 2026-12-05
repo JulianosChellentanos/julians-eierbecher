@@ -329,9 +329,9 @@ try {
   check(/PayPal prüft deine Zahlung noch/.test(reP) && /Eine Überweisung ist nicht nötig/.test(reP) && !/Bitte überweise/.test(reP) && !/DE89|3704|Bezahlt per PayPal/.test(reP),
     'Rechnung: „PayPal prüft deine Zahlung noch“, keine Überweisungsaufforderung, keine IBAN, nicht „bezahlt“', reP.match(/PayPal[^<]{0,160}/g));
   const pMail = (await s.req('POST', '/api/admin/mail-preview', { orderId: pId, kind: 'bestaetigung' }, ADMIN)).json;
-  check(/PayPal prüft deine Zahlung noch – sobald sie bestätigt ist, lege ich los/.test(pMail?.text || '') && /sobald PayPal deine Zahlung bestätigt hat/.test(pMail?.text || '')
+  check(/PayPal prüft deine Zahlung noch – sobald sie bestätigt ist, legen wir los/.test(pMail?.text || '') && /sobald PayPal deine Zahlung bestätigt hat/.test(pMail?.text || '')
     && /nichts überweisen/.test(pMail?.text || '') && !/Bitte überweise|IBAN|DE89|Verwendungszweck|bezahlt via PayPal/i.test(`${pMail?.text}${pMail?.html}`),
-  'Bestellbestätigung: „PayPal prüft deine Zahlung noch – sobald sie bestätigt ist, lege ich los“, keine IBAN, kein „bezahlt“', pMail?.text?.match(/ZAHLUNG[\s\S]{0,240}/)?.[0]);
+  'Bestellbestätigung: „PayPal prüft deine Zahlung noch – sobald sie bestätigt ist, legen wir los“, keine IBAN, kein „bezahlt“', pMail?.text?.match(/ZAHLUNG[\s\S]{0,240}/)?.[0]);
   const pAdmin = (await s.req('GET', '/api/admin/data', null, ADMIN)).json?.orders?.find((o) => o.orderId === pId);
   check(pAdmin?.paypalAusstehend?.grund === 'PENDING_REVIEW' && pAdmin.history?.some((h) => /PayPal prüft die Zahlung noch – erst drucken/.test(h.note || '')),
     'Admin: Bestellung mit paypalAusstehend, Eintrag im Verlauf „PayPal prüft die Zahlung noch – erst drucken …“', pAdmin?.history);
@@ -755,7 +755,7 @@ try {
     const speicher = tabSpeicher();
     let ctx = kasseLaden(speicher);
     const lauf = async (resp, f) => { antworten = resp; P.anfragen = []; P.bestellt = []; P.daten = []; P.meldungen = []; await f(); };
-    const UNKLAR = { ok: false, code: 'unklar', httpStatus: 502, error: 'Ich konnte nicht sicher feststellen, ob PayPal abgebucht hat … „Zahlung prüfen“' };
+    const UNKLAR = { ok: false, code: 'unklar', httpStatus: 502, error: 'Wir konnten nicht sicher feststellen, ob PayPal abgebucht hat … „Zahlung prüfen“' };
     await lauf([UNKLAR, { ok: true, httpStatus: 200 }], () => ctx.paypalEinziehen('PPKASSE0000001'));
     check(P.anfragen.length === 2 && P.anfragen.every((u) => u === '/api/paypal/capture/PPKASSE0000001') && JSON.stringify(P.bestellt) === '[["paypal","PPKASSE0000001"]]' && ctx.offen() === null,
       'Kasse: „unklar“ → nach kurzer Pause dieselbe ID noch einmal eingezogen → 200 → Bestellung mit dieser Zahlung', P);

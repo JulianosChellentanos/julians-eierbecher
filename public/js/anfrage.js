@@ -29,23 +29,23 @@ export const kontaktEmail = () => String(getPricing()?.kontakt?.email || '').tri
 const TEXTE = {
   farbe: {
     titel: '✉️ Farbe anfragen',
-    lead: (f) => `„${f}“ gibt es gerade nur auf Anfrage. Schreib mir kurz – ich sage dir, ab wann ich deine Vase in dieser Farbe drucken kann.`,
+    lead: (f) => `„${f}“ gibt es gerade nur auf Anfrage. Schreib uns kurz – wir sagen dir, ab wann wir deine Vase in dieser Farbe drucken können.`,
     nachricht: (f) => `Hallo, ich hätte meine Vase gern in „${f}“. Ab wann wäre das möglich, und wie lange würde es dauern?`,
   },
   schrift: {
     titel: '✉️ Schriftfarbe anfragen',
-    lead: (f) => `Die Schriftfarbe „${f}“ gibt es gerade nur auf Anfrage. Schreib mir kurz – ich sage dir, ab wann ich die Schrift deiner Vase in dieser Farbe drucken kann.`,
+    lead: (f) => `Die Schriftfarbe „${f}“ gibt es gerade nur auf Anfrage. Schreib uns kurz – wir sagen dir, ab wann wir die Schrift deiner Vase in dieser Farbe drucken können.`,
     nachricht: (f) => `Hallo, ich hätte die Schrift auf meiner Vase gern in „${f}“. Ab wann wäre das möglich, und wie lange würde es dauern?`,
   },
   uhren: {
     titel: '⌚ Uhren: Gib mir Bescheid',
     // 12 Monate = server.js ANFRAGE_MONATE (danach löscht der Shop die Anfrage; Datenschutzerklärung „Anfrageformular“)
-    lead: () => 'formsam arbeitet an Uhren aus dem 3D-Drucker. Bestellen kannst du sie noch nicht – schreib mir, dann sage ich dir einmal Bescheid, sobald es sie gibt. Deinen Wunsch hebe ich dafür bis zu 12 Monate auf.',
+    lead: () => 'formsam arbeitet an Uhren aus dem 3D-Drucker. Bestellen kannst du sie noch nicht – schreib uns, dann sagen wir dir einmal Bescheid, sobald es sie gibt. Deinen Wunsch heben wir dafür bis zu 12 Monate auf.',
     nachricht: () => 'Hallo, bitte gib mir Bescheid, sobald es Uhren von formsam gibt.',
   },
   angebot: {
     titel: '💬 Individuelles Angebot',
-    lead: () => 'Andere Größe, mehr Stück, eine besondere Farbe oder eine ganz eigene Form? Beschreib mir deinen Wunsch – ich melde mich mit einem individuellen Angebot.',
+    lead: () => 'Andere Größe, mehr Stück, eine besondere Farbe oder eine ganz eigene Form? Beschreib uns deinen Wunsch – wir melden uns mit einem individuellen Angebot.',
     nachricht: () => 'Hallo, ich hätte gern ein individuelles Angebot. Mein Wunsch: ',
   },
 };
@@ -103,10 +103,10 @@ async function absenden(e) {
   if (btn.disabled || !stand) return;
   const name = $('#anf-name').value.trim(), email = $('#anf-email').value.trim(), nachricht = $('#anf-nachricht').value.trim();
   if (name.length < 2) return fehler('Bitte gib deinen Namen an.', 'name');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fehler('Bitte gib eine gültige E-Mail-Adresse an – dorthin bekommst du meine Antwort.', 'email');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fehler('Bitte gib eine gültige E-Mail-Adresse an – dorthin bekommst du unsere Antwort.', 'email');
   const lokal = emailLokalFehler(email);
   if (lokal) return fehler(lokal, 'email');
-  if (!nachricht) return fehler('Bitte schreib mir kurz, was du dir wünschst.', 'nachricht');
+  if (!nachricht) return fehler('Bitte schreib uns kurz, was du dir wünschst.', 'nachricht');
   btn.disabled = true;
   fehler('');
   // Design-Code nur mit Häkchen: vorhandener Code, sonst jetzt erzeugen (höchstens 8 s — klappt es nicht, geht die Anfrage ohne Code)
@@ -132,7 +132,7 @@ async function absenden(e) {
   btn.disabled = false;
   if (!r?.ok) return fehler(r?.error || 'Das hat gerade nicht geklappt – bitte versuch es noch einmal.', ['name', 'email', 'nachricht'].includes(r?.feld) ? r.feld : null);
   const von = String(r.antwortVon || kontaktEmail() || '').trim();
-  $('#anf-done-text').textContent = `Danke! Ich melde mich per E-Mail bei dir${von ? ` (von ${von})` : ''}.`;
+  $('#anf-done-text').textContent = `Danke! Wir melden uns per E-Mail bei dir${von ? ` (von ${von})` : ''}.`;
   $('#anfrage-form').hidden = true;
   $('#anf-done').hidden = false;
   $('#anf-nachricht').value = ''; delete $('#anf-nachricht').dataset.vorschlag;

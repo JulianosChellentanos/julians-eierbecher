@@ -6,7 +6,7 @@ import { createReadStream, existsSync, statSync, mkdirSync, readFileSync, rename
 import { mkdir, writeFile, readdir, readFile, rm, rename, stat, statfs, link } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { produktHinweise, BESCHAFFENHEIT_FASSUNG } from './lib/produkthinweise.js';
+import { produktHinweise, BESCHAFFENHEIT_FASSUNG, HINWEIS } from './lib/produkthinweise.js';
 import crypto from 'node:crypto';
 import { createMailer, baseUrlFor, mailSettings, addressList, keepStoredPass } from './lib/mailer.js';
 import { orderConfirmation, orderStatus, statusMailAllowed, STATUS_MAIL, welcome, passwordReset, adminNewOrder, customMessage, surchargeList, surchargeText, aktionText,
@@ -28,6 +28,9 @@ import * as empf from './lib/empfehlung.js';
 import * as startseiteLib from './lib/startseite.js';
 // Desktop-Startseite, Team designs: eigene Seiten /uhren („Coming soon“) und /faq im Startseiten-Look (Abschnitt „Seiten Uhren und FAQ“)
 import * as seitenLib from './lib/seiten.js';
+// Produktseiten /vasen, /vasen/<slug>, /sets/<slug> (Abschnitt „Produktseiten“); Maße im Hintergrund-Thread (lib/vasen-masse-worker.js)
+import * as produktLib from './lib/produktseiten.js';
+import { Worker } from 'node:worker_threads';
 // Finanzen (Admin → 📈 Financial Deep Dive): P&L je Position und Zeitraum, Kostensätze settings.finanzen, CSV — siehe Abschnitt „Finanzen“ unten
 import * as finanzLib from './lib/finanzen.js';
 import { adminEmpfehlungAuszahlung, empfehlungGuthaben, empfehlungFreigeschaltet, empfehlungFreischaltungBeendet } from './lib/mail-templates.js';
@@ -2174,7 +2177,7 @@ small{display:block;margin-top:34px;color:var(--soft);font-size:12px;letter-spac
 .recht{margin-top:14px;font-size:12px}.recht a{color:var(--soft);text-underline-offset:.16em;margin:0 6px}.recht a:hover{color:var(--ink)}
 </style></head><body><main>
 ${wartungLogo || '<div style="font:600 34px Fraunces,Georgia,serif;margin-bottom:30px">formsam</div>'}
-<h1>Gleich geht’s los.<br><em>Ich arbeite noch an der Seite.</em></h1>
+<h1>Gleich geht’s los.<br><em>Wir arbeiten noch an der Seite.</em></h1>
 <p>formsam ist bald für dich da: Vasen, die du selbst gestaltest. Mit dem Zugangskennwort kannst du schon jetzt hineinsehen.</p>
 <form method="post" action="/__wartung" autocomplete="off">
 <input type="hidden" name="ziel" value="${esc(ziel)}">
@@ -2929,18 +2932,23 @@ function computeTotals(items, couponCode, { email = null, accountId = null, selb
   return { lines, subtotal, sets: sr.sets, setRabatt, coupon, couponError, shipping, total, aktion, aktionen, empfehlung, codeUnbekannt, selbstEigen };
 }
 /**
- * § 11 PAngV auf Rechnung und in Mails wie in der Kasse: Die Kasse nennt je Aktionszeile den niedrigsten Preis der letzten 30 Tage
- * (Streichpreis), die Prozentangabe dazu und je Aktion die Ersparnis gegenüber diesem Bezugspreis — gerechnet von public/js/pricing.js
- * aus /api/pricing (Preis-Historie). Beim Bestellen rechnet der Server mit genau diesem Modul und demselben Stand nach und hält das
- * Ergebnis an der Bestellung fest (maßgeblich für Belege und Mails):
- *   lines[].aktionRef = { preis, prozent, ersparnis } (Zeilen-Bezugspreis, Prozent, Ersparnis) | null (Aktionspreis ohne gültigen
- *   Bezugspreis — dann nur „Aktionspreis“, ohne Prozent und Ersparnis); nur an Zeilen mit Aktion.
- *   aktionen[].ersparnisRef (Σ der Zeilen) und aktionen[].prozentOk (Prozentzahl der Aktion stimmt für ihren ganzen Geltungsbereich).
- * Weicht der Zeilenpreis des Moduls vom Server-Preis ab (darf nicht vorkommen), gilt für die Zeile kein Bezugspreis. Ändert totals.
+ * Farben im Shop, wie /api/colors sie ausliefert: nur aktive; finish fehlt → 'matt', Aufpreis in € auf den Cent, lieferzeit = eigene
+ * Lieferzeit der Farbe ('' = allgemeine), aufAnfrage = sichtbar, aber nur anzufragen. Dieselbe Liste bekommt die Preisregel im Server
+ * (preisRegelStand) — so rechnet sie mit genau den Farben, die der Browser kennt.
  */
-function aktionsBezug(totals) {
-  if (!totals?.lines?.some((l) => l.aktionProzent > 0)) return totals;
-  const laufende = aktiveAktionen();
+function oeffentlicheFarben() {
+  return (settings.colors || []).filter((c) => c.active).map(({ id, name, hex, finish, aufpreis, lieferzeit, aufAnfrage }) => ({ id, name, hex, finish: finish || 'matt', aufpreis: euro(aufpreis), lieferzeit: lieferzeit || '', aufAnfrage: aufAnfrage === true }));
+}
+/**
+ * Gemeinsamer Preisstand: setzt die Preisregel (public/js/pricing.js) auf den Stand, den der Shop über /api/pricing und /api/colors
+ * ausliefert — Preise, Produkte, laufende Aktionen, Serverzeit und die Preis-Historie ihrer 30-Tage-Fenster (nur, was die Preisregel
+ * liest) und die Farben (oeffentlicheFarben). laufende = aktiveAktionen(); wer daneben mit priceItem rechnet, gibt dieselbe Liste mit.
+ * → der gesetzte Preisstand (Felder wie /api/pricing, z. B. für preisRegel.versandText(stand)).
+ * pricing.js hält den Stand als Modulzustand: Wer danach damit rechnet (linePrice, referenzpreis, abPreis, aktionProzentGueltig …),
+ * tut das synchron ohne await dazwischen — sonst kann eine andere Anfrage den Stand inzwischen neu gesetzt haben.
+ * Nutzer: aktionsBezug (Bezugspreis an der Bestellung), vaseDaten (Preise für Seiten, die der Server schreibt).
+ */
+function preisRegelStand(laufende = aktiveAktionen()) {
   const pr = settings.pricing;
   // dieselben Felder wie /api/pricing und /api/colors (nur, was die Preisregel liest)
   preisRegel.setPricing({
@@ -2954,7 +2962,22 @@ function aktionsBezug(totals) {
     aktionen: laufende.map(publicAktion), aktion: publicAktion(laufende[0] || null),
     serverNow: new Date().toISOString(), preisHistorie: preisHistorieFuer(laufende),
   });
-  preisRegel.setColors((settings.colors || []).filter((c) => c.active).map(({ id, name, hex, finish, aufpreis }) => ({ id, name, hex, finish: finish || 'matt', aufpreis: euro(aufpreis) })));
+  preisRegel.setColors(oeffentlicheFarben());
+  return preisRegel.getPricing();
+}
+/**
+ * § 11 PAngV auf Rechnung und in Mails wie in der Kasse: Die Kasse nennt je Aktionszeile den niedrigsten Preis der letzten 30 Tage
+ * (Streichpreis), die Prozentangabe dazu und je Aktion die Ersparnis gegenüber diesem Bezugspreis — gerechnet von public/js/pricing.js
+ * aus /api/pricing (Preis-Historie). Beim Bestellen rechnet der Server mit genau diesem Modul und demselben Stand nach und hält das
+ * Ergebnis an der Bestellung fest (maßgeblich für Belege und Mails):
+ *   lines[].aktionRef = { preis, prozent, ersparnis } (Zeilen-Bezugspreis, Prozent, Ersparnis) | null (Aktionspreis ohne gültigen
+ *   Bezugspreis — dann nur „Aktionspreis“, ohne Prozent und Ersparnis); nur an Zeilen mit Aktion.
+ *   aktionen[].ersparnisRef (Σ der Zeilen) und aktionen[].prozentOk (Prozentzahl der Aktion stimmt für ihren ganzen Geltungsbereich).
+ * Weicht der Zeilenpreis des Moduls vom Server-Preis ab (darf nicht vorkommen), gilt für die Zeile kein Bezugspreis. Ändert totals.
+ */
+function aktionsBezug(totals) {
+  if (!totals?.lines?.some((l) => l.aktionProzent > 0)) return totals;
+  preisRegelStand();
   const je = new Map();   // Aktions-ID → Σ Ersparnis gegenüber dem Bezugspreis
   for (const l of totals.lines) {
     if (!(l.aktionProzent > 0)) continue;
@@ -2975,6 +2998,51 @@ function aktionsBezug(totals) {
     a.prozentOk = !!ak && preisRegel.aktionProzentGueltig(ak);
   }
   return totals;
+}
+/**
+ * Preis- und Bestellangaben eines sichtbaren Galerie-Entwurfs (galerieSichtbar) für Seiten, die der Server selbst schreibt: dieselbe
+ * Position wie die Karte im Browser (galerie.js posten: 1 Stück in der Farbe des Entwurfs, ohne Untersetzer) und dieselben Regeln
+ * wie Kasse (priceItem, /api/quote) und Browser (pricing.js über preisRegelStand). → null (nicht sichtbar) | {
+ *   item        Position wie im Warenkorb { product, qty: 1, saucer: false, config, color, colorName }
+ *   farbe       Farbe wie /api/colors { id, name, hex, finish, aufpreis, lieferzeit, aufAnfrage } | null (aus dem Shop genommen oder unbekannt)
+ *   preis       priceItem: { unit, uvp, parts: { grund, untersetzer, gravur, farbschrift, muster, farbe, groesse }, aktionProzent,
+ *               aktionBetrag, aktionName, aktionId, … } — unit = Preis für 1 Stück, während einer Aktion reduziert
+ *   ref         Bezugspreis nach § 11 PAngV { tiefst, prozent } wie pricing.js referenzpreis | null (ohne Aktion, ohne gültigen Bezug
+ *               oder wenn die Preisregel die Position anders rechnet als der Server — dann kein Streichpreis, wie aktionsBezug)
+ *   aktionEnde  Ende der Aktion, die für den Entwurf gilt (ISO) | null
+ *   bestellbar  „In den Warenkorb“ geht (dieselben Prüfungen wie /api/quote), sperre = Meldung dazu | null
+ *   anfrage     Farbe gibt es nur auf Anfrage („Farbe anfragen“ statt „In den Warenkorb“; bestellbar ist dann false)
+ *   lieferzeit  Lieferzeit der Position wie order.lieferzeit („5–8 Werktage“; eigene Lieferzeit der Farbe zählt)
+ *   ust         „inkl. MwSt.“ | „Endpreis, keine USt. nach § 19 UStG“ (pricing.js ustText, wie /api/pricing shop.kleinunternehmer)
+ *   versandText „zzgl. 4,90 € Versand · ab 39 € versandfrei“ | „Versandkostenfrei“ (pricing.js versandText)
+ *   versand     Versand in €, wenn nur dieses eine Stück bestellt wird (Regel von computeTotals) }
+ * Setzt den Stand von pricing.js (preisRegelStand) und liest ihn synchron — kein await dazwischen.
+ */
+function vaseDaten(e) {
+  if (!galerieSichtbar(e)) return null;
+  const cfg = designs[e.code].config;
+  const farbe = oeffentlicheFarben().find((c) => c.id === cfg.color) || null;
+  // Farbname wie im Konfigurator („Gold (metallic)“, galerie.js farbName) — gerechnet wird über die Farb-ID
+  const colorName = farbe ? (farbe.finish !== 'matt' ? `${farbe.name} (${farbe.finish === 'metall' ? 'metallic' : 'glänzend'})` : farbe.name) : '';
+  const item = { product: cfg.product || 'vase', qty: 1, saucer: false, config: { ...cfg }, color: cfg.color || null, colorName };
+  const laufende = aktiveAktionen();
+  const stand = preisRegelStand(laufende);
+  const preis = priceItem(item, laufende);
+  const q = preisRegel.unitParts(item);
+  const gleich = Math.abs(q.unit - preis.unit) < 0.005 && String(q.aktionId ?? '') === String(preis.aktionId ?? '');
+  const sperre = positionenFehler([item]) || produktSperre([item]) || farbSperre([item]);
+  const ship = settings.pricing.shipping || {};
+  return {
+    item, farbe, preis,
+    ref: gleich ? preisRegel.referenzpreis(item) : null,
+    aktionEnde: (preis.aktionId && laufende.find((a) => a.id === preis.aktionId)?.ende) || null,
+    bestellbar: !sperre, sperre: sperre || null,
+    anfrage: !!preisRegel.anfrageFarbeVon(item, LIEFER_FARBEN),
+    lieferzeit: lieferzeitDerZeilen([item]),
+    ust: preisRegel.ustText({ shop: { kleinunternehmer: !!settings.company?.kleinunternehmer } }),
+    versandText: preisRegel.versandText(stand),
+    versand: preis.unit >= euro(ship.freeFrom) ? 0 : euro(ship.flat),
+  };
 }
 function money(v) {
   return v.toLocaleString('de-DE', { style: 'currency', currency: settings.pricing.currency });
@@ -4466,7 +4534,7 @@ function invoiceHTML(order) {
     ? `Nichts zu zahlen – der Betrag ist durch ${guth ? `dein Guthaben „${esc(guth.code)}“` : `den Gutschein „${esc(order.coupon?.code || '')}“`} beglichen. Danke!`
     : paypalPrueft(order)
       // PayPal prüft den Einzug noch (PENDING): keine Überweisungsaufforderung, kein „bezahlt“ — die Rechnung bleibt so (GoBD)
-      ? `Zahlung per PayPal${guth ? ` (${money(order.total)}, der Rest über dein Guthaben)` : ''} – PayPal prüft deine Zahlung noch; sobald sie bestätigt ist, beginne ich mit dem Druck. Eine Überweisung ist nicht nötig.`
+      ? `Zahlung per PayPal${guth ? ` (${money(order.total)}, der Rest über dein Guthaben)` : ''} – PayPal prüft deine Zahlung noch; sobald sie bestätigt ist, beginnen wir mit dem Druck. Eine Überweisung ist nicht nötig.`
     : !vorkasse
       ? `Bezahlt per PayPal am ${esc(dateDE(order.paidAt || order.createdAt))}${guth ? ` (${money(order.total)}, der Rest über dein Guthaben)` : ''} – danke!`
       : order.paymentStatus === 'bezahlt'
@@ -4506,7 +4574,7 @@ function invoiceHTML(order) {
   </table>
   <p class="steuer">${steuerNote}</p>
   <div class="zahlung">${payNote}</div>
-  <p class="dank">Danke für deine Bestellung! <span class="akzent">Ich drucke jedes Stück einzeln für dich</span> – Schicht für Schicht.<br>Lieferzeit:&nbsp;${einheitNbsp(esc(bestellLieferzeitText(order, settings)))}. ${einheitNbsp(esc(fristBeginnKurz(order.payment)))}</p>
+  <p class="dank">Danke für deine Bestellung! <span class="akzent">Wir drucken jedes Stück einzeln für dich</span> – Schicht für Schicht.<br>Lieferzeit:&nbsp;${einheitNbsp(esc(bestellLieferzeitText(order, settings)))}. ${einheitNbsp(esc(fristBeginnKurz(order.payment)))}</p>
   <p class="klein">Produkthinweise: ${einheitNbsp(esc(produktHinweise(order.lines).join(' ')))}</p>`;
   return belegSeite({ title: `Rechnung ${order.invoiceNo} · ${BRAND}`, co, body, pdf: 'rechnung.pdf' });
 }
@@ -4554,7 +4622,7 @@ function creditNoteHTML(order) {
   </table>
   <p class="steuer">${vatNote}</p>
   <div class="zahlung"><b>Art der Erstattung:</b> ${how}</div>
-  <p class="dank">Diese Gutschrift bezieht sich auf die oben genannte Rechnung bzw. Bestellung${order.invoiceNo ? ' und mindert deren Betrag entsprechend' : ''}. Bei Fragen antworte einfach auf meine E-Mail.</p>`;
+  <p class="dank">Diese Gutschrift bezieht sich auf die oben genannte Rechnung bzw. Bestellung${order.invoiceNo ? ' und mindert deren Betrag entsprechend' : ''}. Bei Fragen antworte einfach auf unsere E-Mail.</p>`;
   return belegSeite({ title: `Gutschrift (Rechnungskorrektur) ${r.gutschriftNo || ''} · ${BRAND}`, co, body, pdf: 'gutschrift.pdf' });
 }
 
@@ -4642,10 +4710,10 @@ function stornoHTML(order) {
   const zahlung = [
     !(order.total > 0) ? ''
       : bezahlt
-        ? `Den bereits gezahlten Betrag${gutschrift ? ', soweit noch nicht erstattet,' : ''} erstatte ich dir ${order.payment === 'paypal' ? 'über PayPal' : 'per Überweisung'}.`
+        ? `Den bereits gezahlten Betrag${gutschrift ? ', soweit noch nicht erstattet,' : ''} erstatten wir dir ${order.payment === 'paypal' ? 'über PayPal' : 'per Überweisung'}.`
         : order.payment === 'paypal' && order.paypalOrderId
-          ? 'Du musst nichts zahlen. Ist deine PayPal-Zahlung inzwischen abgeschlossen, erstatte ich sie dir über PayPal.'
-          : 'Du musst nichts überweisen. Hast du schon überwiesen, erstatte ich dir den Betrag.',
+          ? 'Du musst nichts zahlen. Ist deine PayPal-Zahlung inzwischen abgeschlossen, erstatten wir sie dir über PayPal.'
+          : 'Du musst nichts überweisen. Hast du schon überwiesen, erstatten wir dir den Betrag.',
     guth ? `Dein Guthaben „${esc(guth.code)}“ über ${money(guth.off)} steht dir wieder zur Verfügung.` : '',
   ].filter(Boolean).join(' ') || 'Es war nichts zu zahlen – es wird nichts erstattet.';
   const cu = order.customer || {};
@@ -4665,7 +4733,7 @@ function stornoHTML(order) {
   </table>
   <p class="steuer">${vatNote}</p>
   <div class="zahlung">${zahlung}</div>
-  <p class="dank">Diese Stornorechnung hebt die Rechnung ${esc(order.invoiceNo)} auf. Bei Fragen antworte einfach auf meine E-Mail.</p>`;
+  <p class="dank">Diese Stornorechnung hebt die Rechnung ${esc(order.invoiceNo)} auf. Bei Fragen antworte einfach auf unsere E-Mail.</p>`;
   return belegSeite({ title: `Stornorechnung ${st.nr || ''} · ${BRAND}`, co, body, pdf: 'storno.pdf' });
 }
 /**
@@ -5220,7 +5288,7 @@ function paypalEinzugSperre(id, pend, { nurMerken = false } = {}) {
 const paypalEinzugFrei = (id) => { for (const m of couponUse.values()) { const e = m.get(`paypal:${id}`); if (e) e.einzug = false; } };
 // Antwort, wenn nicht feststeht, ob PayPal abgebucht hat — nie zu einer neuen Zahlung raten: dieselbe ID noch einmal einziehen
 // (cart.js „Zahlung prüfen“; schon eingezogen → 422 ORDER_ALREADY_CAPTURED → Nachfrage → eingezogen)
-const PAYPAL_UNKLAR = 'Ich konnte nicht sicher feststellen, ob PayPal abgebucht hat. Bitte schau kurz in dein PayPal-Konto und versuch es nicht mit einer neuen Zahlung – tipp stattdessen auf „Zahlung prüfen“: Dann sehe ich mit derselben Zahlung noch einmal nach, es wird nichts doppelt abgebucht. Klärt sich das nicht, melde ich mich bei dir und ordne die Zahlung zu oder erstatte sie.';
+const PAYPAL_UNKLAR = 'Wir konnten nicht sicher feststellen, ob PayPal abgebucht hat. Bitte schau kurz in dein PayPal-Konto und versuch es nicht mit einer neuen Zahlung – tipp stattdessen auf „Zahlung prüfen“: Dann sehen wir mit derselben Zahlung noch einmal nach, es wird nichts doppelt abgebucht. Klärt sich das nicht, melden wir uns bei dir und ordnen die Zahlung zu oder erstatten sie.';
 /**
  * Einzug unklar: einmal je Zahlung im Protokoll, als Admin-Hinweis und per Mail an den Shop melden (mit PayPal-ID zum Nachsehen) und in
  * data/paypal-unklar.json festhalten (der Vermerk des Einzugs gilt ab jetzt als unklar) → Promise, erfüllt, wenn gespeichert (vor der
@@ -5361,7 +5429,7 @@ function plzFehler(zip) {
   const nurDE = /^deutschland$/i.test(String(settings.shop?.liefergebiet || '').trim() || 'Deutschland');
   if (nurDE ? /^(?!00)[0-9]{5}$/.test(v) : /^[0-9]{4,5}$/.test(v)) return null;   // deutsche PLZ beginnen nie mit 00
   if (nurDE && /^[0-9]{4}$/.test(v)) return 'Postleitzahlen in Deutschland haben 5 Ziffern – fehlt vorne eine 0 (z. B. 01067)?';
-  return nurDE ? 'Bitte gib deine Postleitzahl mit 5 Ziffern an – ich liefere nach Deutschland.' : 'Bitte gib eine gültige Postleitzahl an (4 oder 5 Ziffern).';
+  return nurDE ? 'Bitte gib deine Postleitzahl mit 5 Ziffern an – wir liefern nach Deutschland.' : 'Bitte gib eine gültige Postleitzahl an (4 oder 5 Ziffern).';
 }
 /**
  * Automatische Erstattung einer eingezogenen PayPal-Zahlung, zu der die Kasse keine Bestellung anlegen konnte.
@@ -5408,8 +5476,8 @@ async function kasseAbgelehntNachZahlung(res, id, cap, status, body, kunde) {
     }
   } catch (err) { console.error(`PayPal ${id}: Meldung an den Shop fehlgeschlagen:`, err?.message || err); }
   const zusatz = r.erstattet
-    ? ' Deine PayPal-Zahlung habe ich deshalb automatisch erstattet – das Geld ist in wenigen Tagen wieder bei dir.'
-    : ' Deine PayPal-Zahlung ist bei mir eingegangen – ich melde mich bei dir und erstatte sie.';
+    ? ' Deine PayPal-Zahlung haben wir deshalb automatisch erstattet – das Geld ist in wenigen Tagen wieder bei dir.'
+    : ' Deine PayPal-Zahlung ist bei uns eingegangen – wir melden uns bei dir und erstatten sie.';
   return send(res, status, { ...body, error: `${grund}${zusatz}`, bezahlt: true, erstattet: r.erstattet });
 }
 /**
@@ -5633,13 +5701,13 @@ function anfrageAus(body) {
   const n = kontoName(typeof body.name === 'string' ? ohneFormatzeichen(body.name).replace(/[\x80-\x9f\u2028\u2029]+/g, ' ') : '');
   if (n.error) return { error: n.error, feld: 'name' };
   const email = (typeof body.email === 'string' ? body.email : '').trim().toLowerCase();
-  if (email.length > 254 || !isEmail(email)) return { error: 'Bitte gib eine gültige E-Mail-Adresse an – dorthin bekommst du meine Antwort.', feld: 'email' };
+  if (email.length > 254 || !isEmail(email)) return { error: 'Bitte gib eine gültige E-Mail-Adresse an – dorthin bekommst du unsere Antwort.', feld: 'email' };
   const lokal = emailLokalFehler(email);
   if (lokal) return { error: lokal, feld: 'email' };
   // Der Text ist durch readJson (16 KB) begrenzt — gezählt wird der ganze, bereinigte Text (Zeichen = Unicode-Codepunkte)
   const roh = typeof body.nachricht === 'string' ? body.nachricht : '';
   const nachricht = ohneFormatzeichen(roh).replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]+/g, ' ').replace(/[^\S\n]+$/gm, '').trim();
-  if (!nachricht) return { error: 'Bitte schreib mir kurz, was du dir wünschst.', feld: 'nachricht' };
+  if (!nachricht) return { error: 'Bitte schreib uns kurz, was du dir wünschst.', feld: 'nachricht' };
   if ([...nachricht].length > ANFRAGE_NACHRICHT_MAX) return { error: `Die Nachricht ist zu lang (höchstens ${ANFRAGE_NACHRICHT_MAX} Zeichen).`, feld: 'nachricht' };
   let farbe = null;
   const fid = anlass !== 'uhren' && typeof body.farbe === 'string' ? body.farbe.trim().slice(0, 60) : '';
@@ -6080,10 +6148,10 @@ function empfehlungBestandPruefen() {
  */
 function auszahlungAnfordern(u, angaben) {
   return mitAuszahlungen(async () => {
-    if (auszahlungen.some((a) => a.userId === u.id && a.status === 'offen')) return { status: 409, error: 'Du hast schon eine Auszahlung angefordert – ich melde mich, sobald sie erledigt ist.' };
+    if (auszahlungen.some((a) => a.userId === u.id && a.status === 'offen')) return { status: 409, error: 'Du hast schon eine Auszahlung angefordert – wir melden uns, sobald sie erledigt ist.' };
     const s = summenFuer(u.id, await listOrders());
     const min = settings.empfehlung.mindestAuszahlung;
-    if (!(s.verfuegbar > 0) || s.verfuegbar + 0.005 < min) return { status: 409, error: `Auszahlen kann ich ab ${money(min)} – auszahlbar sind gerade ${money(s.verfuegbar)}.` };
+    if (!(s.verfuegbar > 0) || s.verfuegbar + 0.005 < min) return { status: 409, error: `Auszahlen können wir ab ${money(min)} – auszahlbar sind gerade ${money(s.verfuegbar)}.` };
     const a = {
       id: newAuszahlungId(), userId: u.id, code: u.empfehlung?.code || '', at: new Date().toISOString(), betrag: s.verfuegbar, art: angaben.art,
       ...(angaben.ziel ? { ziel: angaben.ziel, zielMaskiert: empf.zielMaskiert(angaben.art, angaben.ziel) } : {}),
@@ -6162,7 +6230,7 @@ function legalFallbackHTML(slug) {
   <style>body{font-family:system-ui,sans-serif;background:#f4efe7;color:#211d18;max-width:640px;margin:40px auto;padding:0 20px;line-height:1.6}h1{font-family:Georgia,serif;font-weight:normal}a{color:#9e4f2c}</style></head><body>
   <h1>${titel}</h1><p>Diese Seite ist gleich wieder erreichbar – bitte versuch es in ein paar Minuten noch einmal.</p>
   <p><b>Anbieter</b><br>${anbieter}${co.email ? `<br>E-Mail: ${esc(co.email)}` : ''}</p>
-  ${slug === 'widerruf' && co.email ? `<p>Du möchtest einen Vertrag widerrufen? Schreib mir einfach eine E-Mail an ${esc(co.email)}.</p>` : ''}
+  ${slug === 'widerruf' && co.email ? `<p>Du möchtest einen Vertrag widerrufen? Schreib uns einfach eine E-Mail an ${esc(co.email)}.</p>` : ''}
   <p><a href="/">Zurück zum Shop</a></p></body></html>`;
 }
 
@@ -6184,19 +6252,79 @@ function robotsTxt() {
   return ['User-agent: *', 'Disallow: /admin', 'Disallow: /orders/', 'Disallow: /api/admin/', 'Disallow: /api/auth/', '',
     `Sitemap: ${oeffentlicheAdresse()}/sitemap.xml`, ''].join('\n');
 }
-/** sitemap.xml: Startseite, /entwuerfe, /faq (/uhren nicht — Coming soon) und die Rechtsseiten aus LEGAL_ROUTES (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
+/** sitemap.xml: Startseite, /vasen mit allen Produkt- und Set-Seiten, /faq (/uhren nicht — nicht verlinkt, noindex) und die Rechtsseiten aus LEGAL_ROUTES (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
 function sitemapXml() {
   const base = oeffentlicheAdresse();
-  // /entwuerfe (Startseite mit Sprung zu „Entwürfe zum Nachbestellen“), solange dort etwas steht; Teilen- und Ersteller-Seiten nicht (noindex)
-  const urls = ['/', ...(galerie.some(galerieSichtbar) ? ['/entwuerfe'] : []), '/faq', ...LEGAL_ROUTES.map((r) => `/${r}`)].map((u) => `  <url><loc>${esc(base + u)}</loc></url>`);
+  // Produktseiten in der Reihenfolge der Startseite (Adressen wie produktSeite; Kundenentwürfe nicht — /e/<id> ist noindex)
+  let produkte = [];
+  try { const adr = produktAdressen(); produkte = ['/vasen', ...kuratierteEintraege().filter((e) => adr.vasen.has(e.id)).map((e) => `/vasen/${adr.vasen.get(e.id)}`), ...[...adr.setVon.keys()].map((x) => `/sets/${x}`)]; } catch (err) { console.warn('Sitemap: Produktseiten –', err?.message || err); }
+  // Nicht: /entwuerfe (liefert die Startseite mit Canonical / — eine zweite Adresse für dieselbe Seite), Teilen- und Ersteller-Seiten (noindex)
+  const urls = ['/', ...produkte, '/faq', ...LEGAL_ROUTES.map((r) => `/${r}`)].map((u) => `  <url><loc>${esc(base + u)}</loc></url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 /**
- * Startseite (public/index.html) mit Canonical, Vorschau-Adressen und strukturierten Daten (JSON-LD) aus der öffentlichen Adresse
- * und den Firmendaten. Zwischengespeichert je Dateistand, Adresse und JSON-LD; das ETag kommt aus dem Ergebnis (ändert sich also
- * auch, wenn im Admin nur Adresse oder Firmendaten wechseln). Gepackt wird über gepackt() wie die statischen Dateien.
+ * Werte für /llms.txt (lib/seiten.js llmsText): Preise, Aufpreise, Versand, Steuer, Lieferzeit und Zahlarten aus denselben Quellen wie
+ * /api/pricing und die Preisregel im Browser (preisRegelStand + pricing.js), dazu die Produktseiten (/vasen/<slug>, /sets/<slug>). „Vasen ab“ ohne Aktion = Preisstand ohne laufende Aktionen;
+ * läuft eine, kommt ihr „ab“-Preis nur mit gültigem 30-Tage-Bezugspreis dazu (sonst nur der Hinweis auf Aktionspreise), nie ihr Name.
+ * Synchron — kein await zwischen preisRegelStand und dem Lesen der Preisregel.
  */
-let startseiteCache = null;   // { key, dateiKey, roh, html, basis }
+function llmsDaten() {
+  // Produktseiten wie in der Sitemap (Reihenfolge der Startseite; Kundenentwürfe nicht) — vor dem Preisstand, Fehler → ohne die Liste
+  let produkte = null;
+  try {
+    const adr = produktAdressen();
+    produkte = {
+      vasen: kuratierteEintraege().filter((e) => adr.vasen.has(e.id)).map((e) => {
+        const f = farbNameRoh(designs[e.code]?.config?.color);
+        return { name: `${e.titel}${f ? ` in ${f}` : ''}`, pfad: `/vasen/${adr.vasen.get(e.id)}` };
+      }),
+      sets: [...adr.setVon.entries()].map(([slug, s]) => ({ name: s.name, anzahl: s.eintraege.length, pfad: `/sets/${slug}` })),
+    };
+  } catch (err) { console.warn('llms.txt: Produktseiten –', err?.message || err); }
+  const pr = settings.pricing, laufende = aktiveAktionen();
+  preisRegelStand([]);
+  const normal = preisRegel.abPreis('vase');
+  const stand = preisRegelStand(laufende);
+  const ab = laufende.length ? preisRegel.abPreis('vase') : null;
+  const plus = (v) => `+${preisRegel.fmt(v)}`;
+  const aufpreise = [
+    ...Object.entries(pr.muster || {}).filter(([, v]) => euro(v) > 0).map(([k, v]) => `Oberfläche ${preisRegel.MUSTER_LABEL[k] || k} ${plus(euro(v))}`),
+    ...(euro(pr.gravur) > 0 ? [`Gravur ${plus(euro(pr.gravur))}`] : []),
+    ...(euro(pr.farbschrift) > 0 ? [`Farbschrift (zweite Farbe für die Gravur) ${plus(euro(pr.farbschrift))}`] : []),
+    ...oeffentlicheFarben().filter((c) => c.aufpreis > 0 && !c.aufAnfrage).map((c) => `Farbe ${c.name} ${plus(c.aufpreis)}`),
+  ];
+  const farben = oeffentlicheFarben(), s = settings.startseite || startseiteLib.startseiteVorgabe(), tel = String(settings.company?.phone || '').trim();
+  const co = settings.company || {}, staffel = preisRegel.discountTeaser('vase').replace(/\u00a0/g, ' ');
+  return {
+    base: oeffentlicheAdresse(),
+    stand: new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'long', timeStyle: 'short' }).format(new Date()),
+    anbieter: { name: co.name || BRAND, owner: co.owner, city: co.city },
+    abPreis: normal ? preisRegel.fmt(normal.unit) : '',
+    hoeheCm: String(NORMAL_HEIGHT.vase / 10).replace('.', ','),
+    aktion: ab && normal && ab.unit < normal.unit - 0.004 ? { ab: preisRegel.fmt(ab.unit), ref: ab.ref?.tiefst > ab.unit ? preisRegel.fmt(ab.ref.tiefst) : '' } : null,
+    groessenaufschlag: (pr.volumen?.prozent || 0) > 0 || (pr.volumen?.euro || 0) > 0,
+    aufpreise,
+    // Mengenrabatt wie der Konfigurator: Läuft eine Aktion ohne „Mengenrabatt zusätzlich“, gilt er nicht zusätzlich zu ihren Preisen (Hinweis
+    // statt Weglassen — eine Aktion kann auf Produkte bzw. Muster beschränkt sein)
+    mengenrabatt: staffel && laufende.some((a) => !a.mengenrabatt) ? `${staffel} (nicht zusätzlich zu Aktionspreisen)` : staffel,
+    ust: preisRegel.ustText({ shop: { kleinunternehmer: !!co.kleinunternehmer } }) === 'inkl. MwSt.' ? 'inkl. MwSt.' : 'Endpreise, keine USt. nach § 19 UStG',
+    versand: preisRegel.versandText(stand),
+    liefergebiet: String(settings.shop?.liefergebiet || '').trim() || 'Deutschland',
+    lieferzeit: preisRegel.lieferzeitAllgemein(farben, lieferzeitText(settings)),
+    paypal: !!(settings.paypal?.enabled && settings.paypal?.clientId),
+    mail: anfrageAntwortAdresse() || '',
+    telefon: s.kontakt?.telefonZeigen && tel ? tel : '',
+    produkte,
+  };
+}
+/**
+ * Startseite (public/index.html) ohne HTML-Kommentare (lib/startseite.js ohneHtmlKommentare — die Doku bleibt im Quelltext), mit den
+ * Kerninfos schon im HTML (kerninfoEinsetzen, Werte aus startseiteWerte), Canonical, Vorschau-Adressen und strukturierten Daten
+ * (JSON-LD) aus der öffentlichen Adresse und den Firmendaten. Zwischengespeichert je Dateistand, Adresse, JSON-LD und Kerninfos; das ETag
+ * kommt aus dem Ergebnis (ändert sich also auch, wenn eine Aktion beginnt oder endet oder im Admin Adresse, Firmendaten, Preise oder
+ * Kontakt wechseln). Gepackt wird über gepackt() wie die statischen Dateien. Gilt für /, /index.html und /entwuerfe.
+ */
+let startseiteCache = null;   // { key, dateiKey, roh (ohne Kommentare), html, basis }
 /**
  * GET /api/startseite — öffentliche Teile der Desktop-Startseite aus settings.startseite (lib/startseite.js): Social-Links, Kontakt
  * (Antwortadresse wie /api/pricing, Telefon nur mit Häkchen), beworbener Gutschein (nur gültig), Kundenstimmen samt Pflichthinweis (nur mit
@@ -6222,16 +6350,55 @@ function startseiteOeffentlich() {
 }
 /** Bild eines Siegels/Presseeintrags (/img/gallery/<Datei>, Muster geprüft in lib/startseite.js) existiert noch? */
 const startseiteBildGibts = (bild) => /^\/img\/gallery\/[\w.-]+$/.test(bild) && !bild.includes('..') && existsSync(path.join(PUBLIC, 'img', 'gallery', bild.slice('/img/gallery/'.length)));
+/**
+ * Kerninfos der Startseite für kerninfoEinsetzen (lib/startseite.js) — aus denselben Modulen und Einstellungen, mit denen der Browser sie
+ * danach noch einmal einsetzt, damit nie zwei verschiedene Angaben dastehen: Hero-Preis „Vasen ab …“ = pricing.js abPreis('vase') mit
+ * versandHTML (Preisstand über preisRegelStand, Farben wie /api/colors; wie js/ss-bilder.js heroPreis), Lieferzeit wie cart.js fillShopInfo
+ * (lieferzeitAllgemein mit der allgemeinen Lieferzeit), Steuerzeile wie js/startseite.js fuss (ustText), PayPal wie /api/pricing,
+ * Kontaktadresse wie /api/pricing → kontakt, Telefon und Erreichbarkeit wie /api/startseite, Download-Schalter wie app.js, Preis des
+ * Konfigurators (#price, #cta-mini-price, #mb-price) = Stückpreis der Startgestaltung wie app.js renderPrices (KONFIGURATOR_START in der
+ * ersten Farbe der Farbleiste: /api/colors, matt zuerst) — nicht abPreis (Minimum über alle Muster und Farben).
+ * Bei jeder Anfrage neu (Aktionen beginnen und enden mit der Zeit) — synchron, ohne await zwischen preisRegelStand und abPreis.
+ */
+/** Startgestaltung des Konfigurators: app.js (geometry.js DEFAULTS, setProduct('vase') → erste Form „Flasche“, Standardhöhe), ohne Gravur */
+const KONFIGURATOR_START = Object.freeze({ product: 'vase', preset: 'flasche', height: NORMAL_HEIGHT.vase, width: 1, pattern: 'rippen', ribs: 64, depth: 0.9, twist: 0, text: '' });
+const FINISH_REIHE = { matt: 0, glanz: 1, metall: 2 };   // Reihenfolge der Farbleiste in app.js (matt zuerst, sonst wie /api/colors)
+function startseiteWerte() {
+  const stand = preisRegelStand(aktiveAktionen());
+  const ab = preisRegel.abPreis('vase');
+  const erste = [...oeffentlicheFarben()].sort((a, b) => (FINISH_REIHE[a.finish] ?? 0) - (FINISH_REIHE[b.finish] ?? 0))[0] || null;
+  const start = preisRegel.unitPrice({ product: 'vase', saucer: false, config: { ...KONFIGURATOR_START }, color: erste?.id || null, colorName: erste?.name || '' });
+  const farben = oeffentlicheFarben(), standard = lieferzeitText(settings);
+  const lang = preisRegel.lieferzeitAllgemein(farben, standard), kurz = preisRegel.lieferzeitAllgemein(farben, standard, { kurz: true });
+  const ust = preisRegel.ustText({ shop: { kleinunternehmer: !!settings.company?.kleinunternehmer } });
+  const s = settings.startseite || startseiteLib.startseiteVorgabe(), tel = String(settings.company?.phone || '').trim();
+  return {
+    mail: anfrageAntwortAdresse() || '',
+    lieferzeit: { lang, kurz, dativ: lang.replace(/\b(Werkt|T)age\b/g, '$1agen') },
+    liefergebiet: String(settings.shop?.liefergebiet || '').trim() || 'Deutschland',
+    heroPreis: ab ? `Vasen ab <span class="ss-preis">${preisRegel.fmt(ab.unit)}</span> <span class="ss-b-versand">${preisRegel.versandHTML({ kurz: true }, stand)}</span>` : '',
+    startPreis: start > 0 ? preisRegel.fmt(start) : '',
+    steuer: ust === 'inkl. MwSt.' ? 'Preise inkl. MwSt.' : 'Endpreise, keine USt. nach § 19 UStG',
+    paypal: !!(settings.paypal?.enabled && settings.paypal?.clientId),
+    telefon: s.kontakt?.telefonZeigen && tel ? { text: tel, nr: tel } : null,
+    erreichbarkeit: String(s.kontakt?.erreichbarkeit || ''),
+    stlAus: settings.shop?.stlDownload === false,
+  };
+}
 function startseite() {
   const file = path.join(PUBLIC, 'index.html');
   if (!existsSync(file)) return null;
   const st = statSync(file), base = oeffentlicheAdresse(), dateiKey = `${st.mtimeMs}|${st.size}`;
-  const roh = startseiteCache?.dateiKey === dateiKey ? startseiteCache.roh : readFileSync(file, 'utf8');
+  // Reihenfolge: Kommentare entfernen (einmal je Dateistand), Kerninfos einsetzen, Canonical/Vorschau, JSON-LD
+  const roh = startseiteCache?.dateiKey === dateiKey ? startseiteCache.roh : startseiteLib.ohneHtmlKommentare(readFileSync(file, 'utf8'));
   const ld = startseiteJsonLd(roh, base);
-  const key = `${dateiKey}|${base}|${ld}`;
+  // Die Startseite darf nie brechen: Fehler beim Rechnen der Kerninfos → ausliefern wie die Datei (JS setzt die Werte ohnehin ein)
+  let w = null;
+  try { w = startseiteWerte(); } catch (err) { console.warn('⚠️  Startseite: Kerninfos nicht berechenbar –', err?.message || err); }
+  const key = `${dateiKey}|${base}|${ld}|${JSON.stringify(w)}`;
   if (startseiteCache?.key === key) return startseiteCache;
   const b = esc(base);
-  const html = roh
+  const html = (w ? startseiteLib.kerninfoEinsetzen(roh, w) : roh)
     .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${b}/$2`)
     .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${b}/$2`)
     .replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*?(\/img\/brand\/og\.jpg")/g, `$1${b}$2`)
@@ -6241,16 +6408,28 @@ function startseite() {
   return startseiteCache;
 }
 /**
- * Strukturierte Daten der Startseite (schema.org, ein @graph): Organization (Name, Adresse des Shops, Logo; E-Mail, Telefon und
- * Anschrift nur, wenn eingetragen und kein Platzhalter) und WebSite. Die häufigen Fragen zeichnet nur /faq als FAQPage aus (lib/seiten.js) —
- * dieselben Fragen an zwei Adressen wären doppelt; am Desktop zeigt die Startseite sie ohnehin nicht mehr. Bewusst kein Product/Offer:
- * Die Preise hängen von der Gestaltung ab (Größe, Muster, Gravur, Aktionen) — ein fester Ab-Preis wiche vom Shop ab.
+ * Strukturierte Daten der Startseite (schema.org, ein @graph): OnlineStore (Name, Adresse des Shops, Logo; E-Mail, Telefon und
+ * Anschrift nur, wenn eingetragen und kein Platzhalter; founder = Inhaber laut Impressum; contactPoint mit der Kontaktadresse und dem
+ * Telefon nur mit „Telefon zeigen“; sameAs nur volle https-Profiladressen aus Admin → Startseite → Social, keine Kurzlinks; areaServed,
+ * wenn nur nach Deutschland geliefert wird) und WebSite. @id bleibt #organisation. Die häufigen Fragen zeichnet nur /faq als FAQPage aus (lib/seiten.js) —
+ * dieselben Fragen an zwei Adressen wären doppelt; am Desktop zeigt die Startseite sie ohnehin nicht mehr. Bewusst kein Product/Offer
+ * auf der Startseite: Die Preise hängen von der Gestaltung ab (Größe, Muster, Gravur, Aktionen) — ein fester Ab-Preis wiche vom Shop ab.
+ * Die Produktseiten (/vasen/<slug>, lib/produktseiten.js) tragen Product/Offer, dort steht die Gestaltung genau fest.
  */
 function startseiteJsonLd(html, base) {
   const co = settings.company || {}, t = (v) => String(v ?? '').trim();
-  const org = { '@type': 'Organization', '@id': `${base}/#organisation`, name: t(co.name) || BRAND, url: `${base}/`, logo: `${base}/img/icons/icon-512.png` };
+  const org = { '@type': 'OnlineStore', '@id': `${base}/#organisation`, name: t(co.name) || BRAND, url: `${base}/`, logo: `${base}/img/icons/icon-512.png` };
   if (isEmail(t(co.email))) org.email = t(co.email);
   if (t(co.phone)) org.telephone = t(co.phone);
+  if (t(co.owner)) org.founder = [{ '@type': 'Person', name: t(co.owner) }];
+  const ss = settings.startseite || startseiteLib.startseiteVorgabe(), mail = anfrageAntwortAdresse();
+  const kontakt = { '@type': 'ContactPoint', contactType: 'customer service', availableLanguage: ['de'] };
+  if (mail) kontakt.email = mail;
+  if (ss.kontakt?.telefonZeigen && t(co.phone)) kontakt.telephone = t(co.phone);
+  if (kontakt.email || kontakt.telephone) org.contactPoint = [kontakt];
+  const sameAs = startseiteLib.sameAsAdressen(ss.social);
+  if (sameAs.length) org.sameAs = sameAs;
+  if (/^deutschland$/i.test(t(settings.shop?.liefergebiet) || 'Deutschland')) org.areaServed = { '@type': 'Country', name: 'Deutschland' };
   const platzhalter = /musterstra(ß|ss)e|^0{5}$|musterstadt/i;   // wie PLATZHALTER_RE in lib/legal.js
   if ([co.street, co.zip, co.city].every((v) => t(v) && !platzhalter.test(t(v)))) {
     const land = t(co.country);
@@ -6362,7 +6541,7 @@ function sendBelegFehler(res, code) {
   h1{font-family:Fraunces,Georgia,serif;font-weight:500;font-size:26px;line-height:1.2;margin:0 0 12px}a{color:#9e4f2c}
   @media (max-width:600px){main{margin:16px;padding:24px 20px}}</style></head><body><main>
   ${logoHTML(34)}<h1>${code === 429 ? 'Bitte kurz warten' : 'Dieser Link funktioniert so nicht'}</h1>${text}
-  ${mail ? `<p>Findest du die E-Mail nicht mehr? Schreib mir an <a href="mailto:${esc(mail)}">${esc(mail)}</a> und nenn mir deine Bestellnummer – ich schicke dir den Link noch einmal.</p>` : ''}
+  ${mail ? `<p>Findest du die E-Mail nicht mehr? Schreib uns an <a href="mailto:${esc(mail)}">${esc(mail)}</a> und nenn uns deine Bestellnummer – wir schicken dir den Link noch einmal.</p>` : ''}
   <p><a href="/">Zum Shop</a></p></main></body></html>`;
   res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', ...(code === 429 ? { 'Retry-After': '900' } : {}) });
   res.end(html);
@@ -6403,6 +6582,374 @@ async function eigeneSeite(req, res, p, url) {
   }
   const etagBasis = `p-${crypto.createHash('sha1').update(html).digest('base64url').slice(0, 20)}`;
   await sendeGepackt(req, res, 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }, `seite:${m[1]}`, html, { etagBasis });
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Produktseiten (lib/produktseiten.js; SEO, Teilen, Besuch ohne JavaScript): /vasen (alle formsam-Entwürfe und Sets), /vasen/<slug> (ein
+// kuratierter Entwurf: galerieSichtbar und ohne Konto — Kundenentwürfe behalten /e/<id>, noindex) und /sets/<slug> (die Sets der
+// Startseite, startseiteOeffentlich). Bei jeder Anfrage neu gerechnet (Aktionen beginnen und enden mit der Zeit): Preis, Bezugspreis,
+// Lieferzeit, Steuer- und Versandtext aus vaseDaten (dieselbe Rechnung wie Warenkorb und Kasse), Set-Preise wie js/ss-designs.js
+// setPreis (pricing.js linePrice + setPreisVon). Nur GET/HEAD (sonst 405), abschließender Slash → 301, gepackt mit ETag, no-cache, hinter
+// dem Wartungstor (nicht in WARTUNG_FREI).
+// Adressen: slugAus(„<Titel> <Farbe>“) bzw. slugAus(<Set-Name>); gehört ein Slug schon einem anderen Eintrag, den es noch gibt, kommt
+// „-<id>“ dazu — den Slug eines versteckten, gelöschten oder ersetzten Eintrags übernimmt ein neuer mit gleichem Namen.
+// data/vasen-adressen.json { vasen: { slug: Galerie-ID }, sets: { slug: Set-ID } } wird nur ergänzt bzw. ein Slug neu zugeordnet, nie gekürzt
+// (beim Start und bei jedem Aufruf der Seiten bzw. der Sitemap): Ein alter Slug nach einer Umbenennung leitet per 301 weiter; ist der
+// Eintrag versteckt oder gelöscht (und kein neuer mit gleichem Namen da), antwortet er mit 410 (noindex). /vasen/<Galerie-ID> und /vasen/<nur-titel> → 301 auf die aktuelle Adresse; unbekannt → 404.
+// Maße (Ø, Öffnung) rechnet lib/vasen-masse-worker.js im Hintergrund-Thread (vasenMasseHolen); bis sie da sind, zeigt die Seite nur die Höhe.
+// ---------------------------------------------------------------------------
+const VASEN_ADRESSEN_FILE = path.join(DATA, 'vasen-adressen.json');
+let vasenAdressen = { vasen: {}, sets: {} };
+const saveVasenAdressen = speicherKette(VASEN_ADRESSEN_FILE, () => JSON.stringify(vasenAdressen, null, 2));
+/** data/vasen-adressen.json laden (fehlt → leer; beschädigt → beiseite, leer weiter — die Adressen entstehen beim nächsten Aufruf neu) */
+function loadVasenAdressen() {
+  const roh = ladeDatei(VASEN_ADRESSEN_FILE, { pruefe: nurObjekt, beiseite: true });
+  const teil = (o, re) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {})
+    .filter(([k, v]) => k.length <= 80 && produktLib.SLUG_RE.test(k) && typeof v === 'string' && re.test(v)));
+  vasenAdressen = { vasen: teil(roh?.vasen, galerieLib.GALERIE_ID_RE), sets: teil(roh?.sets, /^[a-z0-9]{1,40}$/) };
+}
+/** Farbname eines Entwurfs für Adresse und Text: aktive oder aus dem Shop genommene Farbe (Name aus den Einstellungen), sonst die ID */
+const farbNameRoh = (id) => String((settings.colors || []).find((c) => c?.id === id)?.name || id || '').trim();
+/** Kuratierte, öffentlich sichtbare Entwürfe in der Reihenfolge der Startseite (galerieSortieren 'beliebt') */
+const kuratierteEintraege = () => galerieLib.galerieSortieren(galerie.filter((e) => galerieSichtbar(e) && !e.ownerUserId), 'beliebt');
+/**
+ * Aktuelle Adressen → { vasen: Map(Galerie-ID → slug), vaseVon: Map(slug → Eintrag), sets: Map(Set-ID → slug), setVon: Map(slug → Set) }.
+ * Vergeben in der Reihenfolge der Freigabe (ältester zuerst), damit ein Slug bei Gleichstand stabil bleibt; neue Slugs gehen in die Datei.
+ */
+function produktAdressen() {
+  const vasen = new Map(), vaseVon = new Map(), sets = new Map(), setVon = new Map();
+  let neu = false;
+  // Der saubere Slug bekommt nur dann „-<id>“, wenn ihn ein ANDERER Eintrag hält, den es noch gibt (aktuelle = sichtbare kuratierte
+  // Entwürfe bzw. die Sets der Startseite). Gehört er einem gelöschten, versteckten oder ersetzten Eintrag, übernimmt ihn der neue mit
+  // gleichem Namen — sonst antwortete die bekannte Adresse dauerhaft 410, obwohl es „Trio“ bzw. „Twist in Terrakotta“ im Shop gibt.
+  const vergeben = (grund, id, zusatz, eigene, karte, aktuelle) => {
+    let slug = grund;
+    if ((eigene[slug] && eigene[slug] !== id && aktuelle.has(eigene[slug])) || karte.has(slug)) slug = `${grund}-${zusatz}`;
+    if (eigene[slug] !== id) { eigene[slug] = id; neu = true; }
+    return slug;
+  };
+  const alt = (e) => String(e.freigegebenAt || e.createdAt || '');
+  const kuratiert = galerie.filter((x) => galerieSichtbar(x) && !x.ownerUserId).sort((a, b) => alt(a).localeCompare(alt(b)) || a.id.localeCompare(b.id));
+  const vasenIds = new Set(kuratiert.map((e) => e.id));
+  for (const e of kuratiert) {
+    const slug = vergeben(produktLib.slugAus(`${e.titel} ${farbNameRoh(designs[e.code].config?.color)}`) || e.id.toLowerCase(), e.id, e.id.toLowerCase(), vasenAdressen.vasen, vaseVon, vasenIds);
+    vasen.set(e.id, slug); vaseVon.set(slug, e);
+  }
+  let liste = [];
+  try { liste = startseiteOeffentlich().sets; } catch (err) { console.warn('Produktseiten: Sets nicht lesbar –', err?.message || err); }
+  const setIds = new Set(liste.map((s) => s.id));
+  for (const s of liste) {
+    if (!/^[a-z0-9]{1,40}$/.test(s.id)) continue;
+    const slug = vergeben(produktLib.slugAus(s.name) || s.id, s.id, s.id, vasenAdressen.sets, setVon, setIds);
+    sets.set(s.id, slug); setVon.set(slug, s);
+  }
+  if (neu) saveVasenAdressen().catch(speicherFehler('vasen-adressen.json'));
+  return { vasen, vaseVon, sets, setVon };
+}
+
+// --- Maße im Hintergrund-Thread (Design-Code → { h, d, o } in mm, wie der Konfigurator sie zeigt; { fehler } = nicht berechenbar)
+const vasenMasse = new Map();
+const masseWartet = new Map();   // Code → [Auflöser] (Seitenaufrufe, die kurz auf die Maße warten)
+let masseWorker = null, masseLeerlauf = null;
+function masseLeerlaufStellen() {
+  clearTimeout(masseLeerlauf);
+  masseLeerlauf = setTimeout(() => { if (!masseWartet.size) masseWorker?.terminate().catch(() => {}); }, 60000);
+  masseLeerlauf.unref();
+}
+function masseFertig(code, wert) {
+  if (wert) vasenMasse.set(code, wert);
+  for (const ok of masseWartet.get(code) || []) ok();
+  masseWartet.delete(code);
+}
+/** Maße für die Codes anstoßen (fehlende einmal je Code; ein Worker, erst bei Bedarf, unref, Ende nach 60 s ohne Arbeit) */
+function vasenMasseHolen(codes) {
+  const fehlen = [...new Set(codes)].filter((c) => designs[c] && !vasenMasse.has(c) && !masseWartet.has(c));
+  if (!fehlen.length) return;
+  if (!masseWorker) {
+    try {
+      masseWorker = new Worker(new URL('./lib/vasen-masse-worker.js', import.meta.url), { resourceLimits: { maxOldGenerationSizeMb: 256 } });
+    } catch (err) { console.warn('Produktseiten: Maße nicht berechenbar –', err?.message || err); return; }
+    const w = masseWorker;
+    w.unref();
+    w.on('message', (m) => {
+      if (!m || typeof m.code !== 'string') return;
+      if (m.error) console.warn(`Produktseiten: Maße für ${m.code} nicht berechenbar – ${m.error}`);
+      masseFertig(m.code, m.error ? { fehler: true } : { h: m.h, d: m.d, o: m.o });
+      masseLeerlaufStellen();
+    });
+    w.on('error', (err) => console.warn('Produktseiten: Maß-Worker –', err?.message || err));
+    w.on('exit', () => { if (masseWorker === w) masseWorker = null; for (const c of [...masseWartet.keys()]) masseFertig(c, null); });
+  }
+  for (const c of fehlen) { masseWartet.set(c, []); masseWorker.postMessage({ code: c, config: designs[c].config }); }
+  masseLeerlaufStellen();
+}
+/** Maße eines Codes: sofort, wenn bekannt; sonst anstoßen und höchstens warteMs warten (der Haupt-Thread rechnet nie selbst) → Maße | null */
+async function vasenMasseFuer(code, warteMs = 0) {
+  const m = vasenMasse.get(code);
+  if (m) return m.fehler ? null : m;
+  vasenMasseHolen([code]);
+  if (warteMs > 0 && masseWartet.has(code)) {
+    await new Promise((ok) => { const t = setTimeout(ok, warteMs); t.unref(); masseWartet.get(code).push(() => { clearTimeout(t); ok(); }); });
+  }
+  const n = vasenMasse.get(code);
+  return n && !n.fehler ? n : null;
+}
+/** Beim Start (und nach Änderungen bei Bedarf): Adressen festhalten, Maße aller kuratierten Entwürfe im Hintergrund rechnen */
+function produktSeitenAufwaermen() {
+  try { produktAdressen(); vasenMasseHolen(kuratierteEintraege().map((e) => e.code)); } catch (err) { console.warn('Produktseiten: Aufwärmen –', err?.message || err); }
+}
+
+// --- Bilder: Render aus js/ss-bilder.js (dynamisch geladen — ein Fehler dort hält den Server nicht auf), Größen der Bilddateien einmal gelesen
+let ssBilder = null;
+import('./public/js/ss-bilder.js').then((m) => { ssBilder = m; }).catch((err) => console.warn('Produktseiten: js/ss-bilder.js nicht ladbar –', err?.message || err));
+const bildMassCache = new Map();   // Pfad → { w, h } | null
+function bildMasseVon(pfad) {
+  if (bildMassCache.has(pfad)) return bildMassCache.get(pfad);
+  let m = null;
+  if (/^\/img\/(studio|gallery|startseite)\/[\w.-]+\.(webp|jpe?g|png)$/i.test(pfad)) {
+    try { const b = galerieLib.bildMasse(readFileSync(path.join(PUBLIC, pfad))); if (b) m = { w: b.w, h: b.h }; } catch { /* Datei fehlt → ohne Bild */ }
+  }
+  bildMassCache.set(pfad, m);
+  return m;
+}
+/** Bilder eines Entwurfs: zuerst der Render (wenn die Gestaltung GENAU einem Render entspricht), dann das Bild des Eintrags (KI gekennzeichnet) */
+function vasenBilder(e, cfg, name) {
+  const bilder = [];
+  const render = ssBilder?.bildFuerKonfig?.(cfg) || null;
+  const rm = render && ssBilder.BILDER[render];
+  if (rm) {
+    const o = ssBilder.BILD_ORDNER;
+    bilder.push({ render: true, src: `${o}${render}.webp`, srcset: `${o}${render}-1x.webp 1x, ${o}${render}.webp 2x`, w: Math.round(rm[0] / 2), h: Math.round(rm[1] / 2),
+      alt: `${name} – Ansicht aus dem 3D-Modell des Konfigurators`, karte: { src: `${o}${render}-1x.webp`, w: Math.round(rm[0] / 2), h: Math.round(rm[1] / 2), render: true } });
+  }
+  const eigen = typeof e.bild === 'string' ? e.bild : null;   // nur feste Bilder (/img/studio|gallery/) — nie /api/design/<CODE>/thumb
+  const em = eigen && bildMasseVon(eigen);
+  if (em) {
+    const gross = eigen.replace(/-700(\.\w+)$/, '$1');
+    const gm = gross !== eigen ? bildMasseVon(gross) : null;
+    const ki = galerieLib.kiBild(eigen);
+    bilder.push({ src: eigen, ...(gm ? { srcset: `${eigen} ${em.w}w, ${gross} ${gm.w}w`, sizes: '(max-width: 1023px) 100vw, 50vw' } : {}), w: em.w, h: em.h, ki,
+      alt: `${name}${ki ? ', inszeniert (KI-Inszenierung)' : ''}`, gross: gm ? { src: gross, ...gm } : { src: eigen, ...em }, karte: { src: eigen, w: em.w, h: em.h, ki } });
+  }
+  return bilder;
+}
+/** Merkmal „Oberfläche“: „Rippen, 1,1 mm tief, gedreht“ */
+function oberflaecheText(c) {
+  const name = PATTERN_LABELS[c.pattern] || c.pattern || '';
+  if (!name || c.pattern === 'glatt') return name;
+  const tiefe = Number(c.depth) > 0 ? `${String(Math.round(c.depth * 10) / 10).replace('.', ',')} mm tief` : '';
+  const dreh = Number(c.twist) ? `gedreht${c.flow && c.flow !== 'spirale' && FLOW_LABELS[c.flow] ? ` (${FLOW_LABELS[c.flow]})` : ''}` : '';
+  return [name, tiefe, dreh].filter(Boolean).join(', ');
+}
+/** Produkthinweise wie auf der Rechnung (lib/produkthinweise.js, Wir-Form wie im Shop) — Voronoi- und Standfestigkeits-Satz nur, wenn sie zutreffen */
+function produktHinweisTexte(cfgs) {
+  return [HINWEIS.material, HINWEIS.wasser, ...(cfgs.some((c) => c?.pattern === 'skelett') ? [HINWEIS.voronoi] : []),
+    ...(cfgs.some((c) => c?.preset === 'eigene') ? [HINWEIS.standfest] : [])];
+}
+/** Hersteller (Art. 19 GPSR) = Anbieter wie /api/pricing → anbieter und der Fuß der Startseite */
+function herstellerDaten() {
+  const co = settings.company || {}, land = String(co.country || '').trim();
+  return { name: co.name || BRAND, owner: co.owner, street: co.street, zip: co.zip, city: co.city, land: land && land !== 'Deutschland' ? land : '', email: isEmail(String(co.email || '').trim()) ? String(co.email).trim() : '' };
+}
+const liefergebietDE = () => /^deutschland$/i.test(String(settings.shop?.liefergebiet || '').trim() || 'Deutschland');
+const formatCodeText = (c) => String(c || '').replace(/(.{3})(?=.)/g, '$1-');   // wie public/js/designcode.js formatCode
+/** Ende einer Aktion: „21.12.2026, 00:00 Uhr“ und letzter gültiger Tag (YYYY-MM-DD, deutsche Zeit) fürs JSON-LD */
+function aktionBis(iso) {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return { bis: '', bisIso: '' };
+  const bis = `${new Date(t).toLocaleString('de-DE', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr`;
+  const tag = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t - 1));
+  return { bis, bisIso: tag };
+}
+/**
+ * Preis- und Bestellangaben eines kuratierten Entwurfs für Seite und Karte — synchron: vaseDaten setzt den Preisstand, gelesen wird sofort.
+ * → { v (vaseDaten), preis (formatiert) | null, aufstellung }
+ */
+function vasenPreis(e) {
+  const v = vaseDaten(e);
+  if (!v) return null;
+  const p = v.preis;
+  const ref = v.ref && v.ref.tiefst > p.unit + 0.004 ? v.ref : null;
+  const { bis, bisIso } = p.aktionProzent > 0 ? aktionBis(v.aktionEnde) : { bis: '', bisIso: '' };
+  const preis = p.unit > 0 ? {
+    betrag: preisRegel.fmt(p.unit), zahl: p.unit, ref: ref ? preisRegel.fmt(ref.tiefst) : null, refText: ref ? preisRegel.referenzText(ref.tiefst) : '',
+    bis: ref ? bis : '', bisIso, ust: v.ust, versandText: v.versandText, versandZahl: v.versand, lieferzeit: v.lieferzeit,
+  } : null;
+  // Preisaufstellung (nur ohne Aktion: sonst stünde die Summe als zweiter Vergleichspreis neben dem Bezugspreis nach § 11 PAngV)
+  const plus = (x) => `+${preisRegel.fmt(x)}`, t = p.parts;
+  const aufstellung = p.aktionProzent > 0 || !preis ? [] : [
+    { text: `Vase in Standardgröße (${produktLib.cm(NORMAL_HEIGHT.vase).replace(' ', ' ')} hoch)`, betrag: preisRegel.fmt(t.grund) },
+    ...(t.groesse > 0 ? [{ text: 'Größenaufschlag für mehr Volumen', betrag: plus(t.groesse) }] : []),
+    ...(t.muster > 0 ? [{ text: `Oberfläche ${PATTERN_LABELS[v.item.config.pattern] || ''}`.trim(), betrag: plus(t.muster) }] : []),
+    ...(t.farbe > 0 ? [{ text: `Farbe ${v.item.colorName}`.trim(), betrag: plus(t.farbe) }] : []),
+    ...(t.gravur > 0 ? [{ text: 'Gravur', betrag: plus(t.gravur) }] : []),
+    ...(t.farbschrift > 0 ? [{ text: 'Farbschrift', betrag: plus(t.farbschrift) }] : []),
+    { text: 'Preis für 1 Stück', betrag: preisRegel.fmt(p.unit) },
+  ];
+  return { v, preis, aufstellung };
+}
+/** Karte einer Vase (Liste, „Weitere Entwürfe“) */
+function vasenKarte(e, slug, masse) {
+  const cfg = designs[e.code].config, name = farbNameRoh(cfg.color);
+  const vp = vasenPreis(e);
+  const b = vasenBilder(e, cfg, e.titel)[0];
+  // Preis nur, wenn „In den Warenkorb“ geht — nicht bei Farbe auf Anfrage und nicht, wenn die Farbe aus dem Shop genommen ist
+  return { pfad: `/vasen/${slug}`, titel: e.titel, beschreibung: e.beschreibung || '', farbeName: vp?.v.farbe ? vp.v.item.colorName : name,
+    masse: { h: Math.round(Number(cfg.height) || 0), d: masse?.d || null }, preis: vp?.v.bestellbar ? vp.preis || null : null, anfrage: !!vp?.v.anfrage,
+    gesperrt: !!vp && !vp.v.anfrage && !vp.v.bestellbar, karte: b?.karte || null };
+}
+/** Daten der Seite /vasen/<slug> */
+async function vasenSeiteDaten(e, adr, basis) {
+  const cfg = designs[e.code].config;
+  const masse = await vasenMasseFuer(e.code, 2500);
+  const andere = kuratierteEintraege().filter((x) => x.id !== e.id && adr.vasen.has(x.id)).slice(0, 4);
+  const weitereMasse = new Map(andere.map((x) => [x.id, vasenMasse.get(x.code)]));
+  // ab hier synchron: vaseDaten setzt den Preisstand von pricing.js, die Karten lesen ihn sofort
+  const vp = vasenPreis(e);
+  const { v } = vp;
+  const farbeName = v.farbe ? v.item.colorName : farbNameRoh(cfg.color);
+  const name = `${e.titel}${farbeName ? ` in ${farbeName}` : ''}`;
+  const bilder = vasenBilder(e, cfg, name);
+  const ogQuelle = bilder.find((b) => !b.render)?.gross || (bilder[0] ? { src: bilder[0].src, w: bilder[0].w * 2, h: bilder[0].h * 2 } : null);
+  const setsMit = [...adr.setVon.entries()].filter(([, s]) => s.eintraege.some((x) => x.id === e.id)).map(([slug, s]) => ({ name: s.name, pfad: `/sets/${slug}` }));
+  return {
+    ...basis, pfad: `/vasen/${adr.vasen.get(e.id)}`, id: e.id, code: e.code, codeText: formatCodeText(e.code), titel: e.titel, beschreibung: e.beschreibung || '',
+    farbeName, form: PRESET_LABELS[cfg.preset] || '', oberflaeche: oberflaecheText(cfg),
+    masse: { h: Math.round(Number(cfg.height) || 0), d: masse?.d || null, o: masse?.o || null },
+    // Preisblock (samt Streichpreis und „Aktionspreis bis“) nur, wenn bestellbar — sonst „Derzeit nicht bestellbar“ bzw. „Preis auf Anfrage“
+    preis: v.bestellbar ? vp.preis : null, aufstellung: v.bestellbar ? vp.aufstellung : [], bestellbar: v.bestellbar && !!vp.preis, anfrage: v.anfrage, sperre: v.sperre,
+    links: { warenkorb: `/?entwurf=${encodeURIComponent(e.id)}&kaufen=1`, anpassen: `/?d=${encodeURIComponent(e.code)}#gestalten`, anfrage: '/#angebot' },
+    bilder, ogBild: ogQuelle ? { ...ogQuelle, alt: name } : null, hinweise: produktHinweisTexte([cfg]), hersteller: herstellerDaten(),
+    sets: setsMit, weitere: andere.map((x) => vasenKarte(x, adr.vasen.get(x.id), weitereMasse.get(x.id))), liefergebietDE: liefergebietDE(),
+  };
+}
+/** Preise eines Sets wie js/ss-designs.js setPreis: gleiche Entwürfe zusammen, linePrice je Zeile, setPreisVon → { einzeln, setpreis, ersparnis } | null */
+function setPreisDaten(s) {
+  const gruppen = new Map();
+  for (const x of s.eintraege) { const g = gruppen.get(x.id); if (g) g.qty++; else gruppen.set(x.id, { x, qty: 1 }); }
+  const zeilen = [];
+  for (const { x, qty } of gruppen.values()) {
+    const c = x.config || {};
+    const l = preisRegel.linePrice({ product: c.product || 'vase', config: c, color: c.color || null, qty, saucer: false });
+    if (!(l.line > 0)) return null;
+    zeilen.push({ gid: x.id, qty, line: l.line });
+  }
+  return preisRegel.setPreisVon(s, zeilen);
+}
+/** Daten der Seite /sets/<slug> */
+function setSeiteDaten(s, adr, basis) {
+  const eintraege = s.eintraege.map((x) => galerie.find((e) => e.id === x.id)).filter((e) => galerieSichtbar(e));
+  const vasen = [], items = [];
+  let bestellbar = eintraege.length === s.eintraege.length, anfrage = false;
+  for (const e of eintraege) {
+    const vp = vasenPreis(e), cfg = designs[e.code].config;
+    if (vp) items.push(vp.v.item);
+    if (!vp?.v.bestellbar) bestellbar = false;
+    if (vp?.v.anfrage) anfrage = true;
+    const b = vasenBilder(e, cfg, e.titel);
+    // je Vase wie /vasen/<slug>: Streichpreis nur mit gültigem Bezugspreis, dazu der 30-Tage-Satz und das Ende der Aktion
+    const pr = vp?.v.bestellbar ? vp.preis : null;
+    vasen.push({ titel: e.titel, pfad: adr.vasen.has(e.id) ? `/vasen/${adr.vasen.get(e.id)}` : `/e/${e.id}`, produktSeite: adr.vasen.has(e.id), farbeName: vp?.v.farbe ? vp.v.item.colorName : farbNameRoh(cfg.color),
+      merkmale: [PRESET_LABELS[cfg.preset], PATTERN_LABELS[cfg.pattern], produktLib.cm(cfg.height)].filter(Boolean).join(' · '),
+      betrag: vp?.v.anfrage ? 'auf Anfrage' : pr ? pr.betrag : 'nicht bestellbar', ref: pr?.ref ? { ref: pr.ref, refText: pr.refText, bis: pr.bis } : null,
+      bild: b[0] || null, mini: b[0]?.karte?.src || '' });
+  }
+  // Preis synchron direkt nach dem letzten vaseDaten (gleicher Preisstand)
+  const laufende = aktiveAktionen();
+  const stand = preisRegelStand(laufende);
+  const sp = setPreisDaten(s);
+  const ship = settings.pricing.shipping || {};
+  const versandfrei = preisRegel.versandText(stand) === 'Versandkostenfrei' || (!!sp && sp.einzeln >= euro(ship.freeFrom));
+  let foto = null;
+  try { foto = ssBilder?.setFotoFuer?.(s.eintraege) || null; } catch { foto = null; }
+  const f = foto ? `${ssBilder.BILD_ORDNER}${foto.name}` : '';
+  return {
+    ...basis, pfad: `/sets/${adr.sets.get(s.id)}`, id: s.id, name: s.name, beschreibung: s.beschreibung || '',
+    foto: foto ? { src: `${f}-900.webp`, srcset: [600, 900, 1216].map((w) => `${f}-${w}.webp ${w}w`).join(', '), w: 1216, h: 1216, alt: foto.alt } : null,
+    // ohne Foto: die Renders maßstäblich nebeneinander (nur, wenn jede Vase einen hat — sonst die Bilder der Vasen)
+    gruppe: foto ? null : setGruppe(s),
+    vasen, preis: sp ? { art: sp.ersparnis > 0 ? 'set' : 'summe', setpreis: preisRegel.fmt(sp.setpreis), einzeln: preisRegel.fmt(sp.einzeln), ersparnis: preisRegel.fmt(sp.ersparnis),
+      zahl: sp.ersparnis > 0 ? sp.setpreis : sp.einzeln } : null,
+    ust: preisRegel.ustText({ shop: { kleinunternehmer: !!settings.company?.kleinunternehmer } }), versandText: preisRegel.versandText(stand), versandfrei,
+    versandZahl: versandfrei ? 0 : euro(ship.flat), lieferzeit: lieferzeitDerZeilen(items),
+    bestellbar: bestellbar && !anfrage && !!sp, anfrage, hersteller: herstellerDaten(), hinweise: produktHinweisTexte(eintraege.map((e) => designs[e.code].config)), liefergebietDE: liefergebietDE(),
+  };
+}
+/** Renders eines Sets maßstäblich nebeneinander (nur, wenn jede Vase genau einem Render entspricht) → [{ src, srcset, w, h, hoehe % }] | null */
+function setGruppe(s) {
+  const r = s.eintraege.map((x) => { const n = ssBilder?.bildFuerKonfig?.(x.config); const m = n && ssBilder.BILDER[n]; return m ? { n, m, mm: Number(x.config?.height) || m[2] } : null; });
+  if (r.length < 2 || r.some((x) => !x)) return null;
+  const max = Math.max(...r.map((x) => x.mm)), o = ssBilder.BILD_ORDNER;
+  return r.slice(0, 4).map(({ n, m, mm }) => ({ src: `${o}${n}-1x.webp`, srcset: `${o}${n}-1x.webp 1x, ${o}${n}.webp 2x`, w: Math.round(m[0] / 2), h: Math.round(m[1] / 2), hoehe: Math.round(1000 * mm / max) / 10 }));
+}
+/** Daten der Liste /vasen */
+function vasenListeDaten(adr, basis) {
+  const liste = kuratierteEintraege().filter((e) => adr.vasen.has(e.id));
+  const vasen = liste.map((e) => vasenKarte(e, adr.vasen.get(e.id), vasenMasse.get(e.code)));
+  const stand = preisRegelStand(aktiveAktionen());
+  const sets = [...adr.setVon.entries()].map(([slug, s]) => {
+    let foto = null;
+    try { foto = ssBilder?.setFotoFuer?.(s.eintraege) || null; } catch { foto = null; }
+    // wie die Set-Seite: Farbe auf Anfrage → kein Betrag; ein Entwurf nicht (mehr) bestellbar → kein Preis (vaseDaten setzt denselben
+    // Preisstand, setPreisDaten liest ihn danach synchron)
+    const ve = s.eintraege.map((x) => galerie.find((g) => g.id === x.id)).map((e) => (e ? vaseDaten(e) : null));
+    const anfrage = ve.some((v) => v?.anfrage), bestellbar = ve.every((v) => v?.bestellbar);
+    const sp = setPreisDaten(s);
+    return { name: s.name, pfad: `/sets/${slug}`, beschreibung: s.beschreibung || '', anzahl: s.eintraege.length,
+      preisText: anfrage ? 'Preis auf Anfrage' : !bestellbar || !sp ? '' : sp.ersparnis > 0 ? `Setpreis ${preisRegel.fmt(sp.setpreis)}` : `zusammen ${preisRegel.fmt(sp.einzeln)}`,
+      bild: foto ? { src: `${ssBilder.BILD_ORDNER}${foto.name}-600.webp`, w: 600, h: 600, ki: true } : null, gruppe: foto ? null : setGruppe(s) };
+  });
+  return { ...basis, vasen, sets, kiFussnote: vasen.some((v) => v.karte?.ki) || sets.some((s) => s.bild?.ki),
+    ust: preisRegel.ustText({ shop: { kleinunternehmer: !!settings.company?.kleinunternehmer } }), versandText: preisRegel.versandText(stand),
+    lieferzeit: preisRegel.lieferzeitAllgemein(settings.colors, lieferzeitText(settings)) };
+}
+/** Pfadteil sicher dekodieren (kaputte %-Folgen → null) */
+const pfadTeil = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
+async function produktSeite(req, res, p, url) {
+  const m = p.match(/^\/(vasen|sets)(?:\/([^/]+))?(\/?)$/);
+  if (!m) return false;
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET, HEAD'); send(res, 405, 'Methode nicht erlaubt', 'text/plain; charset=utf-8'); return true; }
+  // Abfrage (?utm_…, ?ref=) bleibt erhalten — vor dem Anker, sonst ginge sie im Fragment verloren und #sets passte nicht mehr
+  const weiter = (ziel, anker = '') => { res.writeHead(301, { Location: `${ziel}${url.search}${anker}`, 'Cache-Control': 'no-cache' }); res.end(); return true; };
+  const [, art, teil, slash] = m;
+  if (art === 'sets' && !teil) return weiter('/vasen', '#sets');
+  if (slash) return weiter(`/${art}${teil ? `/${teil}` : ''}`);
+  const adr = produktAdressen();
+  const basis = { base: oeffentlicheAdresse(), zeichen: seitenZeichenPfad(), mitSets: adr.sets.size > 0, jahr: new Date().getFullYear() };
+  const senden = async (code, name, html, extra = {}) => {
+    const etagBasis = `p-${crypto.createHash('sha1').update(html).digest('base64url').slice(0, 20)}`;
+    await sendeGepackt(req, res, code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...extra }, name, html, { etagBasis });
+    return true;
+  };
+  const weg = (set) => senden(410, `seite:weg:${art}`, produktLib.wegSeite({ ...basis, pfad: p, set }), { 'X-Robots-Tag': 'noindex, follow' });
+  if (!teil) {
+    await Promise.all(kuratierteEintraege().map((e) => vasenMasseFuer(e.code, 2500)));
+    return senden(200, 'seite:vasen', produktLib.vasenListe(vasenListeDaten(adr, basis)));
+  }
+  const roh = pfadTeil(teil);
+  if (roh == null || roh.length > 120) { sendNichtGefunden(req, res, p, url); return true; }
+  const klein = roh.toLowerCase();
+  if (art === 'vasen') {
+    const e = adr.vaseVon.get(roh);
+    if (e) return senden(200, `seite:vase:${e.id}`, produktLib.vaseSeite(await vasenSeiteDaten(e, adr, basis)));
+    if (adr.vaseVon.has(klein)) return weiter(`/vasen/${klein}`);
+    const id = galerieIdAus(roh);
+    if (id && adr.vasen.has(id)) return weiter(`/vasen/${adr.vasen.get(id)}`);
+    const frueher = vasenAdressen.vasen[klein];
+    if (frueher) return adr.vasen.has(frueher) ? weiter(`/vasen/${adr.vasen.get(frueher)}`) : weg(false);
+    const titel = kuratierteEintraege().find((x) => adr.vasen.has(x.id) && produktLib.slugAus(x.titel) === klein);
+    if (titel) return weiter(`/vasen/${adr.vasen.get(titel.id)}`);
+    if (id && galerie.some((x) => x.id === id && !x.ownerUserId)) return weg(false);   // kuratierter Entwurf, aber nicht (mehr) sichtbar
+  } else {
+    const s = adr.setVon.get(roh);
+    if (s) return senden(200, `seite:set:${s.id}`, produktLib.setSeite(setSeiteDaten(s, adr, basis)));
+    if (adr.setVon.has(klein)) return weiter(`/sets/${klein}`);
+    if (adr.sets.has(klein)) return weiter(`/sets/${adr.sets.get(klein)}`);
+    const frueher = vasenAdressen.sets[klein];
+    if (frueher) return adr.sets.has(frueher) ? weiter(`/sets/${adr.sets.get(frueher)}`) : weg(true);
+  }
+  sendNichtGefunden(req, res, p, url);
   return true;
 }
 
@@ -7283,7 +7830,7 @@ async function anfrageBearbeiten(req, res) {
       if (users.some((u) => u.email === mail)) return send(res, 400, { ok: false, error: 'Für diese E-Mail existiert schon ein Konto – bitte anmelden' });
       if (rateLimitReached(`register-mail:${mail}`, REG_MAIL_MAX, TAG_MS)) {
         console.warn('⚠️  Registrierung gebremst (Empfänger-Grenze)');
-        return send(res, 429, { ok: false, error: 'Für diese E-Mail-Adresse kann ich gerade kein Konto anlegen – bitte versuch es morgen noch einmal.' });
+        return send(res, 429, { ok: false, error: 'Für diese E-Mail-Adresse können wir gerade kein Konto anlegen – bitte versuch es morgen noch einmal.' });
       }
       forgotLimited(`register-mail:${mail}`, REG_MAIL_MAX, TAG_MS);
       const ohneMail = forgotLimited('register-alle', REG_ALLE_MAX, STUNDE_MS);
@@ -7372,7 +7919,7 @@ async function anfrageBearbeiten(req, res) {
     if (req.method === 'POST' && p === '/api/auth/verify') {
       let body; try { body = jsonAusAnfrage(await readBody(req, 16 * 1024)); } catch { body = {}; }
       const me = userFromReq(req);
-      if (!me) return send(res, 401, { ok: false, error: 'Bitte melde dich an – dann bestätige ich deine E-Mail-Adresse.' });
+      if (!me) return send(res, 401, { ok: false, error: 'Bitte melde dich an – dann bestätigen wir deine E-Mail-Adresse.' });
       if (me.emailVerifiedAt) return send(res, 200, { ok: true, user: publicUser(me), schon: true });
       const u = userByToken(body?.token, 'verify');
       if (!u || u.id !== me.id) return send(res, 400, { ok: false, error: 'Der Bestätigungslink ist ungültig, abgelaufen oder gehört zu einem anderen Konto – im Konto kannst du einen neuen anfordern.' });
@@ -7394,7 +7941,7 @@ async function anfrageBearbeiten(req, res) {
       // die jemand über viele Adressen anlegt (je Konto 3 Links je 15 Minuten)
       if (forgotLimited('verify-alle', VERIFY_ALLE_MAX, STUNDE_MS)) {
         if (!forgotLimited('verify-alle-warn', 1, STUNDE_MS)) console.warn(`⚠️  Bestätigungslinks: ${VERIFY_ALLE_MAX} in der letzten Stunde – weitere erst später`);
-        return send(res, 429, { ok: false, error: 'Gerade kann ich keinen Bestätigungslink senden – bitte versuch es später noch einmal.' });
+        return send(res, 429, { ok: false, error: 'Gerade können wir keinen Bestätigungslink senden – bitte versuch es später noch einmal.' });
       }
       const token = newVerifyToken(u);
       await saveUsers();
@@ -7545,7 +8092,7 @@ async function anfrageBearbeiten(req, res) {
         // Pausiert: keine neue Teilnahme — beenden, zustimmen und verdiente Provisionen auszahlen lassen geht weiter (/mitmachen § 5)
         if (!empfehlungAktiv() && aktion === 'start') return send(res, 409, { ok: false, code: 'aus', error: 'Das Empfehlungsprogramm ist gerade pausiert.' });
         const e = teilnahmeVon(u);
-        if (e?.gesperrt && aktion !== 'ende') return send(res, 403, { ok: false, code: 'gesperrt', error: 'Deine Teilnahme am Empfehlungsprogramm ist gesperrt – schreib mir bitte; Provisionen, die nicht auf dem Verstoß beruhen, zahle ich dir nach Klärung aus.' });
+        if (e?.gesperrt && aktion !== 'ende') return send(res, 403, { ok: false, code: 'gesperrt', error: 'Deine Teilnahme am Empfehlungsprogramm ist gesperrt – schreib uns bitte; Provisionen, die nicht auf dem Verstoß beruhen, zahlen wir dir nach Klärung aus.' });
         const ip = clientIp(req), jetzt = new Date().toISOString();
         if (aktion === 'start' || aktion === 'ende' || aktion === 'zustimmen') {
           if (forgotLimited(`empf-konto:${ip}`, EMPF_KONTO_IP_MAX, STUNDE_MS)) return send(res, 429, GEBREMST());
@@ -7594,7 +8141,7 @@ async function anfrageBearbeiten(req, res) {
         // Auszahlung anfordern: als Guthaben-Code oder per Überweisung/PayPal (IBAN bzw. Adresse nur in dieser Anforderung)
         if (!e) return send(res, 409, { ok: false, error: 'Du nimmst nicht am Empfehlungsprogramm teil.' });
         // Auszahlen erst nach der Zustimmung zu den Teilnahmebedingungen (Freischaltung durch den Inhaber gilt sofort, die Zustimmung kommt im Konto)
-        if (!e.zustimmungAt) return send(res, 409, { ok: false, code: 'zustimmung', error: 'Bitte stimm zuerst oben den Teilnahmebedingungen zu – dann kann ich dir etwas auszahlen.' });
+        if (!e.zustimmungAt) return send(res, 409, { ok: false, code: 'zustimmung', error: 'Bitte stimm zuerst oben den Teilnahmebedingungen zu – dann können wir dir etwas auszahlen.' });
         const art = empf.auszahlungsArt(body.art);   // nur eigene Schlüssel — „toString“, „__proto__“ … sind keine Art
         if (!art) return send(res, 400, { ok: false, feld: 'art', error: 'Bitte wähle, wie du dein Geld bekommen möchtest.' });
         const angaben = { art };
@@ -7703,7 +8250,7 @@ async function anfrageBearbeiten(req, res) {
         const body = await readJson(req, 16 * 1024);
         const u = teilnehmerAus(body);
         if (!u) return send(res, 404, { ok: false, error: 'Kundenkonto unbekannt' });
-        if (!u.emailVerifiedAt) return send(res, 409, { ok: false, code: 'email', error: 'Die E-Mail-Adresse dieses Kontos ist noch nicht bestätigt – freischalten kann ich erst danach (Bestätigungslink in der Willkommensmail bzw. „Link erneut senden“ im Konto).' });
+        if (!u.emailVerifiedAt) return send(res, 409, { ok: false, code: 'email', error: 'Die E-Mail-Adresse dieses Kontos ist noch nicht bestätigt – freischalten können wir erst danach (Bestätigungslink in der Willkommensmail bzw. „Link erneut senden“ im Konto).' });
         let e = teilnahmeVon(u);
         if (e?.gesperrt) return send(res, 409, { ok: false, code: 'gesperrt', error: 'Die Teilnahme ist gesperrt – bitte erst entsperren.' });
         if (e?.aktiv === true && e.partner) return send(res, 409, { ok: false, code: 'schon', error: 'Schon freigeschaltet – Code, Rabatt und Satz änderst du über „Ändern“.' });
@@ -7868,7 +8415,7 @@ async function anfrageBearbeiten(req, res) {
         if (!userId || !bekannt) return send(res, 404, { ok: false, error: 'Teilnehmer unbekannt' });
         const art = empf.auszahlungsArt(body.art);
         if (!art) return send(res, 400, { ok: false, error: 'Bitte die Art wählen (Guthaben-Code, Überweisung oder PayPal).' });
-        if (art === 'guthaben' && !u) return send(res, 400, { ok: false, error: 'Das Konto gibt es nicht mehr – einen Guthaben-Code kann ich niemandem schicken. Bitte Überweisung oder PayPal wählen.' });
+        if (art === 'guthaben' && !u) return send(res, 400, { ok: false, error: 'Das Konto gibt es nicht mehr – einen Guthaben-Code können wir niemandem schicken. Bitte Überweisung oder PayPal wählen.' });
         const n = typeof body.betrag === 'string' ? Number(body.betrag.replace(',', '.')) : body.betrag;
         if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n > 100000 || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return send(res, 400, { ok: false, error: 'Betrag: über 0 €, höchstens zwei Nachkommastellen' });
         const r = await auszahlungAnlegen(userId, { betrag: empf.cent(n), art, notiz: clipText(body.notiz, 300), von: adminVon(req)?.name || '' });
@@ -7937,13 +8484,13 @@ async function anfrageBearbeiten(req, res) {
       const orderId = clipText(body.orderId, 40).toUpperCase().replace(/\s+/g, '');
       const nachricht = String(body.nachricht ?? '').replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f]+/g, ' ').trim();
       if (name.length < 2 || name.length > 120) return send(res, 400, { ok: false, error: 'Bitte gib deinen Namen an (2 bis 120 Zeichen).' });
-      if (email.length > 254 || !isEmail(email)) return send(res, 400, { ok: false, error: 'Bitte gib eine gültige E-Mail-Adresse an – dorthin schicke ich die Eingangsbestätigung.' });
+      if (email.length > 254 || !isEmail(email)) return send(res, 400, { ok: false, error: 'Bitte gib eine gültige E-Mail-Adresse an – dorthin schicken wir die Eingangsbestätigung.' });
       if (emailLokalFehler(email)) return send(res, 400, { ok: false, error: emailLokalFehler(email) });
       if (orderId && !ORDER_ID_RE.test(orderId)) return send(res, 400, { ok: false, error: 'Die Bestellnummer hat nicht das richtige Format (z. B. FS-260927-A1B2C3). Du kannst das Feld auch leer lassen.' });
       if (nachricht.length > 2000) return send(res, 400, { ok: false, error: 'Die Nachricht ist zu lang (höchstens 2000 Zeichen).' });
       if (forgotLimited(`widerruf-ip:${clientIp(req)}`, WIDERRUF_IP_MAX)) {
         const mail = String(settings.company?.email || '').trim();
-        return send(res, 429, { ok: false, error: `Zu viele Anfragen – bitte in 15 Minuten noch einmal versuchen${mail ? ` oder schreib mir direkt an ${mail}` : ''}.` });
+        return send(res, 429, { ok: false, error: `Zu viele Anfragen – bitte in 15 Minuten noch einmal versuchen${mail ? ` oder schreib uns direkt an ${mail}` : ''}.` });
       }
       // Zuordnung: Bestellung existiert UND die E-Mail stimmt (ohne Groß/Klein) — sonst wird nur die Erklärung gespeichert
       let order = null;
@@ -7989,7 +8536,7 @@ async function anfrageBearbeiten(req, res) {
       if (rateLimitReached(ipKey, ANFRAGE_IP_MAX, STUNDE_MS) || (key48 && rateLimitReached(key48, ANFRAGE_48_MAX, STUNDE_MS))
         || rateLimitReached('anfrage-alle', ANFRAGE_ALLE_MAX, STUNDE_MS)) {
         res.setHeader('Retry-After', '3600');
-        return send(res, 429, { ok: false, error: `Gerade kommen sehr viele Anfragen an – bitte versuch es später noch einmal${antwortVon ? ` oder schreib mir direkt an ${antwortVon}` : ''}.` });
+        return send(res, 429, { ok: false, error: `Gerade kommen sehr viele Anfragen an – bitte versuch es später noch einmal${antwortVon ? ` oder schreib uns direkt an ${antwortVon}` : ''}.` });
       }
       forgotLimited(ipKey, ANFRAGE_IP_MAX, STUNDE_MS); if (key48) forgotLimited(key48, ANFRAGE_48_MAX, STUNDE_MS); forgotLimited('anfrage-alle', ANFRAGE_ALLE_MAX, STUNDE_MS);
       const entry = await withAnfragen((list) => {
@@ -8188,7 +8735,7 @@ async function anfrageBearbeiten(req, res) {
     // Farben im Shop: aktive; lieferzeit = eigene Lieferzeit der Farbe ('' = allgemeine), aufAnfrage = sichtbar, aber nur anzufragen
     // (ältere Shop-Tabs kennen beides nicht: sie bieten die Farbe normal an, die Kasse lehnt sie dann mit Meldung ab — farbSperre)
     if (p === '/api/colors') {
-      return send(res, 200, settings.colors.filter((c) => c.active).map(({ id, name, hex, finish, aufpreis, lieferzeit, aufAnfrage }) => ({ id, name, hex, finish: finish || 'matt', aufpreis: euro(aufpreis), lieferzeit: lieferzeit || '', aufAnfrage: aufAnfrage === true })));
+      return send(res, 200, oeffentlicheFarben());
     }
     if (req.method === 'POST' && p === '/api/quote') {
       const { items, couponCode, email: rohEmail } = await readJson(req);
@@ -9317,6 +9864,8 @@ async function anfrageBearbeiten(req, res) {
 
     // --- Seiten Uhren („Coming soon“) und FAQ im Startseiten-Look (lib/seiten.js) — hinter dem Wartungstor wie die Startseite
     if (await eigeneSeite(req, res, p, url)) return;
+    // --- Produktseiten /vasen, /vasen/<slug>, /sets/<slug> (lib/produktseiten.js) — hinter dem Wartungstor
+    if (await produktSeite(req, res, p, url)) return;
 
     // --- robots.txt und sitemap.xml aus der öffentlichen Adresse (robots.txt ist auch im Wartungsmodus erreichbar: „Disallow: /“)
     if ((p === '/robots.txt' || p === '/sitemap.xml') && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -9324,6 +9873,12 @@ async function anfrageBearbeiten(req, res) {
       // Wartung: „Disallow: /“ nur kurz gültig — Google hält robots.txt sonst bis zu 24 h, kürzt das aber nach max-age
       const cache = p === '/robots.txt' && wartungAktiv() ? 'max-age=300' : 'no-cache';
       res.writeHead(200, { 'Content-Type': MIME[path.extname(p)], 'Cache-Control': cache, 'Content-Length': Buffer.byteLength(txt) });
+      return res.end(req.method === 'HEAD' ? undefined : txt);
+    }
+    // --- /llms.txt: Kurzbeschreibung für Sprachmodelle, Werte live aus den Einstellungen (lib/seiten.js llmsText) — hinter dem Wartungstor
+    if (p === '/llms.txt' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const txt = seitenLib.llmsText(llmsDaten());
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Length': Buffer.byteLength(txt) });
       return res.end(req.method === 'HEAD' ? undefined : txt);
     }
     // --- Entwürfe-Galerie: /entwuerfe (Startseite, springt zum Bereich), Teilen-Seiten /e/<id> und Ersteller-Seiten /von/<Kennung> (Vorschau für soziale Netzwerke)
@@ -9455,6 +10010,7 @@ try {
   loadAuszahlungen();   // Empfehlungsprogramm: data/auszahlungen.json (+ Sperren gelöschter Konten, Prüfsummen alter Codes)
   empfehlungBestandPruefen();   // Empfehlungsprogramm: Teilnahmen von vor den Partner-Links übernehmen (Link bleibt), Felder vervollständigen
   loadGalerie();   // Entwürfe-Galerie (nach Einstellungen und Design-Codes: der Startbestand braucht beide); beschädigt → beiseite, ohne Abbruch
+  loadVasenAdressen();   // Adressen der Produktseiten (data/vasen-adressen.json, wächst nur); beschädigt → beiseite, ohne Abbruch
   loadAdmins();   // nach loadSettings: Migration und Abgleich mit settings.adminKeyHash
 } catch (err) {
   if (!err?.startAbbruch) throw err;
@@ -9473,6 +10029,8 @@ loadCouponUse().catch((err) => console.error('Gutschein-Einlösungen/Belegnummer
   console.log(`formsam Shop läuft → http://${HOST}:${PORT}  (Admin: /admin)`);
   // Abgebrochene Kassen aufräumen: gleich nach dem Start und dann stündlich (Druckdateien nach 48 h, Bestellung nach 14 Tagen)
   setTimeout(() => kassenAufraeumen(), 5000).unref();
+  // Produktseiten: Adressen festhalten und die Maße der formsam-Entwürfe im Hintergrund-Thread rechnen (blockiert keine Anfrage)
+  setTimeout(() => produktSeitenAufwaermen(), 1500).unref();
   setInterval(() => kassenAufraeumen(), STUNDE_MS).unref();
   // Anfragen älter als 12 Monate löschen (Datenschutzerklärung): beim Start und dann täglich
   const anfragenLauf = () => anfragenAufraeumen().catch((err) => console.error('Anfragen aufräumen fehlgeschlagen:', err?.message || err));

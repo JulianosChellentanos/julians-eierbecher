@@ -65,3 +65,25 @@ export const gleicherEntwurf = (a, farbeA, b) => galerieSig(a, farbeA) === galer
  * sieht bei der Moderation „⚠️ Gleiche Form wie …, andere Farbe“ (ein bloß umgefärbter fremder oder formsam-Entwurf ist kein eigener).
  */
 export const formSig = (cfg) => galerieSig({ ...(istObjekt(cfg) ? cfg : {}), color: '', textColor: '' });
+
+/**
+ * Karten „Beliebte Designs“ (js/ss-designs.js): die ersten n Entwürfe der Galerie-Reihenfolge, aber nur bestellbare Farben vorn. Ein
+ * Entwurf, den man so nicht bestellen kann (Farbe nur auf Anfrage oder nicht mehr im Shop — bestellbar(e) entscheidet), weicht an seinem
+ * Platz der ersten noch nicht gezeigten bestellbaren Variante derselben Form (formSig: gleiche Vase, andere Farbe) und entfällt dann (die
+ * Form steht ja schon da); gibt es keine, rückt er ans Ende. Ist gar nichts bestellbar (z. B. Farben noch nicht geladen), bleibt die
+ * Reihenfolge, wie sie ist. → neue Liste (höchstens n)
+ */
+export function kartenAuswahl(alle, n, bestellbar) {
+  const liste = Array.isArray(alle) ? alle.filter(Boolean) : [];
+  const ok = new Map(liste.map((e) => [e, !!bestellbar(e)]));
+  const sigs = new Map();
+  const sig = (e) => { if (!sigs.has(e)) sigs.set(e, formSig(e.config)); return sigs.get(e); };
+  const gezeigt = new Set(), vorn = [], hinten = [];
+  for (const e of liste) {
+    if (vorn.length >= n) break;
+    if (gezeigt.has(e)) continue;
+    const statt = ok.get(e) ? e : liste.find((x) => ok.get(x) && !gezeigt.has(x) && sig(x) === sig(e));
+    if (statt) { vorn.push(statt); gezeigt.add(statt); } else hinten.push(e);
+  }
+  return [...vorn, ...hinten].slice(0, Math.max(0, n));
+}

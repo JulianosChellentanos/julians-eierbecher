@@ -62,15 +62,17 @@ async function api(pfad, { method = 'GET', body } = {}) {
     return { ok: false, status: 0, error: 'Keine Verbindung zum Shop – bitte Internetverbindung prüfen.' };
   }
 }
-/** Preis „ab …“ für 1 Stück (pricing.js, wie im Konfigurator); während einer Aktion mit dem niedrigsten Preis der letzten 30 Tage */
+/** Genauer Preis für 1 Stück dieses Entwurfs (pricing.js, wie im Konfigurator und auf den Karten der Startseite — kein „ab“, die Gestaltung
+ *  steht fest); während einer Aktion mit dem niedrigsten Preis der letzten 30 Tage — sichtbar in .ref-zeile, darum ist der durchgestrichene
+ *  Betrag für Screenreader aus (sonst käme er zweimal) */
 function preisHTML(e) {
   const it = posten(e);
   const q = unitParts(it);
   if (!(q.unit > 0)) return '';
   const ref = referenzpreis(it);
   const ship = versandHTML({ kurz: true });
-  if (!ref) return `ab <b>${fmt(q.unit)}</b>${ship ? ` <small>${ship}</small>` : ''}`;
-  return `ab <b class="aktion-price">${fmt(q.unit)}</b> <s class="uvp" title="${esc(referenzText(ref.tiefst))}">${fmt(ref.tiefst)}</s>${ship ? ` <small>${ship}</small>` : ''}<small class="ref-zeile">${esc(referenzText(ref.tiefst))}</small>`;
+  if (!ref) return `<b>${fmt(q.unit)}</b>${ship ? ` <small>${ship}</small>` : ''}`;
+  return `<b class="aktion-price">${fmt(q.unit)}</b> <s class="uvp" title="${esc(referenzText(ref.tiefst))}" aria-hidden="true">${fmt(ref.tiefst)}</s>${ship ? ` <small>${ship}</small>` : ''}<small class="ref-zeile">${esc(referenzText(ref.tiefst))}</small>`;
 }
 /** Kaufknopf: „In den Warenkorb“, bei einer Farbe auf Anfrage „Farbe anfragen“, ohne verfügbare Farbe gesperrt */
 function kaufKnopf(e, cls = '') {
@@ -79,8 +81,9 @@ function kaufKnopf(e, cls = '') {
   if (itemAnfrageFarbe(it)) return `<button type="button" class="btn btn-primary ${cls}" data-ew-cart="${esc(e.id)}">Farbe anfragen</button>`;
   return `<button type="button" class="btn btn-primary ${cls}" data-ew-cart="${esc(e.id)}">In den Warenkorb</button>`;
 }
-const herzKnopf = (e) => `<button type="button" class="ew-herz${e.geliked ? ' an' : ''}" data-ew-like="${esc(e.id)}" aria-pressed="${e.geliked ? 'true' : 'false'}"
-  aria-label="${esc(`${e.geliked ? 'Herz zurücknehmen' : 'Herz geben'}: „${e.titel}“ (${e.likes} ${e.likes === 1 ? 'Herz' : 'Herzen'})`)}"${e.eigener ? ' title="Dein eigener Entwurf"' : ''}><span aria-hidden="true">${e.geliked ? '♥' : '♡'}</span><b>${e.likes}</b></button>`;
+/** Herz mit Zahl — die Zahl (sichtbar und vorgelesen) nur, wenn es Herzen gibt: keine „♡ 0“ */
+const herzKnopf = (e) => { const n = Math.max(0, e.likes | 0); return `<button type="button" class="ew-herz${e.geliked ? ' an' : ''}" data-ew-like="${esc(e.id)}" aria-pressed="${e.geliked ? 'true' : 'false'}"
+  aria-label="${esc(`${e.geliked ? 'Herz zurücknehmen' : 'Herz geben'}: „${e.titel}“${n ? ` (${n} ${n === 1 ? 'Herz' : 'Herzen'})` : ''}`)}"${e.eigener ? ' title="Dein eigener Entwurf"' : ''}><span aria-hidden="true">${e.geliked ? '♥' : '♡'}</span>${n ? `<b>${n}</b>` : ''}</button>`; };
 /** Platzhalter ohne Bild (oder wenn es nicht lädt): Bildzeichen von formsam (fünf Druckschichten, #fs-l1…5 aus index.html) in der Farbe der Vase */
 function platzhalterHTML(e) {
   const hex = /^#[0-9a-f]{6}$/i.test(farbeVon(e || {})?.hex || '') ? farbeVon(e).hex : '#d9cfbf';
@@ -103,9 +106,11 @@ function bildFallback(root) {
 // ---------------------------------------------------------------------------
 // Liste
 // ---------------------------------------------------------------------------
+/** Name des Bildknopfs: sichtbare Marken im Knopf (KI-Kennzeichnung, „Empfohlen“) in derselben Reihenfolge mit im Namen (Label im Namen) */
+const bildKnopfName = (e) => `Entwurf „${e.titel}“ ansehen${e.ki ? ', KI-Inszenierung' : ''}${e.hervorgehoben ? ', Empfohlen' : ''}`;
 function karteHTML(e) {
   return `<article class="ew-card" data-ew="${esc(e.id)}">
-    <button type="button" class="ew-bild" data-ew-open="${esc(e.id)}" aria-label="${esc(`Entwurf „${e.titel}“ ansehen`)}">${bildHTML(e)}${e.hervorgehoben ? '<span class="ew-badge">Empfohlen</span>' : ''}</button>
+    <button type="button" class="ew-bild" data-ew-open="${esc(e.id)}" aria-label="${esc(bildKnopfName(e))}">${bildHTML(e)}${e.hervorgehoben ? '<span class="ew-badge">Empfohlen</span>' : ''}</button>
     <div class="ew-body">
       <div class="ew-zeile"><h3>${esc(e.titel)}</h3><span class="ew-icons">${herzKnopf(e)}<button type="button" class="ew-herz ew-share" data-ew-share="${esc(e.id)}" aria-label="${esc(`„${e.titel}“ teilen`)}" title="Teilen">${TEILEN_ICON}</button></span></div>
       <p class="ew-von">${esc(vonText(e))} · ${esc(kurzMerkmale(e))}</p>
@@ -431,6 +436,11 @@ async function ausAdresse() {
   klappe();
   detailOeffnen(e);
   if (e.ref) empfehlungAusLink(e.ref);   // Teilen-Link ohne eigenes ?ref: Code des Erstellers (nur Teilnehmer, vom Server geprüft)
+  // „In den Warenkorb“ der Produktseite /vasen/<slug> (/?entwurf=<id>&kaufen=1): gleich wie der Knopf im Dialog — einmal, dann ohne ?kaufen
+  if (u.searchParams.get('kaufen') === '1') {
+    u.searchParams.delete('kaufen'); history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    inDenWarenkorb(e.id);
+  }
   return true;
 }
 
@@ -486,7 +496,7 @@ async function einreichen(ev) {
     if (feld) $(feld).focus();
     return;
   }
-  $('#ew-ein-done-text').textContent = `Danke! „${r.eintrag?.titel || t}“ wartet jetzt auf meine Freigabe. Ich schaue ihn mir an und gebe dir per Mail Bescheid, sobald er in der Galerie steht. Den Stand siehst du im Konto unter „Meine Entwürfe in der Galerie“.`;
+  $('#ew-ein-done-text').textContent = `Danke! „${r.eintrag?.titel || t}“ wartet jetzt auf unsere Freigabe. Wir schauen ihn uns an und geben dir per Mail Bescheid, sobald er in der Galerie steht. Den Stand siehst du im Konto unter „Meine Entwürfe in der Galerie“.`;
   $('#ew-ein-form').hidden = true; $('#ew-ein-done').hidden = false;
   $('#ew-ein-t').value = ''; $('#ew-ein-b').value = ''; $('#ew-ein-ok').checked = false; einBild = null;
   $('#ew-ein-done-close').focus();

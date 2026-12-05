@@ -1,7 +1,6 @@
 // formsam — Konfigurator: 3D-Szene, UI-Bindings, Bestellung (Vasen; Eierbecher vorerst deaktiviert — Schalter in produkte.js,
 // die Eierbecher-Logik bleibt für die Reaktivierung erhalten)
 import * as THREE from 'three';
-import { STUDIO_DESIGNS, designConfig as studioDesignConfig } from './studio-designs.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { TextGeometry } from '../vendor/TextGeometry.js';
 import {
@@ -13,10 +12,10 @@ import { makeEgg, makeGrass } from './scenes.js';
 import { RGBELoader } from '../vendor/RGBELoader.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { exportExt } from './modelfactory.js';
-import { requestModel, buildModelOnce, exportModel, onBuildStatus, warmUp, builderMode, preloadFonts } from './model-builder.js';
+import { requestModel, exportModel, onBuildStatus, warmUp, builderMode, preloadFonts } from './model-builder.js';
 import {
   initCart, addToCart, getPricing, fmt, fmtPlus, discountTeaser, setCodeProvider, getCart,
-  setColors, unitParts, unitPrice, colorSurcharge, patternSurcharge, eierbecherAktiv, fillShopInfo,
+  setColors, unitParts, colorSurcharge, patternSurcharge, eierbecherAktiv, fillShopInfo,
 } from './cart.js';
 import { produktAktiv, EIERBECHER_HINWEIS } from './produkte.js';
 import { initDesignCodes, loadFromURL, loadDesign, saveDesign, uploadThumb, formatCode, normalizeCode, stripURLParam } from './designcode.js';
@@ -24,7 +23,7 @@ import { initLists, openList, loadListFromURL, createListFromCart } from './list
 import { initAuth } from './auth.js';
 import { activateTab, initMobileShell, updateMobileTabs, showToast, bumpCart, animateMoney, setMobilePrice, IS_MOBILE } from './mobile.js';
 import { aktionFor, aktionMuster, musterListLabel, aktionText, aktionTextKurz, onAktionEnde, referenzpreis, referenzText, aktionProzentGueltig, versandHTML, ustText,
-  itemLieferzeit, itemAnfrageFarbe, lieferzeitStandard, farbLieferzeit, mitFarbschrift, colorByRef, abPreis } from './pricing.js';
+  itemLieferzeit, itemAnfrageFarbe, lieferzeitStandard, farbLieferzeit, mitFarbschrift, colorByRef, abPreis, groesseGrund } from './pricing.js';
 import { initAktionBar } from './aktion.js';
 import { initAnfrage, openAnfrage } from './anfrage.js';
 import { initGalerie, galerieIdFuer } from './galerie.js';   // Entwürfe zum Nachbestellen (Galerie aus Kundenkonten und vom Shop)
@@ -66,39 +65,24 @@ const TEXTSIZE_RANGE = [+$('#s-textsize').min, +$('#s-textsize').max];
 // Content laden & Seite füllen
 // ---------------------------------------------------------------------------
 async function loadContent() {
-  content = await (await fetch('content.json')).json();
+  // content.json und die Farben gleichzeitig (die Farben fordert schon der Kopf von index.html an: window.__vorab.farben; ohne Antwort
+  // hier selbst, scheitert auch das, gelten die Farben aus content.json)
+  const [inhalt, live] = await Promise.all([
+    fetch('content.json').then((r) => r.json()),
+    Promise.resolve(globalThis.__vorab?.farben).then((f) => f || fetch('/api/colors').then((r) => r.json())).catch(() => null),
+  ]);
+  content = inhalt;
   // Kopf- und Footer-Logo sind Inline-SVG (#fs-logo in index.html) — hier kein Text mehr hineinschreiben
   if (content.brand.title) document.title = content.brand.title;
-  $('#brand-tagline').textContent = content.brand.tagline;
-  $('#hero-headline').textContent = content.hero.headline;
-  $('#hero-sub').textContent = content.hero.subheadline;
-  $('#hero-cta').textContent = content.hero.cta;
-  $('#footer-text').textContent = content.footer.text;
-
-  $('#usps').innerHTML = content.usps.map((u) => `
-    <div class="usp card"><div class="usp-icon">${u.icon}</div>
-    <h3>${u.title}</h3><p>${u.text}</p></div>`).join('');
-  $('#steps').innerHTML = content.steps.map((s) => `
-    <div class="step"><div class="step-num">${s.num}</div>
-    <h3>${s.title}</h3><p>${s.text}</p></div>`).join('');
-  $('#faq-list').innerHTML = content.faq.map((f) => `
-    <details class="card"><summary>${f.q}</summary><p>${f.a}</p></details>`).join('');
-
-  // Rechtliche Hinweise & Trust-Row
+  // Rechtliche Hinweise am Konfigurator und in der Kasse
   const h = content.hinweise || {};
-  // Trust-Zeile: lange Fassung für Desktop/Tablet, kurze Fassung (trustKurz) für das Handy – CSS blendet je Breite eine davon ein
-  if (h.trust) $('#trust-row').innerHTML = h.trust.map((t, i) => { const k = h.trustKurz?.[i]; return `<span>${k ? `<span class="tr-long">${t}</span><span class="tr-short">${k}</span>` : t}</span>`; }).join('');
-
   if (h.vase) $('#vase-note').textContent = h.vase;
   if (h.eigene) $('#eigene-note').textContent = h.eigene;
   if (h.checkout) $('#checkout-note').textContent = h.checkout;
 
-  // Verfügbare Filament-Farben kommen live vom Server (Admin: 🎨 Farben)
+  // Verfügbare Filament-Farben kommen live vom Server (Admin: 🎨 Farben, oben schon geladen); Rückfall: content.json
   let colors = content.colors;
-  try {
-    const live = await (await fetch('/api/colors')).json();
-    if (Array.isArray(live) && live.length) colors = live;
-  } catch { /* Fallback: content.json */ }
+  if (Array.isArray(live) && live.length) colors = live;
   content.colors = colors;
   setColors(colors); // Farbaufpreise (aufpreis je Farbe) für Preislogik & Warenkorb
   // Matt zuerst, dann Glanz/Metallic — mit Finish-Effekt auf dem Swatch; Aufpreis als kleines Badge
@@ -125,7 +109,7 @@ async function loadContent() {
 
 /**
  * Produktschalter anwenden (nach dem Laden der Preise): Die Seite ist statisch „nur Vasen“. Bietet der Server den
- * Eierbecher an (/api/pricing → produkte.eierbecher = true), kommen die Textvarianten, FAQ-Einträge und
+ * Eierbecher an (/api/pricing → produkte.eierbecher = true), kommen die Textvarianten und
  * data-produkt-Elemente aus content.json → eierbecher dazu. Solange der Schalter aus ist, sagt kein Text „Eierbecher“.
  */
 function applyProduktSchalter() {
@@ -141,9 +125,6 @@ function applyProduktSchalter() {
     if (attr) el.setAttribute(attr, txt);
     else if (el.tagName === 'META') el.setAttribute('content', txt);
     else el.textContent = txt;
-  }
-  if (Array.isArray(v.faq) && v.faq.length) {
-    $('#faq-list').insertAdjacentHTML('afterbegin', v.faq.map((f) => `<details class="card"><summary>${f.q}</summary><p>${f.a}</p></details>`).join(''));
   }
 }
 
@@ -162,7 +143,7 @@ function applyDownloadSchalter() {
   for (const el of $$('.stl-an')) el.hidden = !an;
   for (const el of $$('.stl-aus')) el.hidden = an;
   const faq = $('.m-faq-stl p');
-  if (faq && !an) faq.textContent = 'Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir.';
+  if (faq && !an) faq.textContent = 'Eine echte Vase: Wir drucken sie nach deinem Design und schicken sie dir.';
 }
 
 /** HTML-sichere Attribut-Werte */
@@ -204,33 +185,10 @@ function aktionAlternative(product, pattern, currentProzent = 0) {
   }
   return best;
 }
-function renderHeroHint() {
-  const el = $('#hero-hint'); if (!el) return;
-  try {
-    const parts = [`Vasen ${abPriceHTML('vase')}`];
-    if (eierbecherAktiv()) parts.push(`Eierbecher ${abPriceHTML('eierbecher')}`); // nur, wenn der Server das Produkt anbietet
-    // Versandhinweis direkt hinter den ab-Preisen (§ 6 PAngV); mobil spiegelt mobile-home.js nur die Preise (ohne .hh-versand/.hh-stl)
-    el.innerHTML = `<span>${parts.join(' · ')}<span class="hh-versand"> ${versandHTML({ kurz: true })}</span><span class="hh-stl"> · STL-Download für deinen eigenen Drucker inklusive</span></span>`;
-  } catch { /* Preise noch nicht geladen */ }
-}
-// Live-Preis der gezeigten Form („wie gezeigt 29,88 €“) im Knopf der Formenwelt – nur auf dem Handy sichtbar (CSS); gleiche Rechnung wie Warenkorb/Server.
-// Bewusst ohne „ab“: der Grundpreis („Vasen ab 24,90 €“) steht schon in der Preiszeile darüber, hier zählt der Preis dieser Konfiguration.
-// Der Listener muss synchron auf Modul-Ebene stehen: studio.js läuft nach app.js und schickt den Startzustand sofort.
-let heroDesign = STUDIO_DESIGNS[0];
-window.addEventListener('ovju:hero-select', (e) => { heroDesign = e.detail; renderHeroUsePrice(); });
-function renderHeroUsePrice() {
-  const el = $('#hero-use-price'); if (!el || !getPricing()) return;
-  try {
-    const cfg = studioDesignConfig(heroDesign);
-    el.innerHTML = `<i>wie gezeigt</i> ${fmt(unitPrice({ product: cfg.product || 'vase', saucer: false, config: cfg, color: cfg.color }))}`;
-    el.hidden = false;
-  } catch { el.hidden = true; }
-}
-/** „ab …“-Preise im Produkt-Umschalter und auf den Showcase-Karten (mit Streichpreis während einer Aktion) */
+/** „ab …“-Preise im Produkt-Umschalter */
 function renderProductPrices() {
   if (!getPricing()) return;
   $$('.product-tab[data-product] small').forEach((el) => { el.innerHTML = abPriceHTML(el.closest('.product-tab').dataset.product); });
-  $$('.showcase-price[data-product]').forEach((el) => { el.innerHTML = abPriceHTML(el.dataset.product, true); });
 }
 /** Tooltip eines Farbpunkts: Name · Finish · „nur auf Anfrage“ bzw. die eigene Lieferzeit der Farbe (sonst gilt die allgemeine) */
 function swatchTitel(c, mitFinish = true) {
@@ -274,8 +232,6 @@ function renderVerfuegbarkeit(item) {
 const farbeAnfragen = () => anfrageFarbe && openAnfrage({ anlass: 'farbe', farbe: anfrageFarbe.farbe, schrift: anfrageFarbe.schrift });
 
 function renderPrices() {
-  renderHeroHint();
-  renderHeroUsePrice();
   renderProductPrices();
   if (!getPricing()) return; // Preise noch nicht geladen
   // Gleiche Aufschlüsselung wie Warenkorb & Server (pricing.js): Grund + Untersetzer + Gravur + Farbschrift + Muster + Farbe + Größe.
@@ -358,7 +314,31 @@ function renderPrices() {
   // Aufpreis-Zeile unter dem Preis („inkl. 3,00 € Lamellen · 2,00 € Farbschrift · 1,00 € Farbe Gold“)
   const badge = $('#price-size');
   badge.hidden = !labels.length;
-  if (labels.length) badge.textContent = `inkl. ${labels.join(' · ')}${q.groesse > 0 ? ' (XL-Format = mehr Filament & Druckzeit)' : ''}`;
+  // Größenaufschlag (immer zuletzt) mit dem Grund — er hängt am Volumen, nicht an der Höhe allein: auch eine niedrige, aber breitere
+  // Vase (Kugel 13 cm mit 110 % Breite) liegt über der Normalgröße
+  const lang = q.groesse > 0 ? [...labels.slice(0, -1), `${fmt(q.groesse)} Größenaufschlag${groesseHinweis(item)}`] : labels;
+  if (labels.length) badge.textContent = `inkl. ${lang.join(' · ')}`;
+  groesseNotiz();
+}
+
+/** „ (höher als 15 cm – mehr Material)“, „ (breiter als 100 % – …)“ bzw. „ (höher und breiter – …)“ (kurz: passt bei 981–1100 px in eine
+ *  Zeile wie der frühere Text) — pricing.js groesseGrund, Normalhöhe aus /api/pricing */
+const normalCm = (product) => { const h0 = Number(getPricing()?.normalHeight?.[product]) || 0; return h0 > 0 ? `${mmText(h0 / 10)}\u00a0cm` : ''; };
+function groesseHinweis(item) {
+  const g = groesseGrund(item.product, item.config, getPricing());
+  if (!g) return '';
+  const h = normalCm(item.product), hoeher = h ? `höher als ${h}` : 'höher als die Normalgröße', breiter = 'breiter als 100\u00a0%';
+  return ` (${g === 'hoehe' ? hoeher : g === 'breite' ? breiter : 'höher und breiter'} – mehr Material)`;
+}
+/** Hinweis unter dem Breite-Regler, wann ein Größenaufschlag anfällt — nur, wenn der Shop einen erhebt (Admin: Volumen-Aufschlag) */
+function groesseNotiz() {
+  const el = $('#groesse-note');
+  if (!el) return;
+  const v = getPricing()?.volumen || {}, h = normalCm(state.product);
+  const an = !!h && ((Number(v.prozent) || 0) > 0 || (Number(v.euro) || 0) > 0);
+  const t = an ? `Bis zum Volumen einer ${h} hohen Vase mit 100\u00a0% Breite gibt es keinen Größenaufschlag, darüber zahlst du anteilig für das zusätzliche Material.` : '';
+  if (el.textContent !== t) el.textContent = t;
+  el.hidden = !an;
 }
 
 function setColor({ id, hex, name, finish }) {
@@ -513,8 +493,9 @@ propsGroup.visible = false;
 scene.add(propsGroup);
 
 // Echte Standflächen: Holztisch (CC0-Textur, Poly Haven) & helle Fensterbank
-// Handy (IS_PHONE): die Holz-Textur (≈ 210 KB) erst mit der ersten Holz-Szene laden (applyScene) — die Startszene „Studio“ braucht sie nicht;
-// bis sie da ist, trägt die Tischplatte einen Holzton (kein schwarzes Aufblitzen einer leeren Textur)
+// Die Holz-Textur (≈ 210 KB) erst mit der ersten Holz-Szene laden (applyScene) — die Startszene „Studio“ braucht sie nicht (früher nur am
+// Handy, seit dem Audit 12/2026 auf allen Breiten); bis sie da ist, trägt die Tischplatte einen Holzton (kein schwarzes Aufblitzen einer
+// leeren Textur)
 function loadWoodMap(onLoad) {
   const tex = new THREE.TextureLoader().load('env/wood_table_001_diff_1k.jpg', onLoad);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -522,11 +503,10 @@ function loadWoodMap(onLoad) {
   tex.repeat.set(1.6, 1);
   return tex;
 }
-const woodMap = IS_PHONE ? null : loadWoodMap();
-let woodRequested = !IS_PHONE;
+let woodRequested = false;
 const tableTop = new THREE.Mesh(
   new THREE.BoxGeometry(1200, 26, 680),
-  new THREE.MeshStandardMaterial(IS_PHONE ? { color: 0x9c7652, roughness: 0.72 } : { map: woodMap, roughness: 0.72 })
+  new THREE.MeshStandardMaterial({ color: 0x9c7652, roughness: 0.72 })
 );
 tableTop.position.y = -13; // Oberkante = y 0
 tableTop.receiveShadow = true;
@@ -555,7 +535,7 @@ function loadEnv(name) {
 async function applyScene(key) {
   currentScene = key;
   const cfg = SCENES[key];
-  if (!woodRequested && cfg.surface === 'wood') { // nur Handy (woodRequested ist sonst von Anfang an true)
+  if (!woodRequested && cfg.surface === 'wood') { // erste Holz-Szene: Textur nachladen
     woodRequested = true;
     loadWoodMap((tex) => { tableTop.material.map = tex; tableTop.material.color.set(0xffffff); tableTop.material.needsUpdate = true; });
   }
@@ -665,10 +645,10 @@ function updatePrintBadge(stats, info) {
     cls = 'p-bad'; txt = '🔶 Form kragt stark aus – Silhouette flacher ziehen';
     tip = `Die Grundform hängt bis ${sil.toFixed(0)}° über – im Formen-Editor sanftere Übergänge wählen.`;
   } else if (info.openCells) {
-    cls = 'p-warn'; txt = 'ℹ️ Offene Zellen – Brücken prüfe ich vorab';
-    tip = 'Voronoi hat echte Durchbrüche. Brücken und Stützen prüfe ich vor dem Druck. Für Trockenblumen oder mit passendem Einsatz.';
+    cls = 'p-warn'; txt = 'ℹ️ Offene Zellen – Brücken prüfen wir vorab';
+    tip = 'Voronoi hat echte Durchbrüche. Brücken und Stützen prüfen wir vor dem Druck. Für Trockenblumen oder mit passendem Einsatz.';
   } else if (sil > 50) {
-    cls = 'p-warn'; txt = '⚠️ Ausladende Form – ich drucke mit extra Kühlung';
+    cls = 'p-warn'; txt = '⚠️ Ausladende Form – wir drucken mit extra Kühlung';
     tip = `Silhouette bis ${sil.toFixed(0)}° Auskragung – druckt mit feinen Schichten sauber.`;
   } else if (state.depth > 2.5 && worst > 65 && frac55 > 0.08) {
     cls = 'p-bad'; txt = '🔶 Tiefe Struktur zu schräg – Drall reduzieren';
@@ -1245,7 +1225,7 @@ function zeigeOhne3D() {
   el.classList.add('no3d');
   el.innerHTML = '<p><b>Die 3D-Vorschau startet in diesem Browser nicht.</b></p>'
     + '<p>Sie braucht WebGL. Bitte schalte in den Einstellungen deines Browsers die Hardwarebeschleunigung ein oder öffne die Seite in einem aktuellen Browser (Chrome, Edge, Firefox oder Safari).</p>'
-    + '<p>Fragen? Schreib mir – die Kontaktdaten stehen im <a href="/impressum">Impressum</a>.</p>';
+    + '<p>Fragen? Schreib uns – die Kontaktdaten stehen im <a href="/impressum">Impressum</a>.</p>';
   $('#btn-foto')?.setAttribute('hidden', '');
   $('#btn-fullscreen')?.setAttribute('hidden', '');
   $('#stage-hint')?.setAttribute('hidden', '');
@@ -1438,7 +1418,7 @@ const DEPTH_RANGES = {
 function applyDepthRange(resetToDefault = false) {
   $('#skeleton-note').hidden = state.pattern !== 'skelett';
   $('#skeleton-note').textContent = state.product === 'vase'
-    ? 'Voronoi: offene Zellen mit verbundenen Stegen. Für Trockenblumen oder einen passenden Einsatz. Brücken und Stützen prüfe ich vor dem Druck.'
+    ? 'Voronoi: offene Zellen mit verbundenen Stegen. Für Trockenblumen oder einen passenden Einsatz. Brücken und Stützen prüfen wir vor dem Druck.'
     : 'Voronoi als Zellrelief: Die Ei-Mulde bleibt geschlossen. Die Tiefe wird für den Druck begrenzt.';
   const r = ['skelett','koralle'].includes(state.pattern) && state.product === 'eierbecher'
     ? { min: 0.4, max: 1, step: 0.1, def: 1 }
@@ -1612,7 +1592,10 @@ function initControls() {
     const [hMin, hMax] = PRODUCTS[state.product].heightRange;
     state.height = hMin + Math.floor(Math.random() * (hMax - hMin));
     syncControls();
-    const c = content.colors[Math.floor(Math.random() * content.colors.length)];
+    // nur bestellbare Farben (keine „auf Anfrage“, keine aus dem Shop genommenen); gibt es keine, wie bisher aus allen
+    const bestellbar = content.colors.filter((f) => f && f.aufAnfrage !== true && f.active !== false);
+    const wahl = bestellbar.length ? bestellbar : content.colors;
+    const c = wahl[Math.floor(Math.random() * wahl.length)];
     setColor(c);
     rebuild();
   });
@@ -1680,30 +1663,6 @@ function initControls() {
     userInteracted = false; // neu einrahmen (Untersetzer ist breiter)
     rebuild();
   });
-
-  $('#hero-cta').addEventListener('click', async () => {
-    await applyDesign(studioDesignConfig(STUDIO_DESIGNS[5]));
-    activateTab('form');
-    $('#konfigurator').scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth' });
-  });
-
-  // Hell/Dunkel-Modus
-  const themeBtn = $('#theme-btn');
-  const syncThemeBtn = () => {
-    const dark = document.documentElement.classList.contains('dark');
-    themeBtn.textContent = dark ? '☀️' : '🌙';
-    themeBtn.setAttribute('aria-pressed', String(dark)); // Name „Dunkles Design“ (index.html) + Zustand statt Mond/Sonne
-    // Browser-Chrome (Adressleiste/Statusbar) in der Farbe des Seitengrunds (studio.css --bg hell/dunkel) — nicht auf der Startseite im neuen
-    // Design (body.ss, immer hell): dort bleibt theme-color Weiß wie der klebende Kopf (index.html)
-    if (!document.body.classList.contains('ss')) document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#20241e' : '#f8f6f0'));
-  };
-  themeBtn.addEventListener('click', () => {
-    const dark = document.documentElement.classList.toggle('dark');
-    localStorage.setItem('ovju-theme', dark ? 'dark' : 'light');
-    syncThemeBtn();
-    vergleichPlanen();
-  });
-  syncThemeBtn();
 }
 
 function syncControls() {
@@ -1930,98 +1889,6 @@ async function fotoShooting() {
   btn.disabled = false;
 }
 
-async function productShot(params, hex, extraProp) {
-  if (!renderer) return '/img/studio/fdm-collection.webp'; // ohne 3D: Kampagnenfoto statt Render
-  const { geometry, info } = await buildModelOnce({ ...DEFAULTS, ...params, quality: 0.75 });
-  const g = new THREE.Group();
-  const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.62 }));
-  m.castShadow = true;
-  g.add(m);
-  if (extraProp === 'egg') {
-    const egg = makeEgg();
-    egg.position.y = info.height + 8;
-    g.add(egg);
-  } else if (extraProp === 'grass') {
-    g.add(makeGrass(info.openingDiameter / 2, info.height));
-  }
-  g.rotation.y = 0.5;
-  const saved = saveView();
-  const savedInfo = currentInfo;
-  cupGroup.visible = false;
-  scene.add(g);
-  await applyScene(extraProp === 'egg' ? 'esstisch' : 'fenster');
-  propsGroup.visible = false;
-  currentInfo = info;
-  shotSetup(880, 1050);
-  placeCamera(extraProp === 'egg' ? 1.55 : 1.12, [0.5, 0.34, 1]);
-  renderer.render(scene, camera);
-  const url = renderer.domElement.toDataURL('image/jpeg', 0.9);
-  scene.remove(g);
-  geometry.dispose();
-  cupGroup.visible = true;
-  currentInfo = savedInfo;
-  await shotRestore(saved);
-  return url;
-}
-
-// Galerie & Produktfotos (im Admin unter 🖼️ Bilder gepflegt)
-let galleryPhotos = [];
-async function loadGallery() {
-  try { galleryPhotos = await (await fetch('/api/gallery')).json(); } catch { galleryPhotos = []; }
-  const galerie = galleryPhotos.filter((g) => g.cat === 'galerie');
-  // Produktfotos ergänzen, bis das Grid gut gefüllt ist — nur von bestellbaren Produkten (kein Eierbecher-Motiv bei Schalter aus)
-  const rest = galleryPhotos.filter((g) => g.cat !== 'galerie' && produktAktiv(g.cat, getPricing())).sort((a, b) => (a.cat === 'vase' ? -1 : 1) - (b.cat === 'vase' ? -1 : 1));
-  const items = [...galerie, ...(galerie.length < 4 ? rest : [])];
-  if (!items.length) return;
-  $('#galerie').hidden = false;
-  // Galerie-Uploads sind Fotos — ein KI-Bild bekommt die Kennzeichnung, wenn sein Dateiname „ki“ bzw. „ai“ als eigenes Wort trägt
-  // (z. B. galerie-…-ki-vase-gelb.jpg; der Admin-Upload übernimmt den Originalnamen)
-  const isKi = (f) => /(^|[-_/])(ki|ai)([-_.]|$)/i.test(String(f).replace(/^.*\//, ''));
-  $('#galerie-grid').innerHTML = items.slice(0, 8).map((g, i) => `
-    <figure class="galerie-item ${i === 0 ? 'big' : ''}"><img src="${g.file}" loading="lazy" alt="Vase von formsam${isKi(g.file) ? ' (KI-Inszenierung)' : ''}">${isKi(g.file) ? '<mark class="ki-tag">KI-Inszenierung</mark>' : ''}</figure>`).join('');
-}
-
-async function renderShowcase() {
-  const sc = content.showcase;
-  if (!sc) return;
-  // Eierbecher-Karte und die Überschriften-Variante „Auch im Kleinen“ nur, wenn der Server das Produkt anbietet
-  const eb = eierbecherAktiv() ? (content.eierbecher?.showcase || null) : null;
-  $('#showcase-title').textContent = eb?.title || sc.title;
-  $('#showcase-sub').textContent = eb?.sub || sc.sub;
-  const defs = [
-    {
-      id: 'vase', c: sc.vase, hex: '#9caf88', extra: 'grass',
-      params: { product: 'vase', preset: 'flasche', pattern: 'rippen', ribs: 72, depth: 0.9, height: 150 },
-    },
-    ...(eb?.karte ? [{
-      id: 'eierbecher', c: eb.karte, hex: '#c86f4a', extra: 'egg',
-      params: { product: 'eierbecher', preset: 'kelch', pattern: 'rippen', ribs: 48, depth: 0.9, height: 58 },
-    }] : []),
-  ];
-  $('#showcase').classList.toggle('solo', defs.length === 1); // eine Karte mittig statt halbleeres Raster
-  // Echte Produktfotos (Admin-Upload) bevorzugen, Engine-Render als Fallback
-  for (const d of defs) {
-    const photo = galleryPhotos.find((g) => g.cat === d.id);
-    d.img = photo ? photo.file : await productShot(d.params, d.hex, d.extra);
-  }
-  // Handy (IS_PHONE): #produkte ist dort ausgeblendet (mobile.css) → loading=lazy, so wird das Foto gar nicht erst angefordert
-  $('#showcase').innerHTML = defs.map((d) => `
-    <div class="showcase-card" data-product="${d.id}">
-      <img src="${d.img}" alt="${d.c.title}"${IS_PHONE ? ' loading="lazy"' : ''}>
-      <div class="showcase-body">
-        <h3>${d.c.title}</h3>
-        <p>${d.c.text}</p>
-        <div class="showcase-cta"><span class="showcase-price" data-product="${d.id}">${abPriceHTML(d.id, true)}</span>
-        <button class="btn btn-primary">${d.c.cta}</button></div>
-      </div>
-    </div>`).join('');
-  $$('.showcase-card').forEach((card) => card.addEventListener('click', (e) => {
-    if (e.target.closest('a')) return;   // Link „Versand“ in der Preiszeile öffnet nur die Versandseite
-    setProduct(card.dataset.product);
-    $('#konfigurator').scrollIntoView({ behavior: 'smooth' });
-  }));
-}
-
 // ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
@@ -2067,8 +1934,6 @@ warmUp(); // Hintergrund-Thread lädt den Geometrie-Code, während die Seite noc
   initPanelCta();
   initAngebotKurz();
   if (renderer) modelReady().then(() => $('#loading').classList.add('hidden'));
-  await loadGallery();
-  setTimeout(renderShowcase, 400); // Showcase: echte Fotos, sonst Engine-Renders
   initMobileShell({ product: state.product });
   initDesignCodes({
     getConfig: designConfig,

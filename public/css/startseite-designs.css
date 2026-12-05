@@ -45,6 +45,8 @@ body.ss .ss-d-preis { margin: 0 0 8px; font: 400 16px/1.4 var(--ss-jost); color:
 body.ss .ss-d-streich { margin-left: 4px; font-size: 14px; color: var(--ss-gedaempft); }
 body.ss .ss-d-versand { font: 400 12px/1.4 var(--ss-inter); color: var(--ss-gedaempft); white-space: nowrap; }
 body.ss .ss-d-versand a, body.ss .ss-d-set-fuss small a { color: inherit; text-underline-offset: 2px; }
+/* Streichpreis bei Aktion: Bezug sichtbar darunter (§ 11 PAngV — wie #price-ref im Konfigurator) */
+body.ss .ss-d-ref { display: block; margin-top: 2px; font: 400 12px/1.4 var(--ss-inter); color: var(--ss-gedaempft); }
 body.ss .ss-d-farben { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0; font: 400 12px/1.4 var(--ss-inter); color: var(--ss-gedaempft); }
 body.ss .ss-d-punkt { width: 12px; height: 12px; border-radius: 50%; background: var(--ss-d-farbe); box-shadow: inset 0 0 0 1px rgba(28, 27, 25, .18); flex: none; }
 body.ss .ss-d-weitere { color: var(--ss-gedaempft); }
@@ -129,7 +131,7 @@ body.ss .ss-d-keine { padding: 12px 18px; font: 400 13px/1.5 var(--ss-inter); co
 body.ss #entwuerfe { padding: var(--ss-abstand) 0; background: var(--ss-grund); }
 body.ss #entwuerfe > .wrap { width: 100%; max-width: calc(var(--ss-breite) + 2 * var(--ss-rand)); margin-inline: auto; padding-inline: var(--ss-rand); }
 body.ss #entwuerfe .section-title { margin: 0 0 16px; text-align: left; font: 300 clamp(34px, 3.2vw, 46px)/1.1 var(--ss-jost); letter-spacing: -.01em; color: var(--ss-tinte); }
-body.ss #entwuerfe .section-title::before { content: 'Entwürfe der Community'; display: block; margin-bottom: 18px; font: 500 12px/1.4 var(--ss-jost); letter-spacing: .22em; text-transform: uppercase; color: var(--ss-gedaempft); }
+body.ss #entwuerfe .section-title::before { content: 'Alle Entwürfe'; display: block; margin-bottom: 18px; font: 500 12px/1.4 var(--ss-jost); letter-spacing: .22em; text-transform: uppercase; color: var(--ss-gedaempft); }
 body.ss #entwuerfe .section-sub { margin: 0 0 28px; max-width: 560px; text-align: left; font: 400 15px/1.6 var(--ss-inter); color: var(--ss-sekundaer); }
 body.ss #entwuerfe .ew-sort { display: flex; gap: 8px; margin: 0 0 28px; padding: 0; background: none; border: 0; }
 body.ss #entwuerfe .ew-sort .pattern-btn { min-height: 40px; min-width: 0; padding: 0 18px; border: 1px solid var(--ss-rahmen); border-radius: var(--ss-radius); background: #fff; color: var(--ss-tinte);

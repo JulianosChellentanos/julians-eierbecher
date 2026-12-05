@@ -134,7 +134,10 @@ check(['/admin', '/orders/', '/api/admin/', '/api/auth/'].every((p) => r.text.in
 check(!/Disallow: (\/\n|\/api\/pricing|\/api\/colors|\/content\.json|\/js\/|\/css\/)/.test(r.text), 'robots.txt lässt Preise, Farben, Texte, JS und CSS frei');
 r = await req('GET', '/sitemap.xml');
 const locs = [...r.text.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
-check(r.status === 200 && /^application\/xml/.test(r.headers['content-type']) && locs.join() === ['/', '/entwuerfe', '/faq', '/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].map((p) => 'https://shop.example.test' + p).join(), 'sitemap.xml mit Startseite, /entwuerfe (Galerie mit Einträgen), /faq (Desktop-Startseite; /uhren nicht) und sechs Rechtsseiten (mit /mitmachen)', locs);
+// Produkt- und Set-Seiten (/vasen/<slug>, /sets/<slug>) prüft tools/test-produktseiten.mjs im Einzelnen — hier nur, dass sie nach /vasen stehen
+const produktLocs = locs.filter((l) => /^https:\/\/shop\.example\.test\/(vasen|sets)\/[a-z0-9-]+$/.test(l));
+check(r.status === 200 && /^application\/xml/.test(r.headers['content-type']) && locs.filter((l) => !produktLocs.includes(l)).join() === ['/', '/vasen', '/faq', '/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].map((p) => 'https://shop.example.test' + p).join()
+  && produktLocs.length > 0 && locs.indexOf(produktLocs[0]) === locs.indexOf('https://shop.example.test/vasen') + 1, 'sitemap.xml mit Startseite, /vasen samt Produkt- und Set-Seiten, /faq (/uhren nicht; /entwuerfe nicht — Canonical /) und sechs Rechtsseiten (mit /mitmachen)', locs);
 const stlKopf = (readFileSync(path.join(ROOT, 'public/js/exporter.js'), 'utf8').match(/const header = '([^']*)'/) || [])[1] || '';
 check(stlKopf.includes('https://www.formsam.com') && Buffer.byteLength(stlKopf, 'ascii') <= 80 && /^[\x20-\x7e]+$/.test(stlKopf), 'STL-Kopf nennt www.formsam.com (ASCII, ≤ 80 Byte)', stlKopf);
 
@@ -239,12 +242,12 @@ if (b.orderId) {
   const o = JSON.parse(readFileSync(path.join(ORDERS, b.orderId, 'order.json'), 'utf8'));
   check(o.beschaffenheitFassung === BESCHAFFENHEIT_FASSUNG && !!o.beschaffenheitBestaetigt, 'order.json: Zeitpunkt und Fassung der Vereinbarung', { f: o.beschaffenheitFassung });
   const re = norm(readFileSync(path.join(ORDERS, b.orderId, 'rechnung.html'), 'utf8'));
-  check(re.includes('Offene Muster (Voronoi, Pos. 1) halten kein Wasser') && re.includes('Für frei gestaltete Formen (Pos. 2) sage ich keine Standfestigkeit zu') && re.includes(norm(HINWEIS.wasser)), 'Rechnung: Produkthinweise je Position', (re.match(/Produkthinweise:[^<]*/) || [])[0]);
-  check(re.includes('Danke für deine Bestellung! <span class="akzent">Ich drucke jedes Stück einzeln für dich</span> – Schicht für Schicht.') && !/erst, wenn du bestellst/.test(re), 'Rechnung: Dank positiv („Ich drucke jedes Stück einzeln für dich“)');
+  check(re.includes('Offene Muster (Voronoi, Pos. 1) halten kein Wasser') && re.includes('Für frei gestaltete Formen (Pos. 2) sagen wir keine Standfestigkeit zu') && re.includes(norm(HINWEIS.wasser)), 'Rechnung: Produkthinweise je Position', (re.match(/Produkthinweise:[^<]*/) || [])[0]);
+  check(re.includes('Danke für deine Bestellung! <span class="akzent">Wir drucken jedes Stück einzeln für dich</span> – Schicht für Schicht.') && !/erst, wenn du bestellst/.test(re), 'Rechnung: Dank positiv („Wir drucken jedes Stück einzeln für dich“)');
 }
 // Werbesatz positiv statt „Gedruckt wird erst, wenn du bestellst“ (Startseite, FAQ, Kasse, Fuß); AGB § 7 behält ihn als Begründung der Lieferzeit
-check(!/erst,? wenn du bestellst/i.test(idx + JSON.stringify(content)) && norm(idx).includes('Ich drucke deine Vase einzeln für dich – genau nach deinem Design.') && !/jedes Stück ein\s*Unikat|damit jedes Stück/i.test(norm(idx))
-  && content.hinweise.checkout.startsWith('Jedes Stück drucke ich einzeln für dich, Schicht für Schicht.'), 'Startseite und content.json: positiv formuliert (Hero, Story, FAQ, Kasse, Fuß)');
+check(!/erst,? wenn du bestellst/i.test(idx + JSON.stringify(content)) && norm(idx).includes('Wir drucken deine Vase einzeln für dich – genau nach deinem Design.') && !/jedes Stück ein\s*Unikat|damit jedes Stück/i.test(norm(idx))
+  && content.hinweise.checkout.startsWith('Jedes Stück drucken wir einzeln für dich, Schicht für Schicht.'), 'Startseite und content.json: positiv formuliert (Hero, Story, FAQ, Kasse, Fuß)');
 check(agbT.includes('Gedruckt wird erst, wenn du bestellst. Die Lieferzeit beträgt'), 'AGB § 7: Satz zur Lieferzeit unverändert');
 
 console.log('Wartungsmodus');
@@ -271,7 +274,7 @@ x = await req('GET', '/api/pricing');
 check(x.status === 503 && x.headers['retry-after'] === undefined && x.headers['x-formsam-wartung'] === '1', 'API: 503 ohne Retry-After (Werkzeuge mit Wiederholung hängen nicht)', x.headers);
 x = await req('GET', '/', null, { accept: 'text/html' });
 check(x.status === 503 && x.headers['retry-after'] === '3600', 'Wartungsseite: 503 mit Retry-After 3600', x.headers['retry-after']);
-for (const p of ['/sitemap.xml', '/content.json', '/admin']) { x = await req('GET', p); check(x.status === 503, `${p} gesperrt`, x.status); }
+for (const p of ['/sitemap.xml', '/llms.txt', '/content.json', '/admin']) { x = await req('GET', p); check(x.status === 503, `${p} gesperrt`, x.status); }
 x = await req('GET', '/', null, { accept: 'text/html' });
 check(x.status === 503 && /href="\/impressum"/.test(x.text) && /href="\/datenschutz"/.test(x.text), 'Wartungsseite verlinkt Impressum und Datenschutz');
 for (const p of ['/fonts/..%2fjs/app.js', '/img/brand/..%2f..%2findex.html', '/img/icons/..%2f..%2fadmin.html', '/fonts/a%5c..%5c..%5cindex.html', '/fonts/..%2F..%2Fadmin.html']) {

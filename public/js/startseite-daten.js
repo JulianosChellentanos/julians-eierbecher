@@ -92,7 +92,7 @@ export function textOhneEmoji(t) {
 }
 /**
  * Keine Ausrufezeichen (Tonalität des Entwurfs: „klar, ruhig, kurz. Keine Ausrufezeichen“): am Satzende ein Punkt („Bestellung
- * eingegangen!“ → „…eingegangen.“, „Danke! Ich melde mich …“ → „Danke. Ich melde mich …“), in einer Knopfbeschriftung entfällt es.
+ * eingegangen!“ → „…eingegangen.“, „Danke! Wir melden uns …“ → „Danke. Wir melden uns …“), in einer Knopfbeschriftung entfällt es.
  * Was in „…“ steht (Titel, Listen- und Anzeigenamen der Kundschaft), bleibt unverändert.
  */
 export function textOhneAusruf(t, knopf = false) {

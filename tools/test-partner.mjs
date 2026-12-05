@@ -312,7 +312,7 @@ async function main() {
   await warte(() => mailsAn('mia.muster@gmail.com').some((m) => /Empfehlungslink/.test(m.subject)), 8000);
   const mm = mailsAn('mia.muster@gmail.com').find((m) => /Empfehlungslink/.test(m.subject));
   check(mm && mm.subject === 'Dein persönlicher Empfehlungslink bei formsam' && mm.text.includes(`${BASE}/?ref=MIA10`) && mm.text.includes('Dein Code: MIA10') && /10 % Rabatt auf den Preis der Vasen/.test(mm.text.replace(/ /g, ' '))
-    && /nicht zusammen mit einer laufenden Aktion/.test(mm.text) && /Bevor ich dir etwas auszahlen kann/.test(mm.text) && mm.text.includes(`${BASE}/mitmachen`) && /„Anzeige“/.test(mm.text)
+    && /nicht zusammen mit einer laufenden Aktion/.test(mm.text) && /Bevor wir dir etwas auszahlen können/.test(mm.text) && mm.text.includes(`${BASE}/mitmachen`) && /„Anzeige“/.test(mm.text)
     && /30 Tage|sobald die Bestellung bezahlt und versendet ist/.test(mm.text) && mm.text.includes('1,00') && !/undefined|NaN/.test(mm.text + mm.html), 'Mail im Fake-SMTP: Link, Code, Rabatt, Aktion, Zustimmung, Haltefrist, Mindestbetrag, /mitmachen, Werbung', mm?.text?.slice(0, 900));
   check(!!empfVon(mia.id).partner.mailAt, 'partner.mailAt gesetzt');
   r = await pruef('mia-10');
@@ -522,7 +522,7 @@ async function main() {
   check((await pruef('MIA10')).json?.gueltig === false && (await quote([item(1)], 'MIA10')).json?.coupon === null && (await pruef('MIA20')).json?.gueltig === true, 'alter Code sofort ungültig (Prüfroute und Kasse)');
   await warte(() => mailsAn('mia.muster@gmail.com').some((m) => /haben sich geändert/.test(m.subject)), 8000);
   const mg = mailsAn('mia.muster@gmail.com').find((m) => /haben sich geändert/.test(m.subject));
-  check(mg && mg.text.includes('Dein Code: MIA20') && !/Bevor ich dir etwas auszahlen kann/.test(mg.text), 'Mail „Deine Empfehlungsangaben … geändert“ (ohne Zustimmungssatz, sie ist erledigt)', mg?.subject);
+  check(mg && mg.text.includes('Dein Code: MIA20') && !/Bevor wir dir etwas auszahlen können/.test(mg.text), 'Mail „Deine Empfehlungsangaben … geändert“ (ohne Zustimmungssatz, sie ist erledigt)', mg?.subject);
   r = await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: mia.id, code: 'MIA10' });
   check(r.status === 200 && empfVon(mia.id).code === 'MIA10' && !empfVon(mia.id).alteCodes.includes('MIA10') && empfVon(mia.id).alteCodes.includes('MIA20'), 'eigener alter Code darf wieder vergeben werden');
   check((await admin('POST', '/api/admin/empfehlung/teilnehmer', { userId: nora.id, rabatt: 5 })).status === 409, 'Rabatt ändern ohne Freischaltung → 409');

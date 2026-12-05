@@ -4,7 +4,7 @@
 // Aufruf: node tools/test-referenzpreis.mjs   (ohne Server, ohne Abhängigkeiten — pricing.js ist reine Rechnung)
 import {
   setPricing, setColors, referenzpreis, aktionProzentGueltig, linePrice, unitParts, referenzText, referenzTextZeile,
-  versandText, versandHTML, ustText, summen, discountTeaser, abPreis, unitPrice,
+  versandText, versandHTML, ustText, summen, discountTeaser, abPreis, unitPrice, groesseGrund,
 } from '../public/js/pricing.js';
 
 const TAG = 864e5;
@@ -323,6 +323,21 @@ console.log('11) „ab“-Preise der Startseite (abPreis): günstigste bestellba
   check(ab && ab.ref && near(ab.ref.tiefst, 23.72) && ab.ref.prozent === 6, 'Lamellen ab 22,32 statt 23,72 (Tiefstpreis mit Vor-Aktion, −6 %)', ab);
   setPricing(null);
   check(abPreis('vase') === null, 'ohne Preise: null');
+}
+
+console.log('12) Größenaufschlag: Grund für den Text am Preis (groesseGrund) — Rechnung unverändert (Audit 12/2026: kein „XL-Format“)');
+{
+  setPricing(basePricing());
+  setColors(COLORS);
+  const v = (height, width) => ({ product: 'vase', qty: 1, saucer: false, color: 'weiss', colorName: 'Weiß', config: { pattern: 'glatt', height, width } });
+  const g = (height, width) => groesseGrund('vase', { height, width });
+  check(g(130, 1.1) === 'breite' && near(unitParts(v(130, 1.1)).groesse, 1.21), 'Kugel 13 cm mit 110 % Breite: Grund „breiter“, Aufschlag 1,21 € wie bisher', [g(130, 1.1), unitParts(v(130, 1.1)).groesse]);
+  check(g(180, 1) === 'hoehe' && near(unitParts(v(180, 1)).groesse, 4.98), 'Flasche 18 cm: Grund „höher“, Aufschlag 4,98 € wie bisher', [g(180, 1), unitParts(v(180, 1)).groesse]);
+  check(g(200, 1.1) === 'beides' && g(150, 1) === null && g(160, 0.9) === null && unitParts(v(160, 0.9)).groesse === 0 && g(120, 1.05) === null,
+    'höher und breiter → „beides“; Normalgröße, 16 cm bei 90 % und 12 cm bei 105 % (Volumen nicht über der Normalgröße) → kein Aufschlag, kein Grund');
+  setPricing({ ...basePricing(), volumen: { prozent: 0, euro: 0 } });
+  check(groesseGrund('vase', { height: 200, width: 1.1 }) === null, 'ohne Volumen-Aufschlag im Shop: kein Grund');
+  setPricing(null);
 }
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);

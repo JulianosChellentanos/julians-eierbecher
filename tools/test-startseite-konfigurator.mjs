@@ -26,7 +26,7 @@ console.log('\n— Markup (#konfigurator)');
   check(/<div class="ss-k-kopf nur-desktop">\s*<p class="ss-eyebrow">Dein Konfigurator<\/p>\s*<h2 class="ss-h2">Gestalte deine eigene Vase\.<\/h2>\s*<p class="ss-text">Wähle Form, Oberfläche, Gravur und Farbe\./.test(konf),
     'Kopf mittig: Eyebrow, H2 „Gestalte deine eigene Vase.“, Satz mit „Form, Oberfläche, Gravur und Farbe“');
   // neue Desktop-Bausteine sind am Handy aus (.nur-desktop) — Ausnahme: die neutralen Hüllen der Feinregler (.ss-k-fein, gewöhnlicher Block)
-  const info = konf.slice(konf.indexOf('<div class="ss-k-info nur-desktop">'), konf.indexOf('<div class="viewer-heading">'));
+  const info = konf.slice(konf.indexOf('<div class="ss-k-info nur-desktop">'), konf.indexOf('<div id="loading"'));
   const neu = [...konf.matchAll(/<(\w+)\b[^>]*class="([^"]*\bss-k-[^"]*)"/g)].map((m) => m[2]);
   // innerhalb eines .nur-desktop-Bausteins (Infoleiste, Knopf „Mehr Optionen“) braucht es die Klasse nicht noch einmal
   const ohne = neu.filter((c) => !/\bnur-desktop\b/.test(c) && !/^ss-k-fein$/.test(c) && !/^ss-k-mehr-was$/.test(c) && !info.includes(`class="${c}"`));
@@ -40,7 +40,7 @@ console.log('\n— Markup (#konfigurator)');
     'price-hint', 'price-aktion', 'price-ref', 'price-aktion-hint', 'price-size', 'price-ship', 'btn-order', 'btn-download', 'cta-mini', 'cta-mini-price', 'cta-mini-ship', 'cta-mini-order'];
   const fehlt = ids.filter((id) => (konf.match(new RegExp(`\\bid="${id}"`, 'g')) || []).length !== 1);
   check(!fehlt.length, `alle ${ids.length} vorhandenen Konfigurator-Elemente unverändert da (je einmal)`, fehlt);
-  check(/<p class="eyebrow">05 \/ Dein Konfigurator<\/p>/.test(konf) && /<h2>Mach es zu deinem\.<\/h2>/.test(konf), 'Handy-Kopf und Panel-Kopf bleiben (am Desktop ausgeblendet)');
+  check(/<h2>Mach es zu deinem\.<\/h2>/.test(konf) && !/studio-heading|viewer-heading|viewer-watermark/.test(konf + css), 'Panel-Kopf bleibt (am Desktop ausgeblendet); die versteckten Altreste (.studio-heading, .viewer-heading, .viewer-watermark) sind samt CSS entfernt');
   // „Mehr Optionen“: Aufklapp-Knöpfe mit Zustand und Ziel
   const mehr = [...konf.matchAll(/<button type="button" class="ss-k-mehr nur-desktop" aria-expanded="false" aria-controls="([^"]+)">Mehr Optionen<span class="ss-k-mehr-was"><span class="ss-unsichtbar">: <\/span>([^<]+)<\/span><\/button>/g)];
   check(mehr.map((m) => m[1]).join(',') === 'ss-k-fein-form,surface-sliders,ss-k-fein-gravur' && mehr.every((m) => konf.includes(`id="${m[1]}"`)),
@@ -138,7 +138,28 @@ console.log('\n— Verhalten (js/ss-konfigurator.js, app.js-Haken)');
   check(!/ /.test(M.lieferText({ product: 'vase', config: {}, color: 'elfenbein' }).slice(3)) && /–⁠/.test(M.lieferText({ product: 'vase', config: {}, color: 'elfenbein' })), 'Angabe bricht nicht mitten in „5–8 Werktagen“');
   check(/new CustomEvent\('ovju:form', \{ detail: k\.detail \}\)/.test(js) && /addEventListener\('ovju:zustand'/.test(js) && /import \{[^}]*itemLieferzeit[^}]*\} from '\.\/pricing\.js'/.test(js),
     'Modul: Form über „ovju:form“, Stand über „ovju:zustand“, Lieferzeit aus pricing.js');
-  check(!/onerror=|onclick=|onload=/.test(js) && /aria-label="\$\{esc\(k\.label\)\}"/.test(js) && /\$\{esc\(k\.name\)\}/.test(js), 'keine Inline-Handler, Texte maskiert');
+  check(!/onerror=|onclick=|onload=/.test(js) && /<span class="ss-k-form-zahl">\$\{esc\(k\.mass\)\}<\/span>/.test(js) && /\$\{esc\(k\.name\)\}/.test(js), 'keine Inline-Handler, Texte maskiert');
+  // Label im Namen (Audit 12/2026, Lighthouse label-content-name-mismatch): kein aria-label an den Kacheln, der Name entsteht aus dem
+  // sichtbaren Text („Flasche“, „18 cm“) und unsichtbaren Ergänzungen („, “ … „ hoch“) — die Zahl wechselt allein (.ss-k-form-zahl)
+  const kachelMarkup = js.slice(js.indexOf('box.innerHTML = kacheln.map('), js.indexOf("box.addEventListener('click'"));
+  check(!/aria-label=/.test(kachelMarkup) && /<span class="ss-k-form-name">\$\{esc\(k\.name\)\}<span class="ss-unsichtbar">,<\/span><\/span>/.test(kachelMarkup)
+    && /<span class="ss-k-form-mass"><span class="ss-k-form-zahl">\$\{esc\(k\.mass\)\}<\/span><span class="ss-unsichtbar">\$\{nach\}<\/span><\/span><\/button>/.test(kachelMarkup)
+    && /const nach = k\.preset === 'eigene' \? ' ziehen' : ' hoch';/.test(kachelMarkup)
+    && /setzeText\(\$\('\.ss-k-form-zahl', b\), cm\(h\)\);/.test(js) && !/setAttribute\('aria-label', label\)/.test(js)
+    && kacheln.every((x) => x.label === `${x.name}, ${x.mass}${x.preset === 'eigene' ? ' ziehen' : ' hoch'}`),
+  'Form-Kacheln: Name aus dem sichtbaren Text (kein aria-label): „Flasche, 18 cm hoch“, „Freiform, Eigene Linie ziehen“', kacheln.map((x) => x.label));
+  // Größenaufschlag ehrlich benannt (Audit 12/2026): kein „XL-Format“, Grund aus pricing.js groesseGrund, Hinweis unter dem Breite-Regler
+  const korb = lies('public/js/cart.js');
+  check(!/XL-Format/.test(app) && !/XL-Format/.test(korb) && /Größenaufschlag\$\{groesseHinweis\(item\)\}/.test(app) && /groesseGrund\(item\.product, item\.config, getPricing\(\)\)/.test(app)
+    && /– mehr Material\)/.test(app) && /` · Größenaufschlag\$\{plus\(q\.groesse\)\}`/.test(korb),
+  'Größenaufschlag: „inkl. 1,21 € Größenaufschlag (breiter als 100 % – mehr Material)“ statt „XL-Format“, im Warenkorb „Größenaufschlag +…“');
+  check(/<input type="range" id="s-width"[^>]*>\s*<\/label>\s*<p class="tiny left groesse-note" id="groesse-note" hidden><\/p>/.test(konf) && /function groesseNotiz\(\)/.test(app)
+    && /\(Number\(v\.prozent\) \|\| 0\) > 0 \|\| \(Number\(v\.euro\) \|\| 0\) > 0/.test(app) && /\.panel \.groesse-note/.test(css),
+  'Hinweis unter dem Breite-Regler, wann der Größenaufschlag anfällt (nur, wenn der Shop einen erhebt)');
+  // „Inspiration“ (Zufallsdesign) wählt nur bestellbare Farben (Audit 12/2026: keine Farbe „auf Anfrage“ als Vorschlag)
+  const zufall = app.slice(app.indexOf("$('#btn-random').addEventListener"), app.indexOf("$('#btn-download').addEventListener"));
+  check(/content\.colors\.filter\(\(f\) => f && f\.aufAnfrage !== true && f\.active !== false\)/.test(zufall) && /const wahl = bestellbar\.length \? bestellbar : content\.colors;/.test(zufall)
+    && /wahl\[Math\.floor\(Math\.random\(\) \* wahl\.length\)\]/.test(zufall), '„Inspiration“: nur bestellbare Farben (Rückfall: alle, falls keine)');
   check(/inert = !an/.test(js) && /setAttribute\('aria-hidden', String\(!an\)\)/.test(js), 'Preisleiste ausgeblendet nicht bedienbar (inert, aria-hidden)');
   // app.js: zwei kleine, benannte Haken; Handy-Verhalten unverändert
   const haken = app.slice(app.indexOf("window.addEventListener('ovju:form'"), app.indexOf('// Modell (neu) bauen') > 0 ? app.indexOf("// Modell neu berechnen") : undefined);

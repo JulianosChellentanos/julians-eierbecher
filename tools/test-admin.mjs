@@ -222,7 +222,7 @@ try {
   let html = entpackt(sGz).toString();
   let ld = ldAus(html);
   const typen = (ld[0]?.['@graph'] || []).map((x) => x['@type']);
-  check(ld.length === 1 && typen.includes('Organization') && typen.includes('WebSite'), 'JSON-LD mit Organization und WebSite', typen);
+  check(ld.length === 1 && typen.includes('OnlineStore') && typen.includes('WebSite'), 'JSON-LD mit OnlineStore und WebSite', typen);
   check(!/"(Product|Offer|AggregateOffer)"/.test(JSON.stringify(ld)), 'kein Product/Offer');
   // Häufige Fragen nur auf /faq ausgezeichnet (dieselben Fragen an zwei Adressen wären doppelt; am Desktop zeigt die Startseite sie nicht)
   check(!typen.includes('FAQPage'), 'Startseite ohne FAQPage (steht auf /faq)', typen);
@@ -231,16 +231,31 @@ try {
   const faq = faqLd.find((x) => x['@type'] === 'FAQPage');
   check(faqLd.length === 1 && faq && faq.mainEntity.length === content.faq.length && faq.mainEntity.every((q) => !/[<>]/.test(q.acceptedAnswer.text)), '/faq: FAQPage aus content.json, Antworten als Text', faq?.mainEntity?.length);
   check(/5–8 Werktage/.test(JSON.stringify(faq)), '/faq: Lieferzeit aus den Einstellungen eingesetzt');
-  let org = ld[0]['@graph'].find((x) => x['@type'] === 'Organization');
-  check(org.name === 'formsam' && !org.address && /^https?:\/\/[^/]+\/$/.test(org.url), 'Organization ohne Platzhalter-Anschrift (Musterstraße)', org);
+  let org = ld[0]['@graph'].find((x) => x['@type'] === 'OnlineStore');
+  check(org.name === 'formsam' && !org.address && /^https?:\/\/[^/]+\/$/.test(org.url) && /\/#organisation$/.test(org['@id']), 'OnlineStore (@id #organisation) ohne Platzhalter-Anschrift (Musterstraße)', org);
   r = await admin('POST', '/api/admin/settings', { company: { street: 'Lindenweg 7', zip: '80331', city: 'München', phone: '+49 89 1234567' } });
   check(r.status === 200, 'echte Anschrift gespeichert');
   const sNeu = await roh('/', { 'accept-encoding': 'gzip' });
   html = entpackt(sNeu).toString();
-  org = ldAus(html)[0]['@graph'].find((x) => x['@type'] === 'Organization');
+  org = ldAus(html)[0]['@graph'].find((x) => x['@type'] === 'OnlineStore');
   check(org.address?.streetAddress === 'Lindenweg 7' && org.address.addressCountry === 'DE' && org.telephone === '+49 89 1234567', 'Anschrift und Telefon nach dem Eintragen', org);
   check(sNeu.h.etag !== sGz.h.etag, 'ETag der Startseite ändert sich mit den Firmendaten');
   check(/<link rel="canonical" href="https:\/\/www\.formsam\.com\/">/.test(html), 'Canonical weiter gesetzt');
+
+  console.log('6) Aktionen im Admin: Hinweis bei irreführenden Aussagen (Neukunden, Vorrat, „nur heute“) — sperrt nichts');
+  const adminJs = readFileSync(path.join(ROOT, 'public', 'js', 'admin', 'admin.js'), 'utf8');
+  const block = adminJs.slice(adminJs.indexOf('const AK_IRREFUEHREND'), adminJs.indexOf('\n}\n', adminJs.indexOf('function akIrrefuehrend(')) + 3);
+  const irre = new Function('akNow', `${block}\nreturn akIrrefuehrend;`)(() => Date.parse('2026-12-05T12:00:00Z'));
+  const jetzt = Date.parse('2026-12-05T12:00:00Z'), spaeter = '2026-12-20T20:00:00.000Z';
+  check(irre({ name: 'Exklusiv für Neukunden', hinweis: '', ende: spaeter }, jetzt).length === 1, 'Name „Exklusiv für Neukunden“ → Hinweis');
+  check(irre({ name: 'Winteraktion', hinweis: 'nur solange der Vorrat reicht', ende: spaeter }, jetzt).length === 1, 'Hinweis „nur solange der Vorrat reicht“ → Hinweis');
+  check(irre({ name: 'Exklusiv für Neukunden', hinweis: 'nur solange der Vorrat reicht', ende: spaeter }, jetzt).length === 2, 'beides → zwei Sätze');
+  check(irre({ name: 'Nur heute: −20 %', hinweis: '', ende: spaeter }, jetzt).length === 1, '„Nur heute“ mit Ende in zwei Wochen → Hinweis');
+  check(irre({ name: 'Nur heute: −20 %', hinweis: '', ende: new Date(jetzt + 3600e3).toISOString() }, jetzt).length === 0, '„Nur heute“ mit Ende heute → kein Hinweis');
+  check(irre({ name: 'Winteraktion', hinweis: 'gilt auch für Sets', ende: spaeter }, jetzt).length === 0, 'neutraler Name und Hinweis → kein Hinweis');
+  check(/id="ak-uwg-\$\{i\}"[^>]*hidden/.test(adminJs) && /uwg\.hidden = !uwgTexte\.length/.test(adminJs), 'Hinweis-Kasten #ak-uwg-<i> wird ein- und ausgeblendet');
+  check(!/placeholder="[^"]*Vorrat/.test(adminJs) && /placeholder="z\. B\. gilt auch für Sets"/.test(adminJs), 'Platzhalter des Hinweisfelds ohne „Vorrat“');
+  check(!/akIrrefuehrend|uwgTexte/.test(adminJs.slice(adminJs.indexOf('function akError('), adminJs.indexOf('\n}\n', adminJs.indexOf('function akError(')))), 'akError (Speichersperre) prüft die Aussagen nicht — nur ein Hinweis');
 } catch (err) {
   fail++;
   console.log('  ✗ Abbruch:', err?.stack || err);

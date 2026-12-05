@@ -363,8 +363,8 @@ function loeschHinweis(r) {
   const code = t.linkOk && t.codeAnzeige ? ` Notier dir dafür deinen Code ${t.codeAnzeige}.` : t.kennung ? ` Notier dir dafür deine Kennung ${codeLesbar(t.kennung)}.` : '';
   // Anfordern geht nur, wenn eine Auszahlung gerade möglich ist (Mindestbetrag erreicht, keine offene) — sonst ehrlich: lieber später löschen
   const rat = r.auszahlung?.offen ? 'Deine Auszahlung ist schon angefordert – sie wird auch nach dem Löschen erledigt.'
-    : r.auszahlung?.moeglich ? 'Fordere die Auszahlung bitte vor dem Löschen an – danach zahle ich dir Provisionen nur noch auf deine Nachricht hin aus.'
-      : `Noch nicht auszahlbar – am besten löschst du dein Konto erst nach der Auszahlung; sonst schreib mir später mit deine${t.linkOk && t.codeAnzeige ? 'm Code' : 'r Kennung'}.`;
+    : r.auszahlung?.moeglich ? 'Fordere die Auszahlung bitte vor dem Löschen an – danach zahlen wir dir Provisionen nur noch auf deine Nachricht hin aus.'
+      : `Noch nicht auszahlbar – am besten löschst du dein Konto erst nach der Auszahlung; sonst schreib uns später mit deine${t.linkOk && t.codeAnzeige ? 'm Code' : 'r Kennung'}.`;
   el.textContent = `🤝 Im Empfehlungsprogramm hast du noch ${euro(offen)} Provision offen${s.verfuegbar > 0 ? ` (davon ${euro(s.verfuegbar)} auszahlbar)` : ''}. ${rat}${code}`;
 }
 function zahlenHTML(s, { link = false } = {}) {
@@ -405,14 +405,14 @@ const geldOffen = (s) => ['vorgemerkt', 'wartet', 'verfuegbar', 'angefordert'].s
 const zustimmungNoetig = (r) => !!r?.teilnahme?.zustimmung?.offen && !r.teilnahme.gesperrt && (r.teilnahme.aktiv || geldOffen(r.summen));
 /**
  * Zustimmung zu den Teilnahmebedingungen (Häkchen „gelesen, mindestens 18“) — fehlt sie (Freischaltung durch den Inhaber), steht der
- * Kasten oben; auszahlen kann ich erst danach (der Server prüft das auch). Bis dahin sehen Bestellende statt des Anzeigenamens nur den Code.
+ * Kasten oben; auszahlen können wir erst danach (der Server prüft das auch). Bis dahin sehen Bestellende statt des Anzeigenamens nur den Code.
  */
 function zustimmungHTML(r) {
   const t = r.teilnahme, pr = r.programm;
   if (!zustimmungNoetig(r)) return '';
   const einleitung = t.aktiv && t.linkOk && t.partner
-    ? 'Ich habe dich als Partnerin bzw. Partner freigeschaltet – dein Link und dein Code gelten schon. Bevor ich dir etwas auszahlen kann, bestätige bitte einmal:'
-    : 'Bevor ich dir etwas auszahlen kann, bestätige bitte einmal:';
+    ? 'Wir haben dich als Partnerin bzw. Partner freigeschaltet – dein Link und dein Code gelten schon. Bevor wir dir etwas auszahlen können, bestätige bitte einmal:'
+    : 'Bevor wir dir etwas auszahlen können, bestätige bitte einmal:';
   const nurCode = t.aktiv && t.linkOk ? `<p class="tiny left">Bis dahin sehen Bestellende statt deines Anzeigenamens „${esc(t.alias)}“ nur deinen Code.</p>` : '';
   return `<form id="empf-zustimmung" class="empf-zustimmung" novalidate>
       <p class="tiny left"><b>${esc(einleitung)}</b></p>
@@ -422,12 +422,12 @@ function zustimmungHTML(r) {
 }
 function auszahlungHTML(r) {
   const s = r.summen, pr = r.programm, a = r.auszahlung || {};
-  if (a.offen) return '<p class="tiny left">📨 Deine Auszahlung ist angefordert – ich melde mich, sobald sie erledigt ist.</p>';
+  if (a.offen) return '<p class="tiny left">📨 Deine Auszahlung ist angefordert – wir melden uns, sobald sie erledigt ist.</p>';
   if (a.zustimmungFehlt && zustimmungNoetig(r)) {   // der Kasten steht oben (nach dem Ende ohne offene Provision nicht: nichts auszuzahlen)
     const zuWenig = !(Number(s.verfuegbar) > 0) || Number(s.verfuegbar) + 0.005 < Number(pr.mindestAuszahlung);
-    return `<p class="tiny left">Auszahlen kann ich, sobald du oben den Teilnahmebedingungen zugestimmt hast${zuWenig ? ` – ab ${euro(pr.mindestAuszahlung)} auszahlbarem Betrag` : ''}.</p>`;
+    return `<p class="tiny left">Auszahlen können wir, sobald du oben den Teilnahmebedingungen zugestimmt hast${zuWenig ? ` – ab ${euro(pr.mindestAuszahlung)} auszahlbarem Betrag` : ''}.</p>`;
   }
-  if (!a.moeglich) return `<p class="tiny left">Auszahlen kann ich ab ${euro(pr.mindestAuszahlung)} auszahlbarem Betrag.</p>`;
+  if (!a.moeglich) return `<p class="tiny left">Auszahlen können wir ab ${euro(pr.mindestAuszahlung)} auszahlbarem Betrag.</p>`;
   if (!auszahlungOffen) return `<button type="button" class="btn btn-primary" id="empf-aus-start">💶 Auszahlung über ${euro(s.verfuegbar)} anfordern</button>`;
   return `<form id="empf-aus" class="empf-form" novalidate>
       <p class="tiny left"><b>Auszahlung über ${euro(s.verfuegbar)}</b> – wie möchtest du sie bekommen?</p>
@@ -441,7 +441,7 @@ function auszahlungHTML(r) {
       <div class="empf-ziel" data-art="paypal" hidden>
         <label>E-Mail-Adresse deines PayPal-Kontos <input type="email" id="empf-paypal" autocomplete="email" maxlength="254"></label>
       </div>
-      <p class="tiny left">IBAN bzw. PayPal-Adresse nutze ich nur für diese Auszahlung und lösche sie 30 Tage danach.</p>
+      <p class="tiny left">IBAN bzw. PayPal-Adresse nutzen wir nur für diese Auszahlung und löschen sie 30 Tage danach.</p>
       <div class="modal-btns" style="justify-content:space-between"><button type="button" class="btn btn-ghost" id="empf-aus-abbr">Abbrechen</button><button class="btn btn-primary" type="submit">Anfordern</button></div>
     </form>`;
 }
@@ -449,7 +449,7 @@ function auszahlungHTML(r) {
 const endeHTML = (frage) => (endeFragen
   ? `<p class="tiny left">Wirklich beenden? ${esc(frage)} <button type="button" class="linkbtn" id="empf-ende-ja">Ja, beenden</button> · <button type="button" class="linkbtn" id="empf-ende-nein">Nein</button></p>`
   : '<p class="tiny left"><button type="button" class="linkbtn" id="empf-ende">Teilnahme beenden</button></p>');
-const PARTNER_SATZ = 'Persönliche Empfehlungslinks und -codes vergebe ich an ausgewählte Partnerinnen und Partner.';
+const PARTNER_SATZ = 'Persönliche Empfehlungslinks und -codes vergeben wir an ausgewählte Partnerinnen und Partner.';
 function kontoZeigen() {
   const box = $('#acc-empfehlung');
   const r = stand;
@@ -467,7 +467,7 @@ function kontoZeigen() {
       ${pr.linkFuerAlle ? `Für alles andere, was über deinen persönlichen Link bestellt wird – auch über den Teilen-Link deiner Entwürfe –, bekommst du ${pzB(pr.prozent)}.` : PARTNER_SATZ}`}</p>
       <p class="tiny left">Für die Bestellenden ändert sich am Preis nichts. Alle Regeln stehen in den ${bedingungenLink(pr)}.</p>${startHTML(r)}`;
   } else if (t.gesperrt) {
-    inhalt = `<p class="tiny left">⚠️ Deine Teilnahme ist gesperrt – eine Auszahlung kannst du gerade nicht selbst anfordern. Schreib mir bitte: Provisionen, die nicht auf dem Verstoß beruhen, zahle ich dir nach Klärung aus.</p>${zahlenHTML(s)}${auszahlungenHTML(r.auszahlungen)}`;
+    inhalt = `<p class="tiny left">⚠️ Deine Teilnahme ist gesperrt – eine Auszahlung kannst du gerade nicht selbst anfordern. Schreib uns bitte: Provisionen, die nicht auf dem Verstoß beruhen, zahlen wir dir nach Klärung aus.</p>${zahlenHTML(s)}${auszahlungenHTML(r.auszahlungen)}`;
   } else if (!pr.aktiv) {
     // Programm pausiert: keine neuen Provisionen, kein Link — schon verdiente bleiben auszahlbar
     inhalt = `${zustimmungHTML(r)}<p class="tiny left">Das Empfehlungsprogramm ist gerade pausiert – es entstehen keine neuen Provisionen${t.kennung ? ', und ein persönlicher Link gilt gerade nicht' : ''}. Schon verdiente Provisionen kannst du dir weiter auszahlen lassen.</p>
@@ -612,7 +612,7 @@ function geldAbschnitt() {
     const satz = $('#geld-fuss-satz');
     if (satz) satz.textContent = 'Teilst du deinen Link oder deine Entwürfe in sozialen Netzwerken, kennzeichne den Beitrag bitte als Werbung (z. B. „Anzeige“).';
   } else if (ok) {
-    $('#geld-saetze').innerHTML = `${pzB(s.galerie)} vom Preis jeder bestellten Vase deiner Entwürfe – ohne Versand. Persönliche Empfehlungslinks vergebe ich an ausgewählte Partnerinnen und Partner.`;
+    $('#geld-saetze').innerHTML = `${pzB(s.galerie)} vom Preis jeder bestellten Vase deiner Entwürfe – ohne Versand. Persönliche Empfehlungslinks vergeben wir an ausgewählte Partnerinnen und Partner.`;
   }
   sek.hidden = !ok;
 }

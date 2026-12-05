@@ -40,13 +40,13 @@
     {
       "num": 3,
       "title": "Gedruckt geliefert",
-      "text": "Deine Vase entsteht Schicht für Schicht aus PLA. Ich drucke sie einzeln für dich und schicke sie dir. Lieferzeit: <span data-lieferzeit>5–8 Werktage</span>."
+      "text": "Deine Vase entsteht Schicht für Schicht aus PLA. Wir drucken sie einzeln für dich und schicken sie dir. Lieferzeit: <span data-lieferzeit>5–8 Werktage</span>."
     }
   ],
   "faq": [
     {
       "q": "Wie lange dauert es, bis meine Bestellung ankommt?",
-      "a": "Ich drucke jede Vase einzeln auf Bestellung – nur für dich. Bis sie bei dir ist, dauert es <span data-lieferzeit>5–8 Werktage</span>. Hat eine Farbe eine eigene Lieferzeit, steht sie direkt an der Farbe; bestellst du mehrere Vasen, gilt die längste. Bei Überweisung beginnt die Frist am Tag nach deinem Überweisungsauftrag."
+      "a": "Wir drucken jede Vase einzeln auf Bestellung – nur für dich. Bis sie bei dir ist, dauert es <span data-lieferzeit>5–8 Werktage</span>. Hat eine Farbe eine eigene Lieferzeit, steht sie direkt an der Farbe; bestellst du mehrere Vasen, gilt die längste. Bei Überweisung beginnt die Frist am Tag nach deinem Überweisungsauftrag."
     },
     {
       "q": "Kann ich einen Namen oder Text gravieren lassen?",
@@ -54,27 +54,27 @@
     },
     {
       "q": "Woraus bestehen die Vasen und wie pflege ich sie?",
-      "a": "Ich drucke mit PLA, einem Kunststoff auf Pflanzenbasis (z. B. aus Maisstärke oder Zuckerrohr), wahlweise samtmatt, glänzend oder mit metallischem Seidenschimmer. Die feinen Druckschichten bleiben sichtbar und gehören zum Charakter jedes Stücks. Bitte nicht in die Spülmaschine geben und keinen Temperaturen über 50 °C aussetzen (z. B. heißes Wasser, Heizung, Auto im Sommer), sonst kann sich die Vase verformen. Am besten mit einem feuchten Tuch oder lauwarmem Wasser reinigen."
+      "a": "Wir drucken mit PLA, einem Kunststoff auf Pflanzenbasis (z. B. aus Maisstärke oder Zuckerrohr), wahlweise samtmatt, glänzend oder mit metallischem Seidenschimmer. Die feinen Druckschichten bleiben sichtbar und gehören zum Charakter jedes Stücks. Bitte nicht in die Spülmaschine geben und keinen Temperaturen über 50 °C aussetzen (z. B. heißes Wasser, Heizung, Auto im Sommer), sonst kann sich die Vase verformen. Am besten mit einem feuchten Tuch oder lauwarmem Wasser reinigen."
     },
     {
       "q": "Was ist, wenn mir meine Vase nicht gefällt oder sie beschädigt ankommt?",
-      "a": "Kommt deine Vase beschädigt an, drucke ich sie kostenlos neu – schick mir dafür einfach ein paar Fotos. Weil jede Vase nach deinem Design entsteht, ist ein Widerruf in der Regel ausgeschlossen (§ 312g Abs. 2 Nr. 1 BGB) – ich prüfe aber jeden Widerruf und melde mich bei dir; die Details stehen in der <a href=\"/widerruf\">Widerrufsbelehrung</a>. Deine gesetzlichen Gewährleistungsrechte bleiben davon unberührt. Und wenn dir etwas nicht gefällt: Schreib mir, ich schaue mir das an."
+      "a": "Kommt deine Vase beschädigt an, drucken wir sie kostenlos neu – schick uns dafür einfach ein paar Fotos. Weil jede Vase nach deinem Design entsteht, ist ein Widerruf in der Regel ausgeschlossen (§ 312g Abs. 2 Nr. 1 BGB) – wir prüfen aber jeden Widerruf und melden uns bei dir; die Details stehen in der <a href=\"/widerruf\">Widerrufsbelehrung</a>. Deine gesetzlichen Gewährleistungsrechte bleiben davon unberührt. Und wenn dir etwas nicht gefällt: Schreib uns, wir schauen uns das an."
     },
     {
       "q": "Bekomme ich eine Vase oder eine Datei?",
-      "a": "Eine echte Vase: Ich drucke sie nach deinem Design und schicke sie dir.<span data-stl-download> Wer selbst einen 3D-Drucker hat, kann sein Design im Konfigurator zusätzlich als STL-Datei herunterladen – ohne Aufpreis.</span>"
+      "a": "Eine echte Vase: Wir drucken sie nach deinem Design und schicken sie dir.<span data-stl-download> Wer selbst einen 3D-Drucker hat, kann sein Design im Konfigurator zusätzlich als STL-Datei herunterladen – ohne Aufpreis.</span>"
     },
     {
       "q": "Sind die Vasen wasserdicht?",
-      "a": "Meine Vasen sind für Trockenblumen und Gräser gedacht. Ich imprägniere das PLA zusätzlich, sodass es in der Regel wasserfest ist. Eine Wasserdichtigkeit sage ich beim 3D-Druck aber nicht zu. Für frische Blumen empfehle ich ein Glas- oder Kunststoffröhrchen als Einsatz. Die offene Oberfläche Voronoi hält kein Wasser – nur mit passendem Einsatz."
+      "a": "Unsere Vasen sind für Trockenblumen und Gräser gedacht. Wir imprägnieren das PLA zusätzlich, sodass es in der Regel wasserfest ist. Eine Wasserdichtigkeit sagen wir beim 3D-Druck aber nicht zu. Für frische Blumen empfehlen wir ein Glas- oder Kunststoffröhrchen als Einsatz. Die offene Oberfläche Voronoi hält kein Wasser – nur mit passendem Einsatz."
     },
     {
       "q": "Gibt es Einschränkungen bei eigenen Formen?",
-      "a": "Du kannst die Silhouette frei gestalten. Bei sehr ausgefallenen Formen (z. B. sehr schmaler Fuß, starker Überhang) sage ich aber keine Standfestigkeit zu. Die Druck-Ampel im Konfigurator warnt dich vor kritischen Formen."
+      "a": "Du kannst die Silhouette frei gestalten. Bei sehr ausgefallenen Formen (z. B. sehr schmaler Fuß, starker Überhang) sagen wir aber keine Standfestigkeit zu. Die Druck-Ampel im Konfigurator warnt dich vor kritischen Formen."
     },
     {
       "q": "Geht auch etwas Individuelles – andere Größe, Stückzahl oder Farbe?",
-      "a": "Ja, gern. Ob eine andere Größe, eine größere Stückzahl, eine Farbe, die es im Konfigurator gerade nicht gibt, oder eine ganz eigene Form: Frag mich über das <button type=\"button\" class=\"linkbtn\" data-anfrage=\"angebot\">Anfrageformular</button> nach einem individuellen Angebot oder schreib mir an <span data-kontakt-mail>die Adresse im Impressum</span>. Ich melde mich mit einem Angebot bei dir. Einzelne Farben gibt es nur auf Anfrage – sie sind im Konfigurator gekennzeichnet, und du kannst sie dort direkt anfragen."
+      "a": "Ja, gern. Ob eine andere Größe, eine größere Stückzahl, eine Farbe, die es im Konfigurator gerade nicht gibt, oder eine ganz eigene Form: Frag uns über das <button type=\"button\" class=\"linkbtn\" data-anfrage=\"angebot\">Anfrageformular</button> nach einem individuellen Angebot oder schreib uns an <span data-kontakt-mail>die Adresse im Impressum</span>. Wir melden uns mit einem Angebot bei dir. Einzelne Farben gibt es nur auf Anfrage – sie sind im Konfigurator gekennzeichnet, und du kannst sie dort direkt anfragen."
     }
   ],
   "colors": [
@@ -130,7 +130,7 @@
     }
   ],
   "footer": {
-    "text": "Du entwirfst, ich drucke. Jede Vase entsteht einzeln für dich, Schicht für Schicht in Deutschland."
+    "text": "Du entwirfst, wir drucken. Jede Vase entsteht einzeln für dich, Schicht für Schicht in Deutschland."
   },
   "pricing": {
     "vase": {
@@ -144,14 +144,14 @@
     "sub": "Skulptur, Statement oder Bühne für Trockenblumen – gestalte deine Vase mit deiner Handschrift.",
     "vase": {
       "title": "Die Vase",
-      "text": "Skulptur, Statement oder Bühne für Trockenblumen. Du bestimmst die Form, ich drucke dein Original.",
+      "text": "Skulptur, Statement oder Bühne für Trockenblumen. Du bestimmst die Form, wir drucken dein Original.",
       "cta": "Vase designen"
     }
   },
   "hinweise": {
-    "vase": "🌾 Für Trockenblumen gedacht. Ich imprägniere das PLA, es ist in der Regel wasserfest – eine Wasserdichtigkeit sage ich aber nicht zu. Nicht spülmaschinengeeignet, nicht über 50 °C (heißes Wasser, Heizung, Auto im Sommer).",
-    "eigene": "⚖️ Individuelle Form: Du gestaltest frei – für sehr ausgefallene Silhouetten sage ich keine Standfestigkeit zu.",
-    "checkout": "Jedes Stück drucke ich einzeln für dich, Schicht für Schicht. Jede Vase besteht aus PLA, einem Kunststoff auf Pflanzenbasis. Nicht spülmaschinengeeignet und keinen Temperaturen über 50 °C aussetzen (heißes Wasser, Heizung, Auto im Sommer). Vasen sind für Trockenblumen gedacht (imprägniert, in der Regel wasserfest – eine Wasserdichtigkeit sage ich aber nicht zu). Offene Muster (Voronoi) halten kein Wasser – nur mit passendem Einsatz. Für frei gestaltete Formen sage ich keine Standfestigkeit zu. Deine gesetzlichen Rechte bei Mängeln bleiben unberührt.",
+    "vase": "🌾 Für Trockenblumen gedacht. Wir imprägnieren das PLA, es ist in der Regel wasserfest – eine Wasserdichtigkeit sagen wir aber nicht zu. Nicht spülmaschinengeeignet, nicht über 50 °C (heißes Wasser, Heizung, Auto im Sommer).",
+    "eigene": "⚖️ Individuelle Form: Du gestaltest frei – für sehr ausgefallene Silhouetten sagen wir keine Standfestigkeit zu.",
+    "checkout": "Jedes Stück drucken wir einzeln für dich, Schicht für Schicht. Jede Vase besteht aus PLA, einem Kunststoff auf Pflanzenbasis. Nicht spülmaschinengeeignet und keinen Temperaturen über 50 °C aussetzen (heißes Wasser, Heizung, Auto im Sommer). Vasen sind für Trockenblumen gedacht (imprägniert, in der Regel wasserfest – eine Wasserdichtigkeit sagen wir aber nicht zu). Offene Muster (Voronoi) halten kein Wasser – nur mit passendem Einsatz. Für frei gestaltete Formen sagen wir keine Standfestigkeit zu. Deine gesetzlichen Rechte bei Mängeln bleiben unberührt.",
     "trust": [
       "🧵 Material: PLA aus Maisstärke oder Zuckerrohr",
       "🖨️ Einzeln gedruckt in Deutschland",
@@ -187,10 +187,10 @@
       }
     ],
     "texte": {
-      "meta-desc": "formsam: Gestalte deine eigene Vase oder deinen Eierbecher im 3D-Konfigurator – Silhouette, Rippen, Lamellen, gehämmert, Farben von matt bis metallic, persönliche Gravur. Ich drucke einzeln für dich, aus PLA.",
+      "meta-desc": "formsam: Gestalte deine eigene Vase oder deinen Eierbecher im 3D-Konfigurator – Silhouette, Rippen, Lamellen, gehämmert, Farben von matt bis metallic, persönliche Gravur. Wir drucken einzeln für dich, aus PLA.",
       "cover-kicker": "Vasen & Eierbecher · von dir entworfen",
-      "hero-sub-m": "Vase oder Eierbecher selbst gestalten – Form, Oberfläche, Farbe, Gravur. Ich drucke dein Original in 3D und schicke es dir.",
-      "skeleton-small": "Für Trockenblumen oder mit passendem Einsatz. Brücken und Stützen prüfe ich vor dem Druck. Beim Eierbecher wird das Zellmuster als geschlossenes Relief umgesetzt.",
+      "hero-sub-m": "Vase oder Eierbecher selbst gestalten – Form, Oberfläche, Farbe, Gravur. Wir drucken dein Original in 3D und schicken es dir.",
+      "skeleton-small": "Für Trockenblumen oder mit passendem Einsatz. Brücken und Stützen prüfen wir vor dem Druck. Beim Eierbecher wird das Zellmuster als geschlossenes Relief umgesetzt.",
       "pattern-skelett|title": "Unregelmäßiges Zellnetz: offene Vase, geschlossenes Relief beim Eierbecher",
       "gravur-small": "Name, Datum oder kurzer Spruch, plastisch in die Wand geprägt – in 7 Schriftarten. Bei Vasen bis 30 Zeichen (längere Texte laufen um die Seite), beim Eierbecher je nach Form ca. 15–20 – der Zähler unter dem Feld sagt es dir.",
       "galerie-sub": "Unikate aus dem Konfigurator, auf dem Frühstückstisch in Szene gesetzt."

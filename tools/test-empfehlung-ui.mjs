@@ -2,7 +2,7 @@
 // formsam — Oberfläche der Partner-Links und -Codes („Empfehlen & verdienen“, zwei Stufen, Fassung 2026-12-01).
 //   node tools/test-empfehlung-ui.mjs   → Exit 0/1
 //
-// 1. Statisch: Startseite #geld-verdienen in der Entwürfe-Fassung (Ich-Form, „als Werbung“, /mitmachen), public/js/empfehlung.js (Codes
+// 1. Statisch: Startseite #geld-verdienen in der Entwürfe-Fassung (Wir-Form, „als Werbung“, /mitmachen), public/js/empfehlung.js (Codes
 //    4–20, Exporte, Ereignisse, Konto in drei Stufen, Startseite mit „Link für alle“), public/js/cart.js (Konto an /api/quote und
 //    /api/paypal/create, Feld mit dem Code des Servers, Auto-Einsetzen nur ins leere Feld, Entfernen), Admin (#dlg-partner, Routen,
 //    Inhaber-Sperre, Kunden-Knopf vor dem Zeilenklick, Suche nach dem Empfehlungscode), CSS, README.
@@ -41,7 +41,7 @@ console.log('\n— Startseite: „Mit formsam Geld verdienen“ (Entwürfe-Fassu
 const index = datei('public/index.html');
 const geld = index.slice(index.indexOf('<section id="geld-verdienen"'), index.indexOf('</section>', index.indexOf('<section id="geld-verdienen"')));
 check(/<section id="geld-verdienen" class="[^"]*geld-band[^"]*"[^>]*hidden>/.test(index) && index.indexOf('id="entwuerfe"') < index.indexOf('id="geld-verdienen"')
-  && index.indexOf('id="geld-verdienen"') < index.indexOf('id="story"'), 'Abschnitt bis zum Laden verborgen, nach den Entwürfen, vor der Story');
+  && index.indexOf('id="geld-verdienen"') < index.indexOf('</main>'), 'Abschnitt bis zum Laden verborgen, nach den Entwürfen, im Hauptteil');
 check(geld.includes('<h3>Konto anlegen und mitmachen</h3><p>Registrieren, E-Mail-Adresse bestätigen und im Konto bei „Empfehlen &amp; verdienen“ mitmachen.</p>')
   && geld.includes('<h3>Entwurf einreichen</h3><p>Gestalte deine Vase und zeig sie bei den „Entwürfen zum Nachbestellen“ – teilen kannst du sie mit Freunden, im Blog oder in sozialen Netzwerken.</p>')
   && geld.includes('<h3>Bei Bestellungen Anteil bekommen</h3><p>Wird dein Entwurf bestellt, bekommst du deinen Anteil – als Guthaben für den Shop oder per Überweisung bzw. PayPal.</p>'),
@@ -58,10 +58,10 @@ check(['empfehlungRabattCode', 'empfehlungAusCode', 'rabattEntfernt', 'empfehlun
 check(/addEventListener\('ovju:gutschein'/.test(ej) && /new CustomEvent\('ovju:empfehlung-weg'\)/.test(ej), 'Ereignisse: ovju:gutschein (von cart.js), ovju:empfehlung-weg (an cart.js)');
 check(/typeof r\.rabatt !== 'number'/.test(ej) && /NACHPRUEFEN_MS = 864e5/.test(ej) && /vorlaeufig: true/.test(ej), 'Eintrag ohne rabatt (von vor den Partner-Codes) wird einmal nachgeprüft');
 check(/rabatt, mitAktion|rabatt: rabattVon\(/.test(ej) && /quelle: 'link'/.test(ej) && /rabattWeg: true/.test(ej), 'gemerkt: rabatt, mitAktion, quelle, rabattWeg');
-check(/Persönliche Empfehlungslinks und -codes vergebe ich an ausgewählte Partnerinnen und Partner\./.test(ej) && /else if \(!t\.linkOk\)/.test(ej)
-  && /\/api\/auth\/empfehlung\/zustimmen/.test(ej) && /Auszahlen kann ich, sobald du oben den Teilnahmebedingungen zugestimmt hast/.test(ej),
-'Konto: drei Stufen (Galerie ohne Link, Ich-Form), Zustimmung, Auszahlung erst danach');
-check(/id="empf-code-copy">Code kopieren</.test(ej) && /Ich habe dich als Partnerin bzw\. Partner freigeschaltet – dein Link und dein Code gelten schon\./.test(ej), 'Konto: Code kopieren, Zustimmungs-Kasten');
+check(/Persönliche Empfehlungslinks und -codes vergeben wir an ausgewählte Partnerinnen und Partner\./.test(ej) && /else if \(!t\.linkOk\)/.test(ej)
+  && /\/api\/auth\/empfehlung\/zustimmen/.test(ej) && /Auszahlen können wir, sobald du oben den Teilnahmebedingungen zugestimmt hast/.test(ej),
+'Konto: drei Stufen (Galerie ohne Link, Wir-Form), Zustimmung, Auszahlung erst danach');
+check(/id="empf-code-copy">Code kopieren</.test(ej) && /Wir haben dich als Partnerin bzw\. Partner freigeschaltet – dein Link und dein Code gelten schon\./.test(ej), 'Konto: Code kopieren, Zustimmungs-Kasten');
 check(/Notier dir dafür deine Kennung/.test(ej), 'Lösch-Hinweis ohne Link: „Kennung“ statt „Code“');
 check(/s\.linkFuerAlle === true/.test(ej) && /Entwurf einreichen oder Link teilen/.test(ej) && /#geld-fuss-satz/.test(ej), 'geldAbschnitt: Link-Fassung nur mit „Link für alle“');
 check(!/🤝 Empfohlen von \$\{w\.alias[^`]*Rabatt/.test(ej), 'Ankunfts-Toast ohne Rabattversprechen');
@@ -274,7 +274,7 @@ kh = await kontoZeigenMit(nichtDabei(8, 10, true));
 check(/bekommst du <b>10 %<\/b> vom Preis dieser Vasen/.test(kh) && /deiner Entwürfe –, bekommst du <b>8 %<\/b>\./.test(kh), 'Konto, nicht dabei, „Link für alle“, 8/10: beide Sätze', kh.slice(0, 700));
 elemente['#acc-empfehlung'].innerHTML = '';
 kh = await kontoZeigenMit(nichtDabei(10, 10, false));
-check(/bekommst du <b>10 %<\/b> vom Preis dieser Vasen/.test(kh) && /Persönliche Empfehlungslinks und -codes vergebe ich an ausgewählte Partnerinnen und Partner\./.test(kh), 'Konto, nicht dabei, ohne „Link für alle“: nur der Galerie-Satz', kh.slice(0, 500));
+check(/bekommst du <b>10 %<\/b> vom Preis dieser Vasen/.test(kh) && /Persönliche Empfehlungslinks und -codes vergeben wir an ausgewählte Partnerinnen und Partner\./.test(kh), 'Konto, nicht dabei, ohne „Link für alle“: nur der Galerie-Satz', kh.slice(0, 500));
 // Startseite (geldAbschnitt) in einer VM — Hilfen als einzeilige Konstanten aus empfehlung.js, $ und getPricing als Attrappen
 const einzeiler = (name) => ej.match(new RegExp(`^const ${name} = .*$`, 'm'))?.[0] || '';
 const geldQuelle = ej.slice(ej.indexOf('const GELD_LINK_SCHRITTE'), ej.indexOf("document.addEventListener('click', (e) => {\n  const a = e.target.closest?.('[data-geld-konto]')"));

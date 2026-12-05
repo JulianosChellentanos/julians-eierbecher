@@ -497,7 +497,7 @@ async function main() {
   // FAQ-Auszeichnung steht auf /faq (die Startseite zeichnet die Fragen nicht doppelt aus)
   const faq = JSON.parse((await req('GET', '/faq')).text.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1] || '{}');
   const fq = faq?.mainEntity?.find((x) => /Individuelles/.test(x.name));
-  check(fq && fq.acceptedAnswer.text.includes('schreib mir an hallo@formsam.example') && fq.acceptedAnswer.text.includes('Anfrageformular') && !/[<>]/.test(fq.acceptedAnswer.text), 'FAQ (JSON-LD auf /faq): Eintrag „individuelles Angebot“ mit Kontaktadresse, ohne HTML', fq?.acceptedAnswer?.text);
+  check(fq && fq.acceptedAnswer.text.includes('schreib uns an hallo@formsam.example') && fq.acceptedAnswer.text.includes('Anfrageformular') && !/[<>]/.test(fq.acceptedAnswer.text), 'FAQ (JSON-LD auf /faq): Eintrag „individuelles Angebot“ mit Kontaktadresse, ohne HTML', fq?.acceptedAnswer?.text);
   const fl = faq?.mainEntity?.find((x) => /Wie lange dauert/.test(x.name));
   check(fl?.acceptedAnswer.text.includes('dauert es 5–8 Werktage, einzelne Farben länger.'), 'FAQ (JSON-LD auf /faq): Lieferzeit mit Einschränkung, weil Gold/Silber länger brauchen', fl?.acceptedAnswer?.text);
   check(startseite.includes('id="anfrage-modal"') && startseite.includes('id="anf-website"') && startseite.includes('href="/datenschutz#anfrage"') && startseite.includes('data-anfrage="angebot"') && startseite.includes('data-kontakt-mail'),
