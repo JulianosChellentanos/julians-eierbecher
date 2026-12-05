@@ -190,6 +190,15 @@ unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite eins
     darunter in der Vase (bei Voronoi durch die Zellen sichtbar), unter dem Boden abgeschnitten — Hero (Voronoi, Twist) und Kacheln („Vasen
     gestalten“, „Beliebte Designs“), bei jeder Breite (`ss-bilder.js OEFFNUNG`, `dekoLage`; docs „Deko in der Vase“). Neue Zeichnungen
     unter gleichem Namen, daher Service Worker `formsam-v6`.
+- **Größenvergleich (05.12.2026, Julian: „Es reicht ein Front Bild in dem die Person einfach als Skizze die Silhouette der aktuellen Vase in
+  der Handfläche stehen hat“):** Auf der Bühne steht hinter den Szenen ein Chip „Größe“ (Titel „Größenvergleich: …“). Er zeigt statt der
+  3D-Ansicht eine ruhige Bleistift-Skizze in 2D: eine 1,70 m große Person (Vorderansicht, gesichtslos, T-Shirt und Hose) hält die aktuelle Vase
+  maßstäblich auf der flachen Hand, mit Maßlinien „1,70 m“ und „15 cm“, darunter „Ø 9,2 cm“. Die Silhouette ist die echte Außenhülle des
+  Modells auf der Bühne, die Skizze folgt live jeder Änderung von Höhe, Form, Muster und Farbe. 2D statt 3D, weil das einfacher ist: eine
+  reine Funktion ohne WebGL und ohne Modell der Person (ein kleines Modul, ≈ 13 KB gepackt, lädt mit dem Konfigurator). Entwurf aus drei
+  Prototypen (gewählt: Bleistift-Skizze, verbessert um feste Bildfläche, gleich dicke Striche, Öffnung als Ellipse, Kontrast, schmalere
+  Schultern, schlankere Hand). Details unter [Desktop-Startseite: Konfigurator](#desktop-startseite-konfigurator) „Größenvergleich“; Test
+  `node tools/test-groessenvergleich.mjs`.
 - **Bestellung ohne Druckdatei-Upload (04.12.2026, Julian: „Ich hab Angst, dass so Schadsoftware zu mir gelangen kann“):** Die Kasse
   schickt nur noch die Gestaltung; die STL/3MF erzeugt der Admin per „⬇ STL erzeugen“ im eigenen Browser aus der geprüften Konfiguration
   (siehe [Druckdateien](#druckdateien-ohne-upload-seit-04122026)). Datenschutzerklärung angepasst (Stand 4. Dezember 2026).
@@ -504,7 +513,46 @@ Feld). Es bleibt **ein** Konfigurator (`app.js`) für Handy und Desktop — `css
   wie bisher. Umsetzung: Erfassungs-Hörer an `.stage` (`ss-konfigurator.js radNurMitStrg`), app.js/OrbitControls bleiben unverändert.
 - **Haken in app.js** (klein, benannt, am Handy ohne Wirkung): `ovju:form` (nur Grundform übernehmen) und `ovju:zustand` (Stand je
   Preisberechnung: `{ item, anfrage }`, dieselbe Position wie Preis und Lieferzeit).
-- Test: `node tools/test-startseite-konfigurator.mjs` (Markup, Stil nur `body.ss`, Kacheln, Lieferzeit-Regel, „Vorschau vereinfacht“, Haken).
+- **Größenvergleich** (seit 05.12.2026, alle Breiten): letzter Szenen-Chip „Größe“ — kurz, damit sechs Chips in eine Zeile passen; der Titel
+  „Größenvergleich: deine Vase auf der Hand einer 1,70 m großen Person“ ist zugleich die Beschreibung für Screenreader (nur mit WebGL; ohne
+  deckt die Erklärung die Bühne). Aktiv deckt `#stage-vergleich` die 3D-Fläche: heller Papiergrund statt Wand und Tisch, darin eine
+  SVG-Skizze (`js/groessenvergleich.js groessenSkizze`, `role="img"`, Name nur als `<title>` — ein gleiches `aria-label` daneben läse der
+  Screenreader doppelt: „Größenvergleich: Eine 1,70 m große Person hält deine Vase (15 cm hoch, Ø 9,2 cm) auf der Handfläche.“). Alles in
+  Millimetern: Person für 1700 mm gezeichnet (Anthropometrie: Kinn ≈ 1487, Schultern ≈ 370 breit, Handfläche 1146), Vase = radiale
+  Hüllkurve r(y) des Modells auf der Bühne (`huelle`: je Höhenband der größte Abstand eines Eckpunkts von der Achse — dasselbe Maß wie „Ø“;
+  für gedrehte und gerippte Formen etwas breiter als die echte Vorderansicht). Der Fuß steht genau auf der
+  Handfläche, die Finger krümmen sich erst neben dem breitesten Fuß. **Eierbecher** (falls freigeschaltet) mit Untersetzer: Becher und
+  Untersetzer zusammen, so wie sie auf der Bühne stehen (Becher um die Sitzhöhe angehoben) — Höhe des Ganzen, Ø des Untersetzers samt Rand.
+  - *Bildfläche:* Die Zeichnung (`.gv-bild`) steht frei von den Bedienelementen: Desktop unter Chips, Druck-Ampel/Szenenbildern (bzw. der
+    Öffnungs-Warnung) und über der Infoleiste (Zusammenfassung und Maße bleiben) — `ss-konfigurator.js vergleichRahmen` misst Infoleiste und
+    Warnung (`--ss-k-info-h`, `--ss-k-warn-h`); Handy unter der Ampel, neben der Symbol-Spalte, über den Szenen, die Infozeile weicht (die
+    Skizze trägt Höhe und Ø selbst), ebenso in niedrigen Fenstern ab 701 px (Handy quer, Tablet-Vollbild quer, bis 500 px hoch: Zeichnung
+    bis 16 px über den Rand); Vollbild mit eigener Fläche. Ist die Fläche groß genug (Hand ≥ ≈ 50 px), steht die ganze Person mit
+    Maßlinie vom Boden bis zum Scheitel, sonst ein Ausschnitt bis zur Hüfte, der nach unten ausläuft (Maßlinie oben mit Strich, unten offen —
+    Desktop 1440: ganz; 1100, Tablet, Handy: bis zur Hüfte; Handy-Vollbild: ganz). Der Bildrahmen hält Platz für die größte Vase und die
+    längste Beschriftung frei: Wechselt die Vase, springt die Person nicht. Schrift 13 px (Handy 12 px), auch angedockt ≥ 11 px.
+  - *Darunter Studio:* Die 3D-Bühne pausiert hinter der Skizze (`animate`); `zeichne()` zieht vor jeder Aufnahme Größe und Kamera nach —
+    Warenkorb-Bild, Galerie-Bild und Produktfotos sehen aus wie aus dem Studio. Szenenbilder sind aus Studio und Vergleich gleich, je
+    1200 × 900 (`fotoShooting` stellt die Größe je Bild nach dem Laden der Szene ein; vorher entstanden sie im Studio meist in Bühnengröße,
+    weil `animate` → `resize` den Renderer während des Ladens zurückstellte — ein Fehler, den es schon vor dem Größenvergleich gab). Nach
+    jeder Aufnahme stellt `shotRestore` im Vergleich das Studio her, auch wenn der Vergleich erst während der Szenenbilder kam (sonst lag
+    darunter die Szene von vorher, und das Warenkorb-Bild zeigte z. B. das Café). Andere Chips verlassen den Vergleich und setzen ihre
+    Szene; der Dreh-Hinweis ist im Vergleich aus, die 3D-Fläche für Screenreader verborgen.
+  - *Aussehen:* Bleistiftstriche 1,1 px (`vector-effect`, auf jeder Bühnengröße gleich), Hauptzug mit Druck (Mitte satter) und feinem
+    Nachzug, feste Zufallswerte je Linie (gleiche Eingaben → gleiches Bild), Vase in ihrer Farbe mit Verlauf, Öffnung als Ellipse und Kontur
+    ≥ 3:1 gegen den Grund (auch Elfenbein, Perlmutt, Tiefschwarz; geprüft gegen den Ton des CSS-Verlaufs, wo die Vase steht — hell der
+    55-%-Stopp, dunkel der hellste), Beschriftung in voller Tinte (≥ 4,5:1 gegen jeden Stopp). Ohne Profil: Zylinder aus Höhe und Breite.
+  - *Chip-Zeile:* Sechs Chips (8 px innen wie auf schmaler Bühne, zusammen 363 px) stehen neben „Live-Vorschau“ ab 573 px Bühne in einer
+    Zeile; bis 580 px Bühne (Laptop 1280 × 800) weicht die Beschriftung wie unter 560 px und die Chips rücken nach links — eine Zeile also
+    bei 701–860 px und ab 981 px (gemessen 1024 × 768 bis 1920 × 1080); in niedrigen Desktop-Fenstern (Bühne bis 410 px, z. B. 1366 × 600,
+    1024 × 600) 6 px innen (339 px), eine Zeile ab 363 px Bühne (darunter, etwa 1280 × 540, zwei). Am Tablet zweispaltig (861–980 px, Bühne 390–450 px) brechen sie um („Größe“ in der zweiten Zeile,
+    Ampel und Szenenbilder 32 px tiefer; dort passten schon fünf nur knapp). Am Handy ist die Zeile wischbar, „Größe“ steht als letzter Chip
+    erst nach dem Wischen im Bild; der aktive Chip bleibt beim Andocken und im Vollbild frei vom Verlauf am rechten Rand
+    (`ss-handy-konfigurator.js buehne`).
+- Test: `node tools/test-startseite-konfigurator.mjs` (Markup, Stil nur `body.ss`, Kacheln, Lieferzeit-Regel, „Vorschau vereinfacht“, Haken)
+  und `node tools/test-groessenvergleich.mjs` (Silhouette aus echten Modellen = Höhe und Ø des Konfigurators, SVG und Beschriftung, Fuß auf der
+  Handfläche, Vase und Maßlinien maßstäblich, fester Bildrahmen mit Kopf, Vase und Beschriftung im Bild, Schrift ≥ 11 px, Kontraste gegen
+  den CSS-Grund, Rückfälle; Einbau und Aufnahmen nur am Quelltext — das Verhalten im Browser ist von Hand geprüft).
 
 ### Desktop-Startseite: Designs, Sets, Suche, Uhren, FAQ
 
@@ -666,6 +714,7 @@ Die sieben ursprünglichen Muster bleiben geometrisch unverändert. Ein physisch
 - **Entwürfe zum Nachbestellen** (Entwürfe-Galerie): freigegebene Entwürfe aus Kundenkonten und von formsam mit Herzen, Teilen-Seite und Direktbestellung — siehe [Entwürfe zum Nachbestellen](#entwürfe-zum-nachbestellen-galerie)
 - **Szenen-Vorschau**: Studio + 4 fotoreale CC0-HDRI-Szenen von Poly Haven (Esstisch mit echter Holztisch-Textur, Fensterbrett mit Ausblick, Café, Abend) — Environment-Beleuchtung, Trockengräser in der Vase
 - **📸 Foto-Shooting**: rendert das aktuelle Design in 4 Szenen als speicherbare PNGs
+- **Größenvergleich**: letzter Szenen-Chip „Größe“ — Skizze einer 1,70 m großen Person, die die aktuelle Vase maßstäblich auf der Handfläche hält (2D, live; siehe „Desktop-Startseite: Konfigurator“)
 - **Design-Codes & Listen**: jedes Design als kurzer Code zum Teilen und Nachbestellen (alte Codes bleiben gültig; ein unbekannter Code im Link `?d=`/`?l=` meldet sich mit „Diesen Design-Code gibt es nicht …“ bzw. „Diese Liste gibt es nicht …“ und verschwindet aus der Adresse, statt still das Standard-Design zu zeigen; bei vorübergehenden Fehlern — Netz weg, Neustart, Fehlerseite von nginx — kommt „… ließ sich gerade nicht laden – bitte versuch es gleich noch einmal“ und der Code bleibt in der Adresse; dasselbe deutsch im Code-Dialog und bei „Original-Design laden“. Ein Listen-Code im Code-Dialog schließt den Dialog erst, wenn die Liste geladen ist — sonst steht der Grund im Dialog), Design-Listen (z. B. für eine Hochzeit) mit Vorschau, Code und Menge — teilbar per Link (neue Listen-Codes L + 9 Zeichen, angezeigt als `L-ABC-DEF-GHI`; ältere mit 6 Zeichen bleiben gültig; unbekannte Design- und Listen-Codes zählen je IP, siehe Bremsen). Eine Position aus der Entwürfe-Galerie bzw. einem Set behält in der Liste ihre `galerieId` (nur für einen freigegebenen Entwurf mit genau diesem Code, `cleanListItems`) und zählt zurück im Warenkorb wieder für Set-Rabatt und Galerie-Provision. Neue Codes nur mit Werten, die der Konfigurator erzeugen kann (siehe „Eingaben & Schutz“), Eierbecher-Codes nur mit eingeschaltetem Produkt. Vorschaubild je Code: nur das erste (echtes JPEG) gilt, spätere Uploads ändern nichts — ein verunglücktes oder vorab fremd belegtes Bild entfernt der Admin unter Produktfotos & Galerie → „Vorschaubild eines Design-Codes“ (`DELETE /api/design/<CODE>/thumb` mit Admin-Passwort); sobald der Code im Shop geöffnet (Link `?d=`, Code eingeben, Listeneintrag) oder das Design gespeichert wird, lädt der Browser ein neues hoch — auch für ältere Codes, deren Konfiguration der heutige Konfigurator anders speichert. Grenzen: Wer nach dem Entfernen zuerst hochlädt, belegt den Platz wieder (dann noch einmal entfernen); frühere Betrachter sehen das alte Bild bis zu 1 Stunde aus ihrem Browser-Cache
 - **STL-Export** direkt im Browser: binär, Millimeter, **wasserdicht/manifold** — slicebar in Bambu Studio, PrusaSlicer & Co. Für Kundschaft **abschaltbar** (Admin → System, siehe [Druckdatei-Download abschaltbar](#druckdatei-download-abschaltbar))
 - **Empfehlungsprogramm „Empfehlen & verdienen“**: Provision auf eigene Galerie-Entwürfe für alle Teilnehmenden; persönlicher Link und Code (mit Rabatt für Bestellende nach Wahl) für Personen, die der Inhaber freischaltet; Auszahlung als Guthaben oder per Überweisung/PayPal (siehe [Empfehlungsprogramm](#empfehlungsprogramm-empfehlen--verdienen))
@@ -1589,6 +1638,7 @@ public/
   js/font.js               Gravur-Schrift (typeface.json → Glyphen), auch im Worker ladbar
   js/exporter.js           Binärer STL-Export
   js/app.js                3D-Szene, UI, Entwurf, Bedienhilfen
+  js/groessenvergleich.js  Größenvergleich: Skizze Person + Vase als SVG, Hüllkurve aus dem Modell (rein, ohne DOM/three.js)
   js/pricing.js            Preislogik des Browsers — dieselbe Regel wie der Server (der lädt sie für den Aktions-Bezugspreis, Prozent-Rabatte und Set-Rabatte mit)
   js/druck-schaetzung.js   Druckzeit/Filament je Position — eine Schätzung für Admin (Druckwarteschlange) und lib/finanzen.js
   js/admin/finanzen.js     Admin-Bereich „📈 Financial Deep Dive“ und Schalter „nicht in der Auswertung“ im Bestell-Drawer
@@ -1647,6 +1697,7 @@ tools/
   test-startseite.mjs      Desktop-Startseite: settings.startseite, /api/startseite, Gerüst in index.html, Kontraste, Jost (eigene Instanz)
   test-startseite-bilder.mjs        Desktop-Startseite: Renders (Maße, Alpha, Konfigurationen gültig), Szenen, Hero/Kacheln/Banner/Story
   test-startseite-konfigurator.mjs  Desktop-Startseite: Konfigurator-Markup, Stil nur body.ss, Form-Kacheln, Lieferzeit, Haken in app.js, Zurücksetzen/Gravur-Banner am Handy
+  test-groessenvergleich.mjs        Größenvergleich: Silhouette aus echten Modellen, Skizze (Beschriftung, Fuß auf der Hand, Maßstab, Rahmen, Schrift, Kontrast), Einbau und Aufnahmen am Quelltext
   test-startseite-designs.mjs       Desktop-Startseite: /uhren, /faq, Galerie-Label, Sets, Anfrage „uhren“, Karussell/Suche, eingeklappte Entwürfe, Teilen-Symbol (eigene Instanz)
   test-sicherheit.mjs      Bremsen gegen Code-Raten und Platzhalten: Gutscheine auch ohne Empfehlungsprogramm (Quote und Checkout, gebremst → kein Code mehr), Design-/Listen-Codes (Fehlgriffe, L + 9 Zeichen), Höchstzahl-Gutscheine (3 E-Mail-Adressen je Anschluss, 30-Minuten-Reservierung; per PayPal mit Attrappe und vorgestellter Uhr: wiederholte Klicks + Vorkasse + Mitbewohner, zwei Tabs nacheinander und gleichzeitig eingezogen, letzter Platz gleichzeitig angelegt und gleichzeitig eingezogen, Gerätewechsel mit Gutschein und Guthaben, erneuter Klick spät im Fenster, Guthaben doppelt, gescheiterte Anlage, Einzug einer zweiten Zahlung während des Checkouts der ersten mit Gutschein und Guthaben, liegen gebliebene Zahlung neben einer bezahlten hält keinen zweiten Platz bzw. kein Guthaben) (eigene Instanz)
   test-sets.mjs            Set-Preise: Preisregel, Set-Rabatt (vollständig/unverändert, zwei Stück, Festpreis samt 50-%-Bremse, Rundung in ganzen Cent, überlappende Sets), mit Gutschein (Mindestwert vor Set-Rabatt)/Aktion/Versand, alter Kassen-Tab, Liste aus dem Warenkorb, Browser = Server (cart.js in einer VM), Bestellung, Rechnung/PDF, Mail, CSV, Provision, Admin-Vorschau (eigene Instanz)
@@ -1916,6 +1967,7 @@ node tools/test-konfigurator.mjs                   # Ø-Angabe, Entwürfe, Servi
 node tools/test-startseite.mjs                     # Startseite: Datenmodell, /api/startseite, Gerüst samt Handy, Offline-Seite, Kontraste (eigene Instanz)
 node tools/test-startseite-bilder.mjs              # Startseite: Renders und Szenen, Handy-Abschnitte (eigene Instanz, ohne Browser)
 node tools/test-startseite-konfigurator.mjs        # Startseite: Konfigurator, am Handy samt Leisten und Dialogen (ohne Server, ohne Browser)
+node tools/test-groessenvergleich.mjs              # Größenvergleich: Silhouette, Skizze, Einbau und Aufnahmen am Quelltext (ohne Server, ohne Browser)
 node tools/test-startseite-designs.mjs             # Startseite: Uhren, FAQ, Sets, Label, Suche (eigene Instanz)
 node tools/test-sicherheit.mjs                      # Bremsen gegen Code-Raten (Gutscheine, Design-/Listen-Codes) und Höchstzahl-Gutscheine (eigene Instanz)
 node tools/test-sets.mjs                           # Set-Preise: Set-Rabatt in Warenkorb, Kasse, Belegen, Provision (eigene Instanz)

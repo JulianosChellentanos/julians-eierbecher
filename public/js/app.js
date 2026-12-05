@@ -28,6 +28,7 @@ import { aktionFor, aktionMuster, musterListLabel, aktionText, aktionTextKurz, o
 import { initAktionBar } from './aktion.js';
 import { initAnfrage, openAnfrage } from './anfrage.js';
 import { initGalerie, galerieIdFuer } from './galerie.js';   // Entwürfe zum Nachbestellen (Galerie aus Kundenkonten und vom Shop)
+import { groessenSkizze, huelle } from './groessenvergleich.js';   // Chip „Größe“ (Größenvergleich): 2D-Skizze statt 3D-Ansicht
 
 // ---------------------------------------------------------------------------
 // State
@@ -373,6 +374,7 @@ function setColor({ id, hex, name, finish }) {
   Object.assign(material, FINISH_PROPS[f] || FINISH_PROPS.matt);
   material.needsUpdate = true;
   document.documentElement.style.setProperty('--accent-live', hex);
+  vergleichPlanen(); // Größenvergleich: Vase in der neuen Farbe
   farbschriftHinweis();
   renderPrices(); // Farbaufpreis fließt in den Live-Preis (vor dem Laden der Preise ein No-op)
   entwurfMerken();
@@ -415,7 +417,13 @@ try {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
 } catch (err) { renderer = null; console.warn('3D-Vorschau nicht verfügbar (kein WebGL):', err?.message || err); }
-const zeichne = () => renderer?.render(scene, camera);
+// Ein Bild zeichnen (vor jeder Aufnahme aus dem Canvas). Im Größenvergleich pausiert animate — dann hier Größe und Kamera nachziehen
+// (Ausrichtung auf das Blickziel nach einem Neuaufbau, OrbitControls.update), sonst zeigte das Warenkorb-Bild einen veralteten Ausschnitt
+const zeichne = () => {
+  if (!renderer) return;
+  if (vergleich) { resize(); controls.update(); }
+  renderer.render(scene, camera);
+};
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, 1, 1, 1600);
@@ -490,6 +498,16 @@ const SCENES = {
 };
 let currentScene = 'studio';
 
+// Größenvergleich (Chip „Größe“ hinter den Szenen; Julian 05.12.2026: „Es reicht ein Front Bild …“): Eine 2D-Skizze
+// (js/groessenvergleich.js) — eine 1,70 m große Person hält die aktuelle Vase maßstäblich auf der Handfläche — deckt die 3D-Fläche
+// (#stage-vergleich in der Bühne). Darunter gilt die Szene „Studio“ und die 3D-Bühne pausiert (animate zeichnet nicht): Alles, was ein Bild
+// aus dem Canvas nimmt, zeichnet vorher frisch (captureThumb nach zeichne(), galerieFoto, Szenenbilder, Produktfotos) — Warenkorb-Bild
+// wie aus dem Studio, Szenenbilder in beiden Fällen 1200 × 900 (fotoShooting); danach steht wieder der Vergleich mit dem Studio darunter
+// (shotRestore — auch nach Szenenbildern, die vor dem Vergleich begonnen haben). Jede neue Form (applyBuild) und Farbe (setColor) zeichnet
+// die Skizze neu, ebenso eine neue Größe der Fläche; jeder andere Chip verlässt den Vergleich.
+// Ohne WebGL gibt es den Chip nicht (die Bühne zeigt dann die Erklärung, zeigeOhne3D).
+let vergleich = false, vergleichHuelle = null, vergleichPlan = 0;
+
 const propsGroup = new THREE.Group();
 propsGroup.visible = false;
 scene.add(propsGroup);
@@ -547,7 +565,8 @@ async function applyScene(key) {
   for (const [name, mesh] of Object.entries(surfaces)) mesh.visible = cfg.surface === name;
   ground.visible = !cfg.surface;
   material.envMapIntensity = cfg.envI ?? 1;
-  $$('.scene-chip').forEach((c) => aktiv(c, c.dataset.scene === key));
+  // Im Größenvergleich bleibt dessen Chip markiert — auch wenn Szenenbilder/Produktfotos zwischendurch die Szene wechseln
+  $$('.scene-chip').forEach((c) => aktiv(c, vergleich ? 'vergleich' in c.dataset : c.dataset.scene === key));
   if (cfg.hdri) {
     const tex = await loadEnv(cfg.hdri);
     if (currentScene !== key) return; // inzwischen umgeschaltet
@@ -619,7 +638,7 @@ new IntersectionObserver(([entry]) => { stageVisible = entry.isIntersecting; }).
 
 function animate() {
   requestAnimationFrame(animate);
-  if (!stageVisible || document.hidden) return;
+  if (!stageVisible || document.hidden || vergleich) return; // Größenvergleich deckt die Bühne: nicht zeichnen (Aufnahmen zeichnen selbst)
   resize();
   if (!userInteracted && cupMesh && !reducedMotion.matches) cupGroup.rotation.y += 0.004;
   controls.update();
@@ -820,6 +839,57 @@ function applyBuild({ geometry, inlay, saucer, info, stats }, seq) {
   // Randoption: bei offenen Voronoi-Vasen ohne Wirkung → Hinweis, Auswahl gedimmt
   $('#rim-note').hidden = !info.openCells;
   $('#rim-row').classList.toggle('disabled', !!info.openCells);
+  vergleichHuelle = null; // Größenvergleich: Hülle des neuen Modells
+  vergleichPlanen();
+}
+
+/** Größenvergleich zeigen: Skizze über der 3D-Fläche, darunter Studio */
+function vergleichAn() {
+  const el = $('#stage-vergleich');
+  if (!renderer || !el) return;
+  vergleich = true;
+  el.hidden = false;
+  el.closest('.stage')?.classList.add('vergleich-an');
+  canvas.setAttribute('aria-hidden', 'true'); // die 3D-Fläche ist verdeckt — ihr Name („ziehen zum Drehen“) gälte gerade nicht
+  applyScene('studio');
+  vergleichZeichnen();
+}
+/** Größenvergleich verlassen (anderer Chip): die 3D-Bühne zeichnet wieder */
+function vergleichAus() {
+  if (!vergleich) return;
+  vergleich = false;
+  const el = $('#stage-vergleich');
+  if (el) { el.hidden = true; el.closest('.stage')?.classList.remove('vergleich-an'); }
+  canvas.removeAttribute('aria-hidden');
+}
+/** Außenhülle des Modells auf der Bühne (Becher samt Untersetzer mit ihrem Versatz) — einmal je Neuaufbau */
+function modellHuelle() {
+  if (!cupMesh || !currentInfo) return null;
+  if (!vergleichHuelle) {
+    const teile = [{ pos: cupMesh.geometry.attributes.position.array, dy: cupMesh.position.y }];
+    if (saucerMesh) teile.push({ pos: saucerMesh.geometry.attributes.position.array, dy: saucerMesh.position.y });
+    vergleichHuelle = huelle(teile);
+  }
+  return vergleichHuelle;
+}
+/** Skizze für die aktuelle Fläche zeichnen: Ø wie im Konfigurator (maxDiameter; mit Untersetzer dessen Breite), Öffnung, Farbe */
+function vergleichZeichnen() {
+  cancelAnimationFrame(vergleichPlan); vergleichPlan = 0;
+  const box = $('#stage-vergleich .gv-bild'), h = vergleich ? modellHuelle() : null;
+  if (!box || !h) return;
+  const w = box.clientWidth, hh = box.clientHeight;
+  if (w < 40 || hh < 40) return;
+  const info = currentInfo, mitUntersetzer = !!saucerMesh;
+  box.innerHTML = groessenSkizze({
+    profil: h.profil, hoehe: h.hoehe, breite: mitUntersetzer ? h.breite : (info.maxDiameter || h.breite),
+    oeffnung: info.product === 'vase' ? info.openingDiameter : info.cavityDiameter,
+    farbe: state.colorHex, dunkel: document.documentElement.classList.contains('dark'),
+    box: { w, h: hh }, schrift: IS_PHONE ? 12 : 13, produkt: info.product, untersetzer: mitUntersetzer,
+  });
+}
+/** Neu zeichnen im nächsten Bild (mehrere Änderungen in einem Zug → einmal) — nur, solange der Vergleich steht */
+function vergleichPlanen() {
+  if (vergleich && !vergleichPlan) vergleichPlan = requestAnimationFrame(vergleichZeichnen);
 }
 
 // Konfigurator sichtbar → body.konf-aktiv + Ereignis 'ovju:konf-aktiv': Die Handy-Startseite pausiert dann ihre Hintergrundarbeit
@@ -1579,9 +1649,15 @@ function initControls() {
   });
 
   // Szenen-Chips + Foto-Shooting
+  // … und als letzter Chip der Größenvergleich, kurz „Größe“ (sechs Chips in einer Zeile neben „Live-Vorschau“; die Langform steht im Titel —
+  // Beschreibung für Screenreader). Nur mit 3D: ohne WebGL deckt die Erklärung die Bühne
   $('#scene-chips').innerHTML = Object.entries(SCENES).map(([id, s]) =>
-    `<button class="scene-chip" data-scene="${id}">${s.label}</button>`).join('');
-  $$('.scene-chip').forEach((b) => b.addEventListener('click', () => applyScene(b.dataset.scene)));
+    `<button class="scene-chip" data-scene="${id}">${s.label}</button>`).join('')
+    + (renderer ? '<button class="scene-chip" data-vergleich title="Größenvergleich: deine Vase auf der Hand einer 1,70 m großen Person">Größe</button>' : '');
+  $$('.scene-chip[data-scene]').forEach((b) => b.addEventListener('click', () => { vergleichAus(); applyScene(b.dataset.scene); }));
+  $('.scene-chip[data-vergleich]')?.addEventListener('click', vergleichAn);
+  const vergleichBox = $('#stage-vergleich .gv-bild');
+  if (vergleichBox && 'ResizeObserver' in window) new ResizeObserver(vergleichPlanen).observe(vergleichBox); // Fläche geändert (Andocken, Vollbild …)
   applyScene('studio');
   $('#btn-foto').addEventListener('click', fotoShooting);
   $('#foto-close').addEventListener('click', () => $('#foto-modal').close());
@@ -1625,6 +1701,7 @@ function initControls() {
     const dark = document.documentElement.classList.toggle('dark');
     localStorage.setItem('ovju-theme', dark ? 'dark' : 'light');
     syncThemeBtn();
+    vergleichPlanen();
   });
   syncThemeBtn();
 }
@@ -1799,7 +1876,7 @@ function shotSetup(w, h) {
 }
 
 async function shotRestore(saved) {
-  await applyScene(saved.scene);
+  await applyScene(vergleich ? 'studio' : saved.scene); // im Größenvergleich liegt darunter immer das Studio (auch wenn er erst während der Aufnahme kam)
   cupGroup.rotation.y = saved.rot;
   camera.position.copy(saved.pos);
   controls.target.copy(saved.tgt);
@@ -1833,10 +1910,12 @@ async function fotoShooting() {
   const label = btn.textContent;
   btn.setAttribute('aria-busy', 'true');
   if (IS_MOBILE) showToast('Szenenbilder werden erstellt …', 4000);
-  shotSetup(1200, 900);
   for (const [n, s] of setups.entries()) {
     btn.textContent = `▧ Szene ${n + 1} von ${setups.length} …`;
     await applyScene(s.scene);
+    // je Bild nach dem Warten: während applyScene (Umgebungslicht laden) und der Pause stellt animate (resize) den Renderer auf die
+    // Bühnengröße zurück — sonst entstanden die Bilder im Studio in Bühnengröße, im Größenvergleich (animate pausiert) in 1200 × 900
+    shotSetup(1200, 900);
     cupGroup.rotation.y = s.angle;
     placeCamera(s.zoom);
     renderer.render(scene, camera);

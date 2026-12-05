@@ -7,7 +7,8 @@
 //     der Reiter-Anfang 12 px unter den angedockten Reitern (reiterAngedocktUnten: Kopf weg, Bühne 270 px)
 //   • Höhe der Reiter → --ss-ka-reiter-h (Bühne und Reiter rollen am Ende des Konfigurators gemeinsam aus)
 //   • Dreh-Hinweis (erst wenn die Bühne ≥ 0,9 s zu ≥ 60 % im Bild steht, 4 s; beim ersten Berühren endgültig weg) und Schutzstreifen
-//     zwischen Szenen-Chips und Drehfläche; Toast-Abstimmung (erst die Bestätigung, dann die Geste; „Im Konfigurator bereit“ 1,8 s)
+//     zwischen Szenen-Chips und Drehfläche; Toast-Abstimmung (erst die Bestätigung, dann die Geste; „Im Konfigurator bereit“ 1,8 s);
+//     der aktive Szenen-Chip bleibt in der wischbaren Zeile sichtbar (buehne)
 //   • Ankunft: #gestalten, #konfigurator (Hero, Kacheln, Suche, Galerie „Anpassen“, Design-Code — auch eingetippt, ovju:code-geladen) und der
 //     Banner „Mit persönlicher Gravur“ landen auf der Bühne direkt unter dem Kopf; danach einmal nachführen, falls ein Layoutwechsel die
 //     Landung verschoben hat (ohne Puls)
@@ -227,6 +228,22 @@ function buehne() {
     const g = document.createElement('div');
     g.className = 'm-chip-guard ss-ka-schutz'; g.setAttribute('aria-hidden', 'true');
     stage.insertBefore(g, chips);
+  }
+  // Aktiver Chip bleibt in der wischbaren Zeile sichtbar (frei vom 24-px-Verlauf rechts): Mit dem sechsten Chip („Größe“) läuft sie über —
+  // ändert sich danach die Breite der Chips (Andocken 12 ↔ 10 px innen, Vollbild), stünde der aktive sonst halb unter dem Verlauf. Über
+  // scrollLeft statt scrollIntoView (die Seite springt nicht); Chips mit border-box beobachtet, ihr Innenmaß ändert sich beim Andocken nicht
+  if (chips && typeof ResizeObserver === 'function') {
+    const sichtbar = () => {
+      const a = $('.scene-chip.active', chips);
+      if (!a || chips.scrollWidth <= chips.clientWidth) return;
+      chips.scrollLeft = Math.min(Math.max(chips.scrollLeft, a.offsetLeft + a.offsetWidth + 24 - chips.clientWidth), a.offsetLeft);
+    };
+    const ro = new ResizeObserver(sichtbar);
+    const beobachten = () => { ro.disconnect(); ro.observe(chips); $$('.scene-chip', chips).forEach((c) => ro.observe(c, { box: 'border-box' })); };
+    beobachten();
+    // neue Chips (app.js schreibt die Zeile) neu beobachten; jeder Wechsel des aktiven Chips (Klasse) holt ihn ins Bild
+    new MutationObserver((m) => { if (m.some((x) => x.type === 'childList')) beobachten(); sichtbar(); })
+      .observe(chips, { childList: true, subtree: true, attributeFilter: ['class'] });
   }
   // Randstreifen links und rechts (unsichtbar, über der 3D-Fläche): Die Bühne ist randlos — früher blieb neben ihr ein Rand (31 px), auf dem
   // der Daumen die Seite scrollte. Dort scrollt ein senkrechter Wisch die Seite weiter, gedreht wird in der Mitte (OrbitControls hört nur

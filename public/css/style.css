@@ -829,6 +829,13 @@ html.dark, .dark body { color-scheme: dark; }
 .panel .ctrl.active.from-left { animation: tabInL 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes tabInR { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes tabInL { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+/* Größenvergleich (app.js, js/groessenvergleich.js): Skizze auf hellem Papier über der 3D-Fläche (z 1), unter Chips und Badges (z 4) und
+   der Rechen-Anzeige (z 6); die Zeichnung (.gv-bild) frei von den Bedienelementen. Die 3D-Geste gilt dort nicht → kein Dreh-Hinweis */
+.stage-vergleich { position: absolute; inset: 0; z-index: 2; background: radial-gradient(ellipse at 50% 30%, #faf7f2 0%, #f4efe7 55%, #ebe4d8 100%); }
+.dark .stage-vergleich { background: radial-gradient(ellipse at 50% 25%, #535747 0%, #353c30 75%); }
+.stage-vergleich .gv-bild { position: absolute; top: 64px; bottom: 64px; left: 16px; right: 16px; font-family: var(--sans); }
+.stage-vergleich .gv-svg { display: block; width: 100%; height: 100%; }
+.stage.vergleich-an .stage-hint { display: none !important; }
 /* Interaktions-Hinweis in der Bühne */
 .stage-hint {
   position: absolute; z-index: 4; left: 50%; top: 58%; transform: translateX(-50%);

@@ -74,6 +74,7 @@ export function init() {
   kaufLeiste();
   radNurMitStrg($('.stage', sek));
   szenenHoehe($('.stage', sek));
+  vergleichRahmen($('.stage', sek));
   ohnePfeil($('#btn-order'));
   ohnePfeil($('#cta-mini-order'));
   // Farbige Emoji vor app.js-Texten (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) am Desktop weg — Designsystem: nur dünne Linien-Icons
@@ -328,6 +329,17 @@ function szenenHoehe(stage) {
   const chips = stage && $('#scene-chips', stage);
   if (!chips || typeof ResizeObserver !== 'function') return;
   new ResizeObserver(() => stage.style.setProperty('--ss-k-szenen-h', `${chips.offsetHeight}px`)).observe(chips);
+}
+
+/**
+ * Größenvergleich (Chip, app.js): Die Skizze steht zwischen den Bedienelementen der Bühne — Höhe der Infoleiste und der Öffnungs-Warnung
+ * → --ss-k-info-h und --ss-k-warn-h an der Bühne (css/startseite-konfigurator.css .gv-bild). Ausgeblendet (Höhe 0) bleibt der letzte Wert.
+ */
+function vergleichRahmen(stage) {
+  if (!stage || typeof ResizeObserver !== 'function') return;
+  for (const [el, name] of [[$('.ss-k-info', stage), '--ss-k-info-h'], [$('#open-warn', stage), '--ss-k-warn-h']]) {
+    if (el) new ResizeObserver(() => { if (el.offsetHeight) stage.style.setProperty(name, `${el.offsetHeight}px`); }).observe(el);
+  }
 }
 
 /** „In den Warenkorb ↗“ → ohne Pfeil (Entwurf: reine Versalien); app.js schreibt den Text bei jeder Preisänderung neu */
