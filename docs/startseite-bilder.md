@@ -116,8 +116,7 @@ Ohne JavaScript oder bei unbekanntem Namen bleibt die reine CSS-Szene. Fehlt ein
 
 **Leistung:** Sofort lädt das Hero-Foto (1440 px: 42 KB, 2×/breit: 61–100 KB; vorher drei Vasen-WebP + zwei SVG ≈ 50 KB), am Handy der
 4:3-Ausschnitt (2×/3×: 25/46 KB). Die Kachel-Fotos sind lazy, liegen beim ersten Aufbau aber meist im Vorlade-Abstand und kommen gleich mit
-(14–63 KB je Kachel nach Breite und Pixeldichte); die Story (21–61 KB) erst beim Scrollen. Alle mit festen Maßen (kein Layout-Sprung). Das
-ausgeblendete KI-Bild des alten Heros (`fdm-collection.webp`) lädt weiterhin nicht (Platzhalter-`<source>`).
+(14–63 KB je Kachel nach Breite und Pixeldichte); die Story (21–61 KB) erst beim Scrollen. Alle mit festen Maßen (kein Layout-Sprung).
 
 ## Banner mit Gravur
 

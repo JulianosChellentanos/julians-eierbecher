@@ -222,8 +222,8 @@ function bannerGravur() {
 }
 
 /**
- * Story: das Bildzeichen über der Eyebrow wird einmal „gedruckt“, wenn es zu ≥ 90 % im Bild steht (dieselbe Animation wie die Story der
- * Handy-Seite: Keyframes sm-* aus studio.css, Regeln css/startseite-szenen.css .ss-b-druck; tools/check-story-druck.mjs). Bei reduzierter
+ * Story: das Bildzeichen über der Eyebrow wird einmal „gedruckt“, wenn es zu ≥ 90 % im Bild steht (Keyframes sm-* aus studio.css,
+ * Regeln css/startseite-szenen.css .ss-b-druck; tools/check-story-druck.mjs). Bei reduzierter
  * Bewegung oder ohne IntersectionObserver kein .ss-b-bereit — das Zeichen steht dann einfach da.
  */
 function druckZeichen() {

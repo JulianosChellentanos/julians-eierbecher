@@ -18,7 +18,7 @@ Herkunft, Konfigurationen und Größen: [startseite-bilder.md](startseite-bilder
 
 ## HDRI-Szenen (`public/env/`)
 Quelle: [Poly Haven](https://polyhaven.com) — Lizenz: **CC0** (Public Domain, keine Namensnennung nötig)
-- lebombo, comfy_cafe, lythwood_room, warm_restaurant_night, spruit_sunrise (je 1k .hdr)
+- lebombo, comfy_cafe, warm_restaurant_night, spruit_sunrise (je 1k .hdr; lythwood_room am 05.12.2026 entfernt, nur noch im Git-Verlauf)
 - Textur wood_table_001 (Holztisch, CC0)
 
 ## Schriften (`public/fonts/`)
@@ -33,4 +33,4 @@ Quelle: [Poly Haven](https://polyhaven.com) — Lizenz: **CC0** (Public Domain, 
   PDFs und Mails behalten ihre Schriften. Kein Abruf bei fonts.googleapis.com.
 
 ## Bibliotheken (`public/vendor/`)
-- three.js r160 inkl. OrbitControls, FontLoader, TextGeometry, RGBELoader — MIT
+- three.js r160 inkl. OrbitControls, FontLoader, RGBELoader, RoomEnvironment — MIT

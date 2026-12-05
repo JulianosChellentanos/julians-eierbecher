@@ -1188,7 +1188,7 @@ function galerieKleine(alle) {
   const namen = new Set(alle.map(galerieKleinName));
   return new Set(alle.filter((f) => namen.has(f)));
 }
-/** Bild einer Formenkarte in der 700-px-Fassung (wie studio.js), falls vorhanden */
+/** Bild einer Formenkarte in der 700-px-Fassung, falls vorhanden (die große Fassung bieten die Produktseiten per srcset an, vasenBilder) */
 const galerieStudioBild = (src) => { const klein = String(src).replace(/\.webp$/, '-700.webp'); return existsSync(path.join(PUBLIC, klein)) ? klein : src; };
 /** Schriftfarbe, die der Konfigurator ohne Auswahl setzt (app.js: „tiefschwarz“, sonst die erste aktive Farbe nach Finish) */
 function standardSchriftfarbe() {

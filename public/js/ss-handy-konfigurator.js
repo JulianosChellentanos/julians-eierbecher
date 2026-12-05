@@ -1,7 +1,7 @@
 // formsam — Startseite am Handy: Bedienung des Konfigurators im neuen Design (Team a, tmp-tests/redesign/handy-plan.md 4.1 und 10.3).
 // Läuft nur, wenn die Seite bis 700 px breit geladen wurde (js/ss-konfigurator.js init → import()); dann gilt die bewährte Handy-Bedienung
 // aus app.js/mobile.js (Reiter, Wischen, Haptik, Preisleiste #mobile-bar, Andocken body.konf-stuck, Vollbild mit Zurück-Taste). Dieses
-// Modul ergänzt, was früher die alte Handy-Startseite (mobile-home.js, lädt nicht mehr) beitrug — gleiche Abläufe, neues Aussehen
+// Modul ergänzt, was früher die alte Handy-Startseite (mobile-home.js, gelöscht am 05.12.2026) beitrug — gleiche Abläufe, neues Aussehen
 // (css/startseite-konfigurator.css, Block „Handy“ am Ende):
 //   • „Weiter: …“ am Ende jedes Reiters, im letzten „Fertig · In den Warenkorb“ bzw. „Fertig · Farbe anfragen“ (weiterKnoepfe) — Ziel ist
 //     der Reiter-Anfang 12 px unter den angedockten Reitern (reiterAngedocktUnten: Kopf weg, Bühne 270 px)

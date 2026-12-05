@@ -81,7 +81,7 @@ function renderTabs() {
   }));
 }
 
-/** Bereich wählen. opts.springen = false: ohne den eigenen Sprung zum Panel-Anfang (mobile-home.js „Weiter: …“ setzt selbst EIN Ziel) */
+/** Bereich wählen. opts.springen = false: ohne den eigenen Sprung zum Panel-Anfang (ss-handy-konfigurator.js „Weiter: …“ setzt selbst EIN Ziel) */
 export function activateTab(key, dir, byUser = false, { springen = true } = {}) {
   if (!tabOrder.includes(key)) key = tabOrder[0];
   const prevIdx = tabOrder.indexOf(activeTab);
@@ -197,7 +197,7 @@ function initBottomBar() {
 // ---------------------------------------------------------------------------
 // Vollbild-3D
 // ---------------------------------------------------------------------------
-// Wie die Sheets (mobile-sheet.js): ein eigener History-Eintrag je Öffnung — Android-Zurück und Escape schließen das Vollbild, statt die
+// Wie früher die Sheets der alten Handy-Seite: ein eigener History-Eintrag je Öffnung — Android-Zurück und Escape schließen das Vollbild, statt die
 // Seite zu verlassen; ✕ nimmt den eigenen Eintrag wieder weg (history.back), damit kein toter Eintrag bleibt.
 function initFullscreen() {
   const btn = $('#btn-fullscreen');

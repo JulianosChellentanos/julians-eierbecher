@@ -29,7 +29,7 @@ body.ss {
   --ss-wand-hell: #efe7db; --ss-wand-mitte: #e3d8c7; --ss-wand-dunkel: #d3c5b1;
   --ss-tisch-oben: #cdbda8; --ss-tisch-unten: #b8a68f;
   --ss-studio-oben: #f1ede5; --ss-studio-unten: #e5ddd0;
-  --ss-banner-1: #2d2620; --ss-banner-2: #4a3d31; --ss-banner-3: #6a5844;
+  --ss-banner-1: #2d2620; --ss-banner-2: #4a3d31;
   /* Vasenfarben (Konfigurator-Darstellung im Entwurf; im Shop gelten die echten Filamente aus /api/colors) */
   --ss-terrakotta: #c9693f; --ss-salbei: #a9c4a1; --ss-v-greige: #cbbba5; --ss-eiche: #b88d62;
   --ss-moos: #7d8c69; --ss-v-weiss: #f1efe8; --ss-anthrazit: #3d3d3a; --ss-grau: #b5b8ba;

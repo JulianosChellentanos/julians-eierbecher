@@ -273,8 +273,8 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
     'Sets unter 1280 px: zwei gleich breite Spalten (Text nicht mehr 304 px schmal)');
   check(/<div class="ss-b-druck" aria-hidden="true"><svg class="fs-build"/.test(html) && !/class="story-mark ss-b-druck"/.test(html)
     && /\.ss-b-druck\.ss-b-drucken > svg > use \{ animation: sm-l5 2\.68s linear \.3s backwards; \}/.test(lies('public/css/startseite-szenen.css'))
-    && /\.story-mark\.printing>svg>use\{animation:sm-l5 2\.68s linear \.3s backwards\}/.test(lies('public/css/studio.css')) && /function druckZeichen\(\)/.test(lies('public/js/ss-bilder.js')),
-    'Story am Desktop: Bildzeichen wird gedruckt (gleiche Keyframes und Dauer wie die Handy-Story, ohne .story-mark)');
+    && /@keyframes sm-l5\{/.test(lies('public/css/studio.css')) && /function druckZeichen\(\)/.test(lies('public/js/ss-bilder.js')),
+    'Story: Bildzeichen wird gedruckt (Keyframes sm-* aus studio.css, Dauer 2.68s, ohne .story-mark)');
   {
     // Feinschliff: das Bildzeichen GROSS über Eyebrow und Überschrift, in Terrakotta, nur einmal in der Desktop-Story; Handy-Story unverändert
     const sz = lies('public/css/startseite-szenen.css'), story = html.slice(html.indexOf('id="ss-story"'), html.indexOf('</section>', html.indexOf('id="ss-story"')));

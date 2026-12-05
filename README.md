@@ -18,7 +18,7 @@ Marke, Farben, Schriften und Logo-Dateien: [docs/marke.md](docs/marke.md).
 Interaktive 3D-Formenwelt mit sechs direkt übernehmbaren Entwürfen, Live-Silhouetteneditor, KI-Produktfotos auf Basis der tatsächlichen Modelle, Scroll-Animationen, Darkmode und responsivem Layout. Die Szenen pausieren außerhalb des Sichtbereichs und respektieren reduzierte Bewegung. Gestaltung und Bildherkunft: [docs/studio-redesign.md](docs/studio-redesign.md).
 Seit der Handy-Fassung der neuen Startseite (01.12.2026) lädt die Startseite diese Formenwelt, die Oberflächen-Story und den Darkmode auf keiner
 Breite mehr (siehe „Startseite“); ihre Abschnitte sind seit dem 05.12.2026 aus `public/index.html` entfernt, die Dateien (`studio.js`,
-`mobile-home.js` …) bleiben bis zu Julians OK im Projekt.
+`mobile-home.js` …) am 05.12.2026 mit Julians OK gelöscht — im Git bis Commit `c122918` (siehe „Aufräumen“ unten).
 
 ## Startseite
 
@@ -29,7 +29,8 @@ dem Desktop wie auf dem Handy die Neugestaltung nach Chris' Entwurf (Laptop 1440
 redaktionelles Banner, Story, Aktionsblock, „formsam bei dir zuhause“ (nur eingeschaltet), Kontakt, Fuß — in dieser festen Reihenfolge. Ab 701 px gilt alles
 unverändert (pixelgleich zum Stand davor); bis 700 px steht dieselbe Seite einspaltig und handygerecht angeordnet in je einem Block
 `@media (max-width: 700px)` am Ende der zuständigen Startseiten-Datei. Die alte Handy-Startseite (`mobile.css`, `mobile-home.js`,
-3D-Formenwelt `studio.js`, `surface-story.js`) lädt nicht mehr; ihre Abschnitte sind seit dem 05.12.2026 aus dem HTML entfernt (Audit,
+3D-Formenwelt `studio.js`, `surface-story.js`) lädt nicht mehr und ist seit dem 05.12.2026 gelöscht (Julians OK, im Git bis `c122918`);
+ihre Abschnitte sind seit dem 05.12.2026 aus dem HTML entfernt (Audit,
 Aufräumen: zweite H1, doppelte Story, FAQ-Kopie, alter Kopf und Fuß); übrig sind nur die unsichtbaren Stellvertreter-Knöpfe
 `.ss-alt-knoepfe` (`#account-btn`, `#cart-btn`, `#cart-count`), die Kopf, Menü-Blatt, Suche und Empfehlungsprogramm per `.click()` auslösen.
 
@@ -127,7 +128,7 @@ Aufräumen: zweite H1, doppelte Story, FAQ-Kopie, alter Kopf und Fuß); übrig s
 - **Zusammenführung der vier Bereiche** (Zweig `redesign`): Navigation und Hero-Knopf führen zum Karussell (`#ss-designs`), die Kachel „Beliebte
   Designs“ seit dem 01.12.2026 ebenso (vorher zu allen Entwürfen; ohne Karussell — keine freigegebenen Entwürfe — dorthin, `ss-bilder.js kacheln`). Die Form-Kacheln des Konfigurators zeigen die gerenderten Mini-Vasen (`data-bilder="an"`).
   Farbige Emoji vor den Texten aus `app.js` (Druck-Ampel, Gravur-Sperre, Aktion, Hinweise) blendet `ss-konfigurator.js` am Desktop aus
-  (Designsystem: nur dünne Linien-Icons; die Druck-Ampel trägt dafür einen Statuspunkt). Am Handy hängt `mobile-home.js` den Hinweis
+  (Designsystem: nur dünne Linien-Icons; die Druck-Ampel trägt dafür einen Statuspunkt). Am Handy hängte `mobile-home.js` den Hinweis
   „Für Trockenblumen“ vor „Sonderwunsch?“ ein — unabhängig davon, ob `studio.js` (seit dem Umbau per `import()`) vor oder nach
   `initMobileShell` läuft (seit der Handy-Fassung übernimmt das `ss-handy-konfigurator.js`). Logos von Siegeln/Presse stehen nicht in der
   Bildauswahl der Galerie-Entwürfe. Service Worker `formsam-v5` (gegenüber dem Stand vor dem Umbau einmal erhöht; seit dem Feinschliff
@@ -196,6 +197,16 @@ Aufräumen: zweite H1, doppelte Story, FAQ-Kopie, alter Kopf und Fuß); übrig s
     darunter in der Vase (bei Voronoi durch die Zellen sichtbar), unter dem Boden abgeschnitten — Hero (Voronoi, Twist) und Kacheln („Vasen
     gestalten“, „Beliebte Designs“), bei jeder Breite (`ss-bilder.js OEFFNUNG`, `dekoLage`; docs „Deko in der Vase“). Neue Zeichnungen
     unter gleichem Namen, daher Service Worker `formsam-v6`.
+- **Aufräumen (05.12.2026, Julian: „Alte Daten löschen … sind ja im Git“):** Gelöscht ist nur, was nirgends sichtbar ist — Shop und Admin
+  sehen gleich aus. 54 Dateien, ≈ 15,2 MB (alle im Git bis Commit `c122918`): die alte Handy-Startseite samt Formenwelt und Render-Skripten
+  (`js/studio.js`, `mobile-home.js`, `mobile-sheet.js`, `mobile-preview.js`, `mobile-patterns.js`, `surface-story.js`, `surface-designs.js`,
+  `studio-scene.js`, `editorial-scenes.js`, `css/mobile.css`; 205 KB), 21 unbenutzte Bilder in `img/studio/` (sechs KI-Motive, `real-*`/`scene-*`;
+  2,2 MB — alle `*-700.webp` der Admin-Auswahl bleiben), `env/lythwood_room_1k.hdr` und `vendor/TextGeometry.js` (1,5 MB; `app.js` lädt
+  TextGeometry nicht mehr), 21 alte Screenshots in `docs/` (11,3 MB). Tote CSS-Regeln der entfernten Abschnitte: die Startseite lädt ≈ 43 KB
+  weniger CSS (`studio.css` 42 → 12 KB); toter Code `body.konf-aktiv`, `buildModelOnce`, `.m-faq-stl`, `.announcement`, Dialog `#scene-lightbox`.
+  Service Worker bleibt `formsam-v7` (nur gelöscht, nichts unter gleichem Namen getauscht). Die 20 PNG-Originale der KI-Bilder (nie im
+  Git, 38 MB) lagen öffentlich abrufbar in `public/img/studio/` und sind auf dem Testserver nach `/root/formsam-originale/img-studio/`
+  verschoben (Julian: „Ja in Ordner verschieben“; Prod hatte keine). Nicht angerührt: der Dunkelmodus-Rest und ungenutzte Bausteine in `startseite.css` (Fragen an Julian).
 - **SEO-/UX-Audit (05.12.2026, Julian: „alles einbauen, was nicht elementar das Frontend verändert“):** Umgesetzt ist, was ein externes
   SEO-/UX-Audit gefunden hat und ohne neue Gestaltung geht — Aussehen der Startseite, Preise und Höhen bleiben. Warum: Suchmaschinen und
   Sprachmodelle sahen eine Seite mit zwei H1, vielen Kommentaren, ohne Preise im HTML und ohne eigene Seite je Vase; dazu Angaben, die nicht
@@ -230,11 +241,12 @@ Aufräumen: zweite H1, doppelte Story, FAQ-Kopie, alter Kopf und Fuß); übrig s
   - Tests: alle 32 `tools/test-*.mjs` grün (neu `node tools/test-produktseiten.mjs`; erweitert u. a. test-startseite, -startseite-designs,
     -kasse, -admin, -referenzpreis, -startseite-konfigurator); im Browser geprüft bei 390 und 1440 px.
   - **Offen (braucht Julian):**
-    - *Prod-Daten:* Aktion „Exklusiv für Neukunden“ mit Hinweis „nur solange der Vorrat reicht“ umbenennen bzw. leeren (übernimmt die
-      Hauptsitzung; der Admin warnt künftig selbst). Pinterest: statt des Kurzlinks `https://pin.it/…` die volle Profiladresse eintragen
+    - *Prod-Daten:* Erledigt auf Prod am 05.12.2026 um 22:58 (Julian: „Du änderst es auf prod“): Die Aktion „Exklusiv für Neukunden“ heißt
+      „Adventsaktion“, der Hinweis „nur solange der Vorrat reicht“ ist leer — Rabatt, Zeitraum und Mengenrabatt unverändert, `rev` + 1
+      (Rückweg: Dienst stoppen, `data/settings.json.vor-advent-20261205` zurückkopieren). Die Prod-Einstellungen enthalten keine eigenen
+      Texte in Ich-Form (kein eigener Wartungstext, keine Mail-Signatur; durchgesehen am 05.12.2026). Noch offen — Pinterest: statt des Kurzlinks `https://pin.it/…` die volle Profiladresse eintragen
       (Admin → Startseite → Social), sonst bleibt `sameAs` leer. Drop Matte White (QNM5KDU3) und Column Matte Black (PWD3CTJG) müssen
-      freigegeben bleiben, damit sie im Karussell vorn stehen. Im Admin nachsehen, ob ein eigener Wartungstext, eine Mail-Signatur oder ein
-      Mail-Fuß noch „ich“ sagt (per GET nicht prüfbar).
+      freigegeben bleiben, damit sie im Karussell vorn stehen.
     - *Entscheidungen:* Drop Staubblau und Column Senf (nur auf Anfrage) behalten, zurückziehen oder bestellbar machen? Flasche-Kachel 15 statt
       18 cm bzw. Start mit 18 cm, damit die Beschriftung nach einem Formwechsel nicht von 15 auf 18 cm springt (ändert, was ein Klick bzw. der
       Start setzt)? Produktseiten ausrollen: Umfang (nur formsam-Entwürfe) und Adressschema bestätigen (Farbnamen wie „Matte White“ vorher
@@ -242,8 +254,7 @@ Aufräumen: zweite H1, doppelte Story, FAQ-Kopie, alter Kopf und Fuß); übrig s
       `EMAIL_LOKAL_FEHLER` („… erreichen unsere E-Mails nicht zuverlässig“, Registrierung und Kasse), der auch im Widerrufsformular aus
       `lib/legal.js` steckt. `hasMerchantReturnPolicy` im JSON-LD erst nach der Widerrufsfrage (AGB § 10).
     - *Bewusst nicht in diesem Schritt:* WebGL erst bei Bedarf (G10), Auslieferungsweg und Service-Worker-Caching (G11), Skripte nach dem
-      ersten Bild (C7), Löschen der alten Dateien (`studio.js`, `mobile-home.js` …) samt totem CSS („Schritt E“, braucht Julians OK und einen
-      Pixelvergleich), weitere Zahlarten, neue Fotos, Kundenstimmen sammeln, Satz zu Transportschäden (S9), Preis- oder Höhenänderungen,
+      ersten Bild (C7), weitere Zahlarten, neue Fotos, Kundenstimmen sammeln, Satz zu Transportschäden (S9), Preis- oder Höhenänderungen,
       Search Console/Bing, ein Link „ganzes Set in den Warenkorb“ für die Set-Seiten.
 - **Größenvergleich (05.12.2026, Julian: „Es reicht ein Front Bild in dem die Person einfach als Skizze die Silhouette der aktuellen Vase in
   der Handfläche stehen hat“):** Auf der Bühne steht hinter den Szenen ein Chip „Größe“ (Titel „Größenvergleich: …“). Er zeigt statt der
@@ -468,7 +479,7 @@ keine zweite Handy-Optik. Bei der Gesamtabnahme nachgezogen:
 - Leistung 390 × 844 (CPU 4×, 9 Mbit/s, 60 ms, kalt) gegen `main` (alte Handy-Seite): Long Tasks Σ 2,2–2,4 s statt 4,7–4,8 s (größter
   1,1 statt 2,6 s), 767 statt 853–865 kB, CLS 0,003; LCP 1,34–1,51 s statt 0,92–0,99 s — LCP-Element ist weiter `pampas.svg`.
 - Offen: Prüfung auf echten Geräten (iOS Safari, Android) vor dem Produktivserver. (Aufräumen der ausgeblendeten Alt-Bausteine: erledigt am
-  05.12.2026, nur die alten Dateien bleiben bis zu Julians OK. LCP am Handy
+  05.12.2026, die alten Dateien am selben Tag mit Julians OK gelöscht. LCP am Handy
   mit `pampas.svg`: erledigt mit den Fotos vom 03.12.2026 — LCP-Element ist jetzt das Hero-Foto.)
 
 ### Startseite am Handy: Nachbesserung nach der Gegenprüfung (01.12.2026)
@@ -495,8 +506,8 @@ Zwei unabhängige Prüfungen (Gestaltung/Bedienung und Funktion/Rückschritte, B
 - Desktop gegen `main` mit Daten (Aktion, Kundenstimmen, Siegel, Sets, Empfehlungsprogramm; ganze Seite, reduzierte Bewegung, Live-3D
   ausgeblendet): 1440 × 900, 1280 × 800, 1024 × 768, 768 × 1024, 844 × 390 je 0 Pixel.
 - Bewusst offen: Bildfassungen eigens fürs Handy (Set-Minis laden die 1×-Datei, Hero die 2×-Datei — neue Zuschnitte brauchen die
-  Render-Werkzeuge und ändern den Desktop nicht, sind aber ein eigener Schritt); Aufräumen der Altdateien (`mobile-home.js`, `studio.js`,
-  `surface-story.js`, `mobile.css` …, nach Julians OK); Rechtsseiten und `/mitmachen` im neuen Design (Folgeschritt).
+  Render-Werkzeuge und ändern den Desktop nicht, sind aber ein eigener Schritt); Rechtsseiten und `/mitmachen` im neuen Design
+  (Folgeschritt). Die Altdateien (`mobile-home.js`, `studio.js`, `surface-story.js`, `mobile.css` …) sind seit dem 05.12.2026 gelöscht.
 
 ### Startseite: Aufräumen und Auslieferung (Audit, 05.12.2026)
 
@@ -508,7 +519,8 @@ Zwei unabhängige Prüfungen (Gestaltung/Bedienung und Funktion/Rückschritte, B
   weniger.
 - **app.js ohne toten Füllcode:** keine Füller mehr für Hero, Fuß, USPs, Schritte, FAQ und Vertrauenszeile, kein Hell/Dunkel-Schalter, kein
   `productShot`/`loadGallery`/`renderShowcase`. Am Desktop entfallen damit ein `/api/gallery`-Abruf und das Showcase-Foto (186 KB live).
-  Übrig (für später, „Schritt E“): der `zeile`-Zweig von `abPriceHTML` und die CSS-Regeln der entfernten Blöcke in `style.css`/`studio.css`.
+  Übrig: der `zeile`-Zweig von `abPriceHTML` (ohne Aufrufer). Die CSS-Regeln der entfernten Blöcke in `style.css`/`studio.css` sind seit dem
+  Aufräumen am selben Tag weg (siehe unten).
 - **Auslieferung:** HTML-Kommentare werden beim Ausliefern entfernt (`lib/startseite.js ohneHtmlKommentare`; Import-Map und Inline-Skripte
   bytegleich, Kommentare in script/style bleiben, `<!--[` und `<!-->` unberührt). Die Kerninfos stehen schon ohne JS im HTML
   (`kerninfoEinsetzen` ersetzt nur genau bekannte Tags; Werte aus `server.js startseiteWerte` über dieselben Module wie im Browser); die
@@ -794,7 +806,7 @@ Jeder Teil erscheint nur mit echten Daten, sonst bleibt er `hidden` — es gibt 
 
 ## Oberflächen & Szenen
 
-15 neu generierte FDM-Motive: sechs Formenkarten, vier Kampagnenszenen, drei Hammerschlag-Nahaufnahmen sowie Voronoi und Fjordwelle. Alle Materialien zeigen horizontale Druckschichten, auch glänzendes und metallisch schimmerndes PLA. Optimierte WebP-Dateien werden auf der Website verwendet; die PNG-Originale und exakten Prompts sind unter [Bilder und Prompts](docs/generated-scenes.md) dokumentiert. Die Formenkarten (`fdm-card-*.webp`, `fdm-hammer-copper`, `fdm-voronoi`, `fdm-fjord`) gibt es zusätzlich in 700 px Breite (`…-700.webp`, ≈ ¼ der Dateigröße); `studio.js` bietet beide per `srcset` an (Anzeige ≈ 400 CSS-px, hochauflösende Displays nehmen das Original). **Wer ein Motiv austauscht, erzeugt die 700-px-Fassung mit** (gleiches Seitenverhältnis), sonst zeigen normale Displays noch das alte Bild.
+9 KI-Motive: sechs Formenkarten, Hammerschlag Kupfer, Voronoi, Fjordwelle (weitere Motive am 05.12.2026 entfernt). Alle Materialien zeigen horizontale Druckschichten, auch glänzendes und metallisch schimmerndes PLA. Optimierte WebP-Dateien werden auf der Website verwendet; die PNG-Originale und exakten Prompts sind unter [Bilder und Prompts](docs/generated-scenes.md) dokumentiert. Die Formenkarten (`fdm-card-*.webp`, `fdm-hammer-copper`, `fdm-voronoi`, `fdm-fjord`) gibt es zusätzlich in 700 px Breite (`…-700.webp`, ≈ ¼ der Dateigröße); die Produktseiten (`server.js vasenBilder`) bieten beide per `srcset` an (`sizes`: bis 1023 px 100vw, sonst 50vw — am Desktop ≈ 670 CSS-px, dort lädt schon ein normales Display das Original), Galerie-, Design- und Listenkarten zeigen nur die 700-px-Fassung; die Farbvarianten `fdm-card-*-elfenbein`/`-graphit` gibt es nur in 700 px (dann ohne `srcset`). **Wer ein Motiv austauscht, erzeugt die 700-px-Fassung mit** (gleiches Seitenverhältnis), sonst zeigen normale Displays noch das alte Bild.
 
 **Voronoi** (Muster-ID `skelett`): Vasen erhalten echte unregelmäßige Zellöffnungen mit verbundenen Stegen, stabilem Fuß und geschlossenem Rand. (Eierbecher — derzeit deaktiviert — behalten eine geschlossene Mulde und zeigen das Muster als Relief.) Gravuren erhalten eine geschlossene Auflage. Prüfung: `node tools/check-skeleton.mjs` und `node tools/check-voronoi-topology.mjs`.
 
@@ -1799,7 +1811,7 @@ Name immer klein: **formsam**. Leitfaden (Schreibweise, Claim, Tonalität, Farbe
 
 Home-Screen-Icons: `public/img/icons/` (apple-touch-icon, icon-192, icon-512, icon-maskable-512).
 Bewegung: In der Story „Über formsam“ wird das Bildzeichen beim ersten Hereinscrollen einmal von unten nach oben „gedruckt“, sobald
-das Zeichen selbst zu ≥ 90 % im Bild steht (`public/js/ss-bilder.js druckZeichen` setzt `.ss-b-drucken`, auf allen Breiten; früher `studio.js` mit `.printing`) — ein
+das Zeichen selbst zu ≥ 90 % im Bild steht (`public/js/ss-bilder.js druckZeichen` setzt `.ss-b-drucken`, auf allen Breiten; früher `studio.js` mit `.printing`, gelöscht am 05.12.2026) — ein
 kleiner Druckkopf fährt jede der fünf Schichten abwechselnd nach rechts und nach links ab, die Schicht wächst hinter der Düse
 (knapp 3 s, nur `transform`/`opacity`/`clip-path`, `public/css/studio.css` Keyframes `sm-*`; Zeitplan und Prüfung:
 `node tools/check-story-druck.mjs`, neu erzeugen mit `--css`). Ladeanzeige und Druck-Pille im Konfigurator bauen es im Kreis
@@ -1852,7 +1864,8 @@ public/
   js/galerie-regel.js      „Position = Galerie-Entwurf?“ — gemeinsame Vergleichsregel für Browser und Server
   js/designcode.js, js/lists.js   Design-Codes und Listen (Links ?d= / ?l=)
   js/mobile.js                    Handy-Bedienung des Konfigurators (Reiter, Wischen, Andocken, Preisleiste, Vollbild)
-  js/studio.js, js/mobile-*.js    alte Handy-Startseite (3D-Formenwelt, Kataloge) — lädt nicht mehr, Markup entfernt (05.12.2026), Dateien bis zu Julians OK
+  (gelöscht 05.12.2026)           alte Handy-Startseite und Render-Skripte (js/studio.js, js/mobile-home|sheet|preview|patterns.js, js/surface-*.js,
+                                  js/studio-scene.js, js/editorial-scenes.js, css/mobile.css) — mit Julians OK gelöscht, im Git bis Commit c122918
   js/startseite.js, js/ss-*.js    Startseite auf allen Breiten (Kopf, Menü-Blatt, Suche, Fuß, Plätze; Bereiche), Daten js/startseite-daten.js;
                                   js/ss-handy-konfigurator.js nur unter 701 px (Weiter-Knöpfe, Leisten, Ankunft)
   css/startseite*.css             Startseite: Designsystem/Kopf/Fuß, Dialoge, Szenen, Konfigurator, Designs, Vertrauen — je ein Block bis 700 px

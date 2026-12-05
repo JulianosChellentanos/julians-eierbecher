@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// formsam — Druck-Aufbau des Bildzeichens in der Story „Über formsam“ (public/css/studio.css, Keyframes sm-*).
+// formsam — Druck-Aufbau des Bildzeichens in der Story „Über formsam“ (public/css/studio.css, Keyframes sm-*; Regeln mit der Dauer:
+// public/css/startseite-szenen.css .ss-b-druck).
 //   node tools/check-story-druck.mjs         prüft, ob die Keyframes in studio.css zum Zeitplan unten und zu den Schichten im Logo passen (Exit 0/1)
 //   node tools/check-story-druck.mjs --css   gibt die Keyframes neu aus (nach einer Änderung am Zeitplan oder am Bildzeichen in studio.css ersetzen)
 // Ein kleiner Druckkopf fährt die fünf Schichten #fs-l5 (unten) … #fs-l1 (oben) ab, abwechselnd nach rechts und nach links; die Schicht
@@ -12,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const css = readFileSync(path.join(ROOT, 'public/css/studio.css'), 'utf8');
+const szenen = readFileSync(path.join(ROOT, 'public/css/startseite-szenen.css'), 'utf8');   // Regeln .ss-b-druck (Dauer)
 
 // Zeitplan (ms): Absenken, je Schicht Bahn + kurzes Verweilen + Leerfahrt zur nächsten, am Ende Abheben und Wegfahren
 const INTRO = 220, DWELL = 50, MOVE = 85, EXIT = 400;
@@ -69,12 +71,12 @@ for (const n of [5, 4, 3, 2, 1]) {
 
 if (process.argv.includes('--css')) {
   console.log(out.join('\n'));
-  console.error(`Dauer ${D} ms (in studio.css: animation … ${D / 1000}s), letzte Schicht fertig nach ${plan[1].e} ms`);
+  console.error(`Dauer ${D} ms (in startseite-szenen.css .ss-b-druck: animation … ${D / 1000}s), letzte Schicht fertig nach ${plan[1].e} ms`);
   process.exit(0);
 }
 const fehler = [];
 for (const zeile of out) if (!css.includes(zeile)) fehler.push(`studio.css: ${zeile.slice(0, zeile.indexOf('{'))} weicht ab — mit --css neu erzeugen`);
-const dauer = [...css.matchAll(/\.story-mark\.printing[^{]*\{animation:sm-[a-z0-9]+ ([\d.]+)s/g)].map((m) => +m[1]);
-if (dauer.length !== 4 || dauer.some((d) => d * 1000 !== D)) fehler.push(`studio.css: Animationsdauer ${dauer.join(', ')} s statt überall ${D / 1000} s`);
+const dauer = [...szenen.matchAll(/\.ss-b-druck\.ss-b-drucken[^{]*\{ animation: sm-[a-z0-9]+ ([\d.]+)s/g)].map((m) => +m[1]);
+if (dauer.length !== 4 || dauer.some((d) => d * 1000 !== D)) fehler.push(`startseite-szenen.css: Animationsdauer ${dauer.join(', ')} s statt überall ${D / 1000} s`);
 if (fehler.length) { console.error(fehler.join('\n')); process.exit(1); }
 console.log(`ok – Druck-Aufbau: 5 Schichten, ${D} ms, Keyframes passen zu Zeitplan und Logo`);

@@ -264,7 +264,7 @@ function kopfHoehe() {
  * Texte: keine farbigen Emoji (Knöpfe, Überschriften, summary, Hinweise, Platzhalter; „🗑“ wird ein Linien-Icon), keine Ausrufezeichen
  * („Bestellung eingegangen.“, Knopf „Schließen“ statt „Super!“). cart.js, auth.js, lists.js & Co. schreiben diese Texte bei jeder Änderung
  * neu — daher je Dialog ein MutationObserver (die eigene Änderung löst ihn noch einmal aus, ändert dann aber nichts mehr). Gilt auf allen
- * Breiten (die Linien-Icons der alten Handy-Seite aus mobile-home.js laden nicht mehr).
+ * Breiten (die Linien-Icons der alten Handy-Seite kamen aus mobile-home.js, gelöscht am 05.12.2026).
  */
 function dialoge() {
   const zu = $('#confirm-close');

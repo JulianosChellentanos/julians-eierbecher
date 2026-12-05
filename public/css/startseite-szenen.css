@@ -1,13 +1,11 @@
-/* formsam — Startseite: Szenen und Bilder (Team bilder) — Hero, Kategorie-Kacheln, Banner-Szene, Story. Hero, Kacheln und Story zeigen
-   Fotos (KI-Inszenierungen der Entwürfe aus dem Shop, sichtbar gekennzeichnet; Abschnitt „Fotos“). Banner, Sets und Designkarten bleiben
+/* formsam — Startseite: Szenen und Bilder (Team bilder) — Hero, Kategorie-Kacheln, Banner, Story. Hero, Kacheln, Banner und Story zeigen
+   Fotos (KI-Inszenierungen der Entwürfe aus dem Shop, sichtbar gekennzeichnet; Abschnitt „Fotos“). Sets und Designkarten bleiben
    gestaltete Studio-Szenen: Wand-Verlauf, diagonaler Lichtstrahl, Sideboard/Tischband, weicher Schatten als CSS; Vasen als freigestellte
    WebP aus den echten 3D-Modellen des Konfigurators (public/img/startseite/, Herkunft: docs/startseite-bilder.md). Gilt auf allen Breiten
    (Handy: Team-b-Block am Dateiende). Präfix eigener Klassen: ss-b-.
    Bausteine für alle Teams:
      .ss-szene                Wand (hell → mittel → dunkel), Lichtstrahl (::before bzw. .ss-b-strahl), Tischband (::after); --ss-tisch = Tischhöhe
-     .ss-szene-dunkel         Wand des redaktionellen Banners (#2d2620 → #4a3d31 → #6a5844)
      .ss-szene-studio         Studio-Grund der Produktkarten (#f1ede5 → #e5ddd0), ohne Strahl und Tisch
-     .ss-szene-vase           eine freigestellte Vase von Hand (img, unten auf der Tischkante; --x = Mitte in %, --h = Höhe in %)
    Schnittstelle: <div class="ss-szene" data-ss-szene="<name>" …> im eigenen Container — js/ss-bilder.js füllt es (.ss-b-buehne mit
    .ss-b-strahl und je Vase .ss-b-v: Schatten, Deko, Bild; Lage über --x/--y/--h). Ohne Füllung bleibt die reine CSS-Szene. */
 
@@ -30,16 +28,8 @@ body.ss .ss-szene::after {
   background: linear-gradient(180deg, rgba(255, 255, 255, .3) 0, rgba(255, 255, 255, 0) 2px),
     linear-gradient(180deg, var(--ss-tisch-oben) 0%, var(--ss-tisch-unten) 100%);
 }
-body.ss .ss-szene-dunkel { background: linear-gradient(90deg, var(--ss-banner-1) 0%, var(--ss-banner-2) 50%, var(--ss-banner-3) 100%); }
-body.ss .ss-szene-dunkel::before, body.ss .ss-szene-dunkel .ss-b-strahl {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, .16) 60%, rgba(255, 255, 255, .05) 100%);
-}
-body.ss .ss-szene-dunkel::after {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .12) 0, rgba(255, 255, 255, 0) 2px), linear-gradient(180deg, #3b3128 0%, #2d2620 100%);
-}
 body.ss .ss-szene-studio { background: linear-gradient(180deg, var(--ss-studio-oben) 0%, var(--ss-studio-unten) 100%); }
 body.ss .ss-szene-studio::before, body.ss .ss-szene-studio::after, body.ss .ss-szene-studio .ss-b-strahl { content: none; display: none; }
-body.ss .ss-szene-vase { position: absolute; z-index: 1; bottom: calc(var(--ss-tisch) - 1.2%); left: var(--x, 50%); height: var(--h, 50%); width: auto; transform: translateX(-50%); }
 
 /* ---------- Bühne und Vasen (js/ss-bilder.js) ---------- */
 /* Bühne: das Banner läuft über die volle Breite, die Komposition bleibt aber bei 1440 px (Strahl und Vase wandern nicht auseinander) */
@@ -53,7 +43,6 @@ body.ss .ss-b-schatten {
   background: radial-gradient(closest-side, rgba(70, 52, 34, .46), rgba(70, 52, 34, .22) 55%, rgba(70, 52, 34, 0));
   filter: blur(3px);
 }
-body.ss .ss-szene-dunkel .ss-b-schatten { background: radial-gradient(closest-side, rgba(10, 6, 3, .62), rgba(10, 6, 3, .28) 58%, rgba(10, 6, 3, 0)); }
 
 /* ---------- Fotos: Hero, Kacheln, Story (KI-Inszenierungen der Entwürfe Twist, Fjordwelle, Voronoi, Orbit, Flow — statisch im HTML,
    Herkunft und Größen docs/startseite-bilder.md). Bild füllt seine Fläche (cover); bis es da ist, steht ein ruhiger Wandton. Kennzeichnung
@@ -126,11 +115,10 @@ body.ss .ss-b-story-in { align-items: center; }
 body.ss .ss-b-story-text { max-width: 560px; }
 body.ss .ss-b-story-text .ss-h2 { margin-bottom: 24px; }
 /* Gedrucktes Bildzeichen über der Eyebrow — groß (112–128 px hoch, etwa drei Zeilen der Überschrift) und ohne Fläche, in der
-   Markenfarbe Terrakotta wie das Logo (.fs-build in studio.css, #c86f4a). Ablauf wie die Story der Handy-Seite (studio.css .story-mark:
-   Keyframes sm-l1 … sm-l5, sm-head, sm-glow, sm-trail; Dauer 2.68s, Verzögerung .3s — Zeitplan tools/check-story-druck.mjs): der
-   Druckkopf fährt die fünf Schichten von unten nach oben ab, danach steht das Zeichen ruhig. Der Kopf bleibt zurückhaltend (kleiner als
-   am Handy, gedämpft, schwächeres Glühen). Start js/ss-bilder.js druckZeichen (.ss-b-bereit, dann .ss-b-drucken bei ≥ 90 % im Bild —
-   eigene Klassen: .reveal aus studio.css blendete das ganze Element aus) */
+   Markenfarbe Terrakotta wie das Logo (.fs-build in studio.css, #c86f4a). Ablauf: Keyframes sm-l1 … sm-l5, sm-head, sm-glow, sm-trail in
+   studio.css; Dauer 2.68s, Verzögerung .3s — Zeitplan tools/check-story-druck.mjs: der Druckkopf fährt die fünf Schichten von unten nach
+   oben ab, danach steht das Zeichen ruhig. Der Kopf bleibt zurückhaltend (gedämpft, schwächeres Glühen). Start js/ss-bilder.js
+   druckZeichen (.ss-b-bereit, dann .ss-b-drucken bei ≥ 90 % im Bild) */
 body.ss .ss-b-druck { --ss-b-druck-h: clamp(112px, 9vw, 128px); width: calc(var(--ss-b-druck-h) * .7899); margin: 0 0 32px; }
 body.ss .ss-b-druck svg { display: block; width: 100%; height: var(--ss-b-druck-h); fill: #c86f4a; }
 body.ss .ss-b-druck .sm-head { opacity: 0; }

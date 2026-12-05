@@ -1,5 +1,5 @@
-// formsam — Aktionsleiste & Countdown: zeigt die primäre Aktion (höchster Rabatt) als Leiste über dem Header (statt der
-// .announcement-Zeile) — läuft noch eine zweite, hängt der Desktop-Banner „· außerdem: Name −16 % auf alles“ an.
+// formsam — Aktionsleiste & Countdown: zeigt die primäre Aktion (höchster Rabatt) als Leiste über dem Header — läuft noch eine
+// zweite, hängt der Desktop-Banner „· außerdem: Name −16 % auf alles“ an.
 // Hält alle Countdown-Stellen (.aktion-countdown, optional data-aktion-id für eine bestimmte Aktion) aktuell und beendet
 // jede Aktion clientseitig einzeln, sobald ihre Restzeit abgelaufen ist (pricing.js → expireAktion(id) → Preise neu
 // rendern); die restlichen laufen weiter. Der Server bleibt beim Checkout die Wahrheit — hier geht es nur um die Anzeige.
@@ -28,13 +28,11 @@ function angebotHTML(a) {
 /** Leiste über dem Header rendern (oder ausblenden, wenn keine Aktion läuft) */
 function renderBar() {
   const bar = $('#aktion-bar');
-  const ann = $('.announcement');
   const list = aktionenActive();
   const a = list[0];
   if (!bar) return;
   if (!a) {
     bar.hidden = true; bar.innerHTML = '';
-    if (ann) ann.hidden = false;
     document.body.classList.remove('has-aktion');
     return;
   }
@@ -46,9 +44,8 @@ function renderBar() {
     // weitere laufende Aktionen nur auf dem Desktop (CSS blendet .ab-more auf Mobile aus)
     (more.length ? `<span class="ab-more">außerdem: ${more.map((m) => `<b>${esc(m.name)}</b> ${aktionProzentGueltig(m) ? `−${m.prozent}\u00a0% ${aktionScopeLabel(m)}` : `Aktionspreise ${aktionScopeLabel(m)}`}`).join(' · ')}</span>` : '');
   bar.hidden = false;
-  if (ann) ann.hidden = true;
   document.body.classList.add('has-aktion');
-  requestAnimationFrame(fitBar);   // nach dem Aufräumen der Handy-Leiste (mobile-home.js) messen
+  requestAnimationFrame(fitBar);   // erst nach dem Layout der neuen Leiste messen
 }
 /**
  * Einzeilige Leiste (≤ 980 px, Ellipse): passt „Name: Aktionspreise auf … · noch 2 Tage 4 Std“ nicht in die Breite, entfällt der

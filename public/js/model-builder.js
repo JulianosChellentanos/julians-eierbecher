@@ -179,15 +179,6 @@ export function requestModel(params, kind = 'modell') {
   });
 }
 
-/** Einmaliges Modell, das nicht verworfen wird (z. B. Showcase-Bild) */
-export function buildModelOnce(params, kind = 'bild') {
-  if (mode === 'start' && !worker) startWorker();
-  return new Promise((resolve, reject) => {
-    jobs.push({ type: 'build', params: JSON.parse(JSON.stringify(params)), kind, live: false, resolve, reject });
-    pump();
-  });
-}
-
 /** Druckdatei (STL bzw. 3MF bei Farbschrift) im Hintergrund erzeugen → { buffer, ext, mime } */
 export function exportModel(config) {
   if (mode === 'start' && !worker) startWorker();

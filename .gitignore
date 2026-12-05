@@ -4,6 +4,7 @@ orders/
 data/
 public/img/gallery/
 
-# Große PNG-Originale der KI-Bildserie (30+ MB) bleiben lokal, die Website nutzt die WebP-Dateien
+# Große PNG-Originale der KI-Bildserie (38 MB) gehören nicht ins Git, die Website nutzt die WebP-Dateien; seit 05.12.2026 liegen sie
+# außerhalb von public/ (Testserver: /root/formsam-originale/img-studio/) — die Regel bleibt als Schutz
 public/img/studio/*.png
 tmp-tests/

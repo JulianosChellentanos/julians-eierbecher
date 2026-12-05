@@ -14,17 +14,20 @@ The landing page presents five available vase presets plus a custom silhouette. 
 
 ## Product images
 
-The fifteen active marketing assets use imagegen with production model renders as geometry references. Every prompt requires visible horizontal FDM layer lines on matte, glossy and silk PLA. The originals are `public/img/studio/fdm-*.png`; the website serves compressed WebP equivalents. All outputs were inspected for shape and manufacturing texture. See [generated-scenes.md](generated-scenes.md) for every asset and exact prompt. These are clearly identified as AI product photographs; the live model is authoritative.
+The nine active marketing assets (originally fifteen; six unused ones were removed on 05.12.2026) use imagegen with production model renders as geometry references. Every prompt requires visible horizontal FDM layer lines on matte, glossy and silk PLA. The originals are `public/img/studio/fdm-*.png`; the website serves compressed WebP equivalents. All outputs were inspected for shape and manufacturing texture. See [generated-scenes.md](generated-scenes.md) for every asset and exact prompt. These are clearly identified as AI product photographs; the live model is authoritative.
 
-Deterministic source renders remain at `real-*.jpg` and `scene-*.jpg`, generated with `studio-scene.js` and `editorial-scenes.js`. They are reference assets, not the current campaign photography. Admin-uploaded photographs remain under the existing gallery controls.
+The deterministic source renders `real-*.jpg` and `scene-*.jpg`, generated with `studio-scene.js` and `editorial-scenes.js`, were reference assets, not the campaign photography; the renders and both scripts were deleted on 05.12.2026 and remain in the git history (last in commit c122918). Admin-uploaded photographs remain under the existing gallery controls.
 
 ## Verification
 
 `node tools/check-studio-designs.mjs` generates each marketed model through the production STL generator and validates manifoldness and printability. It removes only its own temporary test directory. Physical print calibration and arbitrary user edits still require the configurator's printability assessment.
 
-Browser checks pass at 1440 px and 390 px: all fifteen campaign assets load, both pattern actions select the correct configuration, depth stays synchronized when switching patterns, the custom editor and engraving remain available, all sixteen colors are present, the egg-cup saucer works, all three finish images switch, and the lightbox closes with Escape. No JavaScript errors or horizontal overflow were found. Earlier checks also covered custom profile transfer and cart behavior.
+Browser checks (Stand Redesign 09/2026) passed at 1440 px and 390 px: all fifteen campaign assets loaded, both pattern actions select the correct configuration, depth stays synchronized when switching patterns, the custom editor and engraving remain available, all sixteen colors are present, the egg-cup saucer works, all three finish images switch, and the lightbox closes with Escape. No JavaScript errors or horizontal overflow were found. Earlier checks also covered custom profile transfer and cart behavior.
 
 ## Surface stories
+
+> Stand Redesign 09/2026: Die Oberflächen-Story (`surface-story.js`), ihre Makrofotos (matt, Silber) und die Lightbox sind seit dem
+> 05.12.2026 entfernt (im Git-Verlauf). Die Muster Voronoi und Fjordwelle bleiben im Konfigurator.
 
 The hammered feature switches between copper-silk, matte ivory and silver-silk material macro photographs. Its action transfers the corresponding available filament color to the configurator. Native dialogs enlarge all campaign and feature images.
 

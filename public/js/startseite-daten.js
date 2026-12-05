@@ -53,7 +53,7 @@ export function nachDemScrollen(fn, max = 2000) {
  * Führendes farbiges Emoji („✅ Druckbar …“, „⛔ Gravur …“, „🔥 Aktionspreis …“, „🛒 Warenkorb“, „⌚ Uhren: …“) im ersten Textknoten
  * entfernen — Designsystem der Desktop-Startseite: nur dünne Linien-Icons. app.js und die Dialog-Skripte schreiben diese Texte bei jeder
  * Änderung neu → beobachten. Nur der Anfang wird geändert, nur wenn dort ein Emoji steht (keine Schleife) — auf allen Breiten (eine
- * Gestaltung; die Linien-Icons der alten Handy-Seite aus mobile-home.js laden nicht mehr).
+ * Gestaltung; die Linien-Icons der alten Handy-Seite kamen aus mobile-home.js, gelöscht am 05.12.2026).
  * Nutzer: js/ss-konfigurator.js (Texte im Konfigurator), js/startseite.js (Dialog-Überschriften).
  */
 // nur farbige Emoji (Emoji-Darstellung bzw. mit Variantenwähler FE0F) — Pfeile wie „↗ Design-Code“ oder „↺ Zurücksetzen“ bleiben

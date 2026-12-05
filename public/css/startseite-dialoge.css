@@ -34,9 +34,9 @@ body.ss dialog :is(input, select, textarea):focus { border-color: var(--ss-tinte
 body.ss dialog label { color: var(--ss-sekundaer); font-weight: 500; }
 body.ss dialog :is(.pay-row, .dc-codebox, .co-summary, .note-box, .ls-new, .ls-item) { border-radius: var(--ss-radius); }
 body.ss dialog .confirm-icon { display: none; }   /* großes Emoji über Bestätigungen */
-body.ss dialog .price, body.ss dialog .order-total-row b { font-family: var(--ss-jost); font-weight: 400; }
+body.ss dialog .price { font-family: var(--ss-jost); font-weight: 400; }
 /* Farben der alten Gestaltung im Dialog auf die Palette: Terrakotta (--accent) wird Tinte, Warnungen im Rot-Braun der Druck-Ampel */
-body.ss dialog { --accent: var(--ss-tinte); --accent-dark: var(--ss-sekundaer); --accent-live: var(--ss-greige); --radius: var(--ss-radius); }
+body.ss dialog { --accent: var(--ss-tinte); --accent-dark: var(--ss-sekundaer); --accent-live: var(--ss-greige); }
 body.ss dialog .warn-msg { color: #8f2f16 !important; }
 /* Ecken: alles eckig bis 2 px (Entwurf: „Alle Ecken eckig bis 2 px Radius. Bilder und Szenen haben keinen Radius“) — rund bleiben nur
    Radio und Häkchen sowie Farbpunkte (.dot, der Punkt am Listen-Vorschaubild ist ::after) */
@@ -110,7 +110,8 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
    oben 2 px Radius, Griff 36 × 4 px, Kopf mit Titel (Jost 300 24 px) und Schließen 44 × 44 — der Kopf bleibt beim Scrollen oben stehen,
    der Inhalt scrollt —, Hauptknopf 52 px über die ganze Breite, Felder 48 px mit 16 px Schrift (kein iOS-Zoom), Beschriftungen Inter 13/500,
    Ziele ≥ 44 px. Funktionen unverändert (cart.js, auth.js, lists.js, designcode.js, anfrage.js, galerie.js). Das Menü-Blatt des Kopfs
-   (#ss-menue-blatt) und die alte Bild-Lightbox sind ausgenommen.
+   (#ss-menue-blatt) ist ausgenommen; :not(.scene-lightbox) stammt von der alten Bild-Lightbox (gelöscht am 05.12.2026) und wirkt nicht mehr
+   (bleibt, weil Tests den Selektor prüfen).
    ===================================================================================================================================== */
 @media (max-width: 700px) {
   /* hinter einem offenen Blatt scrollt die Seite nicht mit (Sperre an <html> wie beim Menü-Blatt, startseite.css: style.css setzt dort

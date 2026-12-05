@@ -2,7 +2,6 @@
 // die Eierbecher-Logik bleibt für die Reaktivierung erhalten)
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { TextGeometry } from '../vendor/TextGeometry.js';
 import {
   sampleProfile,
   DEFAULTS, PRODUCTS, PATTERNS, FLOWS, FONTS, RIMS, TEXT_STYLES, FONT_RULES, fontAllowsStyle, isIntegratedTextStyle, FRONT_TEXT_ARC,
@@ -33,7 +32,7 @@ import { groessenSkizze, huelle } from './groessenvergleich.js';   // Chip „Gr
 // State
 // ---------------------------------------------------------------------------
 const IS_SMALL = window.matchMedia('(max-width: 980px)').matches;
-const IS_PHONE = window.matchMedia('(max-width: 700px)').matches; // Handy-Layout (mobile.css): nur für die Live-Bühne im Konfigurator
+const IS_PHONE = window.matchMedia('(max-width: 700px)').matches; // Handy-Layout (bis 700 px): nur für die Live-Bühne im Konfigurator
 const state = {
   ...DEFAULTS,
   quality: IS_SMALL ? 0.55 : 1,
@@ -132,8 +131,8 @@ function applyProduktSchalter() {
  * Druckdatei-Download (Admin → System → „Druckdatei-Download für Kunden erlauben“, /api/pricing → stlDownload; fehlt das Feld: an).
  * Aus: <body class="stl-aus"> blendet „⬇ STL“ (#btn-download), den Download-Knopf der Handy-Leiste (#mb-download) und den Hinweis
  * „STL-Download … inklusive“ aus (CSS), der Satz unter dem Kaufknopf wird gegen einen gleich langen getauscht (der Preisbereich
- * verschiebt sich nicht), ebenso der Satz zur 3MF-Datei bei der Schriftfarbe (.stl-an/.stl-aus), die Handy-FAQ nennt keinen Download
- * mehr, und der Knopf selbst löst nichts mehr aus (siehe Klick unten).
+ * verschiebt sich nicht), ebenso der Satz zur 3MF-Datei bei der Schriftfarbe (.stl-an/.stl-aus), und der Knopf selbst löst nichts
+ * mehr aus (siehe Klick unten).
  * Der Browser berechnet das Modell für die Bestellung trotzdem selbst — eine vollständige technische Sperre ist nicht möglich (README).
  */
 const downloadErlaubt = () => getPricing()?.stlDownload !== false;
@@ -142,8 +141,6 @@ function applyDownloadSchalter() {
   document.body.classList.toggle('stl-aus', !an);
   for (const el of $$('.stl-an')) el.hidden = !an;
   for (const el of $$('.stl-aus')) el.hidden = an;
-  const faq = $('.m-faq-stl p');
-  if (faq && !an) faq.textContent = 'Eine echte Vase: Wir drucken sie nach deinem Design und schicken sie dir.';
 }
 
 /** HTML-sichere Attribut-Werte */
@@ -582,7 +579,7 @@ function updateProps() {
 
 // Kamera so setzen, dass das Objekt in Höhe UND Breite passt (auch mobil).
 // live = Live-Bühne (nicht Foto-Shooting/Produktfoto): auf dem Handy (≤ 700 px) ~24 % weiter weg und leicht nach oben gerückt — Hals mit Luft unter „formsam / LIVE STUDIO“,
-// Fuß über Dreh-Hinweis und den (seit Runde 7 höheren, 44-px-tippbaren) Szenen-Chips (mobile.css); Tablet/Desktop unverändert.
+// Fuß über Dreh-Hinweis und den (seit Runde 7 höheren, 44-px-tippbaren) Szenen-Chips; Tablet/Desktop unverändert.
 function frameCamera(live = true) {
   const H = currentInfo ? currentInfo.height : 58;
   let rM = currentInfo ? currentInfo.maxRadius : 24;
@@ -872,19 +869,11 @@ function vergleichPlanen() {
   if (vergleich && !vergleichPlan) vergleichPlan = requestAnimationFrame(vergleichZeichnen);
 }
 
-// Konfigurator sichtbar → body.konf-aktiv + Ereignis 'ovju:konf-aktiv': Die Handy-Startseite pausiert dann ihre Hintergrundarbeit
-// (Formenwelt-Vorbau in studio.js, Muster-Vorschaubilder in mobile-home.js) — beides rechnet im Main-Thread und würde hier
-// Tippen und Regler verzögern. Verlässt man den Konfigurator, geht es weiter.
-function initKonfAktiv() {
+// Bühne vorwärmen: Kommt der Konfigurator beim Scrollen in die Nähe, die Shader einmal übersetzen (siehe unten). Früher setzte diese
+// Funktion außerdem body.konf-aktiv und das Ereignis 'ovju:konf-aktiv' für die alte Handy-Startseite (gelöscht am 05.12.2026).
+function initBuehneVorwaermen() {
   const sec = $('#konfigurator');
   if (!sec || !('IntersectionObserver' in window)) return;
-  let aktiv = false;
-  new IntersectionObserver(([e]) => {
-    if (e.isIntersecting === aktiv) return;
-    aktiv = e.isIntersecting;
-    document.body.classList.toggle('konf-aktiv', aktiv);
-    window.dispatchEvent(new CustomEvent('ovju:konf-aktiv', { detail: aktiv }));
-  }).observe(sec);
   // Kommt der Konfigurator beim Scrollen in die Nähe (anderthalb Bildschirmhöhen vorher), die Bühne einmal unsichtbar zeichnen:
   // Browser ohne parallele Shader-Übersetzung übersetzen dann jetzt — während des Scrollens, das auf Handys im eigenen Thread
   // flüssig weiterläuft — statt beim ersten Antippen im Konfigurator.
@@ -1930,7 +1919,7 @@ warmUp(); // Hintergrund-Thread lädt den Geometrie-Code, während die Seite noc
   if (!linkWartet) entwurfAn = true;
   if (renderer) animate(); else zeigeOhne3D();
   initBuildIndicator();
-  initKonfAktiv();
+  initBuehneVorwaermen();
   initPanelCta();
   initAngebotKurz();
   if (renderer) modelReady().then(() => $('#loading').classList.add('hidden'));

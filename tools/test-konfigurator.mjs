@@ -1,6 +1,6 @@
 // formsam — Prüfung Konfigurator/Startseite/Service Worker ohne Browser (Prüfung 11/2026):
 //   A) Maßangabe: „Ø“ = größte Breite (geometry.js maxDiameter) gegen die Bounding-Box der Druckdatei, nicht mehr der obere Rand
-//   B) Entwürfe der Formenwelt und Muster-Vorgaben liegen in den Reglerbereichen des Konfigurators (sonst sprang z. B. „Flow“ auf 4 mm)
+//   B) Entwürfe der Formenwelt liegen in den Reglerbereichen des Konfigurators (sonst sprang z. B. „Flow“ auf 4 mm)
 //   C) Service Worker (public/sw.js in einer nachgebauten Umgebung): Startseite offline → Offline-Seite statt gespeicherter Hülle,
 //      /img/studio|brand|icons stale-while-revalidate (Treffer sofort, im Hintergrund erneuert), /vendor cache-first, VERSION ≠ v2
 //   D) Startseite und Styles: endgültige Texte im HTML (keine Layout-Verschiebung), Gravurfeld ohne Versalien, Schriftfarben-Kugeln im
@@ -19,8 +19,6 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { buildModel, DEFAULTS } from '../public/js/geometry.js';
 import { STUDIO_DESIGNS } from '../public/js/studio-designs.js';
-import { MOBILE_PATTERNS } from '../public/js/mobile-patterns.js';
-import { SURFACE_DESIGNS } from '../public/js/surface-designs.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const lies = (p) => readFileSync(path.join(ROOT, p), 'utf8');
@@ -60,8 +58,6 @@ const imBereich = (name, c) => {
   if (c.twist !== undefined) check(c.twist >= twistR.min && c.twist <= twistR.max, `${name}: Stärke ${c.twist} in ${twistR.min}…${twistR.max}`);
 };
 for (const d of STUDIO_DESIGNS) imBereich(`Formenwelt „${d.name}“`, d.config);
-for (const d of Object.values(SURFACE_DESIGNS)) imBereich(`Oberfläche „${d.name}“`, d.config);
-for (const p of MOBILE_PATTERNS) if (p.config) imBereich(`Handy-Muster „${p.key}“`, p.config);
 
 // ---------------------------------------------------------------------------
 console.log('C Service Worker');

@@ -1,8 +1,8 @@
 /* formsam — Desktop-Startseite: Konfigurator (Team konfigurator). Abschnitt 5 des Entwurfs: #konfigurator (Sprungziel #gestalten) mit Kopf
    „Dein Konfigurator / Gestalte deine eigene Vase.“, Live-Vorschau links (Wand-Szene, „LIVE-VORSCHAU“, Infoleiste), vier Schritte rechts
    (01 Form · 02 Oberfläche · 03 Gravur · 04 Farbe), Preisblock mit „In den Warenkorb“. Feinregler (Höhe, Breite, Anzahl, Tiefe, Verlauf,
-   Schriften, Schriftfarbe …) hinter „Mehr Optionen“. Nur ab 701 px; dieselben Elemente gestaltet mobile.css auf dem Handy — nichts im
-   HTML entfernen, neue Elemente nur mit .nur-desktop.
+   Schriften, Schriftfarbe …) hinter „Mehr Optionen“. Ab 701 px; dieselben Elemente gestaltet der Handy-Block am Dateiende (bis 700 px) —
+   nichts im HTML entfernen, neue Elemente nur mit .nur-desktop.
    Es ist derselbe Konfigurator wie am Handy (app.js); diese Datei überschreibt nur das Aussehen (style.css, studio.css, configurator-studio.css
    gelten weiter) — daher die hohe Spezifität über #konfigurator und einzelne !important gegen !important-Regeln dort.
    Raster: Inhaltsbreite 1360 px wie alle Abschnitte (.ss-raster), zwei Spalten mit 64 px Abstand; links die Vorschau im Seitenverhältnis
