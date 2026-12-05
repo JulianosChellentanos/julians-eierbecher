@@ -1801,8 +1801,19 @@ Umgebung `/etc/stalwart/stalwart.env`). Mail-Host ist **mx.formsam.com**.
   Apps, HTTP, Systemeinstellungen; Passwörter als Platzhalter). Eingespielt mit `stalwart-cli apply` im
   Recovery-Modus (dann Port 8080 per iptables von außen sperren und nginx-Site `formsam-mail` vorübergehend
   abschalten — der Recovery-Listener hat keinen Brute-Force-Schutz). CLI auf dem Server: `. /root/.stalwart-cli.env`.
-- **Konten:** admin@ (Verwaltung), hallo@ (Hauptpostfach; Aliase postmaster@, abuse@), shop@ (Versand der Shop-Mails).
-  Erstzugänge in `/root/formsam-mail-zugaenge.txt` (nur root). Ein Konto darf nur mit eigener Adresse senden.
+- **Konten:** admin@ (Verwaltung), shop@ (Versand der Shop-Mails), julian@ und chris@ (persönlich, im Plan nicht
+  enthalten). Erstzugänge in `/root/formsam-mail-zugaenge.txt` (nur root). Ein Konto darf nur mit eigener Adresse senden
+  — oder mit der Adresse einer Gruppe, in der es Mitglied ist (`mustMatchSender`).
+- **hallo@ ist seit 03.12.2026 ein Gruppenpostfach** (Account `@type: Group`, Aliase postmaster@, abuse@; ohne eigenes
+  Passwort). Mitglieder: julian@ und chris@ (`memberGroupIds` am Benutzer, nicht im Plan:
+  `stalwart-cli update Account <id> --json '{"memberGroupIds/<gruppen-id>":true}'`, entfernen mit `null`). Mitglieder sehen
+  alle Ordner der Gruppe mit allen Rechten — im Webmail als eigenes Postfach, per IMAP unter
+  `Shared Folders/hallo@formsam.com/…` — und können als hallo@ senden (Absendername der Gruppen-Identitäten: „formsam“).
+  Gesendete Mails landen je nach Programm im eigenen „Gesendet“ (iPhone über SMTP) oder im „Gesendet“ der Gruppe (Webmail).
+  Das frühere Benutzerkonto hallo@ wurde nach dem Kopieren gelöscht (03.12.2026). Ein Benutzer
+  lässt sich in Stalwart nicht in eine Gruppe umwandeln — Umbau: Gruppe anlegen, Mitglieder eintragen, Mails per IMAP
+  `UID COPY` kopieren (behält Gelesen-Status und Datum), dann in einem JMAP-Aufruf `x:Account/set` Benutzer umbenennen
+  (Aliase leeren) und Gruppe auf den Namen samt Aliasen setzen.
 - **Zertifikat:** certbot `mx.formsam.com` (+ webmail, autodiscover, autoconfig, mta-sts); `deploy/stalwart-zertifikat.sh` als
   Deploy-Hook kopiert es nach `/etc/stalwart/tls` und startet Stalwart neu.
 - **DKIM:** RSA + Ed25519 (Selektoren `v1-rsa-20261120`, `v1-ed25519-20261120`); bei manueller DNS-Pflege rotiert
