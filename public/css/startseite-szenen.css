@@ -160,8 +160,26 @@ body.ss .ss-b-story-szene picture { display: block; height: 100%; }
 /* Sets (Szene von Team designs): Startbestand Trio u. Ä. aus den echten Entwürfen (js/ss-bilder.js) */
 body.ss .ss-b-sets { --ss-tisch: 18%; }
 
+/* ---------- Lampen — „Neu bei formsam: Lampenschirme“ (#ss-lampen, weißes Band nach den Kategorie-Kacheln): links Zeile, Titel, ein
+   Absatz und der Knopf „Schirm gestalten“, rechts drei 3D-Darstellungen im Hochformat 4:5 (800 × 1000, feste Maße im HTML — nichts
+   springt beim Laden). Bis ein Bild da ist, steht der Wandton der Darstellungen. Ruhig: keine Schatten, beim Überfahren wächst nur das
+   Bild ein wenig (aus bei „weniger Bewegung“) ---------- */
+body.ss #ss-lampen { scroll-margin-top: var(--ss-kopf-oben); }
+body.ss .ss-lampen-in { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 11fr); gap: var(--ss-spalten); align-items: center; }
+body.ss .ss-lampen-text .ss-h2 { margin-bottom: 20px; }
+body.ss .ss-lampen-text .ss-text { max-width: 400px; margin-bottom: 28px; }
+body.ss .ss-lampen-reihe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ss-kacheln); margin: 0; padding: 0; list-style: none; }
+body.ss .ss-lampen-bild { display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--ss-radius); background: #ddd8d0; }
+body.ss .ss-lampen-bild img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
+body.ss .ss-lampen-bild:hover img { transform: scale(1.03); }
+body.ss .ss-lampen-bild:focus-visible { outline-offset: 4px; }
+body.ss .ss-lampen-hinweis { margin: 14px 0 0; font: 400 12px/1.5 var(--ss-inter); color: var(--ss-gedaempft); }
+@media (prefers-reduced-motion: reduce) { body.ss .ss-lampen-bild img { transition: none; } body.ss .ss-lampen-bild:hover img { transform: none; } }
+
 /* ---------- Laptop/Tablet ---------- */
 @media (max-width: 1023px) {
+  body.ss .ss-lampen-in { grid-template-columns: minmax(0, 1fr); gap: 36px; }   /* Text über den Bildern */
+  body.ss .ss-lampen-text .ss-text { max-width: 560px; margin-bottom: 20px; }
   body.ss .ss-b-kachel { aspect-ratio: 3 / 4; }
   body.ss .ss-b-kachel > .ss-b-ki { padding: 4px 6px; font-size: 9px; }   /* schmale Kacheln: kleinere Kennzeichnung, verdeckt nichts */
   body.ss .ss-b-kachel::after { height: 64%; }   /* Verlauf früher dicht: Dachzeile ≥ 4,5:1 auch bei 701–760 px */
@@ -212,4 +230,11 @@ body.ss .ss-b-sets { --ss-tisch: 18%; }
   body.ss .ss-b-mehr summary { padding-block: 15px 14px; }   /* Treffer 44 px (inline-block: der Abstand vor „formsam“ bleibt) */
   body.ss .ss-b-mehr > div { padding-top: 4px; }
   body.ss .ss-b-story-szene { max-width: none; aspect-ratio: 4 / 5; max-height: 420px; }
+
+  /* ---------- Lampen: Text, darunter die drei Darstellungen nebeneinander (klein und ruhig, kein Wischen) ---------- */
+  body.ss .ss-lampen-in { gap: 28px; }
+  body.ss .ss-lampen-text .ss-h2 { margin-bottom: 14px; }
+  body.ss .ss-lampen-text .ss-text { margin-bottom: 20px; }
+  body.ss .ss-lampen-reihe { gap: 8px; }
+  body.ss .ss-lampen-hinweis { margin-top: 10px; }
 }

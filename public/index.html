@@ -121,6 +121,9 @@
       <a href="#gestalten">Vasen gestalten</a>
       <a href="#ss-designs">Beliebte Designs</a>
       <a href="#sets" data-ss-sets-link>Sets</a>
+      <!-- Lampen: „Lampen · Neu“ → /lampen (Vorschau, noch nicht bestellbar; Schild .ss-neu in css/startseite.css, Abschnitt „Lampen“).
+           Am Handy steht der Eintrag mit der ganzen Navigation im Menü-Blatt -->
+      <a href="/lampen">Lampen <span class="ss-neu">Neu</span></a>
       <div class="ss-entdecken">
         <button type="button" class="ss-entdecken-knopf" id="ss-entdecken-knopf" aria-expanded="false" aria-controls="ss-entdecken-menue">Entdecken<svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil-unten"/></svg></button>
         <div class="ss-menue" id="ss-entdecken-menue" hidden>
@@ -185,6 +188,9 @@
     <div class="ss-hero-szene ss-b-foto" id="ss-hero-szene"><picture><source media="(max-width: 860px)" srcset="/img/startseite/foto-hero-schmal-480.webp 480w, /img/startseite/foto-hero-schmal-780.webp 780w, /img/startseite/foto-hero-schmal-1170.webp 1170w, /img/startseite/foto-hero-schmal-1560.webp 1560w" sizes="100vw" width="1170" height="878"><img class="ss-b-foto-bild" src="/img/startseite/foto-hero-1440.webp" srcset="/img/startseite/foto-hero-960.webp 960w, /img/startseite/foto-hero-1440.webp 1440w, /img/startseite/foto-hero-1920.webp 1920w, /img/startseite/foto-hero-2880.webp 2880w" sizes="(min-width: 1441px) 1351px, (min-width: 1024px) 100vw, 1000px" width="1440" height="810" alt="Drei Vasen von formsam – Twist, Fjordwelle und Voronoi – auf einem Sideboard (KI-Inszenierung)" fetchpriority="high" decoding="async"></picture><mark class="ki-tag ss-b-ki" aria-hidden="true">KI-Inszenierung</mark></div>
     <div class="ss-raster ss-hero-in">
       <div class="ss-hero-text">
+        <!-- Lampen: Hinweis auf die neuen Lampenschirme schon im ersten Bildschirm (der Hero bleibt Vase) — ein Link zur Vorschau /lampen,
+             kein Preis; Gestaltung .ss-hero-neu in css/startseite.css, Abschnitt „Lampen“ -->
+        <a class="ss-hero-neu" href="/lampen"><span class="ss-neu">Neu</span><span class="ss-hero-neu-text">Lampenschirme aus dem 3D-Drucker</span><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></a>
         <p class="ss-eyebrow">3D-gedruckt in Deutschland</p>
         <h1 class="ss-h1" id="ss-hero-titel">Deine Idee.<br>Deine Form.</h1>
         <p class="ss-hero-sub">Wähle Form, Oberfläche und Farbe. Wir drucken deine Vase einzeln für dich – genau nach deinem&nbsp;Design.</p>
@@ -447,6 +453,31 @@
       <p class="ss-b-ki-hinweis">Fotos: KI-Inszenierungen der formsam-Entwürfe – Oberfläche und Details können abweichen, maßgeblich ist die 3D-Vorschau im Konfigurator.</p>
     </div>
   </section>
+  <!-- Lampen — Abschnitt „Neu bei formsam: Lampenschirme“ (weißes Band gleich nach den Kategorie-Kacheln, vor „Beliebte Designs“: früh sichtbar,
+       die Vasen bleiben vorn — Hero, Konfigurator und Kacheln kommen zuerst). Zeile, Titel, ein Absatz (Vorschau: noch nicht bestellbar, aber
+       anfragbar), Knopf „Schirm gestalten“ zur Vorschau-Seite /lampen (lib/lampen-seite.js, noindex — nicht in Sitemap und llms.txt), drei
+       3D-Darstellungen aus dem Konfigurator der Seite (tools/lampen-bilder.mjs → TEASER; keine Fotos, so benannt im Alternativtext und in der
+       Zeile darunter). Jedes Bild öffnet genau diesen Schirm im Konfigurator (?s=<Kurzform>, public/lampen/js/lampen-geometrie.js kodiere;
+       leuchtet er im Bild, mit „&l=an“ — dann geht dort das Licht an; tools/test-lampen.mjs prüft, dass die drei Links aus TEASER folgen und
+       die Kurzformen gültig sind). Kein Preis, keine Lieferzeit auf der Startseite. Statisch, ohne Skript -->
+  <section class="ss-abschnitt ss-weiss ss-lampen nur-desktop" id="ss-lampen" aria-labelledby="ss-lampen-titel">
+    <div class="ss-raster ss-lampen-in">
+      <div class="ss-lampen-text">
+        <p class="ss-eyebrow">Neu bei <span class="nm">formsam</span></p>
+        <h2 class="ss-h2" id="ss-lampen-titel">Lampenschirme</h2>
+        <p class="ss-text">Form, Oberfläche und Farbe bestimmst du selbst&nbsp;– die 3D-Vorschau zeigt jede Änderung sofort. Bestellen kannst du die Schirme noch nicht, anfragen schon.</p>
+        <a class="ss-btn ss-btn-primaer" href="/lampen">Schirm gestalten</a>
+      </div>
+      <div class="ss-lampen-bilder">
+        <ul class="ss-lampen-reihe">
+        <li><a class="ss-lampen-bild" href="/lampen?s=kegel.220x160.plissee.a48.t4.d0.salbei"><img src="/lampen/img/teaser-1-800.webp" srcset="/lampen/img/teaser-1-400.webp 400w, /lampen/img/teaser-1-800.webp 800w" sizes="(max-width: 1023px) 31vw, 290px" width="800" height="1000" loading="lazy" decoding="async" alt="3D-Darstellung: kegelförmiger Lampenschirm mit feinen Falten in Salbei"></a></li>
+        <li><a class="ss-lampen-bild" href="/lampen?s=tropfen.180x220.waben.a16.t1k3.senf&amp;l=an"><img src="/lampen/img/teaser-2-800.webp" srcset="/lampen/img/teaser-2-400.webp 400w, /lampen/img/teaser-2-800.webp 800w" sizes="(max-width: 1023px) 31vw, 290px" width="800" height="1000" loading="lazy" decoding="async" alt="3D-Darstellung: tropfenförmiger Lampenschirm mit Wabenmuster in Senf, das Licht ist an"></a></li>
+        <li><a class="ss-lampen-bild" href="/lampen?s=kuppel.240x170.netz.a20.q3.graphit"><img src="/lampen/img/teaser-3-800.webp" srcset="/lampen/img/teaser-3-400.webp 400w, /lampen/img/teaser-3-800.webp 800w" sizes="(max-width: 1023px) 31vw, 290px" width="800" height="1000" loading="lazy" decoding="async" alt="3D-Darstellung: kuppelförmiger Lampenschirm mit offenem Rautennetz in Schwarz"></a></li>
+        </ul>
+        <p class="ss-lampen-hinweis">3D-Darstellungen, keine Fotos.</p>
+      </div>
+    </div>
+  </section>
   <!-- Beliebte Designs (Platz „Meistgeliebte Designs“ des Entwurfs): Karussell aus freigegebenen Galerie-Entwürfen (/api/galerie?sort=beliebt:
        hervorgehoben → Herzen → Bestellungen), Badges nur aus echten Zahlen oder vom Inhaber gesetzt, Herz/Detail/Warenkorb wie die Galerie
        (js/ss-designs.js), „Alle Designs ansehen“ → /vasen (mit JS fängt js/startseite.js den Klick ab und zeigt alle Designs auf der Startseite). Ohne freigegebene Entwürfe ausgeblendet — Team designs -->
@@ -606,6 +637,7 @@
         <li><a href="#ss-designs">Beliebte Designs</a></li>
         <li data-ss-sets-link><a href="#sets">Sets</a></li>
         <li><a href="/vasen" data-ss-alle-designs>Alle Entwürfe</a></li>
+        <li><a href="/lampen">Lampenschirme <span class="ss-neu">Neu</span></a></li>
         <li><a href="#ss-story">Über formsam</a></li>
       </ul></nav>
       <nav aria-labelledby="ss-fuss-service"><h2 class="ss-fuss-titel" id="ss-fuss-service">Service</h2><ul>

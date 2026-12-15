@@ -251,7 +251,9 @@ console.log('\n— Markup (index.html) und Gestaltung (startseite-szenen.css)');
     && /<div class="ss-b-story-szene ss-b-foto"><picture><source media="\(max-width: 700px\)" srcset="[^"]*foto-alltag-handy-480\.webp 480w[^"]*"[^>]*><img class="ss-b-foto-bild" src="\/img\/startseite\/foto-alltag-1000\.webp"[^>]* alt="[^"]+"/.test(story)
     && /<span data-liefergebiet>/.test(story),
   'Story: Eierbecher-Geschichte, drei Fakten, Julian und Chris · Gründer, drei Tags, „Mehr über formsam“, Foto mit Beschreibung');
-  const sichtbar = (hero + kacheln + banner + story).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ');
+  // Lampen: der Hinweis „Neu · Lampenschirme aus dem 3D-Drucker“ im Hero ist ein wahres Schild (Vorschau /lampen, tools/test-startseite.mjs
+  // prüft ihn) — für die Regel „keine erfundenen Labels“ zählt nur der übrige Text
+  const sichtbar = (hero.replace(/<a class="ss-hero-neu" href="\/lampen">[\s\S]*?<\/a>/, '') + kacheln + banner + story).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ');
   check(!/\[[^\]]*\]/.test(sichtbar) && !/!/.test(sichtbar.replace(/&[a-z]+;/g, '')) && !/\b(beste[nrs]?|einzigartig\w*|perfekt\w*|nachhaltig\w*|umweltfreundlich\w*|klimaneutral\w*|OVJU|Manufaktur|Muster)\b/i.test(sichtbar)
     && !/\b(Bestseller|Kundenfavorit|Neu|NEU)\b|★|☆|Bewertungen\b/.test(sichtbar), 'Texte: keine Platzhalter, Ausrufezeichen, Superlative, Umwelt-Schlagworte, erfundene Labels oder Sterne; „Oberfläche“ statt „Muster“');
   check(/body\.ss \.ss-b-foto-bild \{ display: block; width: 100%; height: 100%; object-fit: cover; \}/.test(css) && /body\.ss \.ss-hero-szene \{ position: absolute; inset: 0; \}/.test(ss)

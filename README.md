@@ -120,7 +120,7 @@ Aufräumen: zweite H1, doppelte Story, FAQ-Kopie, alter Kopf und Fuß); übrig s
   Entwürfe auf `/entwuerfe` („Alle Designs ansehen“, Entdecken „Alle Entwürfe“, Suche, Fuß — die Links mit `data-ss-alle-designs` zeigen seit
   05.12.2026 auf `/vasen`, mit JavaScript fängt `startseite.js` den Klick ab und zeigt alle Entwürfe auf der Startseite; die Kachel „Beliebte
   Designs“ führt seit dem 01.12.2026 wie Kopf und Hero zum Karussell), die Produktseiten `/vasen` (siehe [Produktseiten](#produktseiten-vasen-vasenslug-setsslug)),
-  „Mit formsam Geld verdienen“ (nur bei laufendem Programm, nach der Story und im Entdecken-Menü), `/uhren` (nicht verlinkt, noindex). Formenwelt und Oberflächen-Story der
+  „Mit formsam Geld verdienen“ (nur bei laufendem Programm, nach der Story und im Entdecken-Menü), `/uhren` (nicht verlinkt, noindex), `/lampen` (Lampenschirme als Vorschau, noindex — beworben in Kopf, Hero, Abschnitt `#ss-lampen` nach den Kategorie-Kacheln, Fuß und Suche; siehe [Lampenschirme](#lampenschirme-vorschau-lampen)). Formenwelt und Oberflächen-Story der
   alten Handy-Seite entfallen auf allen Breiten; Formen und Oberflächen wählt man im Konfigurator. Die Druck-Animation des Bildzeichens steht
   groß über der Story („Schicht für Schicht, nur für dich.“, siehe „Feinschliff“, am Handy 96 px): dieselben Keyframes `sm-*` (studio.css) mit eigenen Klassen
   (`.ss-b-druck`, `.ss-b-bereit`/`.ss-b-drucken`, `css/startseite-szenen.css`, Start `ss-bilder.js druckZeichen`) — ohne `.reveal`
@@ -1423,6 +1423,188 @@ Wir-Form des Shops („wir drucken jede Vase nach deiner Bestellung einzeln“),
   (bis dahin die Galerie-Beschreibung).
 - **Test:** `node tools/test-produktseiten.mjs`.
 
+## Lampenschirme (Vorschau, /lampen)
+
+Seit 15.12.2026: „Lampenschirme aus dem 3D-Drucker“ als **Vorschau** — man gestaltet einen Schirm (Form,
+Größe, Oberfläche, Farbe), knipst das Licht an und schickt eine Anfrage. Bestellen kann man nichts: kein Preis (höchstens eine
+unverbindliche Preisschätzung, wenn sie im Admin eingeschaltet ist — siehe „Preisschätzung“ unten), keine Lieferzeit, kein
+Warenkorb, keine Bewertungen. Stand der Abnahme (15.12.2026): **13 Formen, 13 Oberflächen in drei Familien, 12 Ideen** — alles ist
+gerechnet und im Browser geprüft, **nichts ist probegedruckt**. Die Seite ist `noindex, follow`, steht nicht in `sitemap.xml` und
+nicht in `/llms.txt`. Planung und Quellen liegen (außerhalb des Git) in `tmp-tests/lampen/spezifikation.md` und `tmp-tests/lampen/recherche.md`.
+
+- **Seite:** `lib/lampen-seite.js lampenSeite()` im Rahmen `rahmen()` (`lib/seiten.js`), ausgeliefert von `eigeneSeite` in `server.js` wie
+  `/faq` und `/uhren` (nur GET/HEAD, gepackt, ETag, hinter dem Wartungstor). Kurzadressen `/lampenschirme`, `/lampenschirm`, `/lampe` und
+  `/lampen/` → 301 `/lampen` (Abfrage bleibt). Abschnitte: Einstieg mit Titelbild, Konfigurator (`#ls-konfigurator`), „Ideen zum Anknipsen“
+  (`#ls-ideen`, kuratierte Schirme aus `INSPIRATIONEN`), „Eine Fassung für alle“ (`#ls-fassung`, Skizze und drei Schritte), „Gut zu
+  wissen“ (`#ls-wissen`), Formular „Diesen Schirm anfragen“ (`#ls-anfrage` → `POST /api/anfrage`, Anlass `angebot`; die Antwort kommt
+  von Hand). Ohne JavaScript bleiben die erklärenden Abschnitte lesbar, statt der Bedienung steht ein Hinweis mit der Kontaktadresse.
+- **Dateien** (`public/lampen/`): `lampen.css` (alle Klassen mit Vorsatz `ls-`), `js/lampen-geometrie.js` (reine Geometrie ohne DOM,
+  three.js und Importe — läuft im Browser, im Worker und in Node: Katalog `FORMEN`/`OBERFLAECHEN`/`INSPIRATIONEN`, `baueSchirm`,
+  `pruefeDruck`, `stlBinaer`, Kurzform für die Adresse), `js/lampen-3d.js` (Bühne mit three.js r160 aus `/vendor`: hängend/stehend, Licht
+  aus/an mit Durchlicht je Wandstärke und Farbe, `foto()`), `js/seite.js` (Bedienung; Zustand = `cfg`, steht als `?s=<Kurzform>` in der
+  Adresse, stehend zusätzlich `&m=stehend`, mit Licht `&l=an` — nur genau diese Werte wirken, alles andere gilt als hängend bzw.
+  Licht aus), `js/schirm-arbeiter.js` (Web Worker: Netz und STL abseits der Seite), `js/schirm-bilder.js`
+  (gezeichnete Kachelbilder, Maßskizze, Ersatzvorschau ohne WebGL), `js/anfrage.js` (Formular), `img/` (Titelbild `hero-*`, je Idee
+  `<Kennung>-[an-]600|1200.webp`, Startseiten-Teaser `teaser-<1|2|3>-400|800.webp` — alles 3D-Darstellungen aus der eigenen Bühne, keine
+  Fotos, und überall so benannt).
+- **Katalog** (steht nur in `lampen-geometrie.js`): 13 Formen — Kegel, Kuppel, Glocke, Kugel, Tropfen, Trommel, Stapel, Stufen, Laterne,
+  Taille, Tulpe, Pilz, Zwiebel (je Form eigene Bereiche im 5-mm-Raster, zusammen Ø 130–240 mm und Höhe 80–240 mm; Stapel und Stufen mit
+  2–5 Stufen). 13 Oberflächen in drei Familien: **geformt** (Kennung `gefaltet`; die Wand selbst trägt das Muster, 0,9 mm: Glatt, Rippen, Plissee,
+  Lamellen, Düne, Ringe, Facetten), **Relief** (das Muster steht aus der Wand hervor, 0,9–2,2 mm: Waben, Zellen, Flechtwerk),
+  **durchbrochen** (Öffnungen in einer 1,8-mm-Wand: Netz, Sterne, Schlitze). Je Oberfläche bis zu vier Regler (`anzahl`, `tiefe`,
+  `drall`, `dichte` — auf der Seite heißen sie je Oberfläche anders, etwa „Falten“, „Neigung“, „Reihen“). 12 Ideen (`INSPIRATIONEN`):
+  Faltenkegel, Wellenglocke, Windrad, Dünenkugel, Sanduhr, Kristall, Honigwabe, Zellenlaterne, Korbtrommel, Netzkuppel, Sternenhimmel,
+  Lichtstreifen — jede Oberfläche außer Glatt genau einmal, über elf Formen (Tulpe zweimal, Stapel und Pilz ohne Idee).
+- **Bedienung:** links die Bühne, rechts die Schritte **Form** (Kacheln mit Umriss und einem Satz), **Größe** (Maßskizze mit
+  Leuchtmittel, Regler Durchmesser und Höhe, bei Stapel/Stufen die Stufenzahl), **Oberfläche** (Kacheln nach Familie, darunter die
+  Regler der gewählten Oberfläche), **Farbe** (mit einem Satz zum Durchlicht) und **„Dein Schirm“** (Name, Maße, Lichtöffnung, Gewicht
+  ca., Druck-Check, „Diesen Schirm anfragen“ — trägt Schirm und Link in die Nachricht des Formulars ein —, „Link teilen“ und, nur mit
+  `shop.stlDownload`, „STL laden“). In der Bühne die Schalter „Licht“ und „Hängend/Stehend“; drehen mit Maus oder Finger und, sobald
+  die Bühne den Tastaturfokus hat, mit den **Pfeiltasten** (links/rechts 8° je Druck bis ±72°, hoch/runter 6° kippen — dieselben Grenzen
+  wie beim Ziehen). Kacheln sind Knöpfe mit `aria-pressed`, Regler gewöhnliche `<input type="range">` (Pfeiltasten wie üblich). Jede
+  Änderung steht sofort in der Adresse (`history.replaceState`), Licht und Aufstellung ebenso — „Link teilen“ trägt beides mit; die
+  gerade geladene Idee ist gerahmt, bis man etwas am Schirm verstellt; kaputte oder fremde `?s=`-Werte ergeben den Standardschirm
+  (`dekodiere` nimmt nur `[a-z0-9.-]`, bekannte Kennungen und klemmt in die Bereiche). Eine Idee antippen lädt sie in den Konfigurator;
+  ihr zweites Bild „Licht an“ holt die Seite erst beim Zeigen mit der Maus oder beim Tastaturfokus. Am Handy klebt die Bühne oben
+  (höchstens die halbe Bildschirmhöhe), die Schritte laufen darunter durch; ohne WebGL steht eine gezeichnete Ersatzvorschau da.
+- **Schnittstellen:** Ein Schirm ist `cfg = { form, d, h, stufen?, oberflaeche, anzahl?, tiefe?, drall?, dichte?, farbe }`;
+  `normalisiere(cfg)` klemmt alles in die Bereiche der Form und Oberfläche, `kodiere`/`dekodiere` übersetzen in die Kurzform (z. B.
+  `kuppel.220x140.plissee.a48.t4.d0.elfenbein`), `baueSchirm(cfg, { qualitaet: 'vorschau' | 'druck' })` liefert das Dreiecksnetz in
+  Drucklage (mm, Fassungsring auf dem Bett) samt `info` (Maße, Gewicht ca., größter Überhang, Hinweise). Die Bühne nimmt genau dieses Netz
+  (`erzeugeBuehne(behaelter)` → `zeige(netz, { hex, finish })`, `licht(an)`, `modus('haengend' | 'stehend')`, `foto()`); Server und Seite
+  tauschen sich nur über `#ls-daten` aus (JSON: Farben wie `/api/colors` – ohne die, deren Kennung die Kurzform nicht trägt, der Server meldet sie einmal im
+  Protokoll –, Schalter `stl` = `shop.stlDownload`, vorhandene Bilder).
+  Formen, Oberflächen und Ideen liest alles zur Laufzeit aus dem Geometrie-Modul — nirgends steht eine zweite Liste.
+- **Farben je Server (Lampen – Farben, seit 15.12.2026):** Die Farbfelder sind die aktiven Farben des Shops (`/api/colors`, „auf
+  Anfrage“ wie alle anderen — der Schirm ist ohnehin nur anfragbar). Prod führt weniger Farben als der Test und andere Töne (Elfenbein
+  `#ffffff`, Graphit `#2e2e2e`); alle 12 Ideen nutzen Farben, die es auf Prod gibt (Sternenhimmel: Graphit statt Tiefschwarz). Regel in
+  `js/seite.js`: Eine **Idee erscheint nur, wenn der Shop ihre Farbe führt** — sonst zeigte ihr vorgerendertes Bild einen anderen Schirm
+  als den, der beim Klick lädt; die Karte fällt weg, ihr Bild wird nicht abgerufen. Ein **Link mit einer Farbe, die der Shop nicht führt**,
+  lädt in einer Ersatzfarbe (gleiche Form wie eine Idee → deren Farbe, sonst die erste Farbe des Shops) und sagt es unter dem Schirm
+  („Die Farbe aus dem Link haben wir gerade nicht – …“). Die Bilder (`tools/lampen-bilder.mjs`) gehören zu den Tönen des Servers, auf dem
+  sie live gehen: `--farben=<liste.json>` rendert mit einer Farbliste statt `data/settings.json` (Stand Dez. 2026 mit den Prod-Farben).
+  Ändert sich ein Ton oder fällt eine Ideen-Farbe weg, die Idee umfärben bzw. neu rendern. Test: `tools/test-lampen-farben.mjs`.
+- **Kennwerte und Herkunft:** alle Maße stehen an EINER Stelle, `KENNWERTE` oben in `lampen-geometrie.js` — dort ändert man sie nach dem
+  ersten Probedruck; Seite (`kennwerte()` in `lib/lampen-seite.js`), Skizzen, Prüfung und Tests lesen sie von dort (fehlt ein Wert, nennt
+  die Seite gar keine Maße). Einheitsfassung: glattes Loch `LOCH_D` 41 mm für E27-Fassungen mit Außengewinde (Gewinde ca. 40 mm, an
+  Fassungen 39,0–40,2 mm gemessen; nie über 42 mm, der Bund einer Flanschfassung hat nur 47,5 mm), Klemmfläche `RING_AUSSEN_D` 64 mm
+  (Schraubringe 55–57 mm), `RING_DICKE` 3 mm (nie über 4 mm) — abgeleitet aus Datenblättern und Maßen im Handel, **nicht** an einem
+  gedruckten Teil geprüft. Drucker: `BAURAUM` Ø 240 × 240 mm (256-mm-Drucker), Linie 0,45 mm, `WAND` 0,9 mm (2 Linien), Relief 0,9–2,25 mm,
+  durchbrochen 1,8 mm, nirgends unter 0,8 mm, `UEBERHANG_MAX` 45° (Grundform höchstens 40°, damit das Muster Reserve hat). Leuchtmittel:
+  Hüllkörper Ø 60 × 110 mm (übliche Birnenform), die Fassung ragt vorsichtig gerechnet 45 mm in den Schirm, 20 mm Luft ringsum,
+  Lichtöffnung mindestens 75 mm. Fassung am Fuß: Steht die Wand höchstens `VOLLSCHEIBE_BIS` 12 mm außerhalb des Rings, wird der Ring
+  zur **Vollscheibe** bis in die Wand (5 der 12 Ideen); sonst tragen **Speichen** (3, ab einem Fußradius über 90 mm 4; je 8 mm breit, so dick wie der Ring), und innen am
+  Wandfuß läuft ein **Flansch** um (`FLANSCH_BREITE` 3 mm, so hoch wie der Ring, darauf eine 1-mm-Fase unter 45°, die in die Wand
+  ausläuft) — er gibt der dünnen Wand am Bett Halt. Ring, Speichen und Flansch reichen mindestens 0,4 mm in die Wand (`DURCHDRINGUNG`);
+  die Körper durchdringen sich, der Slicer vereinigt sie. Speichen, Flansch und die 12-mm-Schwelle sind Konstruktionsannahmen ohne Quelle.
+- **Druckbarkeit (harte Regeln — der Konfigurator kann nichts erzeugen, was sie verletzt):** (1) ohne Stützen: keine nach unten zeigende
+  Fläche und keine Kante über 45° gegen die Senkrechte, außen wie innen, auch an Durchbrüchen und Speichen; (2) nichts beginnt in der Luft, die Wand ist
+  ein Stück und steht auf dem Bett; (3) Wand nie unter 0,8 mm, Stege und Durchbrüche mindestens 2 mm; (4) alles im Bauraum; (5) jeder
+  Körper geschlossen und einheitlich orientiert; (6) Loch, Freiraum für den Schraubring und Platz fürs Leuchtmittel bleiben frei.
+  `normalisiere` und das Grundprofil halten das vorab ein (Mustertiefe wird nötigenfalls begrenzt, `info.tiefeBegrenzt`), `pruefeDruck(netz)`
+  misst es danach **nur am Dreiecksnetz** nach — im Test für jede Form mit jeder Oberfläche an den Ecken der Bereiche und im
+  STL-Werkzeug (im Browser zeigt der Druck-Check die Werte aus `info`). „Ohne Stützen druckbar“ ist damit eine Aussage über die
+  Geometrie; probegedruckt ist noch nichts. **Kanten:** Wo eine nach außen geneigte Wand (Steigung R') auf die schräge Flanke eines
+  Lochs oder Stegs trifft (Steigung s = R·|dθ/dz| der Randkurve), hängt die Ecke mit atan(√(R'² + s²)) über — weiter als jede der
+  beiden Flächen für sich (40° Wand und 41° Flanke ergeben 50,4°). Durchbrochene Muster halten deshalb an jedem hängenden Lochrand
+  s² + R'² ≤ tan²(44°) ein (`KANTEN_ZIEL` 44°; Flächen werden auf 43,5° gebaut, `UEBERHANG_ZIEL`): Netz-Wendeln stehen über
+  ausladender Wand steiler (höhere Rauten, mitunter eine Reihe weniger; `netz.anzahl.min` steigt bei flachen Formen um bis zu 8 Stege,
+  ältere Adressen werden geklemmt), Sterne bekommen dort eine längere obere Spitze oder werden schmaler, Schlitze ein höheres Dach.
+  Gefaltete Grate, die über 44,8° kämen, werden repariert — erst eine längere Blende am Fuß, dann weniger Drall (Hinweis „Drall hier
+  …° statt …°“), dann flacher. `pruefeDruck` misst beides am Netz (`ueberhangGrad` je Fläche, `kantenGrad` und `kanteBei` je Kante,
+  Fehler ab 45,05°); `info.ueberhangGrad` — auf der Seite „Größter Überhang etwa …°“ — ist bei durchbrochenen Schirmen das Größere aus
+  Flächen und Kanten, bei geschlossenen nur die Flächen (die Grate liegen dort an den 12 Ideen höchstens 0,6° darüber);
+  `tools/lampen-stl.mjs` nennt beides. **Gegenprüfung an der STL-Datei** (`tools/lampen-schichten.mjs`, schneidet wie ein Slicer in
+  0,2-mm-Schichten und kennt das Geometrie-Modul nicht), Schlussabnahme 15.12.2026: alle 12 Ideen bestanden (Auflage am Rand
+  34,7–44,0°), ebenso 5 durchbrochene Schirme mit allen Reglern am Anschlag (höchstens 43,9°) und die 13 Schirme, an denen die Kanten
+  vorher auffielen (vorher 46,1–50,4°, jetzt höchstens 44,0°); dazu die Gegenprüfung der Kantenregel mit 270 eigenen STL (höchstens
+  44,51°, eine gefaltete Fläche) — nirgends mehr „Kante steiler als 45°“. Einzige Auffälligkeit: Stapel mit Rippen und starkem Drall
+  (`stapel.130x240.s5.rippen.a72.t6.d90` und `d145`, `….s3….d145`) meldet an einem Knick der Stapelform eine Wand von nahezu 0 mm an
+  einer einzelnen Messstelle — das Schichtbild zeigt dort eine normale Wand, `pruefeDruck` sieht nichts; ungeklärt (siehe unten).
+- **Texte (Regeln aus der Recherche, `tools/test-lampen.mjs` prüft sie samt Liste verbotener Wörter):** nur „E27-Fassungen mit
+  Außengewinde und Schraubring“, Maße als abgeleitet („prüfen wir noch an echten Fassungen“), nur LED, keine Wattzahl, nur der Schirm,
+  Material offen, „Der Kunststoff ist nicht flammhemmend“. Nie: „hitzebeständig“, „geprüft“, „sicher“, „genormt“, „passt auf jede
+  Fassung“, CE oder Normen als Versprechen, Markennamen, Rechtliches. Wir-Form, du, Halbgeviertstrich.
+- **Einbau im Shop (beworben seit 15.12.2026, Julian: „bewirb das jetzt auf der Hauptseite“):** Startseite — Kopf „Lampen · Neu“
+  (hinter „Sets“, vor „Entdecken“; am Handy steht er mit der ganzen Navigation im Menü-Blatt), im Hero über der Dachzeile der Link
+  „Neu · Lampenschirme aus dem 3D-Drucker →“ (Titel und Foto bleiben Vase), Abschnitt `#ss-lampen` gleich nach den Kategorie-Kacheln,
+  vor „Beliebte Designs“ („Neu bei formsam“ / „Lampenschirme“, ein Absatz — noch nicht bestellbar, aber anfragbar —, Knopf „Schirm
+  gestalten“, drei Teaserbilder 4:5; CSS `.ss-lampen-*` in `css/startseite-szenen.css`; jedes Bild führt zu genau seinem Schirm samt
+  Licht, `/lampen?s=…[&l=an]` — Kurzform, Aufstellung und Licht müssen zu `TEASER` in `tools/lampen-bilder.mjs` passen, die Kurzformen
+  gültig bleiben, der Test prüft die Gültigkeit) und im Fuß „Lampenschirme · Neu“. Das Schild „Neu“ (`.ss-neu`, gefüllt in `#a4532f`, Weiß
+  darauf 5,4:1) und der Hero-Hinweis stehen im eigenen Block „Lampen“ am Ende von `css/startseite.css`; stehen fünf Links im Kopf, wird
+  die Navigation per `:has()` enger (mit vier bleibt sie wie bisher). Kopf und Fuß von `rahmen()` (`lib/seiten.js`, `NEU_CSS`): „Lampen ·
+  Neu“ vor „FAQ“ (am Handy rechts in der Logo-Zeile, damit der Kopf nicht höher wird) und „Lampenschirme · Neu“ hinter „Häufige Fragen“;
+  `/lampen` nutzt die Option `kopf` von `rahmen()` (lampen.css, Import-Map und noscript-Stil im `<head>`). Suche (`js/ss-suche.js`):
+  „Lampenschirme · Neu – gestalten und anfragen“, Treffer bei „Lampe“, „Lampenschirm“, „Schirm“, „Leuchte“. Kein Preis und keine
+  Lieferzeit auf der Startseite; kein Eintrag in den Rechtsseiten (eigener Rahmen in `lib/legal.js`). Service Worker unverändert
+  (`formsam-v7`): `/lampen` geht wie jeder Seitenaufruf außerhalb der Startseite unverändert ans Netz (offline die Offline-Seite), Dateien
+  unter `/lampen/` speichert er nicht, und unter `/vendor`, `/fonts`, `/env`, `/img/gallery` wurde nichts getauscht.
+- **Preisschätzung (unverbindlich, im Admin einstellbar; seit 15.12.2026):** Admin → **Preise & Gutscheine** → Karte „💡 Lampenschirme
+  (Vorschau) – Preisschätzung“ mit Schalter „Preisschätzung auf /lampen zeigen“ und den Rechenwerten in `settings.lampen.preis` =
+  `{ zeigen, grundpreis, jeHundertGramm, aufschlagRelief, aufschlagDurchbrochen, mindestpreis, runden, spanne }`. **Vorgabe auf jedem
+  Server: `zeigen: false`** (fehlt die Einstellung — etwa auf Prod nach dem Update —, setzt `loadSettings` die Vorgabewerte ein; ohne
+  Einschalten steht nirgends ein Preis, auch nicht im HTML). Vorgabewerte: 20 € Grundpreis + 15 € je 100 g, Relief +5 €, Durchbrochen
+  +8 € (Geformt ohne), mindestens 35 €, ±10 %, auf 5 € gerundet — damit liegen die 12 Ideen (111–230 g) bei etwa 35–40 € bis 55–65 €
+  (eine Vase mit ≈ 110 g kostet 24,90 €; ein Schirm ist größer, dünnwandiger und druckt länger). Rechnung (eine Datei für Seite, Admin und
+  Server: `public/lampen/js/lampen-preis.js`, ohne Importe und DOM): Mitte = Grundpreis + Gewicht/100 g × „Je 100 g“ + Aufschlag der
+  Familie, mindestens der Mindestpreis; Spanne 0 → ein Wert („etwa 64 €“), sonst von–bis = Mitte ∓ Spanne („etwa 58–70 €“), beide Enden
+  auf 1 oder 5 € gerundet und nie unter dem Mindestpreis. Gewicht = `info.gewichtG` des gebauten Netzes (Volumen × `KENNWERTE.DICHTE`
+  1,24 g/cm³, PLA als Rechenwert) — im Konfigurator aus dem Netz in Vorschau-Qualität, für Ideen-Karten und Admin-Vorschau baut der
+  Server die Ideen einmal je Prozess genauso (`ideenGewichte()` in `lib/lampen-seite.js`, `GET /api/admin/lampen-gewichte`). Grenzen beim
+  Speichern (400 „Lampenschirme – Preisschätzung: …“, nichts wird übernommen): Beträge 0–500 (Grundpreis), 0–100 (je 100 g), 0–200
+  (Aufschläge), 0–1000 (Mindestpreis) €, Spanne 0–50 % ganzzahlig, runden 1 oder 5, Zahlen als Zahl; eingeschaltet nicht alles 0. Die
+  Admin-Karte rechnet beim Tippen eine Tabelle „So sähe es aus“ (Idee, Familie, Gewicht, Schätzung) und sagt, ob die Schätzung gerade
+  gespeichert an oder aus ist. **Auf /lampen** (nur eingeschaltet; Rechenwerte und Gramm je Idee in `#ls-daten.preis`): im Schirm-Überblick
+  zwischen Druck-Check und „Diesen Schirm anfragen“ „Preisschätzung: etwa … €“, darunter „Unverbindlich – bestellen kannst du die
+  Schirme noch nicht.“ und Steuer · Versand im Wortlaut des Vasen-Konfigurators (`pricing.js ustText` · `versandHTML`, nach
+  `company.kleinunternehmer` und `pricing.shipping`); sie läuft bei jeder Änderung mit (bis das neue Netz da ist, verblasst die alte
+  Zahl). Die Ideen-Karten zeigen dieselbe Rechnung, darunter ein Satz mit den Hinweisen; „Gut zu wissen“ bekommt „Preis noch offen“.
+  **Anfrage:** „Diesen Schirm anfragen“ merkt sich die Schätzung zum eingetragenen Schirm, über „Anfrage senden“ steht dann „Preisschätzung
+  für den Schirm in deiner Nachricht: … (unverbindlich). Sie geht mit deiner Anfrage an uns.“; gesendet wird `lampenSchaetzung { von, bis }`
+  nur, solange der Eintrag in der Nachricht steht. Der Server nimmt sie nur bei Anlass `angebot`, eingeschalteter Schätzung und
+  plausiblen Zahlen an (ganze, gerundete Euro zwischen kleinster und größter möglicher Schätzung, `schaetzungPruefen`), schreibt den Text
+  selbst und speichert `lampenSchaetzung { von, bis, text }` an der Anfrage — Admin → Anfragen und die Mail an den Shop zeigen „Preisschätzung
+  im Konfigurator: etwa … €“; sonst entfällt sie still. Tests: `tools/test-lampen.mjs` (Rechnung, Grenzen, böswillige Werte, Seite mit/ohne,
+  Formular, Instanz: Admin-Speichern, Anfrage mit/ohne, Mail) und Abschnitt 7 in `tools/test-admin.mjs`.
+- **Werkzeuge:** `node tools/lampen-stl.mjs <Kurzform | Ideen-Kennung | alle> [Zielordner]` schreibt STL in Druckqualität (Vorgabe
+  `tmp-tests/lampen/stl/`) und nennt je Datei Maße, Dreiecke, Gewicht, Überhang und das Ergebnis von `pruefeDruck` (Exit 0/1/2).
+  `node tools/lampen-schichten.mjs <datei.stl> … [--schicht=0.2] [--zelle=0.15] [--bild=<ordner>] [--protokoll=<datei.jsonl>]` ist die
+  unabhängige Schichtprüfung an der fertigen STL-Datei (importiert nichts aus `public/lampen/js/`): Netz dicht und ein Teil, Auflage
+  Schicht auf Schicht (Überhang, Inseln, Brücken, Kanten), Wandstärke, Stege und Lochweiten, Fassung (Loch, Klemmfläche, Freiraum,
+  Lichtöffnung); eine Zeile je Datei, darunter jede Auffälligkeit, auf Wunsch Bilder der Schichten; Exit 0/1/2, 3–8 s je Idee.
+  `bash tmp-tests/review/chrome-run.sh lampen-bilder tools/lampen-bilder.mjs [alle | ideen | titel | teaser | <Kennung> …] [--neue]
+  [--aufraeumen]` rendert alle Bilder aus der echten Bühne (eigene Instanz, Chrome mit SwiftShader, höchstens 12 Minuten je Lauf — mit
+  `--neue` macht es dort weiter); Auswahl von Titelbild und Teasern oben im Werkzeug (`TITELBILD`, `TEASER`), eigene Ansicht einzelner Ideen in `IDEEN_EIGEN` (eine Zeile je Idee). `--aufraeumen` löscht nichts: Ideen-Bilder ohne Idee
+  wandern nach `tmp-tests/lampen/bilder/papierkorb/<Zeitpunkt>/` (sie sind nicht im Git); bei leerer Ideenliste wird nicht aufgeräumt.
+  Je Bild vermerkt das Werkzeug in `tmp-tests/lampen/bilder/stand.json` (`__quellen`), aus welchem Stand von `lampen-geometrie.js` und
+  `lampen-3d.js` es stammt; `tools/test-lampen.mjs` wird rot, sobald sich eine der beiden Dateien ändert — dann `… alle --neue`.
+- **Tests:** `node tools/test-lampen-geometrie.mjs` (Katalog, Profile, Netze aller Kombinationen mit eigener Messung am Netz, absichtlich
+  beschädigte Netze, STL, Kantenmaß mit Gegenproben; ≈ 6 Minuten — mit `--alles` zusätzlich die große Matrix: jede Form × jede Oberfläche × fünf Größen × jede
+  Reglerecke, jede Kombination und alle Ideen in Druckqualität, 760 Zufalls-Schirme, ≈ 35 Minuten; `--protokoll=<datei>` schreibt
+  dabei je Netz eine Zeile) und `node tools/test-lampen.mjs` (Gerüst und Texte der Seite samt Kennwerten, Formular,
+  Adressen, Bilder je Idee — schlägt fehl, wenn zu einer Idee Bilder fehlen —, Einbau in Startseite, Fuß und Suche, Sitemap/llms.txt,
+  Wartung; eigene Instanz + Fake-SMTP). Den Teaser prüft zusätzlich `tools/test-startseite.mjs`. Nach Änderungen an Durchbrüchen
+  außerdem `tools/lampen-stl.mjs alle` und darüber `tools/lampen-schichten.mjs` laufen lassen (kein Teil der Tests: schreibt STL von
+  einigen MB je Idee, ≈ 1 Minute). Stand der Schlussabnahme (15.12.2026, nach der Kantenregel): `test-lampen-geometrie` 102 bestanden
+  (`--alles` 107 laut Kantenregel-Paket), `test-lampen` 250, Schichtprüfung 12 von 12 Ideen. Abnahmen am 15.12.2026 (Skripte,
+  Protokolle, Bildschirmfotos bei 1440 und 390 px und alle sichtbaren Texte in `tmp-tests/lampen/abnahme/` und — nach der
+  Kantenregel, gleiche Bildnamen zum Vergleichen — `tmp-tests/lampen/abnahme2/`, außerhalb des Git): alle 12 Ideen, je Oberfläche ein
+  Link, die drei Teaser-Links samt Licht, kaputte `?s=`-, `&m=`- und `&l=`-Werte, „Link teilen“, Rahmen der Ideen, „Gut zu wissen“ bei
+  1440/1024/768/390 px, STL aus dem Browser (gleiche Dreieckszahl wie `lampen-stl.mjs`), Anfrage samt Mail, Wartungstor.
+- **Bewusst offen (vor jedem Verkauf, für Julian):** das Lochmaß an einem gedruckten Ring und echten Fassungen prüfen (Passstück), je Form
+  und Oberfläche ein Probedruck; ein Dauertest mit Temperaturmessung am Fassungsring, **bevor** irgendeine Wattzahl genannt wird; das
+  Material (PLA oder PETG — beide nicht flammhemmend); die Farben im Durchlicht sind geschätzt, nicht gemessen; verkauft werden soll nur
+  der Schirm (mit Fassung und Kabel wäre es eine betriebsfertige Leuchte mit ganz anderen Pflichten — vorher klären); ein fester Preis,
+  Lieferzeit und Produkthinweise fehlen deshalb mit Absicht (es gibt nur die unverbindliche Preisschätzung, s. o.). Dazu aus den Abnahmen: ob Ecken und Grate bei 44° im echten Druck sauber werden,
+  zeigt erst ein Probedruck (gerechnet und an der STL nachgemessen, nicht gedruckt); die Stelle mit Wand ≈ 0 mm, die die
+  Schichtprüfung bei Stapel/Rippen mit starkem Drall meldet (Kern prüfen: Innenhaut an Knicken der Form); auf flachen, stark
+  ausladenden Formen ändert der Netz-Regler „Dichte“ wenig oder nichts (die Kantenregel deckelt die Wendelsteigung, z. B.
+  `kegel.240x100.netz.a24.q1` … `q5` gleich — Regler dort kappen oder umverteilen); beim Sternenhimmel sind die Sterne auf den
+  schrägen Stufen schmaler als vorher; die Lichtwirkung in Sätzen und Bildern (Streifen, Lichtpunkte, Schattenspiel an der Wand) ist
+  eine 3D-Darstellung, nicht gemessen; die Bühne lief in allen Prüfungen nur in Chrome mit Software-Grafik — auf echten Handys und
+  echter Grafik-Hardware fehlt die Probe.
+
 ## Rechnungen und Rechtstexte als PDF
 
 Belege und Rechtstexte setzt der Shop selbst als PDF (`lib/html-pdf.js` + `lib/pdf.js`, ohne Fremdpakete, ohne Browser): aus
@@ -1729,6 +1911,7 @@ node server.js          # → http://localhost:4488
 | `/` | Landingpage + Konfigurator; ausgeliefert ohne HTML-Kommentare (`lib/startseite.js ohneHtmlKommentare` — script/style bleiben unberührt, die Doku bleibt im Quelltext) und mit den Kerninfos schon im HTML (`kerninfoEinsetzen`: Hero „Vasen ab …“, Preis des Konfigurators für die Startgestaltung, Lieferzeit, Liefergebiet, Kontaktadresse, Steuerzeile, PayPal, Telefon/Erreichbarkeit nur mit Häkchen, Download-Schalter — Werte aus `server.js startseiteWerte` über `preisRegelStand` und `pricing.js`, also dieselben wie im Browser); Canonical und Vorschau-Adressen (og:url, og:image, twitter:image) aus der öffentlichen Shop-Adresse (leer/lokal → `https://www.formsam.com`), dazu JSON-LD: OnlineStore (@id `#organisation`) aus den Firmendaten — Anschrift/Telefon/E-Mail nur, wenn eingetragen und kein Platzhalter; founder = Inhaber laut Impressum; contactPoint mit der Kontaktadresse (Antwortadresse), Telefon nur mit „Telefon zeigen“; sameAs nur volle https-Profiladressen ohne Kurzlinks (pin.it, youtu.be, fb.com); areaServed Deutschland — und WebSite; die FAQPage steht nur auf `/faq`; bewusst kein Product/Offer (die Preise hängen von der Gestaltung ab; Product/Offer tragen die Produktseiten). ETag aus dem Ergebnis (wechselt auch, wenn eine Aktion beginnt oder endet) |
 | `/robots.txt`, `/sitemap.xml` | vom Server aus der öffentlichen Adresse: gesperrt sind `/admin`, `/orders/`, `/api/admin/`, `/api/auth/` (Preise, Farben, Texte, JS, CSS bleiben frei); Sitemap = Startseite, `/vasen` mit allen Produkt- und Set-Seiten, `/faq` und sechs Rechtsseiten (mit `/mitmachen`); nicht `/entwuerfe` (liefert die Startseite mit Canonical /) und nicht `/uhren` (noindex), Teilen- und Ersteller-Seiten nicht (noindex). Im Wartungsmodus `Disallow: /` |
 | `/llms.txt` | Kurzbeschreibung für Sprachmodelle (Markdown, text/plain, no-cache, `lib/seiten.js llmsText`, Werte aus `server.js llmsDaten`): „Vasen ab …“ ohne Aktion, bei laufender Aktion deren ab-Preis nur mit dem niedrigsten Preis der letzten 30 Tage (nie der Aktionsname), Größenaufschlag im Wortlaut des Konfigurators („Bis zum Volumen einer 15 cm hohen Vase mit 100 % Breite kein Größenaufschlag, darüber anteilig …“), Aufpreise > 0, Mengenrabatt (läuft eine Aktion ohne „Mengenrabatt zusätzlich“: „(nicht zusätzlich zu Aktionspreisen)“), Steuerzeile, Versand, Liefergebiet, Lieferzeit, Zahlarten (PayPal nur, wenn aktiv), Material und Pflege, Kontakt (Telefon nur mit „Telefon zeigen“), „Fertige Entwürfe“ (`/vasen` und alle Vasen- und Set-Seiten, ohne Preise), Links auf Startseite, FAQ und Rechtsseiten; mit Datum und „maßgeblich sind die Angaben im Shop“. Im Wartungsmodus 503 |
+| `/lampen` | Lampenschirme aus dem 3D-Drucker — Vorschau mit Konfigurator und Anfrageformular, nicht bestellbar, noindex (siehe [Lampenschirme](#lampenschirme-vorschau-lampen)) |
 | `/vasen`, `/vasen/<slug>`, `/sets/<slug>` | Produktseiten der formsam-Entwürfe und Sets (Server-HTML, Preis wie die Kasse, Maße, Product/Offer; 301/410/404, siehe [Produktseiten](#produktseiten-vasen-vasenslug-setsslug)) |
 | `/admin` | Admin: Bestellungen, Status, Einstellungen (Anmeldung mit Passkey oder E-Mail + Passwort, siehe [Admin-Benutzer](#admin-benutzer-und-passkeys)); `/admin?einladung=…` = Einrichtung über einen Einladungslink |
 | `/impressum`, `/datenschutz`, `/agb`, `/widerruf`, `/versand`, `/mitmachen` | Rechtsseiten, aus den Einstellungen gerendert (`lib/legal.js`); `/mitmachen` = Teilnahmebedingungen Galerie + Empfehlungsprogramm |
@@ -1839,6 +2022,7 @@ lib/
   startseite.js            Startseite: settings.startseite (Vorgaben, Prüfung, öffentliche Sicht für /api/startseite); Auslieferung
                            (ohneHtmlKommentare, kerninfoEinsetzen, sameAsAdressen)
   seiten.js                Eigene Seiten /faq und /uhren, Seitenrahmen rahmen() (auch für die Produktseiten), /llms.txt (llmsText)
+  lampen-seite.js          /lampen „Lampenschirme aus dem 3D-Drucker“ (Vorschau, noindex): Gerüst und Texte, Maße aus KENNWERTE der Geometrie (kennwerte)
   produktseiten.js         HTML und JSON-LD der Produktseiten /vasen, /vasen/<slug>, /sets/<slug>
   vasen-masse-worker.js    Maße der Produktseiten (Ø, Öffnung aus buildModel) im Hintergrund-Thread
   webauthn.js              Passkeys für den Admin: CBOR, COSE → JWK (ES256/EdDSA/RS256), Prüfung von Registrierung und Anmeldung (nur node:crypto)
@@ -1870,6 +2054,8 @@ public/
                                   js/ss-handy-konfigurator.js nur unter 701 px (Weiter-Knöpfe, Leisten, Ankunft)
   css/startseite*.css             Startseite: Designsystem/Kopf/Fuß, Dialoge, Szenen, Konfigurator, Designs, Vertrauen — je ein Block bis 700 px
   js/admin/startseite*.js         Admin-Bereich „Startseite“ (settings.startseite)
+  lampen/                  Lampenschirme (Vorschau): lampen.css, js/lampen-geometrie.js (Katalog, Netz, Druckprüfung, STL — rein), js/lampen-3d.js (Bühne),
+                           js/seite.js, js/schirm-arbeiter.js, js/schirm-bilder.js, js/anfrage.js, img/ (3D-Darstellungen aus tools/lampen-bilder.mjs)
   sw.js                    Service Worker (VERSION bei Änderungen erhöhen)
   admin.html, js/admin/    Admin-Oberfläche
   content.json             Texte, Farben, Preise (Marketing)
@@ -1914,6 +2100,12 @@ tools/
   test-startseite-konfigurator.mjs  Desktop-Startseite: Konfigurator-Markup, Stil nur body.ss, Form-Kacheln, Lieferzeit, Haken in app.js, Zurücksetzen/Gravur-Banner am Handy
   test-groessenvergleich.mjs        Größenvergleich: Silhouette aus echten Modellen, Skizze (Beschriftung, Fuß auf der Hand, Maßstab, Rahmen, Schrift, Kontrast), Einbau und Aufnahmen am Quelltext
   test-startseite-designs.mjs       Desktop-Startseite: /uhren (noindex), /faq, Galerie-Label, Sets, Anfrage „uhren“, Karussell (kartenAuswahl, 30-Tage-Zeile)/Suche, Sprung /#sets, eingeklappte Entwürfe, Teilen-Symbol (eigene Instanz)
+  lampen-stl.mjs                    Lampenschirm als STL in Druckqualität samt Druckprüfung (Kurzform, Ideen-Kennung oder „alle“)
+  lampen-bilder.mjs                 Bilder der Lampenschirme aus der 3D-Bühne rendern (Ideen, Titelbild, Teaser; nur über tmp-tests/review/chrome-run.sh)
+  lampen-schichten.mjs              Schichtprüfung einer Lampenschirm-STL wie im Slicer (Auflage, Wand, Stege, Fassung) — unabhängig vom Geometrie-Modul
+  test-lampen-geometrie.mjs         Lampenschirme: Katalog, Profile, Netze aller Formen × Oberflächen mit eigener Messung, Druckprüfung, STL (ohne Server, mehrere Minuten)
+  test-lampen-farben.mjs            Lampenschirme: Farben der Ideen gegen die Prod-Palette, Regel für fehlende Farben in js/seite.js (ohne Server)
+  test-lampen.mjs                   /lampen: Gerüst, Texte und Kennwerte, Formular, Adressen, Bilder, Einbau in Startseite/Fuß/Suche, Wartung (eigene Instanz + Fake-SMTP)
   test-produktseiten.mjs            Produktseiten /vasen, /vasen/<slug>, /sets/<slug>: Status, Preis = Kasse, 30-Tage-Satz, JSON-LD, Maße, XSS, Sitemap, /llms.txt, Wartung (eigene Instanz)
   test-sicherheit.mjs      Bremsen gegen Code-Raten und Platzhalten: Gutscheine auch ohne Empfehlungsprogramm (Quote und Checkout, gebremst → kein Code mehr), Design-/Listen-Codes (Fehlgriffe, L + 9 Zeichen), Höchstzahl-Gutscheine (3 E-Mail-Adressen je Anschluss, 30-Minuten-Reservierung; per PayPal mit Attrappe und vorgestellter Uhr: wiederholte Klicks + Vorkasse + Mitbewohner, zwei Tabs nacheinander und gleichzeitig eingezogen, letzter Platz gleichzeitig angelegt und gleichzeitig eingezogen, Gerätewechsel mit Gutschein und Guthaben, erneuter Klick spät im Fenster, Guthaben doppelt, gescheiterte Anlage, Einzug einer zweiten Zahlung während des Checkouts der ersten mit Gutschein und Guthaben, liegen gebliebene Zahlung neben einer bezahlten hält keinen zweiten Platz bzw. kein Guthaben) (eigene Instanz)
   test-sets.mjs            Set-Preise: Preisregel, Set-Rabatt (vollständig/unverändert, zwei Stück, Festpreis samt 50-%-Bremse, Rundung in ganzen Cent, überlappende Sets), mit Gutschein (Mindestwert vor Set-Rabatt)/Aktion/Versand, alter Kassen-Tab, Liste aus dem Warenkorb, Browser = Server (cart.js in einer VM), Bestellung, Rechnung/PDF, Mail, CSV, Provision, Admin-Vorschau (eigene Instanz)
@@ -2185,6 +2377,12 @@ node tools/test-startseite-bilder.mjs              # Startseite: Renders und Sze
 node tools/test-startseite-konfigurator.mjs        # Startseite: Konfigurator, am Handy samt Leisten und Dialogen (ohne Server, ohne Browser)
 node tools/test-groessenvergleich.mjs              # Größenvergleich: Silhouette, Skizze, Einbau und Aufnahmen am Quelltext (ohne Server, ohne Browser)
 node tools/test-startseite-designs.mjs             # Startseite: /uhren (noindex), FAQ, Sets, Label, Karussell (kartenAuswahl: nur bestellbare Farben vorn), 30-Tage-Zeile, Sprung /#sets, Suche (eigene Instanz)
+node tools/test-lampen-geometrie.mjs               # Lampenschirme: Geometrie, Druckprüfung, STL (ohne Server, ≈ 5 Minuten)
+node tools/test-lampen-geometrie.mjs --alles       # dazu die große Matrix aller Reglerecken und 760 Zufalls-Schirme (≈ 35 Minuten)
+node tools/test-lampen.mjs                         # /lampen: Seite, Texte, Formular, Einbau in Startseite/Fuß/Suche (eigene Instanz)
+node tools/test-lampen-farben.mjs                  # Lampenschirme: Ideen-Farben gegen die Prod-Palette, Regel für fehlende Farben (ohne Server)
+node tools/lampen-stl.mjs alle                     # Lampenschirme: STL aller Ideen in Druckqualität nach tmp-tests/lampen/stl/, mit Druckprüfung
+node tools/lampen-schichten.mjs tmp-tests/lampen/stl/*.stl   # Schichtprüfung dieser STL-Dateien wie im Slicer (unabhängige Gegenprüfung)
 node tools/test-produktseiten.mjs                 # Produktseiten /vasen, /vasen/<slug>, /sets/<slug>: Status, Preis = Kasse, 30-Tage-Satz, JSON-LD, Maße, XSS, Sitemap, /llms.txt, Wartung (eigene Instanz)
 node tools/test-sicherheit.mjs                      # Bremsen gegen Code-Raten (Gutscheine, Design-/Listen-Codes) und Höchstzahl-Gutscheine (eigene Instanz)
 node tools/test-sets.mjs                           # Set-Preise: Set-Rabatt in Warenkorb, Kasse, Belegen, Provision (eigene Instanz)

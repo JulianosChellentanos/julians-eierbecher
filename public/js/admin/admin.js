@@ -1523,8 +1523,8 @@ function renderAnfragen() {
   if (!ANFRAGEN) { box.innerHTML = '<p class="empty">Lade …</p>'; return; }
   const offen = afOffen(), erledigt = ANFRAGEN.filter((a) => a.status === 'erledigt');
   const leer = ANFRAGEN.length ? '<p class="empty">Keine offenen Anfragen.</p>' : '<p class="empty">Noch keine Anfragen eingegangen.</p>';
-  box.innerHTML = (offen.map(afItemHTML).join('') || leer) +
-    (erledigt.length ? `<div class="wr-more">${AF_ALL ? erledigt.map(afItemHTML).join('') : ''}<button class="link mini" data-af-toggle>${AF_ALL ? 'Erledigte ausblenden' : `Erledigte zeigen (${erledigt.length})`}</button></div>` : '');
+  box.innerHTML = (offen.map(afItemMitLampen).join('') || leer) +
+    (erledigt.length ? `<div class="wr-more">${AF_ALL ? erledigt.map(afItemMitLampen).join('') : ''}<button class="link mini" data-af-toggle>${AF_ALL ? 'Erledigte ausblenden' : `Erledigte zeigen (${erledigt.length})`}</button></div>` : '');
 }
 async function afSetStatus(id, status) {
   const a = (ANFRAGEN || []).find((x) => x.id === id);
@@ -2816,6 +2816,7 @@ function fillSettings() {
   $('#side-foot').textContent = `Node ${info.node || ''} · seit ${info.startedAt ? fmtDT(info.startedAt) : '—'}`;
   applyProduktSchalter();
   if (typeof startseiteFuellen === 'function') startseiteFuellen();   // Bereich „Startseite“ (js/admin/startseite.js)
+  lampenPreisFuellen();   // Lampen – Preisschätzung (Preise & Gutscheine)
   setDirty(false);
   if ($('#reload-btn')) $('#reload-btn').hidden = true;
 }
@@ -2886,6 +2887,13 @@ async function saveSettings() {
     $(`#${leer[0]}`).focus();
     return toast(`Preise: „${leer[1]}“ ist leer – bitte eine Zahl eintragen${leer[2] ? ` (${leer[2]})` : ''}. Gespeichert wurde nichts.`, 'err', 7000);
   }
+  // Lampen – Preisschätzung: dieselbe Prüfung wie im Server (lampen-preis.js) — Fehler am Feld, nichts wird gesendet
+  const lpFehler = lampenPreisFehler();
+  if (lpFehler) {
+    show('pricing');
+    $(`#lp-${lpFehler.feld || 'grundpreis'}`)?.focus();
+    return toast(`Lampenschirme – Preisschätzung: ${lpFehler.fehler}. Gespeichert wurde nichts.`, 'err', 7000);
+  }
   // Farbaufpreis je Farbe immer als Zahl ≥ 0 mitschicken (ältere Farben ohne Feld → 0)
   for (const c of colors) c.aufpreis = euro(c.aufpreis);
   for (const c of coupons) c.mitAktion = !!c.mitAktion;   // Gutscheine: mitAktion als echter Boolean
@@ -2918,6 +2926,7 @@ async function saveSettings() {
     colors, coupons, aktionen,
     // Desktop-Startseite (js/admin/startseite.js): nur die Teile, deren Formular geladen ist — fehlt der Bereich, bleibt settings.startseite unverändert
     ...(typeof startseitePatch === 'function' && startseitePatch() ? { startseite: startseitePatch() } : {}),
+    ...lampenPreisPatch(),   // Lampen – Preisschätzung (settings.lampen) — fehlt die Karte, bleibt die Einstellung unverändert
     // Guthaben-Codes löscht der Server nur, wenn sie hier stehen (fehlen sie bloß in coupons, bleiben sie — z. B. aus einem älteren Tab)
     ...(couponsLoeschen.length ? { couponsLoeschen: [...couponsLoeschen] } : {}),
   };
@@ -2975,6 +2984,7 @@ async function saveSettings() {
   } catch (e) {
     if (e.message === 'auth') return;
     toast(e.message, 'err', 6000);
+    if (/^Lampenschirme – Preisschätzung/.test(e.message) && PANE !== 'pricing') show('pricing');   // Lampen – Preisschätzung
     // Meldungen zu Firma, Shop-Angaben oder Rechtsangaben (z. B. „Firma: Steuernummer ungültig …“) → dorthin wechseln
     if (/^(Firma|Shop-Angaben|Rechtsangaben)\b/.test(e.message) && PANE !== 'company') show('company');
     else if (typeof startseiteFehler === 'function' && startseiteFehler(e.message) && PANE !== 'startseite') show('startseite');
@@ -3530,3 +3540,86 @@ document.addEventListener('DOMContentLoaded', () => {
   if (einladung) return einrichtungStarten(einladung);
   load().catch((e) => showLogin(e?.message));
 });
+
+// ---------------------------------------------------------------------------
+// Lampen – Preisschätzung (Preise & Gutscheine → „Lampenschirme (Vorschau) – Preisschätzung“, settings.lampen.preis)
+//   Felder #lp-zeigen, #lp-grundpreis, #lp-jeHundertGramm, #lp-aufschlagRelief, #lp-aufschlagDurchbrochen, #lp-mindestpreis, #lp-spanne,
+//   #lp-runden; Live-Vorschau #lp-vorschau mit den Ideen von /lampen (Gewichte: GET /api/admin/lampen-gewichte → { ok, ideen: [{ id,
+//   name, familie, gewichtG }] }, einmal geladen). Rechnung und Prüfung: window.lampenPreis = public/lampen/js/lampen-preis.js (Modul aus
+//   admin.html, dieselbe Datei wie auf /lampen und im Server). Gespeichert wird mit den übrigen Einstellungen (patch.lampen.preis).
+//   Anfragen von /lampen tragen die Schätzung als lampenSchaetzung { von, bis, text } — afItemMitLampen zeigt sie in der Liste.
+// ---------------------------------------------------------------------------
+const LP_FELDER = ['grundpreis', 'jeHundertGramm', 'aufschlagRelief', 'aufschlagDurchbrochen', 'mindestpreis', 'spanne'];
+const LP_FAMILIE = { gefaltet: 'Geformt', relief: 'Relief', durchbrochen: 'Durchbrochen' };
+let LP_IDEEN = null, LP_LAEDT = false, LP_FEHLER = '', LP_VERDRAHTET = false;
+function lampenPreisFuellen() {
+  if (!$('#lp-karte')) return;
+  const p = DATA?.settings?.lampen?.preis || {};
+  $('#lp-zeigen').checked = p.zeigen === true;
+  for (const k of LP_FELDER) $(`#lp-${k}`).value = Number.isFinite(p[k]) ? String(p[k]) : '';
+  $('#lp-runden').value = p.runden === 5 ? '5' : '1';
+  if (!LP_VERDRAHTET) {
+    LP_VERDRAHTET = true;
+    $('#lp-karte').addEventListener('input', lampenPreisVorschau);
+    $('#lp-karte').addEventListener('change', lampenPreisVorschau);
+  }
+  lampenPreisVorschau();
+  if (!LP_IDEEN && !LP_LAEDT) lampenGewichteLaden();
+}
+/** Werte aus dem Formular — ein leeres Feld wird NaN (die Prüfung meldet es, statt still 0 zu nehmen) */
+function lampenPreisForm() {
+  const zahl = (id) => { const v = String($(`#lp-${id}`).value ?? '').trim().replace(',', '.'); return v === '' ? NaN : Number(v); };
+  return { zeigen: $('#lp-zeigen').checked, ...Object.fromEntries(LP_FELDER.map((k) => [k, zahl(k)])), runden: Number($('#lp-runden').value) };
+}
+/** → { fehler, feld } oder null; ohne geladenes Modul prüft nur der Server */
+function lampenPreisFehler() {
+  if (!$('#lp-karte') || !window.lampenPreis?.preisWertePruefen) return null;
+  const r = window.lampenPreis.preisWertePruefen(lampenPreisForm());
+  return r.fehler ? { fehler: r.fehler, feld: r.feld } : null;
+}
+function lampenPreisPatch() {
+  return $('#lp-karte') ? { lampen: { preis: lampenPreisForm() } } : {};
+}
+async function lampenGewichteLaden() {
+  LP_LAEDT = true;
+  try {
+    const r = await api('/api/admin/lampen-gewichte');
+    if (r.ok && Array.isArray(r.ideen)) { LP_IDEEN = r.ideen.filter((i) => i && typeof i.id === 'string' && Number.isFinite(i.gewichtG)); LP_FEHLER = ''; }
+    else LP_FEHLER = r.error || 'Gewichte der Ideen nicht geladen';
+  } catch (e) { if (e?.message !== 'auth') LP_FEHLER = 'Gewichte der Ideen nicht geladen'; }
+  LP_LAEDT = false;
+  lampenPreisVorschau();
+}
+/** Tabelle „So sähe es aus“ — rechnet mit den Feldern, wie sie gerade dastehen (auch ungespeichert) */
+function lampenPreisVorschau() {
+  const tb = $('#lp-vorschau tbody'), hinweis = $('#lp-hinweis');
+  if (!tb) return;
+  const L = window.lampenPreis;
+  const zeile = (text) => `<tr><td colspan="4" class="muted">${esc(text)}</td></tr>`;
+  if (!L?.schaetzung) { tb.innerHTML = zeile('Vorschau lädt …'); return; }
+  if (LP_FEHLER) { tb.innerHTML = zeile(LP_FEHLER); return; }
+  if (!LP_IDEEN) { tb.innerHTML = zeile('Lade die Ideen …'); return; }
+  if (!LP_IDEEN.length) { tb.innerHTML = zeile('Keine Ideen gefunden.'); return; }
+  const form = lampenPreisForm(), geprueft = L.preisWertePruefen({ ...form, zeigen: false });
+  const werte = geprueft.werte || null;
+  const schaetzungen = LP_IDEEN.map((i) => (werte ? L.schaetzung(werte, { gewichtG: i.gewichtG, familie: i.familie }) : null));
+  tb.innerHTML = LP_IDEEN.map((i, n) => {
+    const s = schaetzungen[n];
+    return `<tr><td>${esc(i.name)}</td><td>${esc(LP_FAMILIE[i.familie] || i.familie || '–')}</td><td style="text-align:right;white-space:nowrap">ca. ${esc(i.gewichtG)} g</td><td style="white-space:nowrap"><b>${s ? esc(L.schaetzungText(s)) : '–'}</b></td></tr>`;
+  }).join('');
+  if (!hinweis) return;
+  const da = schaetzungen.filter(Boolean);
+  const von = da.length ? Math.min(...da.map((s) => s.von)) : 0, bis = da.length ? Math.max(...da.map((s) => s.bis)) : 0;
+  const stand = DATA?.settings?.lampen?.preis?.zeigen === true;
+  hinweis.textContent = [
+    geprueft.fehler ? `Eingabe prüfen: ${geprueft.fehler}.` : da.length ? `Über alle Ideen: ${L.schaetzungText({ von, bis })}.` : '',
+    `Gespeichert ist die Schätzung derzeit ${stand ? 'an – Besucher sehen sie auf /lampen' : 'aus – auf /lampen steht kein Preis'}.`,
+    form.zeigen !== stand ? 'Der Schalter wirkt nach dem Speichern.' : '',
+  ].filter(Boolean).join(' ');
+}
+/** Anfragen-Liste: Eintrag wie afItemHTML, bei Anfragen von /lampen mit der mitgeschickten Schätzung über den Knöpfen */
+function afItemMitLampen(a) {
+  const html = afItemHTML(a), t = String(a?.lampenSchaetzung?.text || '').trim();
+  if (!t) return html;
+  return html.replace('<div class="wr-foot">', `<div class="muted" style="margin:6px 0 0">Preisschätzung im Konfigurator: <b>${esc(t)}</b></div>\n      <div class="wr-foot">`);
+}

@@ -510,3 +510,48 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
 /* Leiste: beide Teile zusammen sind in Jost 11 px ≈ 445 px breit (gemessen) und passen erst ab ≈ 485 px Fensterbreite in die eine Zeile;
    darunter steht nur „Lieferung in 5–8 Werktagen“ (Luft für eine längere Lieferzeit aus den Einstellungen) */
 @media (max-width: 499px) { body.ss .ss-leiste-vorn { display: none; } }
+
+/* ---------- Lampen (Vorschau /lampen): Schild „Neu“ in Kopf, Menü-Blatt, Fuß und Hero, Hinweis im Hero ----------
+   Eigener Block — gehört zum Lampen-Modul. Das Schild hat Maße und Schrift des Hinweises „Coming soon“ (.ss-bald), ist aber gefüllt
+   (Terrakotta dunkel #a4532f, Weiß darauf 5,4:1) und hebt sich so als Neuheit ab — auch auf dunklem Grund. */
+body.ss { --ss-neu: #a4532f; }
+body.ss .ss-neu { display: inline-block; margin-left: 6px; padding: 3px 6px; border: 1px solid var(--ss-neu); border-radius: var(--ss-radius); background: var(--ss-neu);
+  font: 500 10px/1 var(--ss-jost); letter-spacing: .1em; text-transform: uppercase; color: #fff; vertical-align: 1px; }
+/* im Kopf ist der Link ein Flex-Container: ohne Zuschnitt erbte das Schild die Hover-Unterstreichung (wie bei .ss-bald) */
+body.ss .ss-nav .ss-neu { clip-path: inset(-1px); }
+/* Hinweis im Hero über der Dachzeile: Schild, ein Satz, Pfeil — ein Link zu /lampen (der Hero bleibt Vase) */
+body.ss .ss-hero-neu { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; margin: 0 0 22px; padding: 0 14px 0 8px;
+  background: rgba(255, 255, 255, .78); border: 1px solid rgba(28, 27, 25, .12); border-radius: var(--ss-radius); color: var(--ss-tinte); text-decoration: none;
+  font: 400 14px/1.3 var(--ss-inter); }
+body.ss .ss-hero-neu .ss-neu { flex: none; margin-left: 0; vertical-align: 0; }
+body.ss .ss-hero-neu .ss-i { flex: none; width: 16px; height: 16px; transition: transform .2s ease; }
+body.ss .ss-hero-neu:hover { background: #fff; }
+body.ss .ss-hero-neu:hover .ss-hero-neu-text { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+body.ss .ss-hero-neu:hover .ss-i { transform: translateX(3px); }
+@media (prefers-reduced-motion: reduce) { body.ss .ss-hero-neu .ss-i { transition: none; } body.ss .ss-hero-neu:hover .ss-i { transform: none; } }
+/* Kopf mit fünf Links (Lampen und ein weiterer Eintrag, z. B. „Uhren · Coming soon“): etwas enger, damit die Navigation in einer Zeile
+   bleibt — ab 1280 px 12 px Schrift und 20 px Abstand, 701–1023 px 12 px Abstand und weniger Sperrung; das Entdecken-Menü steht dann auch
+   bei 1024–1279 px an der rechten Kante seines Knopfs. Mit vier Links (Vasen gestalten, Beliebte Designs, Sets, Lampen) bleibt die
+   Schrift wie bisher (gemessen 701–1920 px: eine Zeile, ≥ 24 px Luft) */
+@media (min-width: 1280px) {
+  body.ss .ss-nav:has(> a:nth-of-type(5)) { gap: 20px; }
+  body.ss .ss-nav:has(> a:nth-of-type(5)) > a, body.ss .ss-nav:has(> a:nth-of-type(5)) .ss-entdecken-knopf { font-size: 12px; letter-spacing: .12em; }
+}
+@media (min-width: 701px) and (max-width: 1023px) {
+  body.ss .ss-nav:has(> a:nth-of-type(5)) { gap: 12px; }
+  body.ss .ss-nav:has(> a:nth-of-type(5)) > a, body.ss .ss-nav:has(> a:nth-of-type(5)) .ss-entdecken-knopf { letter-spacing: .05em; }
+  body.ss .ss-nav:has(> a:nth-of-type(5)) :is(.ss-neu, .ss-bald) { margin-left: 4px; padding-inline: 4px; letter-spacing: .06em; }
+  /* „Entdecken“ steht mit „Lampen“ weiter rechts: mittig darunter liefe das Menü bei 701–743 px rechts aus dem Fenster — an der rechten
+     Kante des Knopfs ausgerichtet */
+  body.ss .ss-menue { left: auto; right: 0; transform: none; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  body.ss .ss-nav:has(> a:nth-of-type(5)) .ss-menue { left: auto; right: 0; transform: none; }
+}
+@media (max-width: 700px) {
+  body.ss #ss-menue-blatt .ss-neu { margin-left: auto; }   /* im Menü-Blatt rechts wie „Coming soon“ */
+  body.ss .ss-hero-neu { min-height: var(--ss-ziel); margin-bottom: 18px; }
+  /* Fuß: passt „Lampenschirme“ + Schild nicht in die Spalte (320 px), rückt das Schild in die nächste Zeile, statt das Wort zu trennen */
+  body.ss .ss-fuss-spalten li > a:has(.ss-neu) { flex-wrap: wrap; column-gap: 6px; row-gap: 4px; overflow-wrap: normal; padding-block: 6px; }
+  body.ss .ss-fuss-spalten .ss-neu { margin-left: 0; white-space: nowrap; }
+}

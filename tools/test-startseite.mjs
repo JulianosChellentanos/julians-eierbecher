@@ -219,6 +219,66 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   check(/<a href="\/widerruf#widerrufen">Vertrag widerrufen<\/a>/.test(neu) && ['/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].every((u) => neu.includes(`href="${u}"`)), 'Fuß: alle Rechtsseiten und „Vertrag widerrufen“');
   check(/Nicht spülmaschinengeeignet, nicht über 50&nbsp;°C/.test(neu) && /Voronoi hält kein Wasser/.test(neu) && /keine Standfestigkeit/.test(neu) && /id="ss-hersteller"/.test(neu), 'Fuß: Produkthinweise und Hersteller (GPSR)');
   check(!/Coming soon/.test(html) && !/href="\/uhren"/.test(html), 'kein Menüpunkt „Uhren – Coming soon“ in Kopf und Fuß (Audit 12/2026; /uhren bleibt erreichbar, noindex)');
+  // Lampen (Vorschau /lampen, noindex) — beworben: „Lampen · Neu“ im Kopf (und damit im Menü-Blatt am Handy), Hinweis „Neu ·
+  // Lampenschirme aus dem 3D-Drucker“ im Hero, Abschnitt „Neu bei formsam“ gleich nach den Kategorie-Kacheln, „Lampenschirme · Neu“ im Fuß;
+  // die Suche findet die Seite. Ehrlich: Vorschau, noch nicht bestellbar, anfragbar — kein Preis, keine Lieferzeit auf der Startseite.
+  // Die Prüfungen gelten mit und ohne den Eintrag „Uhren“ (auf Prod gibt es ihn nicht)
+  {
+    const suche = lies('public/js/ss-suche.js');   // eigener Block: liest die Suche selbst (auf Prod fehlt die Uhren-Prüfung davor)
+    const ohneKomm = html.replace(/<!--[\s\S]*?-->/g, '');
+    const kopfL = ohneKomm.slice(ohneKomm.indexOf('<nav class="ss-nav"'), ohneKomm.indexOf('<div class="ss-entdecken">', ohneKomm.indexOf('<nav class="ss-nav"')));
+    const fussL = ohneKomm.slice(ohneKomm.indexOf('id="ss-fuss-navigation"'), ohneKomm.indexOf('</ul></nav>', ohneKomm.indexOf('id="ss-fuss-navigation"')));
+    const teaser = ohneKomm.slice(ohneKomm.indexOf('<section class="ss-abschnitt ss-weiss ss-lampen nur-desktop" id="ss-lampen"'), ohneKomm.indexOf('</section>', ohneKomm.indexOf('id="ss-lampen"')));
+    const heroL = ohneKomm.slice(ohneKomm.indexOf('id="ss-hero"'), ohneKomm.indexOf('</section>', ohneKomm.indexOf('id="ss-hero"')));
+    check(/<a href="#sets" data-ss-sets-link>Sets<\/a>\n\s*(<a href="\/uhren">[^\n]*<\/a>\n\s*)?<a href="\/lampen">Lampen <span class="ss-neu">Neu<\/span><\/a>\s*$/.test(kopfL)
+      && (ohneKomm.slice(ohneKomm.indexOf('<header'), ohneKomm.indexOf('</header>')).match(/href="\/lampen"/g) || []).length === 1,
+    'Lampen: Kopf „Lampen · Neu“ (.ss-neu) → /lampen, einmal, hinter „Sets“ (bzw. „Uhren“), vor „Entdecken“ — dieselbe Navigation steht am Handy im Menü-Blatt', kopfL.slice(-260));
+    check(/<li><a href="\/lampen">Lampenschirme <span class="ss-neu">Neu<\/span><\/a><\/li>\n\s*<li><a href="#ss-story">/.test(fussL) && (fussL.match(/href="\/lampen"/g) || []).length === 1
+      && !/Lampe[^<]*<span class="ss-bald"/.test(ohneKomm),
+    'Lampen: Fuß „Lampenschirme · Neu“ vor „Über formsam“; nirgends mehr „Coming soon“ bei den Lampen');
+    check(/<div class="ss-hero-text">\s*<a class="ss-hero-neu" href="\/lampen"><span class="ss-neu">Neu<\/span><span class="ss-hero-neu-text">Lampenschirme aus dem 3D-Drucker<\/span><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"\/><\/svg><\/a>\s*<p class="ss-eyebrow">3D-gedruckt in Deutschland<\/p>\s*<h1 class="ss-h1" id="ss-hero-titel">Deine Idee\.<br>Deine Form\.<\/h1>/.test(heroL)
+      && (heroL.match(/href="\/lampen"/g) || []).length === 1,
+    'Lampen: Hinweis im Hero über der Dachzeile (Schild „Neu“, „Lampenschirme aus dem 3D-Drucker“, Pfeil) → /lampen; Titel und Foto bleiben Vase');
+    const stelle = (x) => ohneKomm.indexOf(x);
+    check(stelle('id="ss-lampen"') > stelle('id="ss-kacheln"') && stelle('id="ss-lampen"') < stelle('id="ss-designs"') && stelle('id="ss-lampen"') > stelle('id="konfigurator"')
+      && stelle('id="ss-lampen"') < stelle('id="sets"') && ohneKomm.split('id="ss-lampen"').length === 2,
+    'Lampen: der Abschnitt steht gleich nach den Kategorie-Kacheln (nach Hero und Konfigurator, vor „Beliebte Designs“ und Sets)');
+    check(/<p class="ss-eyebrow">Neu bei <span class="nm">formsam<\/span><\/p>\s*<h2 class="ss-h2" id="ss-lampen-titel">Lampenschirme<\/h2>\s*<p class="ss-text">[^<]{60,220}<\/p>\s*<a class="ss-btn ss-btn-primaer" href="\/lampen">Schirm gestalten<\/a>/.test(teaser)
+      && (teaser.match(/<p class="ss-text">/g) || []).length === 1 && /aria-labelledby="ss-lampen-titel"/.test(teaser),
+    'Lampen: Zeile „Neu bei formsam“, Titel, EIN Absatz, Knopf „Schirm gestalten“ → /lampen');
+    const bilder = [...teaser.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
+    check(bilder.length === 3 && bilder.every((b, i) => b.includes(`src="/lampen/img/teaser-${i + 1}-800.webp"`)
+      && b.includes(`srcset="/lampen/img/teaser-${i + 1}-400.webp 400w, /lampen/img/teaser-${i + 1}-800.webp 800w"`) && / sizes="[^"]+"/.test(b)
+      && b.includes('width="800" height="1000"') && b.includes('loading="lazy"') && b.includes('decoding="async"') && /alt="3D-Darstellung: [^"]{20,}"/.test(b)
+      && existsSync(path.join(ROOT, `public/lampen/img/teaser-${i + 1}-800.webp`)) && existsSync(path.join(ROOT, `public/lampen/img/teaser-${i + 1}-400.webp`)))
+      && /<p class="ss-lampen-hinweis">3D-Darstellungen, keine Fotos\.<\/p>/.test(teaser),
+    'Lampen: drei Bilder mit srcset (400/800), festen Maßen, lazy und „3D-Darstellung“ im Alternativtext; Zeile „3D-Darstellungen, keine Fotos.“; Dateien da', bilder);
+    const lampenText = (teaser + heroL.slice(heroL.indexOf('ss-hero-neu'), heroL.indexOf('</a>', heroL.indexOf('ss-hero-neu'))) + kopfL + fussL).replace(/<[^>]+>/g, ' ');
+    check(!/€|Preis|Lieferzeit|Werktag|lieferbar|jetzt bestell|Bewertung|\d\s*(W|Watt)\b|genormt|jede Fassung|hitzebeständig|geprüft|sicher|\bCE\b|Foto(?!s\.)/i.test(lampenText.replace('3D-Darstellungen, keine Fotos.', ''))
+      && /Bestellen kannst du die Schirme noch nicht, anfragen schon\./.test(teaser) && /3D-Vorschau/.test(teaser),
+    'Lampen: kein Preis, keine Lieferzeit, keine Wattzahl, keine verbotenen Wörter — der Absatz sagt: noch nicht bestellbar, aber anfragbar', lampenText.replace(/\s+/g, ' ').slice(0, 300));
+    const szenen = lies('public/css/startseite-szenen.css');
+    check(/body\.ss \.ss-lampen-in \{ display: grid; grid-template-columns: minmax\(0, 5fr\) minmax\(0, 11fr\);/.test(szenen)
+      && /body\.ss \.ss-lampen-reihe \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(szenen)
+      && /body\.ss \.ss-lampen-bild \{ display: block; aspect-ratio: 4 \/ 5;/.test(szenen)
+      && /@media \(max-width: 1023px\) \{\n  body\.ss \.ss-lampen-in \{ grid-template-columns: minmax\(0, 1fr\);/.test(szenen),
+    'Lampen (CSS): Text links, drei Bilder 4:5 rechts; bis 1023 px Text über den Bildern');
+    const lampenCss = ss.slice(ss.indexOf('/* ---------- Lampen (Vorschau /lampen)'));
+    check(ss.includes('/* ---------- Lampen (Vorschau /lampen)') && /body\.ss \{ --ss-neu: #a4532f; \}/.test(lampenCss)
+      && /body\.ss \.ss-neu \{ display: inline-block;[^}]*background: var\(--ss-neu\);[^}]*color: #fff;/.test(lampenCss) && /body\.ss \.ss-nav \.ss-neu \{ clip-path: inset\(-1px\); \}/.test(lampenCss)
+      && /body\.ss #ss-menue-blatt \.ss-neu \{ margin-left: auto; \}/.test(lampenCss) && /body\.ss \.ss-hero-neu \{ display: inline-flex;/.test(lampenCss)
+      && /@media \(min-width: 701px\) and \(max-width: 1023px\) \{[^@]*body\.ss \.ss-menue \{ left: auto; right: 0; transform: none; \}/.test(lampenCss)
+      && /body\.ss \.ss-nav:has\(> a:nth-of-type\(5\)\) \{ gap: 20px; \}/.test(lampenCss),
+    'Lampen (CSS): eigener Block am Ende von startseite.css — Schild .ss-neu gefüllt (#a4532f, Weiß), ohne Hover-Strich im Kopf, rechts im Menü-Blatt; Hero-Hinweis; Entdecken-Menü bis 1023 px rechtsbündig; enger bei fünf Links');
+    // Kontrast des Schilds: Weiß auf #a4532f ≥ 4,5:1 (10-px-Schrift)
+    const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const L = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); };
+    const kontrast = 1.05 / (L('#a4532f') + 0.05);
+    check(kontrast >= 4.5, `Lampen: Schild „Neu“ — Weiß auf #a4532f ${kontrast.toFixed(2)}:1 (≥ 4,5:1)`);
+    check(suche.includes("    { titel: 'Lampenschirme', zusatz: 'Neu – gestalten und anfragen', worte: 'lampe lampen lampenschirm lampenschirme schirm schirme leuchte leuchten pendelleuchte haengelampe licht neu', tun: seite('/lampen') },")
+      && !/titel: 'Lampenschirme', zusatz: 'Coming soon'/.test(suche),
+      'Suche: Eintrag „Lampenschirme · Neu – gestalten und anfragen“ → /lampen');
+  }
   check(/<a href="#sets" data-ss-sets-link>Sets<\/a>/.test(html) && /<li data-ss-sets-link><a href="#sets">Sets<\/a><\/li>/.test(html)
     && /for \(const el of \$\$\('\[data-ss-sets-link\]'\)\) el\.hidden = !sets\.length;/.test(lies('public/js/ss-designs.js')), '„Sets“ in Kopf und Fuß nur, wenn es Sets gibt (sonst kein toter Link)');
   // Sprecherrolle (Julian, 05.12.2026): der Shop spricht als „wir“ (Julian und Chris, beide Gründer) — kein „ich/mich/mir/mein“ des Shops

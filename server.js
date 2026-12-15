@@ -28,6 +28,7 @@ import * as empf from './lib/empfehlung.js';
 import * as startseiteLib from './lib/startseite.js';
 // Desktop-Startseite, Team designs: eigene Seiten /uhren („Coming soon“) und /faq im Startseiten-Look (Abschnitt „Seiten Uhren und FAQ“)
 import * as seitenLib from './lib/seiten.js';
+import { lampenSeite, lampenEinstellungenLaden, lampenEinstellungenAus, ideenGewichte as lampenIdeenGewichte, lampenPreisSeite, lampenAnfrageSchaetzung } from './lib/lampen-seite.js';
 // Produktseiten /vasen, /vasen/<slug>, /sets/<slug> (Abschnitt „Produktseiten“); Maße im Hintergrund-Thread (lib/vasen-masse-worker.js)
 import * as produktLib from './lib/produktseiten.js';
 import { Worker } from 'node:worker_threads';
@@ -571,6 +572,8 @@ function loadSettings() {
   settings.finanzen = finanzen0.gespeichertAt ? finanzen0 : finanzLib.einstellungenLaden(null);
   // Desktop-Startseite: fehlt in älteren settings.json → alles leer (Abschnitte ausgeblendet), Sets = Startbestand (lib/startseite.js)
   settings.startseite = startseiteLib.startseiteLaden(settings.startseite, (m) => console.warn(`⚠️  ${m}`));
+  // Lampen – Preisschätzung (settings.lampen.preis): fehlt → Vorgabewerte, zeigen = false (auf jedem Server aus, bis der Admin sie einschaltet)
+  settings.lampen = lampenEinstellungenLaden(settings.lampen);
   for (const h of settingsHinweise()) console.warn(`⚠️  ${h}`);
   saveSettings().catch((err) => console.error('Einstellungen konnten nicht gespeichert werden:', err?.message || err));
 }
@@ -582,6 +585,15 @@ function saveSettings() {
   const json = JSON.stringify(settings, null, 2);   // Stand zum Aufrufzeitpunkt
   settingsWrite = settingsWrite.catch(() => {}).then(() => writeFileAtomic(SETTINGS_FILE, json));
   return settingsWrite;
+}
+// Lampen – Preisschätzung auf /lampen (lib/lampen-seite.js): Hinweise im selben Wortlaut wie am Vasenpreis im Konfigurator
+// (public/js/app.js: pricing.js ustText · versandHTML lang) — Steuer nach settings.company.kleinunternehmer, Versand nach
+// settings.pricing.shipping. Die Seite bekommt sie nur, wenn settings.lampen.preis.zeigen an ist (lampenPreisSeite).
+function lampenPreisHinweise() {
+  return {
+    ust: preisRegel.ustText({ shop: { kleinunternehmer: !!settings.company?.kleinunternehmer } }),
+    versandHtml: preisRegel.versandHTML({}, { shipping: settings.pricing?.shipping }),
+  };
 }
 let atomicSeq = 0;
 /** Datei atomar schreiben (Temp-Datei im selben Ordner + rename) */
@@ -6552,6 +6564,11 @@ function sendBelegFehler(res, code) {
 // /#uhren-bescheid → Anfrageformular mit Anlass „uhren“), /faq = „So funktioniert es“ + häufige Fragen aus content.json mit FAQPage-JSON-LD.
 // Gleiche Platzhalter wie im Shop (Lieferzeit inkl. „einzelne Farben länger“, Liefergebiet, Kontaktadresse). Nur GET/HEAD (sonst 405),
 // /uhren/ und /faq/ → 301, gepackt und mit ETag wie die Rechtsseiten; Wartungstor davor wie bei der Startseite (nicht frei).
+// /lampen = „Lampenschirme aus dem 3D-Drucker“ (Vorschau, noch nicht bestellbar; lib/lampen-seite.js): Gerüst des Konfigurators samt
+// Formular „Diesen Schirm anfragen“ (POST /api/anfrage, Anlass „angebot“), Farben wie /api/colors (oeffentlicheFarben) und der Schalter
+// „STL laden“ (shop.stlDownload) stehen als JSON in der Seite; noindex und nicht in der Sitemap. Kurzadressen /lampenschirme,
+// /lampenschirm, /lampe und /lampen/ → 301 /lampen (Query bleibt, z. B. ?s=<Schirm>); /lampen/<Datei> bleibt eine statische Datei
+// (public/lampen/: lampen.css, js/, img/).
 // ---------------------------------------------------------------------------
 let seitenZeichen = null;   // Pfad des Bildzeichens (img/brand/formsam-zeichen.svg) für den Kopf — einmal gelesen
 function seitenZeichenPfad() {
@@ -6564,17 +6581,21 @@ function contentJson() {
   try { return JSON.parse(readFileSync(path.join(PUBLIC, 'content.json'), 'utf8')) || {}; } catch { return {}; }
 }
 async function eigeneSeite(req, res, p, url) {
-  const m = p.match(/^\/(uhren|faq)(\/?)$/);
+  const m = p.match(/^\/(uhren|faq|lampen|lampenschirme|lampenschirm|lampe)(\/?)$/);   // Lampen: /lampen samt Kurzadressen
   if (!m) return false;
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET, HEAD'); send(res, 405, 'Methode nicht erlaubt', 'text/plain; charset=utf-8'); return true; }
-  if (m[2]) { res.writeHead(301, { Location: `/${m[1]}${url.search}`, 'Cache-Control': 'no-cache' }); res.end(); return true; }
+  const ziel = m[1].startsWith('lampe') ? 'lampen' : m[1];   // Lampen: /lampenschirme, /lampenschirm, /lampe → 301 /lampen
+  if (m[2] || ziel !== m[1]) { res.writeHead(301, { Location: `/${ziel}${url.search}`, 'Cache-Control': 'no-cache' }); res.end(); return true; }
   const base = oeffentlicheAdresse(), zeichen = seitenZeichenPfad();
   // „Sets“ im Kopf nur, wenn die Startseite Sets zeigt (sonst führte /#sets ins Leere)
   let mitSets = true;
   try { mitSets = startseiteOeffentlich().sets.length > 0; } catch { /* im Zweifel wie bisher */ }
   let html;
   if (m[1] === 'uhren') html = seitenLib.uhrenSeite({ base, zeichen, mitSets });
-  else {
+  else if (m[1] === 'lampen') {
+    html = lampenSeite({ base, zeichen, mitSets, kontaktMail: anfrageAntwortAdresse(), farben: oeffentlicheFarben(), stl: settings.shop?.stlDownload !== false,
+      preis: await lampenPreisSeite(settings.lampen, lampenPreisHinweise()) });   // Lampen – Preisschätzung: null, solange sie aus ist
+  } else {
     const c = contentJson();
     const werte = { lieferzeit: preisRegel.lieferzeitAllgemein(settings.colors, lieferzeitText(settings)), liefergebiet: String(settings.shop?.liefergebiet || '').trim() || 'Deutschland',
       kontaktMail: anfrageAntwortAdresse(), stlDownload: settings.shop?.stlDownload !== false };   // STL-Frage: Satz zum Download nur, wenn erlaubt
@@ -8532,6 +8553,8 @@ async function anfrageBearbeiten(req, res) {
       if (body.website !== undefined && String(body.website).trim()) return send(res, 200, { ok: true, antwortVon });
       const { anfrage, error, feld } = anfrageAus(body);
       if (error) return send(res, 400, { ok: false, error, ...(feld ? { feld } : {}) });
+      // Lampen – Preisschätzung aus dem Konfigurator (/lampen): nur bei „angebot“, nur wenn sie an ist und die Zahlen plausibel sind — sonst entfällt sie still
+      if (anfrage.anlass === 'angebot' && body.lampenSchaetzung !== undefined) { const ls = lampenAnfrageSchaetzung(settings.lampen, body.lampenSchaetzung); if (ls) anfrage.lampenSchaetzung = ls; }
       const ip = clientIp(req), ipKey = `anfrage-ip:${ip}`, n48 = netz48(ip), key48 = n48 ? `anfrage-48:${n48}` : null;
       if (rateLimitReached(ipKey, ANFRAGE_IP_MAX, STUNDE_MS) || (key48 && rateLimitReached(key48, ANFRAGE_48_MAX, STUNDE_MS))
         || rateLimitReached('anfrage-alle', ANFRAGE_ALLE_MAX, STUNDE_MS)) {
@@ -9055,6 +9078,11 @@ async function anfrageBearbeiten(req, res) {
       return send(res, 200, { ok: true, einzeln: t.subtotal, setpreis: Math.round((t.subtotal - t.setRabatt) * 100) / 100, ersparnis: t.setRabatt, aktion: t.aktion ? t.aktion.name : null,
         ...(preisRegel.setFestGedeckelt(preis, t.subtotal) ? { gedeckelt: preisRegel.SET_PROZENT_MAX } : {}) });
     }
+    // Lampen – Preisschätzung: Gewichte der Ideen für die Live-Vorschau im Admin (Preise & Gutscheine) — einmal je Prozess gebaut
+    if (req.method === 'GET' && p === '/api/admin/lampen-gewichte') {
+      if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
+      return send(res, 200, { ok: true, ideen: await lampenIdeenGewichte() });
+    }
     if (req.method === 'POST' && p === '/api/admin/settings') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
       const patch = await readJson(req);
@@ -9099,6 +9127,7 @@ async function anfrageBearbeiten(req, res) {
       let company, shop, legal, invoicePrefix = { prefix: null }, creditPrefix = { prefix: null };
       // Preise, Farben, Gutscheine, Druckwerte, Mail, PayPal: geprüft (preiseAus, farbenAus … mailAus) — null = nicht im Patch
       let pricingNeu = null, colorsNeu = null, couponsNeu = null, printingNeu = null, mailNeu = null, paypalNeu = null, nextCreditNeu = null, startseiteNeu = null;
+      let lampenNeu = null;   // Lampen – Preisschätzung (settings.lampen), geprüft von lampenEinstellungenAus
       for (const k of ['company', 'shop', 'legal']) {
         if (patch[k] !== undefined && (!patch[k] || typeof patch[k] !== 'object' || Array.isArray(patch[k]))) {
           return send(res, 400, { ok: false, error: `${{ company: 'Firma', shop: 'Shop-Angaben', legal: 'Rechtsangaben' }[k]}: ungültiges Format` });
@@ -9122,6 +9151,7 @@ async function anfrageBearbeiten(req, res) {
         if (patch.pricing !== undefined) pricingNeu = preiseAus(patch.pricing);
         if (patch.colors !== undefined) colorsNeu = farbenAus(patch.colors);
         if (patch.printing !== undefined) printingNeu = druckAus(patch.printing);
+        if (patch.lampen !== undefined) lampenNeu = lampenEinstellungenAus(patch.lampen, settings.lampen);   // Lampen – Preisschätzung
         if (patch.coupons !== undefined) {
           couponsNeu = gutscheineAus(mergeCoupons(settings.coupons, patch.coupons, patch.couponsLoeschen));
           // Empfehlungsprogramm: ein NEUER Gutschein-Code darf kein (auch früherer) Empfehlungscode sein — Vergleich ohne Groß/Klein, -, _
@@ -9210,6 +9240,7 @@ async function anfrageBearbeiten(req, res) {
       if (shop) settings.shop = shop;
       if (legal) settings.legal = legal;
       if (startseiteNeu) settings.startseite = startseiteNeu;
+      if (lampenNeu) settings.lampen = lampenNeu;   // Lampen – Preisschätzung
       // Rechnungs-Nummernkreis: Präfix als Text (≤ 20 Zeichen) — der Jahreswechsel passiert automatisch beim nächsten Beleg;
       // der Zähler läuft weiter (nextBelegNr überspringt ohnehin jede schon vergebene Nummer)
       if (invoicePrefix.prefix) settings.invoicePrefix = invoicePrefix.prefix;

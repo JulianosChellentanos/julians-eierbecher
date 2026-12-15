@@ -256,6 +256,46 @@ try {
   check(/id="ak-uwg-\$\{i\}"[^>]*hidden/.test(adminJs) && /uwg\.hidden = !uwgTexte\.length/.test(adminJs), 'Hinweis-Kasten #ak-uwg-<i> wird ein- und ausgeblendet');
   check(!/placeholder="[^"]*Vorrat/.test(adminJs) && /placeholder="z\. B\. gilt auch für Sets"/.test(adminJs), 'Platzhalter des Hinweisfelds ohne „Vorrat“');
   check(!/akIrrefuehrend|uwgTexte/.test(adminJs.slice(adminJs.indexOf('function akError('), adminJs.indexOf('\n}\n', adminJs.indexOf('function akError(')))), 'akError (Speichersperre) prüft die Aussagen nicht — nur ein Hinweis');
+
+  console.log('7) Lampen – Preisschätzung (Preise & Gutscheine → „Lampenschirme (Vorschau) – Preisschätzung“, settings.lampen.preis)');
+  {   // eigener Block (Namen wie html, seite nur hier)
+  const LP = await import(path.join(ROOT, 'public', 'lampen', 'js', 'lampen-preis.js'));
+  let st = (await admin('GET', '/api/admin/data')).json.settings;
+  check(JSON.stringify(st.lampen) === JSON.stringify({ preis: { ...LP.PREIS_VORGABE } }) && st.lampen.preis.zeigen === false, 'neue Installation: settings.lampen.preis = Vorgabewerte, Schätzung aus', st.lampen);
+  const html = readFileSync(path.join(ROOT, 'public', 'admin.html'), 'utf8');
+  const karte = html.slice(html.indexOf('<div class="card" id="lp-karte">'), html.indexOf('<h2>🎟️ Gutscheine</h2>'));
+  const imPreisBereich = html.indexOf('id="lp-karte"') > html.indexOf('<section id="pane-pricing"') && html.indexOf('id="lp-karte"') < html.indexOf('<section id="pane-aktionen"');
+  check(imPreisBereich && ['lp-zeigen', 'lp-grundpreis', 'lp-jeHundertGramm', 'lp-aufschlagRelief', 'lp-aufschlagDurchbrochen', 'lp-mindestpreis', 'lp-spanne', 'lp-runden', 'lp-vorschau', 'lp-hinweis'].every((id) => karte.split(`id="${id}"`).length === 2)
+    && /<h2>💡 Lampenschirme \(Vorschau\) – Preisschätzung<\/h2>/.test(karte) && /Preisschätzung auf \/lampen zeigen/.test(karte) && /<option value="1">1 €<\/option><option value="5">5 €<\/option>/.test(karte),
+  'admin.html: Karte im Bereich „Preise & Gutscheine“ mit Schalter, sechs Zahlenfeldern, „Runden auf“ und Vorschau-Tabelle');
+  check(/<script type="module">import \* as lampenPreis from '\/lampen\/js\/lampen-preis\.js'; window\.lampenPreis = lampenPreis; window\.lampenPreisVorschau\?\.\(\);<\/script>/.test(html), 'admin.html: Rechnung als Modul (dieselbe Datei wie /lampen)');
+  const ajs = readFileSync(path.join(ROOT, 'public', 'js', 'admin', 'admin.js'), 'utf8');
+  check(/\n  lampenPreisFuellen\(\);/.test(ajs.slice(ajs.indexOf('function fillSettings()'), ajs.indexOf('function applyProduktSchalter(')))
+    && /\.\.\.lampenPreisPatch\(\),/.test(ajs.slice(ajs.indexOf('async function saveSettings()'), ajs.indexOf('function einstellungenKonflikt(')))
+    && /offen\.map\(afItemMitLampen\)/.test(ajs) && /erledigt\.map\(afItemMitLampen\)/.test(ajs), 'admin.js: füllt die Karte, schickt patch.lampen mit, Anfragen-Liste über afItemMitLampen');
+  const mitLampen = new Function('afItemHTML', 'esc', `${ajs.slice(ajs.indexOf('function afItemMitLampen('), ajs.indexOf('\n}\n', ajs.indexOf('function afItemMitLampen(')) + 3)}\nreturn afItemMitLampen;`)(
+    () => '<div class="wr-item"><div class="wr-msg">x</div>\n      <div class="wr-foot"><button>✓</button></div></div>', (s) => String(s).replace(/</g, '&lt;'));
+  const eintrag = mitLampen({ lampenSchaetzung: { text: 'etwa 35–45 € <b>' } }), ohne = mitLampen({});
+  check(eintrag.indexOf('Preisschätzung im Konfigurator: <b>etwa 35–45 € &lt;b></b>') > 0 && eintrag.indexOf('Preisschätzung') < eintrag.indexOf('wr-foot') && !ohne.includes('Preisschätzung'),
+    'Anfragen-Liste: Schätzung (maskiert) über den Knöpfen, nur wenn die Anfrage eine trägt', eintrag);
+  // Speichern: gültig, böswillig, zusammen mit anderen Bereichen (alles oder nichts)
+  const an = { ...LP.PREIS_VORGABE, zeigen: true, grundpreis: 25, runden: 1, spanne: 0 };
+  r = await admin('POST', '/api/admin/settings', { baseRev: st.rev, lampen: { preis: an } });
+  check(r.status === 200 && JSON.stringify(r.json.settings.lampen.preis) === JSON.stringify(an) && JSON.parse(readFileSync(path.join(DATA, 'settings.json'), 'utf8')).lampen.preis.grundpreis === 25,
+    'gültige Werte gespeichert (Antwort und settings.json)', r.json?.settings?.lampen);
+  st = (await admin('GET', '/api/admin/data')).json.settings;
+  const vasenPreis = st.pricing.vase.single;
+  const p3 = structuredClone(st.pricing); p3.vase.single = 31;
+  r = await admin('POST', '/api/admin/settings', { baseRev: st.rev, pricing: p3, lampen: { preis: { ...an, jeHundertGramm: -3 } } });
+  const st2 = (await admin('GET', '/api/admin/data')).json.settings;
+  check(r.status === 400 && /^Lampenschirme – Preisschätzung: Je 100 g: /.test(r.json?.error || '') && st2.pricing.vase.single === vasenPreis && st2.rev === st.rev && st2.lampen.preis.jeHundertGramm === an.jeHundertGramm,
+    'Fehler in der Lampen-Karte: 400, auch die Vasenpreise aus demselben Speichern bleiben unverändert', [r.status, r.json?.error, st2.pricing.vase.single]);
+  r = await admin('POST', '/api/admin/settings', { baseRev: st.rev - 1, lampen: { preis: { ...an, zeigen: false } } });
+  check(r.status === 409 && (await admin('GET', '/api/admin/data')).json.settings.lampen.preis.zeigen === true, 'veralteter Tab → 409, Schalter bleibt');
+  check((await req('GET', '/api/admin/lampen-gewichte')).status === 401 && (await admin('GET', '/api/admin/lampen-gewichte')).json?.ideen?.length >= 1, 'GET /api/admin/lampen-gewichte nur angemeldet');
+  const seite = await req('GET', '/lampen');
+  check(seite.status === 200 && seite.text.includes('id="ls-preis"') && /"grundpreis":25/.test(seite.text), '/lampen trägt danach die Rechenwerte');
+  }
 } catch (err) {
   fail++;
   console.log('  ✗ Abbruch:', err?.stack || err);

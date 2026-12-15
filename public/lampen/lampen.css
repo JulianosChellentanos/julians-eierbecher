@@ -1,0 +1,469 @@
+/*
+ * formsam — Lampenschirme (Vorschau), Seite /lampen
+ *
+ * Ergänzt die Grundstile aus rahmen() in lib/seiten.js (Kopf, Fuß, .raster, .eyebrow, h1–h3, .btn, .btn-primaer, .btn-umriss,
+ * .knopfreihe, .weiss; Farben --grund #f6f3ee, --tinte #1c1b19, --linie #e3ddd2, --rahmen, --band, --sek, --gedaempft; Schriften
+ * --jost, --inter). Das Gerüst der Seite steht in lib/lampen-seite.js, die Bedienung füllt public/lampen/js/seite.js.
+ *
+ * ---------------------------------------------------------------------------------------------------------------------------------
+ * BAUSTEINE FÜR DAS SKRIPT (public/lampen/js/seite.js) — alles hier ist fertig gestaltet, das Skript muss nur dieses Markup erzeugen
+ * ---------------------------------------------------------------------------------------------------------------------------------
+ *
+ * Bühne
+ *   #ls-buehne                     Behälter; ein <canvas> darin füllt ihn ganz (auch <img>/<svg> als Ersatzvorschau: object-fit cover).
+ *                                  Schalter und Status liegen als Geschwister darüber — der Behälter darf also geleert werden.
+ *   #ls-buehne-status              Text mittig über der Bühne („3D-Ansicht lädt …“); leer = unsichtbar.
+ *   #ls-licht                      aria-pressed="true" = Licht an. Dann wird der Rahmen der Bühne von selbst dunkel und die Schalter
+ *                                  hell (:has(); wer sichergehen will, setzt zusätzlich data-licht="an" an .ls-buehne-rahmen).
+ *   #ls-modus button[data-modus]   aria-pressed="true" am gewählten Knopf ("haengend" | "stehend").
+ *
+ * Kacheln (Formen, Oberflächen)
+ *   <button type="button" class="ls-kachel" aria-pressed="false">
+ *     <svg class="ls-kachel-bild" viewBox="…" aria-hidden="true">…</svg>      Silhouette bzw. Musterbild; Vorgabe: Fläche hell gefüllt,
+ *     <span class="ls-kachel-name">Kuppel</span>                              Linie in Tinte, 1,25 px (per Attribut überschreibbar —
+ *   </button>                                                                 z. B. fill="none"; Linien: vector-effect="non-scaling-stroke")
+ *   Raster: .ls-kacheln (#ls-formen ist schon eines). In #ls-oberflaechen je Familie:
+ *   <h4 class="ls-familie">Leuchtrelief <small>das Muster leuchtet im Licht</small></h4><div class="ls-kacheln">…</div>
+ *   (<small> ist freiwillig.) .ls-familie darf auch direkt in einem Raster stehen (nimmt dann die ganze Zeile).
+ *
+ * Farbfelder
+ *   <button type="button" class="ls-farbe" aria-pressed="false" style="--sw:#9caf88" data-finish="matt">
+ *     <span class="ls-farbe-feld" aria-hidden="true"></span><span class="ls-farbe-name">Salbei</span>
+ *   </button>
+ *   Raster: .ls-farben (#ls-farben ist schon eines). data-finish="metall" | "glanz" gibt dem Feld Schimmer bzw. Glanzpunkt.
+ *   Gewählt (aria-pressed="true"): Ring und Häkchen. Eckig statt rund: Klasse ls-farbe--eckig am Knopf.
+ *   #ls-farbe-hinweis              Satz zur gewählten Farbe („Leuchtet stark …“); leer = unsichtbar.
+ *
+ * Regler (stehen schon im HTML)
+ *   .ls-regler#ls-<x>-zeile > .ls-regler-kopf (label + output#ls-<x>-wert) + input[type=range]#ls-<x>
+ *   hidden an der Zeile blendet sie aus. Gefüllte Spur links vom Griff: am input style="--ls-fuell:37%" setzen (Firefox füllt selbst).
+ *   Freiwillig unter dem Regler: <p class="ls-regler-hinweis">Tiefe begrenzt auf 2,4 mm …</p>
+ *   Die Gruppe #ls-feinschliff verschwindet von selbst, wenn alle ihre Zeilen hidden sind.
+ *
+ * Zusammenfassung
+ *   #ls-zusammen (Zeile „Kuppel · Plissee · Salbei“), #ls-masse (Maße, Gewicht), beide leer = unsichtbar.
+ *   #ls-check[data-zustand="gut" | "hinweis"]   Druck-Check; Inhalt z. B.
+ *     <strong class="ls-check-titel">Ohne Stützen druckbar</strong><ul><li>Größter Überhang 43°</li><li>Passt auf E27</li></ul>
+ *     (auch reiner Text oder <p> geht). Ohne data-zustand = neutral, leer = unsichtbar.
+ *   #ls-meldung                    Rückmeldung zu „Link teilen“ / „STL laden“ (role="status"); data-art="fehler" färbt sie rot.
+ *   Knöpfe: .btn[disabled] und .btn[aria-busy="true"] sind gestaltet (blass bzw. Wartezeiger).
+ *
+ * Ideen (Inspiration)
+ *   <button type="button" class="ls-idee">            (auch <a class="ls-idee" href="/lampen?s=…">)
+ *     <span class="ls-idee-bild"><img src="/lampen/img/<id>-600.webp" srcset="… 600w, … 1200w" sizes="(max-width:700px) 50vw, 25vw"
+ *                                     alt="" width="600" height="600" loading="lazy" decoding="async"></span>
+ *     Licht an (nur button[data-an]): Das Skript hängt beim ersten Überfahren/Tastaturfokus <img class="ls-idee-an" src="/lampen/img/<id>-an-600.webp" …>
+ *     dahinter in .ls-idee-bild; .ist-da (Bild dekodiert) + :hover (nur Geräte mit Maus) oder :focus-visible blenden es ein.
+ *     <span class="ls-idee-name">Nordlicht</span><span class="ls-idee-satz">Ein Satz dazu.</span>
+ *   </button>
+ *   Raster: .ls-ideen (#ls-inspiration ist schon eines). Fehlt das Bild, bleibt die dunkle, quadratische Fläche stehen (alt="" lassen —
+ *   der Name steht direkt darunter). aria-pressed="true" oder aria-current="true" rahmt die gerade geladene Idee.
+ *
+ * Sonstiges
+ *   .ls-hinweis                    kleiner, gedämpfter Satz (13 px).
+ *   .ls-nur-js                     ohne JavaScript ausgeblendet (per <noscript><style> im Kopf).
+ *   [hidden]                       blendet innerhalb von <main> immer aus (auch Elemente mit eigenem display).
+ *
+ * Aufbau des Konfigurators: ab 1024 px Bühne links (klebt unter dem Kopf, reicht bis an den Anfang des Abschnitts), rechts die Überschrift
+ * des Abschnitts und darunter die Bedienung (420–460 px). Darunter eine Spalte: Überschrift, dann die Bühne — sie klebt am oberen
+ * Fensterrand (46 % der Fensterhöhe, nie mehr als die Hälfte), der Seitenkopf scrollt dort mit; Überschrift und Bedienung stehen in
+ * einer mittigen Spalte (höchstens 640 px). Handy quer (höchstens 520 px hoch): Bühne links über die ganze Höhe, rechts Überschrift und
+ * Bedienung. .ls-werkbank ist in den zweispaltigen Ansichten display:contents — also kein Kasten, an dem sich etwas ausrichten ließe;
+ * der Rahmen der Bühne ist .ls-buehne-rahmen.
+ */
+
+:root{
+  --ls-kopf:84px;                 /* Höhe des klebenden Seitenkopfs ab 1024 px (eine Zeile) */
+  --ls-bh:46vh;                   /* Höhe der Bühne, solange sie oben klebt (eine Spalte) */
+  --ls-voll:100vh;                /* ganze Fensterhöhe (Handy quer); mit svh die kleinste, also ohne eingeklappte Adressleiste */
+  --ls-nacht:#1b1613;
+  --ls-spur:#8d867a;              /* Reglerspur, Feldrand: ≥ 3:1 auf Weiß */
+  --ls-gut:#2c6a49;
+  --ls-warn:#8a5300;
+  --ls-fehler:#a3271f;
+}
+@supports (height:1svh){:root{--ls-bh:46svh;--ls-voll:100svh}}
+html{scroll-behavior:smooth}
+main [hidden]{display:none!important}
+main h3{margin:0 0 8px}
+
+/* ---------- Abschnitte ---------- */
+.ls-abschnitt{padding-block:clamp(56px,7.5vw,112px)}
+.ls-kopfzeile{max-width:760px;margin-bottom:clamp(28px,3.6vw,48px)}
+.ls-kopfzeile h2{margin-bottom:16px}
+.ls-kopfzeile > :last-child{margin-bottom:0}
+.ls-lead{max-width:62ch;font-size:17px;line-height:1.6;color:var(--sek);margin:0 0 14px}
+.ls-klein{font-size:13px;line-height:1.55;color:var(--gedaempft);margin:20px 0 0}
+.ls-hinweis{font-size:13px;line-height:1.55;color:var(--gedaempft);margin:14px 0 0}
+.ls-hinweis:empty{display:none}
+.ls-anmerkung{font-size:14px;line-height:1.6;color:var(--gedaempft);margin:24px 0 0;max-width:62ch}
+.ls-ohne-js{max-width:760px;padding:20px 24px;background:var(--grund);border-left:3px solid var(--tinte);border-radius:2px}
+.ls-abschnitt:not(.weiss) .ls-ohne-js{background:#fff}
+.ls-ohne-js p{margin:0;color:var(--sek)}
+.ls-ohne-js strong{color:var(--tinte)}
+
+/* ---------- Einstieg ---------- */
+.ls-einstieg{padding-block:clamp(36px,5.5vw,80px) clamp(48px,7vw,104px)}
+.ls-einstieg-in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(32px,5vw,80px);align-items:center}
+.ls-einstieg h1{font-size:clamp(44px,5.6vw,84px);margin-bottom:24px}
+.ls-einstieg .ls-lead{font-size:clamp(16px,1.25vw,18px)}
+.ls-marke{display:inline-flex;align-items:center;gap:10px;margin-bottom:24px;padding:9px 14px 9px 12px;background:#fff;border:1px solid var(--linie);border-radius:2px;line-height:1.2}
+.ls-marke::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:#d9912b}
+.ls-einstieg-bild{position:relative;margin:0;aspect-ratio:4/3;overflow:hidden;border-radius:2px;background:var(--ls-nacht)}   /* <figure> mit dem Titelbild oder <div> mit der Zeichnung */
+/* Kleine Zeile im Bild: sagt, dass es eine 3D-Darstellung ist (kein Foto) */
+.ls-bildhinweis{position:absolute;right:10px;bottom:10px;z-index:1;padding:4px 8px;border-radius:2px;background:rgba(20,16,13,.6);color:#f4efe7;font:500 11px/1.3 var(--inter);letter-spacing:.04em}
+.ls-einstieg-bild > :is(img,svg){position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+@media (max-width:900px){
+  .ls-einstieg-in{grid-template-columns:minmax(0,1fr)}
+}
+
+/* ---------- Konfigurator: Aufbau ---------- */
+.ls-werkbank{position:relative}
+.ls-buehne-rahmen{
+  --b-flaeche:rgba(255,255,255,.9);--b-rand:rgba(28,27,25,.16);--b-text:var(--tinte);--b-wahl:var(--tinte);--b-wahl-text:#fff;--b-bahn:#8d867a;--b-status:var(--band);
+  position:relative;height:100%;overflow:hidden;isolation:isolate;border-radius:2px;
+  background:#efeae1 radial-gradient(120% 85% at 50% 36%,#fcfaf6 0%,#f1ece3 56%,#e6dfd3 100%);
+}
+/* Licht an: dunkler, warmer Raum; die Schalter darüber werden hell (zwei getrennte Regeln — :has() darf fehlen, ohne die andere mitzureißen) */
+.ls-buehne-rahmen[data-licht="an"]{
+  --b-flaeche:rgba(27,22,19,.74);--b-rand:rgba(255,255,255,.24);--b-text:#f4efe7;--b-wahl:#f4efe7;--b-wahl-text:#1c1b19;--b-bahn:#e9a94d;--b-status:#d8cfc2;
+  background:#1b1613 radial-gradient(90% 72% at 50% 44%,#3d2b1d 0%,#231b15 58%,#16110e 100%);
+}
+.ls-buehne-rahmen:has(#ls-licht[aria-pressed="true"]){
+  --b-flaeche:rgba(27,22,19,.74);--b-rand:rgba(255,255,255,.24);--b-text:#f4efe7;--b-wahl:#f4efe7;--b-wahl-text:#1c1b19;--b-bahn:#e9a94d;--b-status:#d8cfc2;
+  background:#1b1613 radial-gradient(90% 72% at 50% 44%,#3d2b1d 0%,#231b15 58%,#16110e 100%);
+}
+.ls-buehne{position:absolute;inset:0}
+.ls-buehne > canvas{display:block;width:100%;height:100%}
+/* Die Leinwand ist per Tastatur erreichbar (Pfeiltasten drehen): Fokusrahmen nach innen, der Rahmen der Bühne schneidet sonst ab */
+.ls-buehne > canvas:focus-visible{outline-offset:-5px}
+.ls-buehne > :is(img,svg,picture){display:block;width:100%;height:100%;object-fit:cover}
+.ls-buehne > picture > img{display:block;width:100%;height:100%;object-fit:cover}
+.ls-buehne-status{position:absolute;inset:0;z-index:1;display:grid;place-items:center;margin:0;padding:24px 24px 88px;text-align:center;
+  font:500 12px/1.5 var(--jost);letter-spacing:.18em;text-transform:uppercase;color:var(--b-status);pointer-events:none}
+.ls-buehne-status:empty{display:none}
+.ls-buehne-leiste{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px;padding:16px;pointer-events:none}
+.ls-buehne-leiste > *{pointer-events:auto}
+.ls-buehne-rahmen :focus-visible{outline-color:var(--b-text)}
+
+/* Schalter „Licht“ und Wahl „Hängend / Stehend“ */
+.ls-schalter,.ls-wahl button{appearance:none;margin:0;font:500 12px/1 var(--jost);letter-spacing:.14em;text-transform:uppercase;color:var(--b-text);cursor:pointer}
+.ls-schalter{display:inline-flex;align-items:center;gap:10px;min-height:46px;padding:0 16px 0 12px;background:var(--b-flaeche);border:1px solid var(--b-rand);border-radius:2px;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background-color .25s,color .25s,border-color .25s}
+.ls-schalter-bahn{position:relative;flex:none;width:36px;height:20px;border-radius:10px;background:var(--b-bahn);transition:background-color .25s}
+.ls-schalter-bahn::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .25s cubic-bezier(.3,.7,.3,1)}
+.ls-schalter[aria-pressed="true"] .ls-schalter-bahn::after{transform:translateX(16px)}
+.ls-wahl{display:inline-flex;background:var(--b-flaeche);border:1px solid var(--b-rand);border-radius:2px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  transition:background-color .25s,border-color .25s}
+.ls-wahl button{min-height:44px;padding:0 16px;background:transparent;border:0;border-radius:1px;transition:background-color .2s,color .2s}
+.ls-wahl button[aria-pressed="true"]{background:var(--b-wahl);color:var(--b-wahl-text)}
+.ls-wahl button:focus-visible{outline-offset:-4px;outline-color:currentColor}
+
+/* Zwei Spalten (ab 1024 px und am Handy quer): Bühne links, sie klebt; rechts die Überschrift des Abschnitts und darunter die Bedienung.
+   Die Bühne reicht so bis an den Anfang des Abschnitts: Wer über „Schirm gestalten“ hier landet, hat sie samt Lichtschalter sofort ganz
+   im Bild (stünde die Überschrift über beiden Spalten, läge die Schalterleiste bei 900 px Fensterhöhe unter dem Rand). .ls-werkbank löst
+   sich dafür im Raster des Abschnitts auf (display:contents); ohne JavaScript bleibt der Abschnitt einspaltig (<noscript><style> im Kopf). */
+@media (min-width:1024px),(max-height:520px) and (min-aspect-ratio:1/1){
+  .ls-konf > .raster{display:grid;grid-template-columns:minmax(0,1fr) clamp(420px,32vw,460px);grid-template-rows:auto 1fr;column-gap:clamp(40px,4.4vw,72px);align-items:start}
+  .ls-konf > .raster > *{grid-column:2}
+  .ls-konf .ls-kopfzeile{grid-row:1;margin-bottom:32px}
+  .ls-konf .ls-kopfzeile h2{font-size:clamp(30px,2.7vw,38px);margin-bottom:12px}
+  .ls-konf .ls-kopfzeile .ls-lead{font-size:16px}
+  .ls-werkbank{display:contents}
+  .ls-buehne-spalte{grid-column:1;grid-row:1 / 3;position:sticky;top:calc(var(--ls-kopf) + 24px);height:clamp(300px,calc(100vh - var(--ls-kopf) - 48px),860px)}
+  .ls-bedienung{grid-column:2;grid-row:2}
+  /* Anker: der Abschnitt landet so, dass die Bühne genau an ihrer Klebestelle steht (Seitenkopf + 24 px; scroll-padding der Seite: 100 px) */
+  #ls-konfigurator{scroll-margin-top:calc(var(--ls-kopf) + 24px - 100px - clamp(56px,7.5vw,112px))}
+}
+@media (min-width:1024px) and (max-height:520px) and (min-aspect-ratio:1/1){
+  :root{--ls-kopf:56px}
+  .ls-buehne-spalte{top:calc(var(--ls-kopf) + 12px);height:clamp(220px,calc(100vh - var(--ls-kopf) - 24px),860px)}
+  #ls-konfigurator{scroll-margin-top:calc(var(--ls-kopf) + 12px - 100px - clamp(56px,7.5vw,112px))}
+}
+/* Eine Spalte: Der Seitenkopf scrollt mit (sonst blieben unter Kopf und Bühne kaum 40 % des Fensters für die Bedienung), die Bühne klebt
+   randlos am oberen Fensterrand. Anker landen deshalb dicht unter dem Rand; fokussierte Bedienelemente bleiben unter der Bühne sichtbar. */
+@media (max-width:1023px){
+  html{scroll-padding-top:16px}
+  .kopf{position:static}
+  .ls-buehne-spalte{position:sticky;top:0;z-index:4;height:var(--ls-bh);max-height:50vh;margin-inline:calc(-1*var(--rand));box-shadow:0 14px 24px -22px rgba(28,27,25,.55)}
+  .ls-buehne-rahmen{border-radius:0}
+  /* Überschrift und Bedienung in derselben mittigen Spalte (sonst stünde die Überschrift ab ≈ 700 px links neben der Bedienung versetzt) */
+  .ls-konf :is(.ls-kopfzeile,.ls-ohne-js){max-width:640px;margin-inline:auto}
+  .ls-bedienung{max-width:640px;margin-inline:auto;padding-top:28px}
+  .ls-bedienung :is(button,input,a){scroll-margin-top:calc(var(--ls-bh) + 20px)}
+}
+@media (max-width:420px){
+  .ls-buehne-leiste{padding:10px;gap:8px}
+  .ls-schalter{padding:0 12px 0 10px;gap:8px;letter-spacing:.12em}
+  .ls-wahl button{padding:0 12px;letter-spacing:.12em}
+}
+/* Handy quer: die zwei Spalten von oben, enger; die Bühne über die ganze (kleinste) Fensterhöhe. Muss nach dem Block „eine Spalte“ stehen. */
+@media (max-width:1023px) and (max-height:520px) and (min-aspect-ratio:1/1){
+  .ls-konf > .raster{grid-template-columns:minmax(0,1fr) minmax(280px,46%);column-gap:20px}
+  .ls-konf .ls-kopfzeile{max-width:none;margin-inline:0;margin-bottom:20px}
+  .ls-konf .ls-ohne-js{max-width:760px;margin-inline:0}
+  .ls-konf .ls-kopfzeile h2{font-size:28px}
+  .ls-buehne-spalte{top:8px;height:calc(var(--ls-voll) - 16px);max-height:none;margin-inline:0;box-shadow:none}
+  .ls-buehne-rahmen{border-radius:2px}
+  .ls-bedienung{max-width:none;margin-inline:0;padding-top:0}
+  .ls-bedienung :is(button,input,a){scroll-margin-top:24px}
+  /* Anker: Bühne an ihrer Klebestelle (8 px; scroll-padding hier 16 px) */
+  #ls-konfigurator{scroll-margin-top:calc(8px - 16px - clamp(56px,7.5vw,112px))}
+}
+
+/* ---------- Konfigurator: Bedienung ---------- */
+.ls-gruppe{padding:28px 0;border-top:1px solid var(--linie)}
+.ls-gruppe:first-child{padding-top:0;border-top:0}
+.ls-gruppe-titel{font:400 22px/1.3 var(--jost);margin:0 0 16px}
+/* Feinschliff ohne sichtbaren Regler (z. B. Oberfläche „Glatt“): ganze Gruppe weg */
+#ls-feinschliff:not(:has(.ls-regler:not([hidden]))){display:none}
+
+/* Kacheln */
+/* Feste Spaltenzahl statt auto-fill: js/seite.js wählt sie je Raster so, dass in der letzten Reihe nie eine Kachel allein steht
+   (13 Formen: 5 + 5 + 3 bzw. 7 + 6; Oberflächen 7 / 3 / 3) und alle Familien dieselbe Kachelbreite haben. --ls-sp-a: schmale Spalte neben
+   der Bühne, --ls-sp-b: eine Spalte ab 641 px, --ls-sp-c: Handy (auch quer). Die Vorgaben hier gelten, solange das Skript nichts setzt. */
+.ls-kacheln{display:grid;grid-template-columns:repeat(var(--ls-sp-a,5),minmax(0,1fr));gap:8px}
+.ls-kachel{appearance:none;display:grid;grid-template-rows:auto auto;align-content:center;justify-items:center;gap:8px;min-width:0;min-height:92px;margin:0;padding:12px 4px 10px;
+  background:#fff;border:1px solid var(--rahmen);border-radius:2px;color:var(--tinte);font:500 12.5px/1.25 var(--inter);text-align:center;cursor:pointer;
+  transition:border-color .15s,box-shadow .15s,background-color .15s}
+.ls-kachel:hover{border-color:var(--tinte)}
+.ls-kachel[aria-pressed="true"]{border-color:var(--tinte);box-shadow:inset 0 0 0 1px var(--tinte);background:var(--grund)}
+.ls-kachel-bild{display:block;width:100%;max-width:72px;height:46px;overflow:visible;fill:#ece5d8;stroke:var(--tinte);stroke-width:1.25;stroke-linejoin:round;stroke-linecap:round}
+.ls-kachel[aria-pressed="true"] .ls-kachel-bild{fill:#e0d6c4}
+.ls-kachel-form{max-width:84px;height:auto;aspect-ratio:76/56}   /* Silhouetten der Formen: größeres Feld als die Musterbilder (Verhältnis 76 : 56 wie FORM_FELD in schirm-bilder.js) */
+.ls-kachel-name{display:block;max-width:100%;overflow-wrap:anywhere;hyphens:auto}
+.ls-familien > .ls-kacheln + .ls-familie{margin-top:22px}
+.ls-familie{grid-column:1/-1;margin:0 0 10px;font:500 11.5px/1.5 var(--jost);letter-spacing:.2em;text-transform:uppercase;color:var(--band)}
+.ls-familie small{margin-left:8px;font:400 12.5px/1.5 var(--inter);letter-spacing:0;text-transform:none;color:var(--gedaempft)}
+/* Handy: die Erklärung in eine eigene Zeile — sonst bricht „Geformt“ mit einem einzelnen Wort („kantig“) um, die anderen nicht */
+@media (max-width:560px){.ls-familie small{display:block;margin:1px 0 0;text-wrap:balance}}
+
+/* Regler */
+.ls-regler{display:grid;gap:0;margin:0 0 6px}
+.ls-regler:last-child{margin-bottom:-10px}
+.ls-regler-kopf{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.ls-regler-kopf label{font:500 14px/1.4 var(--inter);color:var(--tinte)}
+.ls-regler-kopf output{font:400 14px/1.4 var(--inter);font-variant-numeric:tabular-nums;color:var(--sek);white-space:nowrap}
+.ls-regler input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;padding:0;background:transparent;border:0;cursor:pointer;touch-action:pan-y}
+.ls-regler input[type=range]::-webkit-slider-runnable-track{height:2px;border-radius:1px;background:linear-gradient(to right,var(--tinte) var(--ls-fuell,0%),var(--ls-spur) var(--ls-fuell,0%))}
+.ls-regler input[type=range]::-moz-range-track{height:2px;border-radius:1px;background:var(--ls-spur)}
+.ls-regler input[type=range]::-moz-range-progress{height:2px;border-radius:1px;background:var(--tinte)}
+.ls-regler input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin-top:-10px;border-radius:50%;background:var(--tinte);border:4px solid #fff;box-shadow:0 0 0 1px var(--tinte);transition:transform .15s}
+.ls-regler input[type=range]::-moz-range-thumb{box-sizing:border-box;width:22px;height:22px;border-radius:50%;background:var(--tinte);border:4px solid #fff;box-shadow:0 0 0 1px var(--tinte);transition:transform .15s}
+.ls-regler input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.1)}
+.ls-regler input[type=range]:hover::-moz-range-thumb{transform:scale(1.1)}
+.ls-regler input[type=range]:focus-visible{outline:none}
+.ls-regler input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 1px var(--tinte),0 0 0 4px #fff,0 0 0 6px var(--tinte)}
+.ls-regler input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 1px var(--tinte),0 0 0 4px #fff,0 0 0 6px var(--tinte)}
+.ls-regler input[type=range]:disabled{opacity:.4;cursor:default}
+.ls-regler-hinweis{margin:-4px 0 10px;font-size:12.5px;line-height:1.5;color:var(--gedaempft)}
+.ls-regler-hinweis:empty{display:none}
+
+/* Farbfelder */
+.ls-farben{display:grid;grid-template-columns:repeat(var(--ls-sp-a,6),minmax(0,1fr));gap:10px 4px}
+.ls-farbe{appearance:none;display:grid;justify-items:center;align-content:start;gap:8px;min-width:0;min-height:44px;margin:0;padding:8px 2px 4px;background:transparent;border:0;border-radius:2px;
+  color:var(--sek);font:400 12px/1.25 var(--inter);text-align:center;cursor:pointer}
+.ls-farbe-feld{position:relative;display:block;width:44px;height:44px;border-radius:50%;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--sw,#ccc) 80%,#fff) 0%,var(--sw,#ccc) 46%,color-mix(in srgb,var(--sw,#ccc) 86%,#000) 100%);
+  box-shadow:inset 0 0 0 1px rgba(28,27,25,.16);transition:box-shadow .15s,transform .15s}
+.ls-farbe--eckig .ls-farbe-feld{border-radius:2px}
+.ls-farbe[data-finish="metall"] .ls-farbe-feld{background:linear-gradient(135deg,color-mix(in srgb,var(--sw,#ccc) 52%,#fff) 0%,var(--sw,#ccc) 38%,color-mix(in srgb,var(--sw,#ccc) 72%,#000) 68%,color-mix(in srgb,var(--sw,#ccc) 78%,#fff) 100%)}
+.ls-farbe[data-finish="glanz"] .ls-farbe-feld{background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.85) 0 7%,rgba(255,255,255,0) 26%),linear-gradient(135deg,color-mix(in srgb,var(--sw,#ccc) 88%,#fff) 0%,var(--sw,#ccc) 50%,color-mix(in srgb,var(--sw,#ccc) 80%,#000) 100%)}
+.ls-farbe:hover .ls-farbe-feld{transform:scale(1.06)}
+.ls-farbe[aria-pressed="true"]{color:var(--tinte);font-weight:600}
+.ls-farbe[aria-pressed="true"] .ls-farbe-feld{box-shadow:inset 0 0 0 1px rgba(28,27,25,.16),0 0 0 3px #fff,0 0 0 5px var(--tinte)}
+/* Häkchen als kleines dunkles Abzeichen — auf jeder Farbe lesbar, egal wie hell oder dunkel das Feld ist */
+.ls-farbe[aria-pressed="true"] .ls-farbe-feld::after{content:"";position:absolute;right:-7px;top:-7px;width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 2px #fff;
+  background:var(--tinte) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.6 10.4l2.9 2.9 5.9-6.4' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat}
+.ls-farbe-name{display:block;margin-inline:-4px;max-width:calc(100% + 8px);overflow-wrap:anywhere;hyphens:auto}   /* darf bis zur Mitte der Lücke reichen – so bleibt auch „Tiefschwarz“ in der schmalen Spalte einzeilig */
+
+/* Zusammenfassung, Druck-Check, Knöpfe */
+.ls-fazit{margin-top:4px;padding:24px;background:var(--grund);border-radius:2px}
+.ls-fazit .eyebrow{margin-bottom:10px}
+.ls-zusammen{margin:0 0 6px;font:400 24px/1.25 var(--jost);color:var(--tinte)}
+.ls-masse{margin:0 0 16px;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;color:var(--sek)}
+.ls-zusammen:empty,.ls-masse:empty{display:none}
+.ls-check{position:relative;margin:0 0 20px;padding:14px 16px 14px 48px;background:#fff;border:1px solid var(--linie);border-left:3px solid var(--rahmen);border-radius:2px;font-size:13.5px;line-height:1.5;color:var(--sek)}
+.ls-check:empty{display:none}
+.ls-check::before{content:"";position:absolute;left:14px;top:14px;width:20px;height:20px;border-radius:50%;background:var(--band) center/100% no-repeat}
+.ls-check[data-zustand="gut"]{border-left-color:var(--ls-gut)}
+.ls-check[data-zustand="gut"]::before{background-color:var(--ls-gut);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.6 10.4l2.9 2.9 5.9-6.4' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.ls-check[data-zustand="hinweis"]{border-left-color:var(--ls-warn)}
+.ls-check[data-zustand="hinweis"]::before{background-color:var(--ls-warn);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 5.2v6.2M10 14.4v.4' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E")}
+.ls-check-titel,.ls-check > strong:first-child{display:block;font-weight:600;color:var(--tinte)}
+.ls-check :is(p,ul,ol){margin:2px 0 0;padding:0;list-style:none;color:var(--sek)}
+.ls-check li + li{margin-top:1px}
+.ls-knoepfe{display:grid;gap:10px}
+.ls-knoepfe .btn{width:100%}
+.ls-knoepfe-neben{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
+.ls-knoepfe-neben .btn{padding:0 12px}
+main .btn:disabled,main .btn[aria-disabled="true"]{opacity:.45;cursor:default;pointer-events:none}
+main .btn[aria-busy="true"]{opacity:.7;cursor:progress}
+.ls-meldung{min-height:20px;margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--sek)}
+.ls-meldung[data-art="fehler"]{color:var(--ls-fehler)}
+.ls-fazit .ls-klein{margin-top:8px}
+
+/* ---------- Ideen ---------- */
+.ls-ideen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(28px,3vw,44px) clamp(14px,1.8vw,28px);align-items:start}
+.ls-ideen:empty{display:none}
+.ls-idee{appearance:none;display:block;width:100%;min-width:0;margin:0;padding:0;background:transparent;border:0;border-radius:2px;color:inherit;font:inherit;text-align:left;text-decoration:none;cursor:pointer}
+.ls-idee-bild{position:relative;display:block;aspect-ratio:1/1;overflow:hidden;border-radius:2px;background:#221a15 radial-gradient(58% 48% at 50% 46%,rgba(255,190,112,.2),rgba(255,190,112,0) 72%)}
+.ls-idee-bild img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;color:transparent;transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.ls-idee:hover .ls-idee-bild img{transform:scale(1.04)}
+/* „Das Licht geht an“: zweites Bild (gleicher Blick, Licht an) über dem ersten. Das Skript hängt es erst beim ersten Überfahren oder
+   Tastaturfokus ein und setzt .ist-da, wenn es dekodiert ist — vorher bleibt es unsichtbar, die Karte ändert ihre Maße nie. */
+.ls-idee-bild img.ls-idee-an{opacity:0;transition:opacity .55s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
+@media (hover:hover){.ls-idee:hover .ls-idee-an.ist-da{opacity:1}}
+.ls-idee:focus-visible .ls-idee-an.ist-da{opacity:1}
+@media (prefers-reduced-motion:reduce){.ls-idee-bild img,.ls-idee-bild img.ls-idee-an{transition:none}}   /* ohne Überblendung: Das Licht schaltet einfach um */
+.ls-idee:is([aria-pressed="true"],[aria-current="true"]) .ls-idee-bild{outline:2px solid var(--tinte);outline-offset:3px}
+.ls-idee-name{display:block;margin-top:14px;font:400 21px/1.25 var(--jost);color:var(--tinte)}
+.ls-idee:hover .ls-idee-name{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px}
+.ls-idee-satz{display:block;margin-top:4px;font-size:14px;line-height:1.5;color:var(--sek)}
+@media (max-width:1100px){.ls-ideen{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:700px){.ls-ideen{grid-template-columns:repeat(2,minmax(0,1fr))}.ls-idee-name{margin-top:10px;font-size:18px}.ls-idee-satz{font-size:13px}}
+
+/* ---------- Eine Fassung für alle ---------- */
+.ls-fassung-in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(32px,5.5vw,96px);align-items:center}
+.ls-skizze{display:grid;place-items:center;padding:clamp(20px,3.2vw,48px);background:var(--grund);border-radius:2px}
+.ls-skizze-bild{display:block;width:100%;max-width:460px;height:auto}
+.ls-sk-teil{fill:#fff;stroke:var(--tinte);stroke-width:1.5;stroke-linejoin:round}
+.ls-sk-linie{fill:none;stroke:var(--tinte);stroke-width:1.5}
+.ls-sk-fein{fill:none;stroke:var(--tinte);stroke-width:1;stroke-linecap:round}
+.ls-sk-achse{fill:none;stroke:var(--gedaempft);stroke-width:1;stroke-dasharray:2 5;stroke-linecap:round}
+.ls-sk-raum{fill:#fbf9f5;stroke:none}
+.ls-sk-wand{fill:none;stroke:var(--tinte);stroke-width:4.5;stroke-linecap:round}
+.ls-sk-schnitt{fill:var(--tinte);stroke:var(--tinte);stroke-width:1;stroke-linejoin:round}
+.ls-sk-hin{fill:none;stroke:var(--gedaempft);stroke-width:1}
+.ls-sk-schrift{font:400 15px/1 var(--inter);fill:var(--sek)}
+.ls-schritte{display:grid;margin:28px 0 0;padding:0;list-style:none;counter-reset:ls-schritt}
+.ls-schritte li{counter-increment:ls-schritt;display:grid;grid-template-columns:52px minmax(0,1fr);align-items:start;padding:18px 0;border-top:1px solid var(--linie)}
+.ls-schritte li:last-child{border-bottom:1px solid var(--linie)}
+.ls-schritte li::before{content:counter(ls-schritt);grid-row:1/3;font:300 40px/1 var(--jost);color:var(--tinte)}
+.ls-schritte h3{grid-column:2;margin:2px 0 4px;font-size:20px}
+.ls-schritte p{grid-column:2;margin:0}
+/* Maße des Rings (nur wenn die Seite die Kennwerte der Geometrie hat): drei Zahlen in einer Zeile, die Beschriftung klein darunter —
+   im Markup steht sie davor (<dt> vor <dd>), die Zeile dreht nur die Anzeige */
+.ls-ringmasse{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 clamp(12px,2vw,28px);max-width:520px;margin:26px 0 0}
+.ls-ringmasse div{display:flex;flex-direction:column-reverse;justify-content:flex-end;min-width:0}
+.ls-ringmasse dt{font-size:12px;line-height:1.4;letter-spacing:.04em;color:var(--gedaempft)}
+.ls-ringmasse dd{margin:0 0 4px;font:300 clamp(26px,3vw,32px)/1.1 var(--jost);color:var(--tinte);white-space:nowrap}
+.ls-anmerkung + .ls-anmerkung{margin-top:10px}
+@media (max-width:900px){
+  .ls-fassung-in{grid-template-columns:minmax(0,1fr)}
+  .ls-fassung-text{order:-1}
+  .ls-skizze-bild{max-width:400px}
+}
+/* schmale Handys: die Beschriftung der Skizze schrumpft mit dem Bild — weniger Rand und etwas größere Schrift halten sie ab 360 px über 11 px */
+@media (max-width:420px){
+  .ls-skizze{padding:12px}
+  .ls-sk-schrift{font-size:16px}
+}
+
+/* ---------- Gut zu wissen ---------- */
+.ls-wissen-liste{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 clamp(24px,4vw,64px)}
+.ls-wissen-punkt{padding:22px 0 26px;border-top:1px solid var(--rahmen)}
+.ls-wissen-punkt h3{font-size:20px}
+.ls-wissen-punkt p{margin:0;max-width:44ch}
+/* Bleibt der letzte Punkt allein in seiner Zeile (zehn Punkte in drei Spalten, neun in zwei), nimmt er die ganze Zeile – die Linie
+   läuft dann durch, statt dass ein einzelner Kasten übrig bleibt */
+@media (min-width:1024px){.ls-wissen-punkt:last-child:nth-child(3n+1){grid-column:1/-1}.ls-wissen-punkt:last-child:nth-child(3n+1) p{max-width:68ch}}
+@media (max-width:1023px){.ls-wissen-liste{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:641px) and (max-width:1023px){.ls-wissen-punkt:last-child:nth-child(odd){grid-column:1/-1}.ls-wissen-punkt:last-child:nth-child(odd) p{max-width:68ch}}
+@media (max-width:640px){.ls-wissen-liste{grid-template-columns:minmax(0,1fr)}.ls-wissen-punkt{padding:18px 0 20px}}
+
+/* ---------- Anfrage ---------- */
+.ls-anfrage-in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(32px,5.5vw,96px);align-items:start}
+.ls-formular{display:grid;gap:18px}
+.ls-formular > .ls-hinweis{margin:0}
+.ls-feldpaar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.ls-feld{display:grid;gap:6px;align-content:start}
+.ls-feld label{font:500 13px/1.4 var(--inter);color:var(--tinte)}
+.ls-feld :is(input,textarea){display:block;width:100%;min-height:52px;margin:0;padding:13px 16px;background:#fff;border:1px solid var(--ls-spur);border-radius:2px;color:var(--tinte);font:400 16px/1.5 var(--inter);
+  scroll-margin-top:calc(var(--ls-kopf) + 56px)}
+.ls-feld textarea{min-height:176px;resize:vertical;font-feature-settings:"calt" 0}  /* calt aus: Im Link des Schirms machte Inter aus „220x160“ sonst „220×160“ (wie bei .ls-link-feld) */
+.ls-feld ::placeholder{color:#767067;opacity:1}
+.ls-feld :is(input,textarea):hover{border-color:var(--tinte)}
+.ls-feld :is(input,textarea):focus-visible{outline:2px solid var(--tinte);outline-offset:1px;border-color:var(--tinte)}
+.ls-feld :is(input,textarea)[aria-invalid="true"]{border-color:var(--ls-fehler);box-shadow:inset 0 0 0 1px var(--ls-fehler)}
+.ls-feld-fehler{margin:0;font-size:13px;line-height:1.5;color:var(--ls-fehler)}
+.ls-falle{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.ls-recht{margin:0;font-size:13px;line-height:1.55;color:var(--gedaempft)}
+.ls-form-meldung{margin:0;padding:12px 16px;background:#fbf1ef;border-left:3px solid var(--ls-fehler);border-radius:2px;font-size:14px;line-height:1.5;color:var(--ls-fehler)}
+.ls-form-knopf .btn{min-width:240px}
+.ls-fertig{padding:28px;background:var(--grund);border-left:3px solid var(--ls-gut);border-radius:2px;scroll-margin-top:calc(var(--ls-kopf) + 32px)}
+.ls-fertig h3{font-size:24px}
+.ls-fertig p{margin:0 0 12px}
+.ls-fertig p:last-child{margin:0}
+.ls-fertig:focus-visible{outline-offset:4px}
+@media (max-width:900px){
+  .ls-anfrage-in{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:1023px){
+  .ls-feld :is(input,textarea){scroll-margin-top:48px}
+  .ls-fertig{scroll-margin-top:24px}
+}
+@media (max-width:560px){
+  .ls-feldpaar{grid-template-columns:minmax(0,1fr)}
+  .ls-fazit{padding:20px 16px}
+  .ls-lead{font-size:16px}
+}
+
+/* Kachelraster je Breite (Spaltenzahlen: siehe .ls-kacheln). Reihenfolge: eine Spalte → Handy samt Handy quer. Die Handy-Stufe gilt bis 640 px:
+   mit sieben Kacheln je Reihe würden die Namen darunter zweizeilig. */
+@media (max-width:1023px){
+  .ls-kacheln{grid-template-columns:repeat(var(--ls-sp-b,7),minmax(0,1fr))}
+  .ls-farben{grid-template-columns:repeat(var(--ls-sp-b,8),minmax(0,1fr))}
+}
+@media (max-width:640px),(max-width:1023px) and (max-height:520px) and (min-aspect-ratio:1/1){
+  .ls-kacheln{grid-template-columns:repeat(var(--ls-sp-c,4),minmax(0,1fr));gap:6px}
+  .ls-kachel{min-height:86px;padding:10px 4px 8px;font-size:12px}
+  .ls-farben{grid-template-columns:repeat(var(--ls-sp-c,4),minmax(0,1fr))}
+}
+/* Kachelnamen bleiben einzeilig (auch „Flechtwerk“, „Trommel“): am kleinen Handy rücken Schrift und Rand etwas zusammen */
+@media (max-width:374px){.ls-kachel{padding-inline:1px;font-size:11px;letter-spacing:-.02em}}
+/* Ein Wert, den die Geometrie nachgezogen hat (neue Form oder Größe lässt den alten nicht zu), blitzt in der Ausgabe kurz auf */
+.ls-regler-kopf output.ls-nachgezogen{animation:ls-nachgezogen 1.6s ease-out}
+@keyframes ls-nachgezogen{0%,35%{color:var(--tinte);background:#efe6d2;box-shadow:0 0 0 4px #efe6d2}100%{background:transparent;box-shadow:0 0 0 4px transparent}}
+
+/* ---------- Zusätze der Bedienung (js/seite.js, Zeichnungen aus js/schirm-bilder.js) ---------- */
+/* Gezeichnete Vorschau: liegt als Geschwister über #ls-buehne (unter Status und Schaltern), bis die 3D-Bühne ihr erstes Bild zeigt —
+   und bleibt, wenn es keine Bühne gibt. Kabel und Lichtkegel laufen über die Bildfläche hinaus (der Rahmen schneidet sie ab). */
+.ls-ersatz-rahmen{position:absolute;inset:0;background:inherit;pointer-events:none;transition:opacity .4s}
+.ls-ersatz-rahmen.ls-ersatz-weg{opacity:0}
+.ls-ersatz{display:block;width:100%;height:100%;overflow:visible}
+/* Maßskizze über den Größen-Reglern */
+.ls-mass-rahmen{display:grid;place-items:center;margin:0 0 14px;padding:12px 12px 8px;background:var(--grund);border-radius:2px}
+.ls-mass{display:block;width:100%;max-width:300px;height:auto;overflow:hidden}
+.ls-mass-schirm{fill:#e9e1d2}
+.ls-mass-wand{fill:none;stroke:var(--tinte);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.ls-mass-teil{fill:var(--tinte)}
+.ls-mass-kabel{fill:none;stroke:var(--tinte);stroke-width:1.5}
+.ls-mass-birne{fill:#fff;fill-opacity:.75;stroke:var(--sek);stroke-width:1;stroke-dasharray:3 2.5}
+.ls-mass-linie{fill:none;stroke:var(--sek);stroke-width:1;stroke-linejoin:round;stroke-linecap:round}
+.ls-mass-zahl{font:500 12px/1 var(--inter);font-variant-numeric:tabular-nums;fill:var(--tinte)}
+/* Ansage für Screenreader (unsichtbar) */
+.ls-ansage{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+/* Druck-Check: zweite Liste mit Hinweisen */
+.ls-check ul.ls-check-merk{margin-top:8px;color:var(--tinte)}
+.ls-check ul:empty{display:none}
+/* Feld mit dem Link, wenn weder Teilen noch Zwischenablage gehen */
+.ls-link-feld{display:block;width:100%;min-height:44px;margin:12px 0 0;padding:10px 12px;background:#fff;border:1px solid var(--ls-spur);border-radius:2px;color:var(--tinte);font:400 14px/1.4 var(--inter);font-feature-settings:"calt" 0}  /* calt aus: Inter machte aus „200x160“ sonst „200×160“ */
+/* Ideen: gezeichnete Karte, solange (oder falls) das vorgerenderte Bild fehlt — das Bild liegt darüber */
+.ls-idee-zeichnung{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible;transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.ls-idee:hover .ls-idee-zeichnung{transform:scale(1.04)}
+@media (prefers-reduced-motion:reduce){.ls-ersatz-rahmen,.ls-idee-zeichnung{transition:none}}
+/* Solange die Zeichnung zu sehen ist, steht der Ladehinweis klein oben links statt mitten auf dem Schirm */
+.ls-buehne-status{place-items:start;padding:18px 20px;text-align:left}
+
+/* ---------- Lampen – Preisschätzung (nur, wenn der Shop sie zeigt: #ls-preis, #ls-anfrage-preis, .ls-idee-preis, #ls-ideen-preis) ---------- */
+.ls-preis{margin:0 0 20px;padding:14px 16px;background:#fff;border:1px solid var(--linie);border-radius:2px;transition:opacity .2s}
+.ls-preis[data-alt]{opacity:.55}   /* der neue Schirm wird noch gebaut — die alte Zahl verblasst, bis die neue da ist */
+.ls-preis-zeile{margin:0;font-size:15px;line-height:1.4;color:var(--sek)}
+.ls-preis-zeile strong{font:400 22px/1.25 var(--jost);color:var(--tinte);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ls-preis-klein{margin:6px 0 0;font-size:12.5px;line-height:1.55;color:var(--gedaempft)}
+.ls-preis-klein a,.ls-ideen + .ls-klein a,#ls-ideen-preis a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.ls-idee-preis{display:block;margin-top:6px;font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--tinte)}
+#ls-ideen-preis{margin-top:clamp(24px,3vw,36px)}
+.ls-anfrage-preis{margin:0 0 14px}
+@media (prefers-reduced-motion:reduce){.ls-preis{transition:none}}

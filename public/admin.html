@@ -862,6 +862,28 @@
             </tbody>
           </table></div>
         </div>
+        <!-- 💡 Lampen – Preisschätzung (settings.lampen.preis; Rechnung public/lampen/js/lampen-preis.js, Vorschau in js/admin/admin.js „Lampen – Preisschätzung“) -->
+        <div class="card" id="lp-karte">
+          <h2>💡 Lampenschirme (Vorschau) – Preisschätzung</h2>
+          <p class="muted" style="margin-bottom:12px">Die Schirme auf <a href="/lampen" target="_blank" rel="noopener">/lampen</a> sind noch nicht bestellbar. Eingeschaltet zeigt der Konfigurator zu jedem Schirm eine unverbindliche Schätzung (z.&nbsp;B. „etwa 40–50 €“) mit dem Satz „Unverbindlich – bestellen kannst du die Schirme noch nicht.“ und dem Steuer- und Versandhinweis wie bei den Vasen; die Ideen-Karten zeigen sie auch, und sie geht mit jeder Anfrage mit. Ausgeschaltet steht auf der Seite nirgends ein Preis.</p>
+          <label class="inline"><span class="switch"><input type="checkbox" id="lp-zeigen"><span></span></span> Preisschätzung auf /lampen zeigen</label>
+          <div class="grid" style="margin-top:14px">
+            <label>Grundpreis (€) <small>je Schirm</small><input type="number" step="1" min="0" max="500" id="lp-grundpreis"></label>
+            <label>Je 100 g (€) <small>nach berechnetem Gewicht</small><input type="number" step="0.5" min="0" max="100" id="lp-jeHundertGramm"></label>
+            <label>Aufschlag Relief (€)<input type="number" step="1" min="0" max="200" id="lp-aufschlagRelief"></label>
+            <label>Aufschlag Durchbrochen (€)<input type="number" step="1" min="0" max="200" id="lp-aufschlagDurchbrochen"></label>
+            <label>Mindestpreis (€) <small>keine Schätzung darunter</small><input type="number" step="1" min="0" max="1000" id="lp-mindestpreis"></label>
+            <label>Spanne (± %) <small>0 = ein Wert</small><input type="number" step="1" min="0" max="50" id="lp-spanne"></label>
+            <label>Runden auf<select id="lp-runden"><option value="1">1 €</option><option value="5">5 €</option></select></label>
+          </div>
+          <p class="muted" style="margin:10px 0 0">Rechnung: Grundpreis + Gewicht ÷ 100 g × „Je 100 g“ + Aufschlag der Oberfläche (Geformt: kein Aufschlag), mindestens der Mindestpreis; davon ± Spanne, beide Enden gerundet. Gewicht = berechnetes Volumen des Schirms × 1,24 g/cm³ (PLA als Rechenwert) – dieselbe Zahl wie „ca. … g“ im Konfigurator.</p>
+          <h3>So sähe es aus <small>— die Ideen auf /lampen, rechnet beim Tippen mit</small></h3>
+          <div class="tbl-wrap"><table class="muster" id="lp-vorschau" style="max-width:560px">
+            <thead><tr><th>Idee</th><th>Oberfläche</th><th style="text-align:right">Gewicht</th><th style="text-align:right">Schätzung</th></tr></thead>
+            <tbody><tr><td colspan="4" class="muted">Lade …</td></tr></tbody>
+          </table></div>
+          <p class="muted" id="lp-hinweis" style="margin-top:8px"></p>
+        </div>
         <div class="card">
           <h2>🎟️ Gutscheine</h2>
           <div class="tbl-wrap"><table id="coupons-table" class="cards"></table></div>
@@ -1241,6 +1263,8 @@
 <!-- Druck-Schätzung (Minuten/Gramm je Position): dieselbe Rechnung wie lib/finanzen.js — als Modul vor DOMContentLoaded ausgeführt, admin.js
      ruft sie erst beim Anzeigen (estimate → window.druckSchaetzung) -->
 <script type="module">import { druckSchaetzung } from '/js/druck-schaetzung.js'; window.druckSchaetzung = druckSchaetzung;</script>
+<!-- Lampen – Preisschätzung: dieselbe Rechnung wie auf /lampen (Live-Vorschau unter Preise & Gutscheine) -->
+<script type="module">import * as lampenPreis from '/lampen/js/lampen-preis.js'; window.lampenPreis = lampenPreis; window.lampenPreisVorschau?.();</script>
 <script src="/js/admin/admin.js"></script>
 <!-- Financial Deep Dive: Bereich „📈“ und Schalter „nicht in der Auswertung“ im Bestell-Drawer (nach admin.js, nutzt api/toast/DATA/openOrder) -->
 <script src="/js/admin/finanzen.js"></script>
