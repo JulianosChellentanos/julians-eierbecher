@@ -1214,8 +1214,12 @@ function zufallAus(text) {
 const steg = (e, b, f) => 1 - weich((e - b) / f);
 // Steg, dessen Flanke um „mitte“ liegt: Vorschau (breitere Flanke fürs grobe Raster) und Druck haben so gleich viel Material
 const stegUm = (e, mitte, f) => { const g = Math.min(f, 2 * mitte); return 1 - weich((e - mitte + g / 2) / g); };
+// Raster des Reliefs, feiner als bei der gefalteten Wand: Die Stege laufen schräg über das Gitter, und bei ≈ 2 mm (Vorschau) bzw.
+// ≈ 0,9 mm (Druck) Punktabstand wurden ihre Kanten treppig – im Bild wie in der STL. Jetzt ≈ 1,3 mm bzw. ≈ 0,6 mm (bei 0,4-mm-Düse
+// bringt feiner nichts mehr); Druck-STL ≈ 1,5 Mio. Dreiecke, ≈ 75 MB.
+const RASTER_RELIEF = Object.freeze({ vorschau: { punkte: 80000 }, druck: { punkte: 400000 } });
 function baueRelief(c, o, qualitaet, faktor = 1) {
-  const T = reliefTafel(c, o, faktor), { g, h } = T, q = RASTER_NETZ[qualitaet];
+  const T = reliefTafel(c, o, faktor), { g, h } = T, q = RASTER_RELIEF[qualitaet];
   const a = Math.sqrt(Math.PI * c.d * h / (0.95 * q.punkte)), n = o.teilung ? o.teilung(c) : 1;
   const spalten = Math.max(3 * n, Math.round(Math.PI * c.d / a / n) * n);
   let zeilen = Math.max(8, Math.round(h / a));
