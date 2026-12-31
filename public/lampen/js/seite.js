@@ -8,10 +8,12 @@
 // Worker (schirm-arbeiter.js) → Bühne (lampen-3d.js, erst geladen, wenn der Konfigurator in Sicht kommt) und Druck-Check.
 // Alles, was fehlen kann, darf fehlen: ohne baueSchirm, ohne Bühne oder ohne WebGL bleibt die gezeichnete Vorschau stehen; Listen
 // (Formen, Oberflächen, Ideen) werden zur Laufzeit aus dem Modul gelesen, nichts ist hier fest verdrahtet.
-import { initAnfrage, schirmEintragen, schaetzungNachtragen } from './anfrage.js';
+// Kaufen (Abschnitt „Preis, Menge, Warenkorb“): nur, wenn der Server #ls-daten.kauf mitgibt (Produkt „lampe“ an) — der Preis kommt aus
+// lampenPreis() und ist sofort da, in den Warenkorb darf der Schirm erst mit bestandenem Druck-Check.
+import { initAnfrage, schirmEintragen } from './anfrage.js';
 import * as B from './schirm-bilder.js';
-// Lampen – Preisschätzung (nur, wenn der Server Rechenwerte in #ls-daten.preis mitgibt; Abschnitt „Preisschätzung“ unten)
-import { schaetzung as preisSchaetzung, schaetzungText } from './lampen-preis.js';
+import { lampenPreis } from '../../js/lampen-produkt.js';
+import { KORB_GESPERRT, KORB_KEY, KORB_VOLL, MAX_MENGE, korbDazu, korbLesen, korbSchreiben, korbStueck, menge, zeilenSig } from '../../js/korb-speicher.js';
 
 initAnfrage();
 
@@ -42,6 +44,7 @@ let drallBewegt = false;         // wurde der Drall auf der aktuellen Oberfläch
 let nachgezogen = [];            // Regler, deren Wert die Geometrie beim letzten Wechsel in den neuen Bereich gezogen hat
 let info = null;                 // info des zuletzt gebauten Netzes (Maße, Gewicht, Druck-Check) — passt zu infoKode
 let infoKode = '';
+let fehlerKode = '';             // Form, deren Netz sich nicht bauen ließ — dann kommt kein Druck-Check mehr, und kaufen geht nicht
 
 /* ---------- Daten der Seite ---------- */
 function liesDaten() {
@@ -144,7 +147,9 @@ function baueOberflaechen() {
 function baueFarben() {
   const el = $('ls-farben');
   if (!el) return;
-  el.innerHTML = farben.map((f) => `<button type="button" class="ls-farbe" data-farbe="${esc(f.id)}" aria-pressed="false" style="--sw:${esc(f.hex)}" data-finish="${esc(f.finish)}"><span class="ls-farbe-feld" aria-hidden="true"></span><span class="ls-farbe-name">${esc(f.name)}</span></button>`).join('');
+  // Unter dem Namen klein, was die Farbe besonders macht: Aufpreis oder „auf Anfrage“ (nur mit kauf, sonst kennt die Seite beides nicht)
+  const zusatz = (f) => (f.aufAnfrage ? 'auf Anfrage' : f.aufpreis > 0 ? `+${euro(f.aufpreis)}` : '');
+  el.innerHTML = farben.map((f) => `<button type="button" class="ls-farbe" data-farbe="${esc(f.id)}" aria-pressed="false" style="--sw:${esc(f.hex)}" data-finish="${esc(f.finish)}"><span class="ls-farbe-feld" aria-hidden="true"></span><span class="ls-farbe-name">${esc(f.name)}</span>${zusatz(f) ? `<small class="ls-farbe-zusatz">${esc(zusatz(f))}</small>` : ''}</button>`).join('');
   setzeSpalten(el, [farben.length], SPALTEN.farben);
   el.addEventListener('click', (e) => {
     const k = e.target.closest('button[data-farbe]');
@@ -275,7 +280,10 @@ function farbHinweis(farbe, o) {
     : stufe === 'sanft' ? `${farbe.name} lässt etwas Licht durch – der Schirm dürfte sanft in seiner Farbe glimmen, das meiste Licht fällt aus der Öffnung.`
       : `${farbe.name} lässt kaum Licht durch – der Schirm bleibt dunkel und wirkt über ${offen ? 'die Öffnung und das Schattenspiel seiner Durchbrüche' : 'das Licht, das aus der Öffnung fällt'}.`;
   const metall = farbe.finish === 'metall' ? ' Metallic-Farben schimmern und decken stärker als matte.' : '';
-  return `${satz}${metall} Das ist unsere Einschätzung, gemessen haben wir es noch nicht.`;
+  // Was die Farbe am Kauf ändert — zuerst, weil es eine Tatsache ist und keine Einschätzung
+  const kauf = !handel ? '' : farbe.aufAnfrage ? `${farbe.name} gibt es gerade nur auf Anfrage. `
+    : `${farbe.aufpreis > 0 ? `${farbe.name} kostet ${euro(farbe.aufpreis)} mehr. ` : ''}${farbe.lieferzeit && farbe.lieferzeit !== handel.lieferzeit ? `Lieferzeit in dieser Farbe: ${farbe.lieferzeit}. ` : ''}`;
+  return `${kauf}${satz}${metall} Das ist unsere Einschätzung, keine Messung.`;
 }
 
 /* ---------- Ansage für Screenreader ---------- */
@@ -292,7 +300,7 @@ function sage() {
   clearTimeout(ansageZeit);
   ansageZeit = setTimeout(() => {
     const f = formVon(cfg.form), o = oberflaecheVon(cfg.oberflaeche);
-    const text = `Dein Schirm: ${f?.name}, ${o?.name}, ${farbeVon(cfg.farbe).name}, Durchmesser ${cfg.d}, Höhe ${cfg.h} Millimeter.${ansageZusatz}`;
+    const text = `Dein Schirm: ${f?.name}, ${o?.name}, ${farbeVon(cfg.farbe).name}, Durchmesser ${cfg.d}, Höhe ${cfg.h} Millimeter.${ansageZusatz}${preisAnsage()}`;
     ansageZusatz = '';
     if (ansageEl.textContent !== text) ansageEl.textContent = text;
   }, 900);
@@ -322,17 +330,16 @@ function zeigeInfo() {
   if (!check) return;
   if (!info) { check.textContent = ''; check.removeAttribute('data-zustand'); return; }
   const punkte = [];
-  if (Number.isFinite(info.ueberhangGrad)) punkte.push(`Größter Überhang etwa ${zahl(info.ueberhangGrad, 0)}°${K.UEBERHANG_MAX ? ` (Grenze ${K.UEBERHANG_MAX}°)` : ''}`);
+  if (Number.isFinite(info.ueberhangGrad)) punkte.push(`Berechneter Überhang höchstens etwa ${zahl(info.ueberhangGrad, 0)}°${K.UEBERHANG_MAX ? ` (Grenze ${K.UEBERHANG_MAX}°)` : ''}`);
   if (K.LOCH_D) punkte.push(`Ring mit ${zahl(K.LOCH_D)}-mm-Loch für E27-Fassungen mit Außengewinde und Schraubring`);
   // Hinweise des Geometrie-Moduls gehen vor; eigene Sätze nur, wo es zum selben Punkt nichts sagt (sonst stünde es doppelt da)
   // „Drall hier 10° statt 10°“ (der Kern rundet den gebauten Drall auf 5°) wäre ein Widerspruch in sich — solch einen Satz lassen wir weg
   const merk = [...new Set((Array.isArray(info.hinweise) ? info.hinweise : []).filter((h) => typeof h === 'string' && h.trim() && !/Drall hier (\d+)° statt \1°/.test(h)).map((h) => strich(h.trim())))];
   if (begrenzt && !merk.some((h) => /tiefe|relief/i.test(h))) punkte.push(`Tiefe des Musters auf ${zahl(wirksam, 2)} mm begrenzt`);
   if (info.leuchtmittelSchautHeraus && !merk.some((h) => /leuchtmittel/i.test(h))) merk.push('Der Schirm ist kürzer als ein übliches Leuchtmittel – es schaut aus der Öffnung ein Stück heraus.');
-  const gut = info.druckbar !== false;
-  if (gut) punkte.push('Berechnet – probegedruckt haben wir noch nicht');   // „druckbar“ ist eine Aussage über die Geometrie, kein Ergebnis vom Drucker
+  const gut = info.druckbar !== false;   // eine Aussage über die Geometrie, kein Ergebnis vom Drucker
   check.dataset.zustand = gut ? 'gut' : 'hinweis';
-  const html = `<strong class="ls-check-titel">${gut ? 'Ohne Stützen druckbar' : 'Diese Einstellung prüfen wir noch'}</strong>`
+  const html = `<strong class="ls-check-titel">${gut ? 'Ohne Stützen druckbar' : 'Diese Einstellung können wir nicht drucken'}</strong>`
     + `<ul>${punkte.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`
     + (merk.length ? `<ul class="ls-check-merk">${merk.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : '');
   if (check.innerHTML !== html) check.innerHTML = html;
@@ -346,7 +353,7 @@ function zeigeAlles() {
   zeigeRegler();
   zeigeTexte();
   zeigeInfo();
-  zeigePreis();
+  zeigeKauf();
   zeigeBilder();
   zeigeIdeenWahl();
 }
@@ -357,6 +364,7 @@ function setze(neu, { grund = '', zieht = false } = {}) {
   const vorher = cfg;
   if (grund === 'regler' && vorher && neu.drall !== vorher.drall) drallBewegt = true;
   cfg = gueltig(neu);
+  if (korbMeldung && vorher && G.kodiere(vorher) !== G.kodiere(cfg)) melde('');   // „liegt im Warenkorb“ galt dem vorigen Schirm
   // Welche Regler hat die Geometrie nachgezogen? Nur bei Form- und Größenwechsel — dort ändert sich ein Wert, den niemand angefasst hat
   // (der gezogene Regler selbst zählt nicht; beim Wechsel der Oberfläche und bei einer Idee sind ohnehin alle Werte neu)
   nachgezogen = vorher && (grund === 'form' || grund === 'regler')
@@ -393,43 +401,163 @@ function setzeModus(m) {
   try { buehne?.modus(modus); } catch (e) { buehneFehler(e); }
 }
 
-/* ---------- Lampen – Preisschätzung ---------- */
-// Nur mit #ls-daten.preis = { werte, ideen } (der Server gibt es nur aus, wenn die Schätzung im Admin eingeschaltet ist) — sonst bleibt
-// alles ohne Preis. Gerechnet wird mit dem Gewicht des gebauten Netzes (info.gewichtG, Vorschau-Qualität) und der Familie der
-// Oberfläche — dieselbe Rechnung (lampen-preis.js) wie in der Admin-Vorschau und für die Ideen-Karten (Gewichte vom Server, gleich gebaut).
-let preis = null;
-let angefragtKode = '';          // Form des Schirms, den „Diesen Schirm anfragen“ zuletzt in die Nachricht geschrieben hat
-function liesPreis(daten) {
-  const p = daten?.preis;
-  preis = p && typeof p === 'object' && p.werte && typeof p.werte === 'object' ? { werte: p.werte, ideen: p.ideen && typeof p.ideen === 'object' ? p.ideen : {} } : null;
+/* ---------- Preis, Menge, Warenkorb ---------- */
+// Nur mit #ls-daten.kauf = { werte, lieferzeit } (Produkt „lampe“ an) — sonst bleibt die Seite ohne Preis und ohne Warenkorb.
+// Der Preis hängt allein an der Konfiguration (lampenPreis, dieselbe Rechnung wie im Warenkorb und im Server) und steht deshalb bei jeder
+// Reglerstufe sofort da; auf das Netz wartet nur der Knopf (Druck-Check). Die Position liegt im selben Speicher wie der Warenkorb der
+// Startseite (js/korb-speicher.js) — cart.js mit Preisen, Konto und Kasse lädt diese Seite nicht.
+let handel = null;
+let stueck = 1;                  // gewählte Menge
+const EURO = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const euro = (v) => EURO.format(v);
+const cent = (v) => Math.round(v * 100) / 100;
+function liesKauf(daten) {
+  const k = daten?.kauf;
+  handel = k && typeof k === 'object' && k.werte && typeof k.werte === 'object' ? { werte: k.werte, lieferzeit: typeof k.lieferzeit === 'string' ? k.lieferzeit : '' } : null;
 }
-/** Schätzung zum aktuellen Netz → { von, bis, text } | null (auch null, solange das Netz zur eingestellten Form noch gebaut wird) */
-function aktuelleSchaetzung() {
-  if (!preis || !info || infoKode !== formKode(cfg)) return null;
-  const s = preisSchaetzung(preis.werte, { gewichtG: info.gewichtG, familie: oberflaecheVon(cfg.oberflaeche)?.familie });
-  return s ? { ...s, text: schaetzungText(s) } : null;
+/** Preis eines Schirms samt Farbaufpreis in € — null ohne Kauf, bei einer Farbe auf Anfrage und wenn sich nichts rechnen lässt */
+function stueckpreis(c) {
+  const farbe = farbeVon(c.farbe), grund = handel && !farbe.aufAnfrage ? lampenPreis(c, handel.werte) : null;
+  return grund === null ? null : cent(grund + (Number(farbe.aufpreis) || 0));
 }
-/** Schirm-Überblick: „Preisschätzung: etwa …“ — läuft bei jeder Änderung mit; bis das neue Netz da ist, verblasst die alte Zahl */
-function zeigePreis() {
-  const kasten = $('ls-preis'), wert = $('ls-preis-wert');
-  if (!preis || !kasten || !wert) return;
-  const frisch = !!info && infoKode === formKode(cfg), s = aktuelleSchaetzung();
-  if (s) {
-    if (wert.textContent !== s.text) wert.textContent = s.text;
-    kasten.hidden = false;
-    delete kasten.dataset.alt;
-    if (angefragtKode && angefragtKode === infoKode) schaetzungNachtragen(s);   // die Nachricht nennt diesen Schirm: Schätzung dazu
-  } else if (frisch) kasten.hidden = true;                                      // für diesen Schirm gibt es keine (z. B. Werte 0)
-  else if (wert.textContent) kasten.dataset.alt = '1';
+/** Dieselbe Form in der günstigsten Farbe, die sich gleich bestellen lässt — null, wenn es keine gibt */
+function preisAndereFarbe(c) {
+  const alle = farben.filter((f) => !f.aufAnfrage).map((f) => stueckpreis({ ...c, farbe: f.id })).filter((p) => p !== null);
+  return alle.length ? Math.min(...alle) : null;
+}
+const preisAnsage = () => { const p = handel ? stueckpreis(cfg) : null; return p === null ? '' : ` Preis ${euro(p)}.`; };
+/** Warum der Schirm gerade nicht in den Warenkorb kann → { text, wartet? } oder null (geht) */
+function kaufSperre() {
+  const kode = formKode(cfg);
+  if (!kannBauen() || fehlerKode === kode || stueckpreis(cfg) === null) return { text: 'Diesen Schirm konnten wir nicht berechnen. Ändere eine Einstellung oder lade die Seite neu.' };
+  if (!info || infoKode !== kode) return { text: 'Einen Moment – wir rechnen noch nach, ob sich dein Schirm drucken lässt.', wartet: true };
+  if (info.druckbar === false) return { text: 'So können wir den Schirm nicht drucken. Warum, steht oben im Druck-Check.' };
+  return null;
+}
+let grundZeit = 0;
+/** Text unter dem Knopf. Aufs Rechnen weist er erst hin, wenn es länger dauert — beim Ziehen am Regler soll nichts flackern */
+function zeigeGrund(text, spaeter) {
+  const el = $('ls-kauf-grund');
+  if (!el) return;
+  if (!spaeter) { clearTimeout(grundZeit); grundZeit = 0; if (el.textContent !== text) el.textContent = text; }
+  else if (!grundZeit && el.textContent !== text) grundZeit = setTimeout(() => { grundZeit = 0; zeigeGrund(kaufSperre()?.text || '', false); }, 700);
+}
+function zeigeKauf() {
+  if (!handel) return;
+  const farbe = farbeVon(cfg.farbe), preis = stueckpreis(cfg), anfrage = farbe.aufAnfrage === true;
+  const setze = (id, text) => { const el = $(id); if (el && el.textContent !== text) el.textContent = text; };
+  setze('ls-preis-wert', anfrage ? 'Preis auf Anfrage' : preis === null ? '–' : euro(preis));
+  setze('ls-preis-zusatz', anfrage ? `${farbe.name} drucken wir gerade nur nach Absprache.${farben.some((f) => !f.aufAnfrage) ? ' Farben ohne den Hinweis „auf Anfrage“ kannst du direkt bestellen.' : ''}` : preis === null ? ''
+    : farbe.aufpreis > 0 ? `inklusive ${euro(farbe.aufpreis)} Aufpreis für ${farbe.name}` : '');
+  // Summe neben dem Preis: eine eigene Zeile schöbe beim Tippen auf „+“ die Knöpfe unter dem Finger weg
+  setze('ls-preis-summe', !anfrage && preis !== null && stueck > 1 ? `${stueck} Stück: ${euro(cent(preis * stueck))}` : '');
+  if ($('ls-preis-klein')) $('ls-preis-klein').hidden = anfrage;
+  const zeit = farbe.lieferzeit || handel.lieferzeit;
+  setze('ls-lieferzeit', zeit);
+  const zeile = $('ls-lieferzeit')?.parentElement;
+  if (zeile) zeile.hidden = anfrage || !zeit;
+  // Farbe auf Anfrage: „Farbe anfragen“ an der Stelle des Kaufknopfs
+  const knopf = $('ls-kaufen');
+  for (const [id, zu] of [['ls-kaufen', anfrage], ['ls-mengenwahl', anfrage], ['ls-anfragen', !anfrage]]) if ($(id)) $(id).hidden = zu;
+  const sperre = anfrage ? null : kaufSperre();
+  if (knopf) { if (sperre) knopf.setAttribute('aria-disabled', 'true'); else knopf.removeAttribute('aria-disabled'); }
+  if (!sperre && sperrMeldung) melde('');   // „wir rechnen noch nach“ ist überholt
+  zeigeGrund(sperre?.text || '', !!sperre?.wartet);
+}
+function setzeMenge(n) {
+  stueck = menge(n);
+  const feld = $('ls-menge');
+  if (feld && feld.value !== String(stueck)) feld.value = String(stueck);
+  if ($('ls-weniger')) $('ls-weniger').disabled = stueck <= 1;
+  if ($('ls-mehr')) $('ls-mehr').disabled = stueck >= MAX_MENGE;
+  zeigeKauf();
+}
+/** Bild der Position (260 px wie bei den Vasen, JPEG als Data-URL): aus der 3D-Bühne, ohne sie aus der Zeichnung; '' wenn beides nicht geht */
+async function korbBild() {
+  const px = 260, art = 'image/jpeg', guete = 0.82;
+  if (buehne && buehneZeigt) {
+    try {
+      const blob = await buehne.foto({ breite: px, hoehe: px, ansicht: 'standard', typ: art, qualitaet: guete });
+      return await new Promise((gut, schlecht) => { const l = new FileReader(); l.onload = () => gut(String(l.result)); l.onerror = () => schlecht(l.error); l.readAsDataURL(blob); });
+    } catch (e) { console.info('[lampen] Bild aus der 3D-Ansicht:', e?.message || e); }
+  }
+  try {
+    const f = farbeVon(cfg.farbe);
+    const svg = B.ersatzBild({ punkte: G.profil(cfg, 64), cfg, familie: oberflaecheVon(cfg.oberflaeche)?.familie, hex: f.hex, finish: f.finish, licht, modus, kennung: 'korb', lampeBis: lampenEnde() })
+      .replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" `);
+    const bild = new Image(px, px);
+    bild.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    await bild.decode();
+    const c = document.createElement('canvas'), cx = c.getContext('2d');
+    c.width = c.height = px;
+    cx.fillStyle = licht ? '#231b15' : '#f1ece3';                                // wie der Rahmen der Bühne (JPEG kennt keine Transparenz)
+    cx.fillRect(0, 0, px, px);
+    cx.drawImage(bild, 0, 0, px, px);
+    return c.toDataURL(art, guete);
+  } catch { return ''; }
+}
+const FINISH_NAME = { glanz: 'glänzend', metall: 'metallic' };   // Zusatz am Farbnamen wie bei den Vasen
+function inDenWarenkorb() {
+  if (!handel || !$('ls-kaufen')) return;
+  const sperre = farbeVon(cfg.farbe).aufAnfrage ? { text: 'Diese Farbe gibt es gerade nur auf Anfrage.' } : kaufSperre();
+  if (sperre) { melde(sperre.text); sperrMeldung = true; return; }
+  const farbe = farbeVon(cfg.farbe), config = G.normalisiere(cfg), anzahl = stueck;
+  const colorName = FINISH_NAME[farbe.finish] ? `${farbe.name} (${FINISH_NAME[farbe.finish]})` : farbe.name;
+  const korb = korbLesen(), sig = zeilenSig(config, colorName), schon = korb.find((it) => it.sig === sig)?.qty || 0;
+  const da = korbDazu(korb, { sig, product: 'lampe', config, color: config.farbe, colorName, colorHex: farbe.hex, thumb: '', code: null, saucer: false, qty: anzahl });
+  if (!da) { melde(KORB_VOLL, { fehler: true, bleibt: true }); return; }
+  if (!korbSchreiben(korb)) { melde(KORB_GESPERRT, { fehler: true, bleibt: true }); return; }
+  zeigeKorb();
+  melde(schon + anzahl > MAX_MENGE ? `Mehr als ${MAX_MENGE} Stück von einem Schirm gehen nicht – so viele liegen jetzt im Warenkorb.`
+    : schon ? `Im Warenkorb – jetzt ${da.zeile.qty} Stück von diesem Schirm.` : anzahl > 1 ? `Im Warenkorb – ${anzahl} Stück von diesem Schirm.` : 'Dein Schirm liegt im Warenkorb.',
+  { bleibt: true, ziel: ['Zum Warenkorb', '/#warenkorb'] });
+  korbMeldung = true;
+  setzeMenge(1);
+  if (!da.zeile.thumb) bildNachreichen(sig);
+}
+/** Das Bild braucht auf langsamen Geräten einen Moment: Die Position liegt schon, das Bild kommt dazu (wer vorher geht, sieht im Warenkorb die Farbe) */
+async function bildNachreichen(sig) {
+  const thumb = await korbBild();
+  const korb = korbLesen(), it = korb.find((z) => z.sig === sig);
+  if (thumb && it && !it.thumb) { it.thumb = thumb; korbSchreiben(korb); }
+}
+/** Link zum Warenkorb unten rechts: da, solange etwas darin liegt (auch von der Startseite oder aus einem anderen Tab) */
+function zeigeKorb() {
+  const el = $('ls-korb'), n = korbStueck(korbLesen());
+  if (!el) return;
+  el.hidden = !n;
+  if ($('ls-korb-zahl')) $('ls-korb-zahl').textContent = n ? String(n) : '';
+  el.setAttribute('aria-label', `Zum Warenkorb, ${n} Stück`);
+}
+function verdrahteKauf() {
+  if (!handel) return;
+  const feld = $('ls-menge');
+  $('ls-weniger')?.addEventListener('click', () => setzeMenge(stueck - 1));
+  $('ls-mehr')?.addEventListener('click', () => setzeMenge(stueck + 1));
+  // Beim Tippen zählt nur eine gültige Zahl; leer oder daneben gilt erst beim Verlassen des Felds (dann die nächste erlaubte)
+  feld?.addEventListener('input', () => { const n = Number(feld.value); if (Number.isInteger(n) && n >= 1 && n <= MAX_MENGE) setzeMenge(n); });
+  feld?.addEventListener('change', () => setzeMenge(feld.value));
+  $('ls-kaufen')?.addEventListener('click', inDenWarenkorb);
+  addEventListener('pageshow', zeigeKorb);
+  addEventListener('storage', (e) => { if (e.key === KORB_KEY || e.key === null) zeigeKorb(); });
+  setzeMenge(1);
+  zeigeKorb();
 }
 
 /* ---------- Link teilen, Anfrage ---------- */
-let meldungZeit = 0;
-function melde(text, { fehler = false, bleibt = false } = {}) {
+let meldungZeit = 0, korbMeldung = false, sperrMeldung = false;   // korbMeldung: gerade steht „liegt im Warenkorb“ da; sperrMeldung: warum der Knopf gesperrt ist
+/** Rückmeldung unter den Knöpfen; ziel = [Text, Adresse] hängt einen Link an */
+function melde(text, { fehler = false, bleibt = false, ziel = null } = {}) {
   const el = $('ls-meldung');
   if (!el) return;
   clearTimeout(meldungZeit);
+  korbMeldung = sperrMeldung = false;
   el.textContent = text;
+  if (ziel) {
+    const a = document.createElement('a');
+    [a.textContent, a.href] = ziel;
+    el.append(' ', a);
+  }
   if (fehler) el.dataset.art = 'fehler'; else delete el.dataset.art;
   if (text && !bleibt) meldungZeit = setTimeout(() => { el.textContent = ''; }, 6000);
 }
@@ -544,7 +672,7 @@ function neuerArbeiter() {
     const auftrag = laeuft;
     laeuft = null;
     if (m.ok) nimmNetz(m.netz, auftrag.kode);
-    else console.info('[lampen] Schirm ließ sich nicht bauen:', m.fehler);
+    else netzFehler(auftrag.kode, m.fehler);
     weiter();
   };
   w.onerror = (e) => {
@@ -598,14 +726,19 @@ function planeNetz(zieht) {
   clearTimeout(netzZeit);
   // Ohne Worker: erst rechnen, wenn kurz Ruhe ist (der Bau hält die Seite solange an)
   netzZeit = setTimeout(() => {
-    try { nimmNetz(G.baueSchirm(auftrag.cfg, { qualitaet: 'vorschau' }), auftrag.kode); } catch (e) { console.info('[lampen] Schirm ließ sich nicht bauen:', e?.message || e); }
+    try { nimmNetz(G.baueSchirm(auftrag.cfg, { qualitaet: 'vorschau' }), auftrag.kode); } catch (e) { netzFehler(auftrag.kode, e?.message || e); }
   }, zieht ? 160 : 20);
 }
+function netzFehler(kode, grund) {
+  console.info('[lampen] Schirm ließ sich nicht bauen:', grund);
+  fehlerKode = kode;
+  zeigeKauf();
+}
 function nimmNetz(neu, kode) {
-  if (!neu || !neu.pos || !neu.idx) return;
-  netz = neu; info = neu.info || null; infoKode = kode;
+  if (!neu || !neu.pos || !neu.idx) { netzFehler(kode, 'leeres Netz'); return; }
+  netz = neu; info = neu.info || null; infoKode = kode; fehlerKode = '';
   zeigeInfo();
-  zeigePreis();
+  zeigeKauf();
   zeigeNetz();
 }
 
@@ -749,11 +882,11 @@ function baueIdeen(daten) {
     const f = farbeVon(i.cfg.farbe), id = encodeURIComponent(i.id);
     const zeichnung = B.ersatzBild({ punkte: G.profil(i.cfg, 48), cfg: i.cfg, familie: oberflaecheVon(i.cfg.oberflaeche)?.familie, hex: f.hex, finish: f.finish, licht: true, kennung: `i${n}`, lampeBis: lampenEnde(), klasse: 'ls-idee-zeichnung' });
     const bild = bilder.has(i.id) ? `<img src="/lampen/img/${id}-600.webp" srcset="/lampen/img/${id}-600.webp 600w, /lampen/img/${id}-1200.webp 1200w" sizes="(max-width:700px) 50vw, (max-width:1100px) 33vw, 25vw" alt="" width="600" height="600" loading="lazy" decoding="async">` : '';
-    // Lampen – Preisschätzung: Gewicht der Idee vom Server (gleich gebaut wie hier im Konfigurator)
-    const ps = preis ? preisSchaetzung(preis.werte, { gewichtG: preis.ideen[i.id], familie: oberflaecheVon(i.cfg.oberflaeche)?.familie }) : null;
-    return `<button type="button" class="ls-idee" data-idee="${esc(i.id)}"${bild && bilderAn.has(i.id) ? ' data-an="1"' : ''} aria-pressed="false"><span class="ls-idee-bild">${zeichnung}${bild}</span><span class="ls-idee-name">${esc(i.name || '')}</span><span class="ls-idee-satz">${esc(strich(i.satz))}</span>${ps ? `<span class="ls-idee-preis">${esc(schaetzungText(ps))}</span>` : ''}</button>`;
+    // Farbe des Bildes gerade nur auf Anfrage: das steht dabei, dazu der Preis der Form in einer bestellbaren Farbe
+    const p = stueckpreis(i.cfg), andere = p === null && handel && f.aufAnfrage ? preisAndereFarbe(i.cfg) : null;
+    const kosten = p !== null ? euro(p) : handel && f.aufAnfrage ? `Farbe auf Anfrage${andere !== null ? `, andere ab ${euro(andere)}` : ''}` : '';
+    return `<button type="button" class="ls-idee" data-idee="${esc(i.id)}"${bild && bilderAn.has(i.id) ? ' data-an="1"' : ''} aria-pressed="false"><span class="ls-idee-bild">${zeichnung}${bild}</span><span class="ls-idee-name">${esc(i.name || '')}</span><span class="ls-idee-satz">${esc(strich(i.satz))}</span>${kosten ? `<span class="ls-idee-preis">${esc(kosten)}</span>` : ''}</button>`;
   }).join('');
-  if ($('ls-ideen-preis')) $('ls-ideen-preis').hidden = !el.querySelector('.ls-idee-preis');
   // Lädt ein Bild doch nicht, bleibt die Zeichnung darunter stehen
   for (const img of el.querySelectorAll('img')) img.addEventListener('error', () => img.remove(), { once: true });
   // „Das Licht geht an“: Das zweite Bild (gleicher Blick, Licht an) kommt erst, wenn jemand die Karte mit der Maus überfährt oder mit
@@ -852,7 +985,7 @@ async function start() {
     return;
   }
   const daten = liesDaten();
-  liesPreis(daten);
+  liesKauf(daten);
   // Nur Farben, die die Kurzform tragen kann (sonst ginge die Wahl beim Teilen verloren)
   farben = (Array.isArray(daten.farben) ? daten.farben : []).filter((f) => f && typeof f.id === 'string' && /^#[0-9a-f]{6}$/i.test(f.hex || '')
     && G.normalisiere({ ...G.standard(), farbe: f.id }).farbe === f.id);
@@ -862,17 +995,15 @@ async function start() {
   if (!cfg) cfg = gueltig(G.standard());
 
   baueFormen(); baueOberflaechen(); baueFarben(); baueIdeen(daten);
-  verdrahteRegler();
+  verdrahteRegler(); verdrahteKauf();
   $('ls-licht')?.addEventListener('click', () => { setzeLicht(!licht); ladeBuehne(); });
   $('ls-modus')?.addEventListener('click', (e) => { const k = e.target.closest('button[data-modus]'); if (k) setzeModus(k.dataset.modus); });
   $('ls-teilen')?.addEventListener('click', teile);
-  // „Diesen Schirm anfragen“: der Link springt von selbst zum Formular — hier wird nur die Nachricht vorbereitet
-  $('ls-anfragen')?.addEventListener('click', () => {
-    try {
-      angefragtKode = preis ? formKode(cfg) : '';   // Lampen – Preisschätzung: kommt sie erst mit dem Netz, trägt zeigePreis sie nach
-      schirmEintragen({ zusammenfassung: zusammenfassung(), link: link(), schaetzung: aktuelleSchaetzung() });
-    } catch { /* das Formular geht auch ohne */ }
-  });
+  // Zum Formular („Schreib uns zu diesem Schirm“, „Farbe anfragen“, „Schirm anfragen“): Der Link springt von selbst — hier wird nur die
+  // Nachricht vorbereitet
+  for (const id of ['ls-frage', 'ls-anfragen']) {
+    $(id)?.addEventListener('click', () => { try { schirmEintragen({ zusammenfassung: zusammenfassung(), link: link() }); } catch { /* das Formular geht auch ohne */ } });
+  }
   const stl = $('ls-stl');
   if (stl) { if (kannBauen() && typeof G.stlBinaer === 'function') stl.addEventListener('click', ladeStl); else stl.hidden = true; }
 
@@ -883,6 +1014,11 @@ async function start() {
   if (farbeAusLink) melde(`Die Farbe aus dem Link haben wir gerade nicht – wir zeigen den Schirm in ${farbeVon(cfg.farbe).name}.`, { bleibt: true });
   // Eine ungültige oder veraltete Kurzform in der Adresse wird still durch die gültige ersetzt
   if (new URLSearchParams(location.search).has('s')) schreibeAdresse();
+  // Aus dem Warenkorb („Farbe anfragen“) direkt zum Formular: Der Browser ist gesprungen, bevor die Kacheln da waren — nachsetzen, Schirm eintragen
+  if (location.hash === '#ls-anfrage' && groesseBeruehrt) {
+    try { schirmEintragen({ zusammenfassung: zusammenfassung(), link: link() }); } catch { /* das Formular geht auch ohne */ }
+    rolleZu($('ls-anfrage'));
+  }
   planeNetz(false);
   wacheBuehne();
 }

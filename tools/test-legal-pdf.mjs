@@ -99,14 +99,22 @@ async function loadReference() {
   let oben = null;
   try { oben = execFileSync('git', ['-C', ROOT, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch { /* kein git */ }
   if (oben && fs.realpathSync(oben) !== fs.realpathSync(ROOT)) return { skip: `${ROOT} hat kein eigenes git-Repo (gehört zu ${oben})` };
-  let src;
-  try { src = show('lib/legal.js'); } catch (e) { return { skip: `git show ${ref}:lib/legal.js geht nicht (${String(e.message).split('\n')[0]})` }; }
+  try { show('lib/legal.js'); } catch (e) { return { skip: `git show ${ref}:lib/legal.js geht nicht (${String(e.message).split('\n')[0]})` }; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'formsam-legal-ref-'));
   try {
     fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
-    fs.writeFileSync(path.join(dir, 'legal.js'), src);
-    for (const [, dep] of src.matchAll(/from '\.\/([\w.-]+\.js)'/g)) fs.writeFileSync(path.join(dir, dep), show(`lib/${dep}`));
-    return { mod: await import(pathToFileURL(path.join(dir, 'legal.js')).href), name: `${ref}:lib/legal.js` };
+    // Ordner wie im Repo, relative Importe samt deren eigenen Importen (lib/legal.js → public/js/lampen-produkt.js → …)
+    const offen = ['lib/legal.js'], da = new Set(offen);
+    while (offen.length) {
+      const datei = offen.pop(), text = show(datei);
+      fs.mkdirSync(path.join(dir, path.dirname(datei)), { recursive: true });
+      fs.writeFileSync(path.join(dir, datei), text);
+      for (const [, dep] of text.matchAll(/^(?:import|export)\b[^;'"]*?from '(\.[^']+\.js)'/gm)) {
+        const ziel = path.posix.join(path.posix.dirname(datei), dep);
+        if (!da.has(ziel)) { da.add(ziel); offen.push(ziel); }
+      }
+    }
+    return { mod: await import(pathToFileURL(path.join(dir, 'lib/legal.js')).href), name: `${ref}:lib/legal.js` };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 const reference = await loadReference();

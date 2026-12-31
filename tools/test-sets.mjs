@@ -348,7 +348,7 @@ try {
   check(q.setRabatt === off3 && q.sets?.[0]?.name === 'Trio', 'aus der Liste zurück in den Warenkorb (lists.js toCart mit galerieId): Set-Rabatt bleibt', q.sets);
   const lj = lies('public/js/lists.js');
   check(/const listenPosten = \(it\) => \(\{ code: it\.code, qty: it\.qty \|\| 1, \.\.\.\(it\.galerieId \? \{ galerieId: it\.galerieId \} : \{\}\) \}\);/.test(lj)
-    && /cartItems\.filter\(\(it\) => it\.code\)\.map\(listenPosten\)/.test(lj) && /\.\.\.\(it\.galerieId \? \{ galerieId: it\.galerieId \} : \{\}\),\s+\/\/ aus der Galerie gespeichert/.test(lj)
+    && /vasen\.filter\(\(it\) => it\.code\)\.map\(listenPosten\)/.test(lj) && /\.\.\.\(it\.galerieId \? \{ galerieId: it\.galerieId \} : \{\}\),\s+\/\/ aus der Galerie gespeichert/.test(lj)
     && (lj.match(/\.map\(listenPosten\)/g) || []).length === 4, 'lists.js: Galerie-ID beim Speichern, Ändern, Kopieren und zurück in den Warenkorb');
   // Festpreis-Bremse am Server: „4,00“ statt „40,00“ → höchstens 50 % Set-Rabatt (Vorschau rot)
   const duoSub = (await quote([I(D), I(Ee)])).subtotal;

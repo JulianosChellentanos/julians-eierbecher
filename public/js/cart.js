@@ -4,7 +4,10 @@ import { copyText, formatCode, esc, saveDesign } from './designcode.js';
 import { PRODUCTS, PATTERNS, FLOWS, FONTS, RIMS } from './geometry.js';
 import { getAuthHeaders, getUser, refreshOrders, emailLokalFehler, emailFeldPruefen, plzFehler, plzFeldPruefen } from './auth.js';
 import { showToast } from './mobile.js';
-import { produktAktiv, filterBestellbar, EIERBECHER_HINWEIS } from './produkte.js';
+import { produktAktiv, produktHinweis, zeilenProdukt, filterBestellbar } from './produkte.js';
+import { korbLesen, korbSchreiben, korbDazu, korbStueck, zeilenSig, menge, KORB_KEY, KORB_VOLL, KORB_GESPERRT, MAX_POSITIONEN } from './korb-speicher.js';
+// Lampenschirme (Produkt 'lampe', gestaltet auf /lampen): Beschriftung, Hinweis und Link zurück zu genau diesem Schirm
+import { lampenTitel, lampenMasse, lampenDetails, lampenPreis, lampenLink, LAMPEN_HINWEIS_KURZ } from './lampen-produkt.js';
 import { reloadPricing } from './aktion.js';
 import {
   setPricing, getPricing, setColors, getColors, fmt, fmtPlus, discountTeaser,
@@ -57,10 +60,9 @@ const zahlartenText = () => `Bezahlen per Überweisung${pricing().paypal?.enable
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
-const LS_KEY = 'ovju-cart-v1';
-// Höchstens so viele verschiedene Designs (Positionen) je Bestellung — der Server nimmt nicht mehr an (MAX_POSITIONEN)
-export const MAX_POSITIONEN = 20;
-const ZU_VIELE = `Höchstens ${MAX_POSITIONEN} verschiedene Designs pro Bestellung – bitte teil deine Bestellung auf.`;
+export { MAX_POSITIONEN };   // höchstens so viele verschiedene Designs (Positionen) je Bestellung (korb-speicher.js)
+const istLampe = (it) => it?.product === 'lampe';
+const cssHex = (h) => (typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h) ? h : '#cccccc');   // nur eine Farbe darf in style="…"
 
 /**
  * Farbe einer Zeile gibt es gerade nicht mehr im Shop (Admin: „Im Shop“ aus) → Name der Farbe, sonst ''. Der Server nimmt solche
@@ -82,6 +84,9 @@ const farbFehler = () => cart.map(farbeFehlt).find(Boolean) || '';
  */
 const anfrageZeile = (it) => (getColors().length ? itemAnfrageFarbe(it) : null);
 const anfrageFehler = () => cart.map(anfrageZeile).find(Boolean) || null;
+/** Lampenschirm, für den es keinen Preis gibt (beschädigter oder veralteter Eintrag im localStorage): markieren, Kasse sperren */
+const lampeUngueltig = (it) => istLampe(it) && lampenPreis(it.config, pricing()?.products?.lampe) === null;
+const LAMPE_UNGUELTIG = 'Ein Lampenschirm in deinem Warenkorb lässt sich so nicht bestellen – bitte entferne die markierte Position und gestalte ihn neu.';
 
 let cart = [];
 const pricing = () => getPricing(); // immer der aktuelle Stand (aktion.js lädt die Preise nach dem Aktionsende neu)
@@ -104,22 +109,47 @@ export async function initPricing() {
   return getPricing();
 }
 
+let korbHinweis = '';   // warum eine Position verschwunden ist — steht einmal im Warenkorb (der Hinweis am Rand liegt hinter dem offenen Fenster)
 function loadCart() {
-  try { cart = JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch { cart = []; }
+  cart = korbLesen();
   let changed = false;
-  // Zeilen eines derzeit nicht bestellbaren Produkts (z. B. Eierbecher aus einem früheren Besuch) entfernen —
-  // der Server lehnt sie beim Checkout ab; der Kunde bekommt einen Hinweis (Migration älterer localStorage-Stände)
+  // Zeilen eines derzeit nicht bestellbaren Produkts (z. B. Eierbecher aus einem früheren Besuch, Lampenschirme bei ausgeschaltetem
+  // Verkauf) entfernen — der Server lehnt sie beim Checkout ab; der Kunde bekommt einen Hinweis (Migration älterer localStorage-Stände)
   const f = filterBestellbar(cart, pricing());
-  if (f.entfernt > 0) { cart = f.items; changed = true; showToast(EIERBECHER_HINWEIS, 4000); }
+  if (f.entfernt > 0) {
+    const weg = [...new Set(cart.filter((it) => !f.items.includes(it)).map((it) => produktHinweis(zeilenProdukt(it))))].join(' ');
+    cart = f.items; changed = true; showToast(weg, 4000);
+    korbHinweis = `${weg} Wir haben ${f.entfernt === 1 ? 'die Position' : 'die Positionen'} aus dem Warenkorb genommen.`;
+  }
   // Ältere Zeilen ohne Farb-ID: über den Farbnamen nachziehen (Farbaufpreis & Bestellung brauchen die ID)
   for (const it of cart) {
     if (!it.color) { const c = colorByRef(it.config?.color, it.colorName); if (c) { it.color = c.id; changed = true; } }
   }
-  if (changed) localStorage.setItem(LS_KEY, JSON.stringify(cart));
+  if (changed) korbSchreiben(cart);
 }
+/** Warenkorb speichern → false, wenn der Browser es nicht zulässt (er gilt dann nur, bis die Seite neu lädt) */
 function saveCart() {
-  localStorage.setItem(LS_KEY, JSON.stringify(cart));
+  const ok = korbSchreiben(cart);
   renderBadge();
+  return ok;
+}
+/**
+ * Der Warenkorb wurde außerhalb dieser Seite geändert — auf /lampen oder in einem anderen Tab: neu einlesen, damit die nächste Änderung
+ * hier nichts überschreibt. Nicht, während eine Bestellung läuft (die arbeitet mit dem gesendeten Stand).
+ */
+function korbNeuLesen() {
+  if (kasseLaeuft) return;
+  const vorher = cartSig();
+  loadCart();
+  renderBadge();
+  if (cartSig() === vorher) return;
+  if ($('#cart-modal').open) renderCart();
+  if ($('#checkout-modal').open) {
+    if (!cart.length || cart.some(lampeUngueltig)) { $('#checkout-modal').close(); openCart(); return; }
+    vereinbarungenZeigen();
+    if ($('#co-coupon').value.trim()) applyCoupon().catch(() => renderCheckoutSummary());
+    else renderCheckoutSummary();
+  }
 }
 /**
  * Set-Rabatte des Warenkorbs wie computeTotals im Server: pricing.js setRabatte mit den Sets aus /api/pricing (nur solche mit Preisregel,
@@ -184,18 +214,21 @@ function refStrike(lp, qty) {
 }
 
 export function itemTitle(it) {
+  if (istLampe(it)) return lampenTitel(it.config);
   const prod = PRODUCTS[it.product];
   const preset = it.config.preset === 'eigene' ? 'Eigene Form' : (prod.presets[it.config.preset]?.label || 'Unbekannt');
   return `${prod.label} „${preset}“`;
 }
 /**
  * Zeile unter dem Titel — alle gewählten Merkmale wie auf der Rechnung (Muster mit Tiefe und Spirale, Höhe, Breite, Rand, Farbe,
- * Gravur, Untersetzer) samt Aufpreisen; steht im Warenkorb und in der Kasse unmittelbar vor dem Bestellknopf (§ 312j Abs. 2 BGB)
+ * Gravur, Untersetzer) samt Aufpreisen; steht im Warenkorb und in der Kasse unmittelbar vor dem Bestellknopf (§ 312j Abs. 2 BGB).
+ * Lampenschirm: Maße, Regler der Oberfläche, Farbe und was nicht dabei ist (Fassung, Leuchtmittel)
  */
 export function itemSub(it) {
   const c = it.config;
   const q = unitParts(it);
   const plus = (v) => (v > 0 ? ` +${fmt(v)}` : '');
+  if (istLampe(it)) return [lampenMasse(c), ...lampenDetails(c), `${it.colorName}${plus(q.farbe)}`, LAMPEN_HINWEIS_KURZ].filter(Boolean).join(' · ');
   const num = (v) => (Number(v) || 0).toLocaleString('de-DE', { maximumFractionDigits: 2 });
   const details = [
     c.pattern && c.pattern !== 'glatt' && Number(c.depth) > 0 ? `${num(c.depth)}\u00a0mm tief` : '',
@@ -220,35 +253,30 @@ export function itemSub(it) {
 /** In den Warenkorb → true, wenn die Zeile drin ist (neu oder Menge erhöht); false bei gesperrtem Produkt oder vollem Warenkorb */
 export function addToCart({ config, color, colorName, colorHex, thumb, code, galerieId }, opts = {}) {
   // Nicht bestellbare Produkte (Eierbecher, solange der Schalter aus ist) kommen nicht in den Warenkorb
-  if (!produktAktiv(config?.product || 'vase', pricing())) { showToast(EIERBECHER_HINWEIS, 3500); return false; }
+  if (!produktAktiv(config?.product || 'vase', pricing())) { showToast(produktHinweis(config?.product), 3500); return false; }
   // Farbe (oder Schriftfarbe) nur auf Anfrage: nicht in den Warenkorb — Konfigurator und Listen bieten stattdessen „Farbe anfragen“
   const anf = itemAnfrageFarbe({ product: config?.product || 'vase', config, color: color || config?.color, colorName });
   if (anf) { showToast(anfrageMeldung(anf), 4500); return false; }
-  const qty = Math.max(1, Math.min(50, Math.round(opts.qty || 1)));
+  const qty = menge(opts.qty);
   // Farb-ID (Körperfarbe) — der Server rechnet damit den Farbaufpreis; Design-Codes tragen sie in config.color
   const colorId = color || config?.color || colorByRef(null, colorName)?.id || null;
   // Identisches Design (gleiche Konfiguration & Farbe) → Menge erhöhen (Rabatt!)
-  const sig = JSON.stringify({ ...config, colorName });
-  const existing = cart.find((it) => it.sig === sig);
-  if (existing) {
-    existing.qty = Math.min(50, existing.qty + qty);
-    if (code && !existing.code) existing.code = code;
-    if (colorId && !existing.color) existing.color = colorId;
-    if (galerieId && !existing.galerieId) existing.galerieId = galerieId;   // Entwürfe-Galerie (der Server prüft sie gegen den Entwurf)
-  } else {
-    if (cart.length >= MAX_POSITIONEN) { showToast(ZU_VIELE, 4500); return false; }
-    cart.push({
-      sig, product: config.product, config, color: colorId, colorName, colorHex, thumb, code: code || null,
-      saucer: !!config.saucer, qty,
-      ...(galerieId ? { galerieId } : {}),   // aus der Entwürfe-Galerie (js/galerie.js) — unverändert bestellt zählt sie für den Entwurf
-    });
+  const da = korbDazu(cart, {
+    sig: zeilenSig(config, colorName), product: config.product, config, color: colorId, colorName, colorHex, thumb, code: code || null,
+    saucer: !!config.saucer, qty,
+    ...(galerieId ? { galerieId } : {}),   // aus der Entwürfe-Galerie (js/galerie.js) — unverändert bestellt zählt sie für den Entwurf
+  });
+  if (!da) { showToast(KORB_VOLL, 4500); return false; }
+  const item = da.zeile;
+  if (!da.neu) {
+    if (code && !item.code) item.code = code;
+    if (colorId && !item.color) item.color = colorId;
+    if (galerieId && !item.galerieId) item.galerieId = galerieId;   // Entwürfe-Galerie (der Server prüft sie gegen den Entwurf)
   }
-  saveCart();
-  renderBadge();
+  if (!saveCart()) showToast(KORB_GESPERRT, 6000);
   if (!opts.silent) openCart();
   // Design-Code nachreichen, falls noch keiner da ist (Server vergibt ihn deterministisch)
-  const item = existing || cart[cart.length - 1];
-  if (!item.code && typeof codeProvider === 'function') {
+  if (!item.code && !istLampe(item) && typeof codeProvider === 'function') {
     codeProvider(item).then((c) => { if (c) { item.code = c; saveCart(); if ($('#cart-modal').open) renderCart(); } }).catch(() => {});
   }
   return true;
@@ -263,7 +291,7 @@ export { formatCode };
 // Warenkorb-UI
 // ---------------------------------------------------------------------------
 function renderBadge() {
-  const n = cart.reduce((s, it) => s + it.qty, 0);
+  const n = korbStueck(cart);
   $('#cart-count').textContent = n;
   $('#cart-btn').classList.toggle('has-items', n > 0);
 }
@@ -278,7 +306,7 @@ function renderCart() {
   const box = $('#cart-items');
   const t = totals();
   if (!cart.length) {
-    box.innerHTML = '<p class="cart-empty">Dein Warenkorb ist leer.<br><small>Gestalte etwas Schönes im Konfigurator! 🎨</small></p>';
+    box.innerHTML = `<p class="cart-empty">Dein Warenkorb ist leer.<br><small>Gestalte ${produktAktiv('lampe', pricing()) ? 'eine Vase im Konfigurator oder einen <a href="/lampen">Lampenschirm</a>' : 'etwas Schönes im Konfigurator'}! 🎨</small></p>`;
   } else {
     // Knopfnamen mit Bezug zur Position (Bildschirmleser hören sonst in jeder Zeile dasselbe); gleich benannte Vasen bekommen die Nummer dazu
     const titel = cart.map(itemTitle);
@@ -293,18 +321,21 @@ function renderCart() {
       // (mit dem damaligen Mengenrabatt) — ist die Zeile nicht günstiger als damals (Aktion ohne Mengenrabatt ab 2 Stück), keiner
       const ref = akt && lp.lineRef != null ? lp.ref : null;
       // Staffel-Hinweis nur, wenn der Mengenrabatt gerade auch gilt (während einer Aktion ohne „zusätzlich“ entfällt er)
-      const nextTier = akt && !akt.mengenrabatt ? null : (pricing().products[it.product].discounts || []).find((t) => t.qty > it.qty);
+      const nextTier = akt && !akt.mengenrabatt ? null : (pricing().products?.[it.product]?.discounts || []).find((t) => t.qty > it.qty);
+      const lampe = istLampe(it), kaputt = lampeUngueltig(it), anf = anfrageZeile(it);
       return `<div class="cart-item">
-        <img src="${esc(it.thumb)}" alt="">
+        ${it.thumb ? `<img src="${esc(it.thumb)}" alt="">` : `<span class="ci-ohne-bild" style="--sw:${cssHex(it.colorHex)}" aria-hidden="true"></span>`}
         <div class="ci-main">
           <b>${esc(itemTitle(it))}</b>
           <small>${esc(itemSub(it))}</small>
-          ${farbeFehlt(it) ? `<small class="warn-msg">⚠️ „${esc(farbeFehlt(it))}“ gibt es gerade nicht – bitte entferne die Position und gestalte das Design mit einer anderen Farbe neu.</small>` : ''}
-          ${!farbeFehlt(it) && anfrageZeile(it) ? `<small class="warn-msg">✉️ ${anfrageZeile(it).schrift ? 'Schriftfarbe' : 'Farbe'} „${esc(anfrageZeile(it).farbe.name)}“ nur auf Anfrage – <button type="button" class="linkbtn" data-anfrage-zeile="${i}">Farbe anfragen</button> oder Position entfernen.</small>` : ''}
-          ${lz.abweichend && !anfrageZeile(it) ? `<small class="ci-lz">📦 Lieferzeit ${esc(lz.je[i])}</small>` : ''}
+          ${kaputt ? '<small class="warn-msg">⚠️ Diese Einstellung lässt sich so nicht bestellen – bitte entferne die Position und gestalte den Schirm neu.</small>'
+            : farbeFehlt(it) ? `<small class="warn-msg">⚠️ „${esc(farbeFehlt(it))}“ gibt es gerade nicht – bitte entferne die Position und gestalte ${lampe ? 'den Schirm' : 'das Design'} mit einer anderen Farbe neu.</small>`
+              : anf ? `<small class="warn-msg">✉️ ${anf.schrift ? 'Schriftfarbe' : 'Farbe'} „${esc(anf.farbe.name)}“ nur auf Anfrage – ${lampe ? `<a class="linkbtn" href="${esc(lampenLink(it.config, 'anfrage'))}">Farbe anfragen</a>` : `<button type="button" class="linkbtn" data-anfrage-zeile="${i}">Farbe anfragen</button>`} oder Position entfernen.</small>` : ''}
+          ${lz.abweichend && !anf ? `<small class="ci-lz">📦 Lieferzeit ${esc(lz.je[i])}</small>` : ''}
           ${ref ? `<small class="ci-ref">${esc(referenzTextZeile(lp.lineRef, it.qty))}</small>` : ''}
           ${t.setNamen?.[i]?.length ? `<small class="ci-set">🧺 ${t.setNamen[i].length > 1 ? 'in den Sets' : 'im Set'} ${t.setNamen[i].map((n) => `„${esc(n)}“`).join(', ')} – Set-Rabatt unten</small>` : ''}
           ${it.code ? `<button class="ci-code" data-code="${esc(it.code)}" title="Design-Code kopieren – damit kannst du dieses Design jederzeit wieder laden">🔖 ${esc(formatCode(it.code))}</button>` : ''}
+          ${lampe && !kaputt ? `<a class="linkbtn ci-anpassen" href="${esc(lampenLink(it.config))}" title="Öffnet diesen Schirm im Konfigurator – geändert kommt er als neue Position dazu" aria-label="${esc(`Anpassen: ${wer}`)}">Anpassen</a>` : ''}
           <div class="ci-qty">
             <span class="ci-step"><button data-i="${i}" data-d="-1" aria-label="${esc(`Eins weniger: ${wer}`)}">−</button><span>${it.qty}</span><button data-i="${i}" data-d="1" aria-label="${esc(`Eins mehr: ${wer}`)}">+</button></span>
             ${ref ? `<span class="aktion-badge" title="${esc(akt.name)}: −${lp.refProzent} % gegenüber dem niedrigsten Preis der letzten 30 Tage">−${lp.refProzent}\u00a0%</span>` : ''}
@@ -312,7 +343,7 @@ function renderCart() {
             ${nextTier ? `<small class="ci-hint">ab ${nextTier.qty} St. −${nextTier.off}\u00a0%</small>` : ''}
           </div>
         </div>
-        <div class="ci-right"><b${ref ? ' class="aktion-price"' : ''}>${fmt(line)}</b>${ref ? refStrike(lp, it.qty) : ''}<button class="ci-del" data-del="${i}" title="Entfernen" aria-label="${esc(`Aus dem Warenkorb entfernen: ${wer}`)}">🗑</button></div>
+        <div class="ci-right"><b${ref ? ' class="aktion-price"' : ''}>${kaputt ? '–' : fmt(line)}</b>${ref ? refStrike(lp, it.qty) : ''}<button class="ci-del" data-del="${i}" title="Entfernen" aria-label="${esc(`Aus dem Warenkorb entfernen: ${wer}`)}">🗑</button></div>
       </div>`;
     }).join('');
   }
@@ -329,9 +360,10 @@ function renderCart() {
     ${t.mitRef ? `<small class="ct-ref">${REF_FUSSNOTE}</small>` : ''}` : '';
   // Kasse erst, wenn alles bestellbar ist: keine aus dem Shop genommene Farbe, höchstens MAX_POSITIONEN Positionen (ältere Warenkörbe)
   const anf = anfrageFehler();
-  const sperre = farbFehler() ? 'Eine Farbe in deinem Warenkorb gibt es gerade nicht – bitte die markierte Position ändern.'
+  const sperre = cart.some(lampeUngueltig) ? LAMPE_UNGUELTIG : farbFehler() ? 'Eine Farbe in deinem Warenkorb gibt es gerade nicht – bitte die markierte Position ändern.'
     : anf ? `${anf.schrift ? 'Die Schriftfarbe' : 'Die Farbe'} „${anf.farbe.name}“ gibt es inzwischen nur auf Anfrage – bestellen lässt sich der Warenkorb erst ohne diese Position. Frag die Farbe gern an, wir melden uns bei dir.`
-      : cart.length > MAX_POSITIONEN ? ZU_VIELE : '';
+      : cart.length > MAX_POSITIONEN ? KORB_VOLL : '';
+  if (korbHinweis) box.insertAdjacentHTML('afterbegin', `<p class="tiny left" role="status">${esc(korbHinweis)}</p>`);
   if (sperre) $('#cart-totals').insertAdjacentHTML('beforeend', `<small class="warn-msg">${esc(sperre)}</small>`);
   $('#cart-checkout').disabled = !cart.length || !!sperre;
   // Kurz vor „Zur Kasse“: wohin, wie lange, wie bezahlen (dieselben Angaben wie Versandseite und Kasse)
@@ -479,6 +511,24 @@ function renderCheckoutSummary() {
     ${cart.length && t.total <= 0 ? `<small class="co-ref">Nichts zu zahlen – dein ${coupon?.guthaben ? 'Guthaben' : 'Gutschein'} deckt den Gesamtbetrag.</small>` : ''}
     ${t.mitRef ? `<small class="co-ref">${REF_FUSSNOTE}</small>` : ''}`;
   zahlartFuerBetrag(t);
+}
+
+/**
+ * Gesonderte Vereinbarungen (§ 476 BGB) je Produkt, wie sie der Server verlangt (pruefeKasse): Wasser und Standfestigkeit nur mit Vasen in
+ * der Bestellung (#co-beschaffenheit), der Hinweis zum Lampenschirm nur mit einem Lampenschirm (#co-lampe), beides zusammen mit beidem.
+ * Ein verborgenes Häkchen ist nie Pflicht und nie gesetzt. Dazu die passenden Hinweise über den Häkchen (#checkout-note Vasen, #checkout-note-lampe).
+ */
+function vereinbarungenZeigen() {
+  const mit = { vase: cart.some((it) => !istLampe(it)), lampe: cart.some(istLampe) };
+  for (const [sel, an] of [['#co-beschaffenheit', mit.vase], ['#co-lampe', mit.lampe]]) {
+    const box = $(sel), zeile = $(`${sel}-row`);
+    if (!box || !zeile) continue;   // index.html von vor den Lampenschirmen (noch im Cache)
+    zeile.hidden = !an;
+    box.required = an;
+    if (!an) box.checked = false;
+  }
+  if ($('#checkout-note')) $('#checkout-note').hidden = !mit.vase;
+  if ($('#checkout-note-lampe')) $('#checkout-note-lampe').hidden = !mit.lampe;
 }
 
 /** Gutschein-Wechsel an js/empfehlung.js melden (zeichnet „Empfohlen von …“ in Warenkorb und Kasse passend neu) */
@@ -685,9 +735,10 @@ function gutscheinEntfernen() {
   gutscheinWeg(true); kassenMeldung(''); $('#co-coupon').focus();
 }
 function openCheckout() {
-  if (farbFehler() || anfrageFehler() || cart.length > MAX_POSITIONEN) { renderCart(); return; }   // Hinweis steht im Warenkorb
+  if (cart.some(lampeUngueltig) || farbFehler() || anfrageFehler() || cart.length > MAX_POSITIONEN) { renderCart(); return; }   // Hinweis steht im Warenkorb
   $('#cart-modal').close();
   renderCheckoutSummary();
+  vereinbarungenZeigen();
   gutscheinBeimOeffnen();
   kassenMeldung('');
   // Angemeldet? → Adresse & Kontakt vorbefüllen (leere Felder; eine PLZ nur, wenn sie zum Liefergebiet passt — sonst fragt das Feld)
@@ -836,7 +887,8 @@ function cartPayload() {
 }
 /**
  * Alles, was die Kasse an den Server schickt (/api/paypal/create und /api/checkout):
- * beschaffenheit = gesonderte Vereinbarung (Wasser/Standfestigkeit) — ohne sie nimmt der Server nichts an;
+ * beschaffenheit = gesonderte Vereinbarung zu Vasen (Wasser/Standfestigkeit), beschaffenheitLampe = die zum Lampenschirm (nur LED bis 7 Watt) —
+ * ohne die zu den Positionen passende nimmt der Server nichts an;
  * expectedTotal = der gerade angezeigte Gesamtbetrag — weicht der Server-Betrag ab, antwortet er mit 409 statt zu bestellen;
  * mitSchluessel = Upload und Abschluss schicken den Zugriffsschlüssel der Bestellung mit (x-order-key)
  */
@@ -848,7 +900,7 @@ function kassenDaten(payment, paypalOrderId = null) {
       note: $('#co-note').value,
     },
     items: cartPayload(), payment, paypalOrderId, couponCode: gueltigerCoupon()?.code || null,
-    beschaffenheit: $('#co-beschaffenheit')?.checked === true, mitSchluessel: true,
+    beschaffenheit: $('#co-beschaffenheit')?.checked === true, beschaffenheitLampe: $('#co-lampe')?.checked === true, mitSchluessel: true,
     expectedTotal: checkoutTotals().total,
     // die in der Kasse angezeigte Lieferzeit (längste Position) — ist die der Bestellung inzwischen länger, antwortet der Server mit 409
     expectedLieferzeit: warenkorbLieferzeit(cart).text,
@@ -1010,7 +1062,7 @@ async function submitOrder(payment, paypalOrderId = null, daten = null) {
     const restImKorb = cart.length > 0;
     coupon = null; partnerUeberschrieben = null;
     gutscheinMelden();
-    if ($('#co-beschaffenheit')) $('#co-beschaffenheit').checked = false;   // gilt je Bestellung
+    for (const id of ['#co-beschaffenheit', '#co-lampe']) if ($(id)) $(id).checked = false;   // gilt je Bestellung
     $('#co-coupon').value = '';
     $('#co-coupon-msg').textContent = '';
     saveCart();
@@ -1118,8 +1170,20 @@ export async function initCart() {
       else renderCheckoutSummary();
     }
   });
+  // /#warenkorb (Link „Zum Warenkorb“ auf /lampen) öffnet den Warenkorb — auch innerhalb der Seite; danach ist die Adresse wieder sauber
+  const perAdresse = () => {
+    if (location.hash !== '#warenkorb') return;
+    try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* alte Browser */ }
+    if (!$('#checkout-modal').open && !$('#cart-modal').open) openCart();
+  };
+  // Auf /lampen oder in einem anderen Tab geändert (storage) bzw. über „Zurück“ aus dem Seitenspeicher des Browsers wieder da (pageshow)
+  window.addEventListener('storage', (e) => { if (e.key === KORB_KEY || e.key === null) korbNeuLesen(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) korbNeuLesen(); });
+  window.addEventListener('hashchange', perAdresse);
+  perAdresse();
   $('#cart-btn').addEventListener('click', openCart);
   $('#cart-close').addEventListener('click', () => $('#cart-modal').close());
+  $('#cart-modal').addEventListener('close', () => { korbHinweis = ''; });
   $('#cart-checkout').addEventListener('click', openCheckout);
   $('#co-back').addEventListener('click', () => { $('#checkout-modal').close(); openCart(); });
   $('#co-back-top').addEventListener('click', () => { $('#checkout-modal').close(); openCart(); });

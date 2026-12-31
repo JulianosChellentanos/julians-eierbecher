@@ -75,6 +75,10 @@
     {
       "q": "Geht auch etwas Individuelles – andere Größe, Stückzahl oder Farbe?",
       "a": "Ja, gern. Ob eine andere Größe, eine größere Stückzahl, eine Farbe, die es im Konfigurator gerade nicht gibt, oder eine ganz eigene Form: Frag uns über das <button type=\"button\" class=\"linkbtn\" data-anfrage=\"angebot\">Anfrageformular</button> nach einem individuellen Angebot oder schreib uns an <span data-kontakt-mail>die Adresse im Impressum</span>. Wir melden uns mit einem Angebot bei dir. Einzelne Farben gibt es nur auf Anfrage – sie sind im Konfigurator gekennzeichnet, und du kannst sie dort direkt anfragen."
+    },
+    {
+      "q": "Was gehört zum Lampenschirm, und welche Fassung brauche ich?",
+      "a": "Du bekommst den Schirm, ohne Fassung, Kabel und Leuchtmittel. Er ist für E27-Fassungen mit Außengewinde und Schraubring gedacht. Verwende bitte nur LED-Leuchtmittel bis 7 Watt, keine Glüh- oder Halogenlampen. Maße, Material und Lieferzeit stehen auf der Seite <a href=\"/lampen\">Lampenschirme</a>."
     }
   ],
   "colors": [

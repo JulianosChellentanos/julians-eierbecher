@@ -95,6 +95,10 @@ console.log('\n— Mail-Vorlagen');
     nachricht: 'Hallo', benachrichtigen: false, code: null }, settings: SET, baseUrl: 'https://formsam.example' });
   check(ms.subject === 'Farbe anfragen Schriftfarbe „Feuerrot“ · Erika' && ms.text.includes('Schriftfarbe: Feuerrot (Farbschrift der Gravur)') && ms.html.includes('Schriftfarbe Feuerrot'),
     'Meldung zu einer Schriftfarbe: Betreff und Angaben nennen die Schriftfarbe', ms.subject);
+  // ältere Anfragen von /lampen (bis Ende 2026) tragen die damalige Preisschätzung — nur sie zeigen die Zeile
+  const AL = (x) => T.adminAnfrage({ anfrage: { id: 'AF-261220-AB14', at: '2026-12-20T10:00:00Z', anlass: 'angebot', farbe: null, name: 'Erika', email: 'erika@example.invalid', nachricht: 'Lampenschirm Kegel', benachrichtigen: false, code: null, ...x }, settings: SET, baseUrl: 'https://formsam.example' });
+  const mitSch = AL({ lampenSchaetzung: { von: 58, bis: 70, text: 'etwa 58–70 € <b>' } }), ohneSch = AL({});
+  check(mitSch.text.includes('Preisschätzung im Konfigurator: etwa 58–70 €') && mitSch.html.includes('etwa 58–70 € &lt;b&gt;') && !/Preisschätzung/.test(ohneSch.text + ohneSch.html), 'ältere Anfrage mit Preisschätzung: Zeile in der Meldung (maskiert), sonst keine');
 }
 
 // ---------------------------------------------------------------------------
@@ -388,6 +392,12 @@ async function main() {
   check(r.status === 200 && e2?.anlass === 'angebot' && e2.farbe === null && e2.benachrichtigen === false && e2.code === null, 'Angebot ohne Farbe: Benachrichtigung nur bei Farben, unbekannter Code entfällt', e2);
   await warte(() => smtp.got.length >= 2);
   await sleep(300);
+  // /lampen „Schirm anfragen“: eine noch mitgeschickte Schätzung (alter Tab) wird still ignoriert
+  r = await anfrage({ anlass: 'angebot', farbe: undefined, nachricht: 'Lampenschirm Kegel, Ø 220 × 160 mm', lampenSchaetzung: { von: 1, bis: 2, text: 'etwa 1–2 €' }, lampe: { form: 'kegel', d: 220 } });
+  const eL = liste().find((x) => x.id === r.json?.id);
+  await warte(() => smtp.got.length >= 3);
+  await sleep(300);
+  check(r.status === 200 && eL?.anlass === 'angebot' && !('lampenSchaetzung' in eL) && !JSON.stringify(eL).includes('1–2') && smtp.got.length === 3 && !/Preisschätzung/.test(smtp.got[2].text), 'mitgeschickte Lampen-Schätzung: 200, weder gespeichert noch in der Meldung', eL);
   const anzahl = liste().length, mails = smtp.got.length;
   r = await anfrage({ website: 'https://spam.example' });
   await sleep(600);
@@ -472,8 +482,11 @@ async function main() {
   // höchstens 1000 Einträge: die ältesten fallen weg
   await stop();
   const viele = Array.from({ length: 1000 }, (_, i) => ({ id: `AF-261126-${(i + 0x1000).toString(16).toUpperCase().slice(-4)}`, at: new Date(Date.now() - (1000 - i) * 60e3).toISOString(), anlass: 'angebot', farbe: null, name: `N ${i}`, email: 'n@example.invalid', nachricht: 'n', benachrichtigen: false, code: null, status: 'offen', erledigtAt: null }));
+  viele[999].lampenSchaetzung = { von: 58, bis: 70, text: 'etwa 58–70 €' };
   writeFileSync(path.join(DATA, 'anfragen.json'), JSON.stringify(viele));
   await start();
+  const altL = (await admin('GET', '/api/admin/anfragen')).json?.anfragen?.find((x) => x.id === viele[999].id);
+  check(altL?.lampenSchaetzung?.text === 'etwa 58–70 €', 'ältere Anfrage mit Lampen-Schätzung: die Admin-Liste liefert sie weiter mit', altL);
   r = await anfrage({ anlass: 'angebot', farbe: undefined, nachricht: 'Nr. 1001' });
   check(r.status === 200 && liste().length === 1000 && liste()[0].id === viele[1].id && liste().at(-1).id === r.json?.id, 'höchstens 1000 Einträge – der älteste fällt weg', liste().length);
 

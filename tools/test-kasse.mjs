@@ -10,7 +10,8 @@
 // Storno-Aufheben-Sperre, Storno einer 0-€-Rechnung, Reklamationsgrenzen, Einstellungs-Prüfung (400 statt 500, nichts
 // gespeichert), CSV-Spalten, Design-Code, Gutschein-Grenzen (Höchstzahl: eigene abgebrochene Kasse sperrt nicht, Nachprüfung
 // beim Abschluss), gemeinsamer Preisstand (preisRegelStand): Bezugspreis an der Bestellung und /api/colors wie vor dem Umbau (Golden),
-// vaseDaten = Kasse und Browser. Exit 0 = alles bestanden.
+// vaseDaten = Kasse und Browser. Lampenschirme (Produkt 'lampe'): Preis, getrennte Zustimmungen, Belege, CSV, Gutschein, keine Aktion und
+// kein Mengenrabatt, fremde oder veränderte Konfiguration, Produktschalter. Exit 0 = alles bestanden.
 import { spawn } from 'node:child_process';
 import net from 'node:net';
 import vm from 'node:vm';
@@ -20,6 +21,8 @@ import { fileURLToPath } from 'node:url';
 import * as P from '../public/js/pricing.js';
 import { ohneFinish, pruefePositionen } from '../lib/eingaben.js';
 import { lieferzeitText } from '../lib/lieferfrist.js';
+import { lampenPreis, LAMPEN_PREIS_VORGABE } from '../public/js/lampen-produkt.js';
+import { INSPIRATIONEN } from '../public/lampen/js/lampen-geometrie.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = path.join(ROOT, 'tmp-tests', `test-kasse-${process.pid}`);
@@ -490,6 +493,104 @@ try {
   const aus10 = ctx10.vaseDaten(e10);
   check(aus10 && !aus10.bestellbar && aus10.farbe === null && !aus10.anfrage && /derzeit nicht verfügbar/.test(aus10.sperre), 'Farbe aus dem Shop genommen → nicht bestellbar, Meldung wie in der Kasse', aus10?.sperre);
   ctx10.settings = s10;
+
+  console.log('11) Lampenschirme: Preis, Zustimmungen, Bestellung, Belege, Sperren');
+  // Felder ausdrücklich zurück: Fehlt eins, behält der Server den Wert aus Abschnitt 9
+  const farben11 = d0.settings.colors.map((c) => ({ ...c, aufpreis: 0, lieferzeit: '', aufAnfrage: false, active: true }));
+  check((await setze({ pricing: pricing0, colors: farben11, aktionen: [] })).status === 200, 'Preise und Farben wie am Anfang');
+  const idee = (id) => INSPIRATIONEN.find((i) => i.id === id).cfg;
+  const L = (cfg, qty = 1, rest = {}) => ({ product: 'lampe', qty, saucer: false, color: cfg.farbe, colorName: farben11.find((c) => c.id === cfg.farbe)?.name || '', code: null, config: { ...cfg }, ...rest });
+  const s11 = (await daten()).settings;
+  check(s11.produkte.lampe === true && JSON.stringify(s11.pricing.lampe) === JSON.stringify(LAMPEN_PREIS_VORGABE), 'Lampenschirme sind bestellbar, Preise = Vorgabe', [s11.produkte, s11.pricing.lampe]);
+  // Preise zur Kontrolle (Farbe ohne Aufpreis) — Server, Browser und feste Zahlen
+  P.setPricing((await req('GET', '/api/pricing')).json); P.setColors((await req('GET', '/api/colors')).json);
+  const soll11 = { faltenkegel: 54.9, wellenglocke: 49.9, windrad: 59.9, duenenkugel: 54.9, sanduhr: 54.9, kristall: 49.9, honigwabe: 64.9, zellenlaterne: 64.9, korbtrommel: 74.9, netzkuppel: 59.9, sternenhimmel: 74.9, lichtstreifen: 69.9 };
+  const abw11 = [];
+  for (const i of INSPIRATIONEN) {
+    const q = await quote([L(i.cfg)]), auf = s11.colors.find((c) => c.id === i.cfg.farbe)?.aufpreis || 0;
+    if (!near(q.lines?.[0]?.unit, soll11[i.id] + auf) || !near(P.unitPrice(L(i.cfg)), q.lines?.[0]?.unit) || q.shipping !== 0) abw11.push([i.id, q.lines?.[0]?.unit, P.unitPrice(L(i.cfg)), q.error]);
+  }
+  check(INSPIRATIONEN.length === 12 && !abw11.length, 'zwölf Ideen: Preis wie vorgegeben, Browser = Server, versandfrei', abw11);
+  const kegel = { form: 'kegel', d: 220, h: 160, oberflaeche: 'glatt', farbe: 'elfenbein' };
+  const kegelPreis = lampenPreis(kegel, LAMPEN_PREIS_VORGABE), q3 = await quote([L(kegel, 3)]);
+  check(near(q3.total, Math.round(kegelPreis * 300) / 100) && near(P.linePrice(L(kegel, 3)).line, q3.total), `kein Mengenrabatt: 3 × ${kegelPreis} = ${q3.total}`, q3.lines?.[0]);
+  await setze({ colors: farben11.map((c) => (c.id === 'graphit' ? { ...c, aufpreis: 2 } : c)) });
+  const qFarbe = await quote([L({ ...kegel, farbe: 'graphit' })]);
+  check(near(qFarbe.total, kegelPreis + 2), 'Farbaufpreis kommt dazu', qFarbe.total);
+  await setze({ colors: farben11 });
+  const qP11 = await quote([L(kegel)], 'P10');
+  check(near(qP11.total, Math.round(kegelPreis * 90) / 100) && qP11.shipping === 0, 'Gutschein 10 % gilt auch für Lampenschirme', qP11.total);
+  await aktion(30, true);
+  const qAk = await quote([L(kegel), V(1)]), qAkP = await quote([L(kegel)], 'P10');
+  P.setPricing((await req('GET', '/api/pricing')).json);
+  check(qAk.lines[0].aktionProzent === 0 && near(qAk.lines[0].unit, kegelPreis) && qAk.lines[1].aktionProzent === 30 && near(P.unitPrice(L(kegel)), kegelPreis),
+    'Aktion „auf alles“ −30 %: Vase ja, Lampenschirm nein (Server und Browser)', qAk.lines);
+  check(!qAkP.couponError && near(qAkP.total, qP11.total), 'nur Lampenschirm im Korb: laufende Aktion sperrt den Gutschein nicht', qAkP.couponError);
+  // gemischte Bestellung während der Aktion → Belege nennen „auf alles außer Lampenschirmen“
+  const kasse11 = (items, extra = {}, total) => req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'vorkasse', mitSchluessel: true, kasseStand: 3, expectedTotal: total, ...extra });
+  const korb = [L(idee('honigwabe'), 2), V(1)], qK = await quote(korb);
+  let k11 = await kasse11(korb, { beschaffenheit: true }, qK.total);
+  check(k11.status === 400 && /Lampenschirm.*LED bis 7 Watt/.test(k11.json?.error || ''), 'gemischt ohne Häkchen zum Lampenschirm → 400', k11.json);
+  k11 = await kasse11(korb, { beschaffenheitLampe: true }, qK.total);
+  check(k11.status === 400 && /Wasser und Standfestigkeit/.test(k11.json?.error || ''), 'gemischt ohne Häkchen zu den Vasen → 400', k11.json);
+  k11 = await kasse11([L(kegel)], { beschaffenheit: true }, kegelPreis);
+  check(k11.status === 400 && /Lampenschirm/.test(k11.json?.error || ''), 'nur Lampenschirm: Häkchen zu Vasen reicht nicht → 400', k11.json);
+  k11 = await kasse11(korb, { beschaffenheit: true, beschaffenheitLampe: true }, qK.total - 1);
+  check(k11.status === 409 && k11.json?.code === 'preis' && near(k11.json.total, qK.total), 'veralteter Preis → 409 mit dem neuen Betrag', k11.json);
+  k11 = await kasse11(korb, { beschaffenheit: true, beschaffenheitLampe: true }, qK.total);
+  const mId = k11.json?.orderId, mKey = k11.json?.accessKey;
+  check(k11.status === 200 && near(k11.json.total, qK.total), `gemischt mit beiden Häkchen → angelegt (${qK.total})`, k11.json);
+  await req('PUT', `/api/order/${mId}/stl/1`, stl(), { 'x-order-key': mKey });
+  const cM = await req('POST', `/api/order/${mId}/complete`, {}, { 'x-order-key': mKey });
+  const oM = lies(mId);
+  check(cM.json?.ok && !!cM.json.invoiceNo, 'mit der Druckdatei der Vase abgeschlossen (für den Lampenschirm wird nichts hochgeladen)', cM.json);
+  check(oM.lines[0].product === 'lampe' && JSON.stringify(oM.lines[0].config) === JSON.stringify(idee('honigwabe')) && oM.lines[0].qty === 2 && !oM.lines[0].code
+    && !!oM.beschaffenheitFassung && !!oM.beschaffenheitLampe && !!oM.beschaffenheitBestaetigt, 'order.json: vollständige Konfiguration, beide Fassungen der Zustimmung', [oM.lines[0], oM.beschaffenheitFassung, oM.beschaffenheitLampe]);
+  const reM = beleg(mId, 'rechnung.html');
+  check(/Lampenschirm/.test(reM) && /Waben/.test(reM) && /Ø 180 × 220 mm/.test(reM) && !!korb[0].colorName && new RegExp(`Lampenschirm.{0,300}${korb[0].colorName.replace(/[()]/g, '\\$&')}`, 's').test(reM) && /nur LED bis 7 W/.test(reM) && /auf alles außer Lampenschirmen/.test(reM), 'Rechnung: Form, Oberfläche, Maße, LED-Grenze, Aktion „auf alles außer Lampenschirmen“', reM.match(/Lampenschirm.{0,300}/)?.[0]);
+  await setze({ aktionen: [] });
+  // nur ein Lampenschirm: ohne Häkchen zu Vasen, ohne Upload
+  const qL = await quote([L(kegel, 2)]);
+  k11 = await kasse11([L(kegel, 2)], { beschaffenheitLampe: true }, qL.total);
+  const lId = k11.json?.orderId, cL = await req('POST', `/api/order/${lId}/complete`, {}, { 'x-order-key': k11.json?.accessKey });
+  const oL = lies(lId), reL = beleg(lId, 'rechnung.html');
+  check(cL.json?.ok && oL.beschaffenheitFassung === undefined && !!oL.beschaffenheitLampe && near(oL.total, qL.total) && oL.lieferzeit === lieferzeitText(s11.shop.lieferzeit), 'nur Lampenschirme: Bestellung ohne Häkchen zu Vasen und ohne Upload, Lieferzeit wie bei Vasen', [cL.json, oL.lieferzeit]);
+  check(/Lampenschirm/.test(reL) && !/\bVasen?\b/.test(reL.replace(/Für Vasen[^.]*\./g, '')), 'Rechnung nur mit Lampenschirmen: nirgends „Vase“', reL.match(/.{0,80}\bVasen?\b.{0,80}/)?.[0]);
+  const zettel = (await admin('GET', `/admin/druckzettel/${lId}`)).text.replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  check(/Lampenschirm/.test(zettel) && /Kegel/.test(zettel) && /Ø 220 × 160 mm/.test(zettel) && /Elfenbein/.test(zettel) && !/Vase|undefined|NaN/.test(zettel), 'Druckzettel: Form, Maße, Farbe, kein „Vase“', zettel.slice(0, 600));
+  const csv11 = (await admin('GET', '/api/admin/orders.csv')).text.split('\n');
+  const csvM = csv11.find((l) => l.startsWith(`"${mId}"`)) || '', csvL = csv11.find((l) => l.startsWith(`"${lId}"`)) || '';
+  check(/Lampenschirm/.test(csvM) && /Waben/.test(csvM) && /Vase/.test(csvM) && /außer Lampenschirmen/.test(csvM) && /Lampenschirm/.test(csvL) && !/Vase|undefined/.test(csvL), 'orders.csv: Lampenschirme benannt, gemischt mit Vase', [csvM.slice(0, 500), csvL.slice(0, 400)]);
+  // Druck, Reklamation und Gutschrift laufen auch mit einem Lampenschirm
+  await status(lId, 'bezahlt', { paymentStatus: 'bezahlt' });
+  const druck = await admin('POST', '/api/admin/line-print', { orderId: lId, idx: 0, status: 'fertig' });
+  check(druck.status === 200 && druck.json.order.lines[0].print.status === 'fertig' && druck.json.order.history.some((h) => /Lampenschirm/.test(JSON.stringify(h))) && !druck.json.order.history.some((h) => /Vase/.test(JSON.stringify(h))), 'Druckstatus: Verlauf nennt den Lampenschirm', druck.json?.order?.history?.slice(0, 3));
+  await status(lId, 'versendet');
+  await rekla({ orderId: lId, action: 'anlegen', art: 'gutschein', betrag: 10, grund: 'Kratzer' });
+  const rk = await rekla({ orderId: lId, action: 'erledigen' });
+  check(rk.status === 200 && /GS-\d{4}-\d+/.test(JSON.stringify(lies(lId))), 'Reklamation → Gutschrift', rk.json?.error);
+  // veränderte oder fremde Konfiguration → 400 (nie ein 500, nie ein geratener Preis)
+  const schlecht = { 'Form unbekannt': { form: 'wuerfel' }, 'Form aus der Prototypkette': { form: 'constructor' }, 'zu groß': { d: 900 }, 'zu klein': { h: 1 }, 'Zahl als Text': { d: '220' }, 'krummer Wert': { d: 221.37 }, 'Oberfläche unbekannt': { oberflaeche: 'gold' },
+    'Farbe unbekannt': { farbe: 'gibtesnicht' }, 'fremder Schlüssel': { rabatt: 90 }, 'Regler ohne Oberfläche': { anzahl: 48 }, 'NaN': { h: null } };
+  const falsch11 = [];
+  for (const [name, teil] of Object.entries(schlecht)) {
+    const it = L({ ...kegel, ...teil }, 1, { color: teil.farbe || 'elfenbein' });
+    const a = await req('POST', '/api/quote', { items: [it] }), b = await kasse11([it], { beschaffenheitLampe: true }, 1);
+    if (a.status !== 400 || b.status !== 400) falsch11.push([name, a.status, b.status, a.json?.total]);
+  }
+  const andereFarbe = await req('POST', '/api/quote', { items: [L(kegel, 1, { color: 'graphit' })] });
+  check(!falsch11.length && andereFarbe.status === 400, `${Object.keys(schlecht).length} veränderte Konfigurationen und abweichende Farbe → 400`, [falsch11, andereFarbe.status]);
+  const alsVase = await req('POST', '/api/quote', { items: [{ ...V(1), config: kegel }] }), alsLampe = await req('POST', '/api/quote', { items: [L(VASE)] });
+  check(alsVase.status === 400 && alsLampe.status === 400, 'Schirm als Vase und Vase als Schirm → 400', [alsVase.status, alsLampe.status]);
+  // „auf Anfrage“-Farbe und Produktschalter
+  await setze({ colors: farben11.map((c) => (c.id === 'elfenbein' ? { ...c, aufAnfrage: true } : c)) });
+  check((await kasse11([L(kegel)], { beschaffenheitLampe: true }, kegelPreis)).status === 400, 'Farbe nur auf Anfrage → nicht bestellbar');
+  await setze({ colors: farben11, produkte: { eierbecher: false, lampe: false } });
+  const aus = await req('POST', '/api/quote', { items: [L(kegel)] }), ausK = await kasse11([L(kegel)], { beschaffenheitLampe: true }, kegelPreis);
+  check(aus.status === 400 && ausK.status === 400 && /Lampenschirme sind derzeit nicht bestellbar/.test(ausK.json?.error || '') && (await quote([V(1)])).total > 0, 'Schalter aus → „derzeit nicht bestellbar“, Vasen gehen weiter', [aus.json, ausK.json]);
+  check((await admin('GET', `/admin/druckzettel/${lId}`)).status === 200 && (await admin('GET', '/api/admin/orders.csv')).status === 200, 'Schalter aus: bestehende Bestellung bleibt abrufbar');
+  await setze({ produkte: { eierbecher: false, lampe: true } });
+  check((await quote([L(kegel)])).total === kegelPreis, 'Schalter wieder an → bestellbar');
 } catch (err) {
   fail++;
   console.log('  ✗ Abbruch:', err?.stack || err);

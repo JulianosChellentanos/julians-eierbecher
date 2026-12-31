@@ -14,7 +14,8 @@
 // statt der Szene.
 import { $, fokusSelbst, hervorheben, nachDemScrollen } from './startseite-daten.js';
 import { STUDIO_DESIGNS } from './studio-designs.js';
-import { abPreis, fmt, versandHTML, onAktionEnde, getColors } from './pricing.js';
+import { abPreis, fmt, versandHTML, onAktionEnde, getColors, getPricing } from './pricing.js';
+import { lampenAb } from './lampen-ab.js';
 
 export const BILD_ORDNER = '/img/startseite/';
 /** Bildbestand: Name → [Breite, Höhe] der 2×-Fassung (1× = <name>-1x.webp, halbe Größe), Höhe der Vase in mm (maßstäbliche Gruppen) */
@@ -159,7 +160,7 @@ export function fuelleSzenen(root = document) {
 }
 
 // ---------------------------------------------------------------------------
-// Hero: Preiszeile (wahr, statt Sternen ohne Kundenstimmen), Kacheln, Banner-Knopf
+// Hero: Preiszeile (wahr, statt Sternen ohne Kundenstimmen), Preiszeile der Lampenschirme, Kacheln, Banner-Knopf
 // ---------------------------------------------------------------------------
 /** „Vasen ab 24,90 € · zzgl. Versand“ (günstigste bestellbare Variante, pricing.js abPreis — dieselbe Rechnung wie Warenkorb und Server) */
 function heroPreis() {
@@ -171,6 +172,15 @@ function heroPreis() {
     el.innerHTML = `Vasen ab <span class="ss-preis">${fmt(ab.unit)}</span> <span class="ss-b-versand">${versandHTML({ kurz: true })}</span>`;
     el.hidden = false;
   } catch { el.hidden = true; }
+}
+/** „ab 44,90 € · Versandkostenfrei“ im Abschnitt „Lampenschirme“ ([data-lampen-ab]) aus den Preisdaten; abgeschaltet: „Derzeit nicht bestellbar …“ */
+function lampenPreisAb() {
+  for (const el of document.querySelectorAll('[data-lampen-ab]')) {
+    const ab = lampenAb(getPricing(), getColors()), aus = getPricing()?.produkte?.lampe === false;
+    el.innerHTML = aus ? 'Derzeit nicht bestellbar – anfragen kannst du trotzdem.'
+      : ab === null ? '' : `ab <span class="ss-preis">${fmt(ab)}</span> <span class="ss-b-versand">${versandHTML({ kurz: true, preis: ab })}</span>`;
+    el.hidden = ab === null && !aus;
+  }
 }
 /** Alle Entwürfe zeigen wie „Alle Designs ansehen“ (js/startseite.js: Link mit data-ss-alle-designs — ohne Einträge lädt er /entwuerfe) */
 function zuAllenEntwuerfen() {
@@ -252,8 +262,9 @@ export function init(kontext) {
   // erst mit Preisen, dann noch einmal, sobald app.js die Farben gesetzt hat (Farbaufpreise; „auf Anfrage“ zählt nicht als bestellbar)
   (kontext?.preise || Promise.resolve()).then(() => {
     heroPreis();
+    lampenPreisAb();
     let n = 0;
-    const warte = () => { if (getColors().length) heroPreis(); else if (++n < 40) setTimeout(warte, 250); };
+    const warte = () => { if (getColors().length) { heroPreis(); lampenPreisAb(); } else if (++n < 40) setTimeout(warte, 250); };
     warte();
   });
   onAktionEnde(heroPreis);

@@ -1217,25 +1217,49 @@ const stegUm = (e, mitte, f) => { const g = Math.min(f, 2 * mitte); return 1 - w
 // Raster des Reliefs, feiner als bei der gefalteten Wand: Die Stege laufen schräg über das Gitter, und bei ≈ 2 mm (Vorschau) bzw.
 // ≈ 0,9 mm (Druck) Punktabstand wurden ihre Kanten treppig – im Bild wie in der STL. Jetzt ≈ 1,3 mm bzw. ≈ 0,6 mm (bei 0,4-mm-Düse
 // bringt feiner nichts mehr); Druck-STL ≈ 1,5 Mio. Dreiecke, ≈ 75 MB.
-const RASTER_RELIEF = Object.freeze({ vorschau: { punkte: 80000 }, druck: { punkte: 400000 } });
+// Druck: höchstens „abstand“ mm Punktabstand – große Schirme bekommen mehr Punkte (240 × 240 ≈ 650 000, ≈ 2,6 Mio. Dreiecke,
+// ≈ 130 MB), sonst wären ihre Stegkanten in der STL 1,6-mal so treppig wie bei 220 × 160 (Messung 17.12.2026).
+// schritt: Überhang-Grenze in Zwischenschritten von höchstens so vielen mm. Zeile für Zeile gerechnet setzte die 43,5°-Rampe unter
+// einem Steg je nach Lage der Zeilen bis zu eine halbe Zeile zu früh an (radial bis 0,3 mm, von Spalte zu Spalte verschieden) –
+// senkrechte Kammstreifen auf den Rampen, in Vorschau und STL. Jetzt folgt jeder Knoten der stetig gerechneten Grenze (Druck: Knoten
+// über 0,05 mm zu dick −99 %, höchstens ≈ 0,08 mm gegen ganz fein gerechnet; Vorschau gröber, dort zählt die Rechenzeit).
+// toleranz: im Druck auch Zwischenschritte, wo die Stärke von Zeile zu Zeile gleich bleibt, aber dazwischen einbricht (Zellenecken,
+// Kreuzungen im Flechtwerk) – fehlt sonst bis 0,23 mm; übersprungen wird nur, wo die Zielstärke höchstens so viel über der Mindestwand liegt.
+const RASTER_RELIEF = Object.freeze({ vorschau: { punkte: 80000, schritt: 0.3, toleranz: Infinity }, druck: { punkte: 400000, abstand: 0.54, schritt: 0.15, toleranz: 0.02 } });
 function baueRelief(c, o, qualitaet, faktor = 1) {
   const T = reliefTafel(c, o, faktor), { g, h } = T, q = RASTER_RELIEF[qualitaet];
-  const a = Math.sqrt(Math.PI * c.d * h / (0.95 * q.punkte)), n = o.teilung ? o.teilung(c) : 1;
+  const punkte = Math.max(q.punkte, q.abstand ? Math.round(Math.PI * c.d * h / (0.95 * q.abstand ** 2)) : 0);
+  const a = Math.sqrt(Math.PI * c.d * h / (0.95 * punkte)), n = o.teilung ? o.teilung(c) : 1;
   const spalten = Math.max(3 * n, Math.round(Math.PI * c.d / a / n) * n);
   let zeilen = Math.max(8, Math.round(h / a));
-  while (spalten * (zeilen + 1) > q.punkte && zeilen > 8) zeilen--;
+  while (spalten * (zeilen + 1) > punkte && zeilen > 8) zeilen--;
   const S = spalten, dzr = h / zeilen, feld = faktor > 0 ? o.feld(c, T, a) : () => 0;
   const Ii = new Float64Array(zeilen + 1), R = new Float32Array((zeilen + 1) * S);   // R: radiale Stärke
+  // Zwischenschritte der Überhang-Grenze: je Schritt Innenhaut, Mindestwand und Feldwerte wie in einer Zeile
+  const nU = Math.max(1, Math.ceil(dzr / q.schritt)), du = dzr / nU, stufe = ZIEL_STEIGUNG * du;
+  const zeileBei = (z) => {
+    const w = T.bei(T.w, z);
+    return { I: T.bei(T.I, z), w, H: T.bei(T.H, z), eta: T.bei(T.eta, z), blende: weich((z - REL_FUSS) / 4), rand: weich((z - (h - K.RAND_GLATT - 1.5)) / 2), duenn: w * K.WAND };
+  };
+  const ziel = (Z, theta) => { let m = Z.blende > 0 && Z.rand < 1 ? feld(theta, Z.eta, Z.I + 1) * Z.blende : 0; m = m + (REL_RAND - m) * Z.rand; return Z.duenn + Z.w * Z.H * m; };
   let rMax = 0;
   for (let i = 0; i <= zeilen; i++) {
-    const z = i * dzr, I = T.bei(T.I, z), w = T.bei(T.w, z), H = T.bei(T.H, z), eta = T.bei(T.eta, z);
-    const blende = weich((z - REL_FUSS) / 4), rand = weich((z - (h - K.RAND_GLATT - 1.5)) / 2), duenn = w * K.WAND;
+    const Z = zeileBei(i * dzr), { I, duenn } = Z, zw = [];
     Ii[i] = I;
+    if (i > 0) for (let k = 1; k < nU; k++) zw.push(zeileBei((i - 1) * dzr + k * du));
     for (let j = 0; j < S; j++) {
-      let m = blende > 0 && rand < 1 ? feld(j * 2 * Math.PI / S, eta, I + 1) * blende : 0;
-      m = m + (REL_RAND - m) * rand;
-      let r = duenn + w * H * m;
-      if (i > 0) { const grenze = R[(i - 1) * S + j] + Ii[i - 1] - I + ZIEL_STEIGUNG * dzr; if (r > grenze) r = Math.max(grenze, duenn); }
+      const theta = j * 2 * Math.PI / S;
+      let r = ziel(Z, theta);
+      if (i > 0) {
+        // Außenradius der Hülle von Zeile i−1 aus in Schritten du hochführen – nur wo die Stärke bis Zeile i deutlich wächst
+        // (Stegflanke oder laufende Rampe; gemessen am Spielraum, den die Grundform der Grenze lässt) oder, im Druck, wo überhaupt
+        // Relief ist (toleranz); sonst greift sie dazwischen nicht
+        let aussen = R[(i - 1) * S + j] + Ii[i - 1];
+        const fein = zw.length && (r - duenn > q.toleranz || r - R[(i - 1) * S + j] > 0.25 * (ZIEL_STEIGUNG * dzr - I + Ii[i - 1]));
+        if (fein) for (const U of zw) aussen = Math.max(Math.min(U.I + ziel(U, theta), aussen + stufe), U.I + U.duenn);
+        const grenze = aussen + (fein ? stufe : ZIEL_STEIGUNG * dzr) - I;
+        if (r > grenze) r = Math.max(grenze, duenn);
+      }
       R[i * S + j] = r;
       if (I + r > rMax) rMax = I + r;
     }
@@ -1263,7 +1287,9 @@ function baueRelief(c, o, qualitaet, faktor = 1) {
   const wunsch = c.tiefe;
   // Jedes Viereck über die Diagonale teilen, an deren Enden die Stärke ähnlicher ist – schräge Stege bekommen gerade Kanten statt Treppen
   const quer = (i, j) => { const j1 = j + 1 === S ? 0 : j + 1, u = i * S, o2 = u + S; return Math.abs(R[u + j] - R[o2 + j1]) > Math.abs(R[u + j1] - R[o2 + j]); };
-  return { pos, idx: gitterIdx(S, zeilen, quer), dicke, g, tiefe: faktor > 0 ? T.tiefe : 0, grund: 'ueberhang', fuss, rOeffnung: Ii[zeilen] + zugabe, spalten: S, zeilen,
+  // knick: Darstellung (lampen-3d) – die Flanken der Stege knicken von Dreieck zu Dreieck um 30° bis 50°; mit dem üblichen
+  // Knickwinkel (28°) blieben diese Kanten scharf und das Raster zeichnete sich als Treppe ab. Bis 60° gemeint weich.
+  return { pos, idx: gitterIdx(S, zeilen, quer), dicke, g, tiefe: faktor > 0 ? T.tiefe : 0, grund: 'ueberhang', fuss, rOeffnung: Ii[zeilen] + zugabe, spalten: S, zeilen, knick: 60,
     hinweisTiefe: (x) => `Relief an den schrägen Stellen nur ${mm(x)} statt ${mm(wunsch)} mm hoch – höher ließe es sich dort nicht ohne Stützen drucken.` };
 }
 // ---------------------------------------------------------------------------
@@ -1824,7 +1850,7 @@ export function baueSchirm(cfg, { qualitaet = 'vorschau' } = {}) {
   for (const k of fassung.koerper) { np += k.p.length / 3; nt += k.t.length; }
   const pos = new Float32Array(3 * np), idx = new Uint32Array(nt), dicke = new Float32Array(np), teil = new Uint8Array(np);
   pos.set(wand.pos); idx.set(wand.idx); dicke.set(wand.dicke);
-  const koerper = [{ teil: 0, von: 0, bis: wand.idx.length / 3 }];
+  const koerper = [{ teil: 0, von: 0, bis: wand.idx.length / 3, ...(wand.knick ? { knick: wand.knick } : {}) }];   // knick: eigener Knickwinkel der Darstellung
   let ip = wand.pos.length / 3, it = wand.idx.length, volumen = masse.volumenMm3;
   for (const k of fassung.koerper) {
     pos.set(k.p, 3 * ip);

@@ -511,7 +511,7 @@ body.ss .ss-fuss .ss-fuss-zeile a { color: var(--ss-sekundaer) !important; }
    darunter steht nur „Lieferung in 5–8 Werktagen“ (Luft für eine längere Lieferzeit aus den Einstellungen) */
 @media (max-width: 499px) { body.ss .ss-leiste-vorn { display: none; } }
 
-/* ---------- Lampen (Vorschau /lampen): Schild „Neu“ in Kopf, Menü-Blatt, Fuß und Hero, Hinweis im Hero ----------
+/* ---------- Lampen (/lampen): Schild „Neu“ in Kopf, Menü-Blatt, Fuß und Hero, Hinweis im Hero ----------
    Eigener Block — gehört zum Lampen-Modul. Das Schild hat Maße und Schrift des Hinweises „Coming soon“ (.ss-bald), ist aber gefüllt
    (Terrakotta dunkel #a4532f, Weiß darauf 5,4:1) und hebt sich so als Neuheit ab — auch auf dunklem Grund. */
 body.ss { --ss-neu: #a4532f; }

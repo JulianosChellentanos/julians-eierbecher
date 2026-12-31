@@ -6,7 +6,7 @@ import { createReadStream, existsSync, statSync, mkdirSync, readFileSync, rename
 import { mkdir, writeFile, readdir, readFile, rm, rename, stat, statfs, link } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { produktHinweise, BESCHAFFENHEIT_FASSUNG, HINWEIS } from './lib/produkthinweise.js';
+import { produktHinweise, BESCHAFFENHEIT_FASSUNG, BESCHAFFENHEIT_LAMPE_FASSUNG, beschaffenheitNoetig, HINWEIS } from './lib/produkthinweise.js';
 import crypto from 'node:crypto';
 import { createMailer, baseUrlFor, mailSettings, addressList, keepStoredPass } from './lib/mailer.js';
 import { orderConfirmation, orderStatus, statusMailAllowed, STATUS_MAIL, welcome, passwordReset, adminNewOrder, customMessage, surchargeList, surchargeText, aktionText,
@@ -28,9 +28,12 @@ import * as empf from './lib/empfehlung.js';
 import * as startseiteLib from './lib/startseite.js';
 // Desktop-Startseite, Team designs: eigene Seiten /uhren („Coming soon“) und /faq im Startseiten-Look (Abschnitt „Seiten Uhren und FAQ“)
 import * as seitenLib from './lib/seiten.js';
-import { lampenSeite, lampenEinstellungenLaden, lampenEinstellungenAus, ideenGewichte as lampenIdeenGewichte, lampenPreisSeite, lampenAnfrageSchaetzung } from './lib/lampen-seite.js';
+import { lampenSeite } from './lib/lampen-seite.js';
 // Produktseiten /vasen, /vasen/<slug>, /sets/<slug> (Abschnitt „Produktseiten“); Maße im Hintergrund-Thread (lib/vasen-masse-worker.js)
 import * as produktLib from './lib/produktseiten.js';
+// Lampenschirm als Produkt ('lampe'): Preis, Gewicht und Beschriftung aus der Konfiguration — dieselbe Datei wie im Browser
+import { lampenPreis, lampenPreisLaden, lampenPreisPruefen, lampenKleinste, lampenText, lampenTitel, lampenMasse, lampenDetails, LAMPEN_OBERFLAECHEN, LAMPEN_HINWEIS_KURZ, LAMPEN_LED_WATT,
+  LAMPEN_PREIS_VORGABE } from './public/js/lampen-produkt.js';
 import { Worker } from 'node:worker_threads';
 // Finanzen (Admin → 📈 Financial Deep Dive): P&L je Position und Zeitraum, Kostensätze settings.finanzen, CSV — siehe Abschnitt „Finanzen“ unten
 import * as finanzLib from './lib/finanzen.js';
@@ -197,38 +200,42 @@ const aktiveAktion = (now = Date.now()) => aktiveAktionen(now)[0] || null;
  * Oberfläche passt (muster leer = alle, sonst muss config.pattern enthalten sein; fehlendes Muster zählt als 'glatt'). Sonst null.
  */
 function aktionFuer(item, liste = aktiveAktionen()) {
+  if (item?.product === 'lampe') return null;   // Lampenschirme nehmen an Aktionen nicht teil (pricing.js aktionMatches ebenso)
   const pattern = item?.config?.pattern || 'glatt';
   return liste.find((a) => (a.produkte === 'alle' || a.produkte === item?.product) && (!a.muster?.length || a.muster.includes(pattern))) || null;
 }
 /** Öffentliche Sicht für Shop & Countdown (/api/pricing) — ohne aktiv-Flag */
 const publicAktion = (a) => (a ? { id: a.id, name: a.name, prozent: a.prozent, start: a.start, ende: a.ende, produkte: a.produkte, muster: Array.isArray(a.muster) ? a.muster : [], mengenrabatt: !!a.mengenrabatt, hinweis: a.hinweis || '' } : null);
 // ---------------------------------------------------------------------------
-// Produktschalter (settings.produkte): Vasen sind immer bestellbar; Eierbecher nur, wenn der Schalter an ist.
+// Produktschalter (settings.produkte): Vasen sind immer bestellbar; Eierbecher nur, wenn der Schalter an ist; Lampenschirme, solange
+// er nicht aus ist (aus: /lampen bleibt offen, dort geht dann nur eine Anfrage).
 // Der Schalter blendet das Produkt im Shop und im Admin aus und sperrt neue Bestellungen — alte Bestellungen,
 // Designs, Listen, Preise und Geometrie bleiben unverändert, damit nichts gelöscht werden muss.
 // ---------------------------------------------------------------------------
-const PRODUKT_SCHALTER = ['eierbecher'];
+const PRODUKT_SCHALTER = ['eierbecher', 'lampe'];
 const EIERBECHER_GESPERRT = 'Eierbecher sind derzeit nicht bestellbar.';
-/** { eierbecher: bool } aus beliebiger Eingabe (Datei/Patch) — fehlt oder ungültig → Standard (aus) */
+const LAMPEN_GESPERRT = 'Lampenschirme sind derzeit nicht bestellbar.';
+/** { eierbecher, lampe } aus beliebiger Eingabe (Datei/Patch) — fehlt oder ungültig → Standard (Eierbecher aus, Lampenschirme an) */
 function sanitizeProdukte(v) {
   const src = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-  return { eierbecher: src.eierbecher === true };
+  return { eierbecher: src.eierbecher === true, lampe: src.lampe !== false };
 }
-/** Ist das Produkt aktuell bestellbar? 'vase' immer, 'eierbecher' nur mit Schalter, Unbekanntes nie. */
+/** Ist das Produkt aktuell bestellbar? 'vase' immer, 'eierbecher' und 'lampe' nach Schalter, Unbekanntes nie. */
 function produktAktiv(product) {
   if (product === 'vase') return true;
-  if (product === 'eierbecher') return settings?.produkte?.eierbecher === true;
+  if (product === 'eierbecher' || product === 'lampe') return settings?.produkte?.[product] === true;
   return false;
 }
 /**
  * Prüft die Zeilen einer Anfrage (Quote, PayPal, Checkout) gegen den Produktschalter:
- * Meldung (→ 400) bei gesperrtem Eierbecher oder unbekanntem Produkt, sonst null.
+ * Meldung (→ 400) bei gesperrtem Produkt oder unbekanntem Produkt, sonst null.
  */
 function produktSperre(items) {
   for (const it of Array.isArray(items) ? items : []) {
     const product = it?.product;
     if (product === 'eierbecher' && !produktAktiv('eierbecher')) return EIERBECHER_GESPERRT;
-    if (!['vase', 'eierbecher'].includes(product)) return 'Unbekanntes Produkt';
+    if (product === 'lampe' && !produktAktiv('lampe')) return LAMPEN_GESPERRT;
+    if (!['vase', 'eierbecher', 'lampe'].includes(product)) return 'Unbekanntes Produkt';
   }
   return null;
 }
@@ -287,7 +294,7 @@ const DEFAULT_SETTINGS = {
   nextCredit: 1,
   // Eierbecher sind vorerst deaktiviert — Produktcode, Bestellungen und Designs bleiben erhalten,
   // damit das Produkt später wieder aktiviert werden kann. (Admin → System → „Eierbecher als Produkt anbieten“)
-  produkte: { eierbecher: false },
+  produkte: { eierbecher: false, lampe: true },
   pricing: {
     currency: 'EUR',
     eierbecher: {
@@ -298,6 +305,8 @@ const DEFAULT_SETTINGS = {
       single: 24.90,
       discounts: [{ qty: 2, off: 10 }, { qty: 3, off: 15 }],
     },
+    // Lampenschirme: Grundpreis + Preis je 100 g (geschätztes Gewicht) + Aufschlag der Oberfläche, mindestens der Mindestpreis
+    lampe: { ...LAMPEN_PREIS_VORGABE },
     shipping: { flat: 4.90, freeFrom: 39 },
     gravur: 3.00,
     // Aufpreise je Stück: Muster (Key → €, fehlender Key = 0) und Farbschrift (zusätzlich zur Gravur)
@@ -328,7 +337,7 @@ const DEFAULT_SETTINGS = {
   // Aktionen (zeitlich begrenzte Prozent-Rabatte): [{ id, name, prozent, start, ende, produkte, muster, mengenrabatt, hinweis, aktiv }] — siehe sanitizeAktion()
   aktionen: [],
   // Druck-Schätzwerte je Stück bei Normalhöhe (Admin: Warteschlange, Filamentbedarf);
-  // Skalierung ≈ (Höhe/Normalhöhe)^1.5
+  // Skalierung ≈ (Höhe/Normalhöhe)^1.5. Lampenschirme rechnen mit ihrem eigenen Gewicht (lampen-produkt.js lampenGewicht/lampenDruckMinuten)
   printing: { minutesEgg: 75, minutesVase: 210, gramsEgg: 22, gramsVase: 110 },
   // E-Mail-Versand (SMTP) — wird von der E-Mail-Integration (Phase 2) genutzt
   mail: {
@@ -572,8 +581,6 @@ function loadSettings() {
   settings.finanzen = finanzen0.gespeichertAt ? finanzen0 : finanzLib.einstellungenLaden(null);
   // Desktop-Startseite: fehlt in älteren settings.json → alles leer (Abschnitte ausgeblendet), Sets = Startbestand (lib/startseite.js)
   settings.startseite = startseiteLib.startseiteLaden(settings.startseite, (m) => console.warn(`⚠️  ${m}`));
-  // Lampen – Preisschätzung (settings.lampen.preis): fehlt → Vorgabewerte, zeigen = false (auf jedem Server aus, bis der Admin sie einschaltet)
-  settings.lampen = lampenEinstellungenLaden(settings.lampen);
   for (const h of settingsHinweise()) console.warn(`⚠️  ${h}`);
   saveSettings().catch((err) => console.error('Einstellungen konnten nicht gespeichert werden:', err?.message || err));
 }
@@ -586,13 +593,21 @@ function saveSettings() {
   settingsWrite = settingsWrite.catch(() => {}).then(() => writeFileAtomic(SETTINGS_FILE, json));
   return settingsWrite;
 }
-// Lampen – Preisschätzung auf /lampen (lib/lampen-seite.js): Hinweise im selben Wortlaut wie am Vasenpreis im Konfigurator
-// (public/js/app.js: pricing.js ustText · versandHTML lang) — Steuer nach settings.company.kleinunternehmer, Versand nach
-// settings.pricing.shipping. Die Seite bekommt sie nur, wenn settings.lampen.preis.zeigen an ist (lampenPreisSeite).
-function lampenPreisHinweise() {
+/**
+ * Kaufangaben für /lampen (lib/lampen-seite.js lampenSeite({ kauf })) — null, solange Lampenschirme nicht bestellbar sind (Produktschalter):
+ *   { werte (settings.pricing.lampe, für lampen-produkt.js lampenPreis), lieferzeit (Standard; eine Farbe kann länger brauchen), ust, versandHtml,
+ *     hersteller (Art. 19 GPSR, wie auf den Produktseiten) }
+ * Hinweise im selben Wortlaut wie am Vasenpreis im Konfigurator (pricing.js ustText · versandHTML lang); „Versandkostenfrei“, wenn schon der
+ * günstigste Schirm die Freigrenze erreicht.
+ */
+function lampenKauf() {
+  if (!produktAktiv('lampe')) return null;
   return {
+    werte: { ...settings.pricing.lampe },
+    lieferzeit: lieferzeitText(settings),
     ust: preisRegel.ustText({ shop: { kleinunternehmer: !!settings.company?.kleinunternehmer } }),
-    versandHtml: preisRegel.versandHTML({}, { shipping: settings.pricing?.shipping }),
+    versandHtml: preisRegel.versandHTML({ preis: lampenAb() }, { shipping: settings.pricing?.shipping }),
+    hersteller: herstellerDaten(),
   };
 }
 let atomicSeq = 0;
@@ -790,6 +805,8 @@ function preisStand(erste = false, now = Date.now()) {
       products: {
         vase: { single: euro(pr.vase?.single), discounts: staffelStand(pr.vase?.discounts) },
         eierbecher: { single: euro(pr.eierbecher?.single), untersetzer: euro(pr.eierbecher?.untersetzer), discounts: staffelStand(pr.eierbecher?.discounts) },
+        // Lampenschirme: Preiswerte (lampen-produkt.js), damit der Verlauf auch für sie von Anfang an vorliegt
+        lampe: lampenPreisLaden(pr.lampe),
       },
       gravur: euro(pr.gravur),
       farbschrift: euro(pr.farbschrift),
@@ -1291,6 +1308,7 @@ async function galerieBildAuswahl() {
  * blind übernommen — eine geänderte Gravur, Farbe, Größe … oder eine fremde ID ergibt null.
  */
 function galerieZeile(item) {
+  if (item?.product === 'lampe') return null;   // Lampenschirme gibt es nicht in der Galerie
   const id = galerieIdAus(item?.galerieId);
   const e = id && galerie.find((x) => x.id === id);
   if (!e || !galerieSichtbar(e)) return null;
@@ -2791,7 +2809,10 @@ function priceItem(item, aktionen = aktiveAktionen()) {
   const c = item.config || {};
   const hasText = !!gravurSichtbar(c.text).trim() && gravurAllowed(c, item.product);
   const col = colorOfItem(item);
-  const parts = {
+  // Lampenschirm: Preis aus Form, Größe und Oberfläche (lampen-produkt.js), dazu nur der Farbaufpreis — kein Mengenrabatt, keine Aktion
+  const lampe = item.product === 'lampe' ? lampenPreis(c, p) : null;
+  if (item.product === 'lampe' && lampe === null) throw new Error('Unbekannter Lampenschirm');
+  const parts = lampe !== null ? { grund: lampe, untersetzer: 0, gravur: 0, farbschrift: 0, muster: 0, farbe: euro(col?.aufpreis), groesse: 0 } : {
     grund: euro(p.single),
     untersetzer: item.product === 'eierbecher' && item.saucer ? euro(p.untersetzer) : 0,
     gravur: hasText ? euro(settings.pricing.gravur) : 0,
@@ -2968,9 +2989,10 @@ function preisRegelStand(laufende = aktiveAktionen()) {
     products: {
       eierbecher: { single: pr.eierbecher.single, untersetzer: pr.eierbecher.untersetzer, discounts: pr.eierbecher.discounts },
       vase: { single: pr.vase.single, discounts: pr.vase.discounts },
+      lampe: { ...pr.lampe, discounts: [] },
     },
     shipping: pr.shipping, gravur: pr.gravur, muster: pr.muster || {}, farbschrift: pr.farbschrift || 0, volumen: pr.volumen,
-    normalHeight: NORMAL_HEIGHT, produkte: { vase: true, eierbecher: produktAktiv('eierbecher') },
+    normalHeight: NORMAL_HEIGHT, produkte: { vase: true, eierbecher: produktAktiv('eierbecher'), lampe: produktAktiv('lampe') },
     aktionen: laufende.map(publicAktion), aktion: publicAktion(laufende[0] || null),
     serverNow: new Date().toISOString(), preisHistorie: preisHistorieFuer(laufende),
   });
@@ -4169,6 +4191,11 @@ async function loadCouponUse() {
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+/** Produktname einer Position: „Vase“, „Eierbecher“, „Lampenschirm“ (Druckzettel, Bestellhistorie, Rechnung) */
+const PRODUKT_NAMEN = { vase: 'Vase', eierbecher: 'Eierbecher', lampe: 'Lampenschirm' };
+const produktName = (l) => PRODUKT_NAMEN[l?.product] || 'Eierbecher';
+/** Ware einer Bestellung in der Mehrzahl: „Vasen“, „Lampenschirme“, „Vasen und Lampenschirme“ (Beschreibung bei PayPal) */
+const warenWort = (lines) => [['vase', 'Vasen'], ['eierbecher', 'Eierbecher'], ['lampe', 'Lampenschirme']].filter(([k]) => (lines || []).some((l) => l?.product === k)).map(([, n]) => n).join(' und ') || 'Vasen';
 /**
  * Bezeichnung einer Position (Rechnung, CSV); mitAktion: „Aktion „Name“ −16 % (Normalpreis 24,90 €)“ anhängen — die Rechnung zeigt das als eigene Zeile.
  * mitAufpreis = false: „· Aufpreis Farbe/…“ weglassen — die Rechnung nennt die Aufpreise mit Beträgen in der Hinweiszeile darunter.
@@ -4176,10 +4203,11 @@ function esc(s) {
 function itemLabel(it, { mitAktion = false, mitAufpreis = true } = {}) {
   const c = it.config || {};
   const sur = surchargeList(it).filter((x) => x.key !== 'gravur').map((x) => x.label);
+  if (it.product === 'lampe') return `${lampenText(c)} · ${it.colorName || ''} · ${LAMPEN_HINWEIS_KURZ}` + (mitAufpreis && sur.length ? ` · Aufpreis ${sur.join('/')}` : '');
   const patt = { glatt: 'Glatt', rippen: 'Rippen', wellen: 'Wellen', zickzack: 'Zickzack', querwellen: 'Querwellen', lamellen: 'Lamellen', gehaemmert: 'Gehämmert', skelett: 'Voronoi', koralle: 'Fjordwelle' }[c.pattern] || c.pattern;
   // Farbschrift: Schriftfarbe mit Namen (an der Bestellung, ältere Bestellungen über die Farbliste) — „3MF, 2 Filamente“ steht nur auf dem Druckzettel
   const schriftfarbe = c.textStyle === 'farbe' ? (it.textColorName || colorByRef(c.textColor, null)?.name || '') : '';
-  return `${it.product === 'vase' ? 'Vase' : 'Eierbecher'} „${PRESET_LABELS[c.preset] || c.preset || ''}“ · ${patt}` +
+  return `${produktName(it)} „${PRESET_LABELS[c.preset] || c.preset || ''}“ · ${patt}` +
     ` · ${c.height} mm · ${it.colorName || ''}` +
     (c.text ? ` · Gravur „${c.text}“${{ gehaemmert: ' (gehämmert)', gestanzt: ' (gestanzt)', kissen: ' (Kissen)', farbe: ` (Farbschrift${schriftfarbe ? `, Schriftfarbe ${schriftfarbe}` : ''})` }[c.textStyle] || ''}` : '') +
     (c.rim && c.rim !== 'glatt' && RIM_LABELS[c.rim] ? ` · ${RIM_LABELS[c.rim]}` : '') +
@@ -4247,7 +4275,7 @@ const nbspAlle = (v) => esc(v).replace(/ /g, '&nbsp;');
  * Geschützte Leerzeichen zwischen Zahl und Einheit („150&nbsp;mm“, „19&nbsp;%“, „14&nbsp;Tagen“, „50&nbsp;°C“) in fertig maskiertem
  * Beleg-Text — nur neue Belege; der Satz und der Browser-Druck trennen Zahl und Einheit dann nicht mehr
  */
-const einheitNbsp = (html) => String(html).replace(/(\d) (?=(?:mm|cm|%|€|°C|Stück|Werktag(?:en?)?|Tag(?:en?)?|Wochen?|Monat(?:en?)?)(?![\p{L}\d]))/gu, '$1&nbsp;');
+const einheitNbsp = (html) => String(html).replace(/(\d) (?=(?:mm|cm|%|€|°C|Watt|W|Stück|Werktag(?:en?)?|Tag(?:en?)?|Wochen?|Monat(?:en?)?)(?![\p{L}\d]))/gu, '$1&nbsp;');
 /** Absenderblock rechts im Kopf (zweispaltig, damit der Kopf flach bleibt): Marke, Inhaber (voller Name), Anschrift | Kontakt, Steuernummer/USt-IdNr. */
 function belegAbsender(co) {
   const adresse = [`<b>${esc(co.name || BRAND)}</b>`, esc(co.owner), esc(co.street), esc(companyOrt(co))].filter(Boolean);
@@ -4379,7 +4407,8 @@ function druckzettelHTML(order) {
   const dt = (iso) => (iso ? new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short', timeZone: TZ }) : '—');
   const rows = order.lines.map((l, i) => {
     const c = l.config || {};
-    const body = colorByRef(c.color, l.colorName);
+    const lampe = l.product === 'lampe';   // Lampenschirm: Farbe an der Position bzw. in config.farbe, eigene Regler, nie eine Gravur
+    const body = colorByRef(lampe ? c.farbe : c.color, l.colorName);
     const bodyHex = safeHex(body?.hex || c.colorHex || '#ffffff');
     const bodyName = l.colorName || body?.name || '—';
     const finish = { matt: 'matt', glanz: 'glänzend', metall: 'metallic' }[body?.finish || c.colorFinish] || '';
@@ -4390,15 +4419,18 @@ function druckzettelHTML(order) {
     const gravur = hasText
       ? `<b>„${esc(c.text)}“</b><br>${esc(TEXT_STYLE_LABELS[c.textStyle] || c.textStyle || 'Gestanzt')} · Schrift ${esc(FONT_LABELS[c.font] || c.font || 'Modern')} · ${esc(dez(c.textSize))} mm`
         + (c.textStyle === 'farbe' ? `<br><span class="sw" style="background:${esc(safeHex(txtCol?.hex || '#000'))}"></span> Schriftfarbe ${esc(txtCol?.name || l.textColorName || c.textColor || '?')} (2. Filament)` : '')
-      : '<span class="muted">keine</span>';
+      : `<span class="muted">${lampe ? '—' : 'keine'}</span>`;
+    const form = lampe ? `<b>${esc(lampenTitel(c).split(' · ')[0])}</b>` : `<b>${produktName(l)} „${esc(PRESET_LABELS[c.preset] || c.preset || '')}“</b>${l.saucer ? '<br>+ Untersetzer' : ''}`;
+    const muster = lampe ? [LAMPEN_OBERFLAECHEN[c.oberflaeche]?.name || c.oberflaeche || '', ...lampenDetails(c)].filter(Boolean).map(esc).join(' · ') + `<br>${esc(lampenMasse(c))}`
+      : `${esc(PATTERN_LABELS[c.pattern] || c.pattern || '')}${c.pattern && c.pattern !== 'glatt' ? ` · ${esc(dez(c.depth))} mm` : ''}${esc(flow)}${c.rim && c.rim !== 'glatt' && RIM_LABELS[c.rim] ? ` · ${esc(RIM_LABELS[c.rim])}` : ''}<br>Höhe ${esc(c.height)} mm${c.width && c.width !== 1 ? ` · Breite ${Math.round(c.width * 100)} %` : ''}${c.pattern === 'skelett' ? '<br><small>Voronoi: Brücken und Stützen im Slicer prüfen</small>' : ''}`;
     const file = l.stlFile ? `${esc(l.stlFile)}${/\.3mf$/i.test(l.stlFile) ? ' <small>(3MF, 2 Filamente)</small>' : ''}` : '—';
     const pr = l.print || { status: 'offen' };
     return `<tr>
       <td class="c"><span class="box ${pr.status === 'fertig' ? 'x' : ''}"></span></td>
       <td class="c big">${l.qty}×</td>
-      <td><b>${l.product === 'vase' ? 'Vase' : 'Eierbecher'} „${esc(PRESET_LABELS[c.preset] || c.preset || '')}“</b>${l.saucer ? '<br>+ Untersetzer' : ''}
+      <td>${form}
         <br><small>Pos. ${i + 1}${l.code ? ` · Code ${esc(l.code)}` : ''}</small></td>
-      <td>${esc(PATTERN_LABELS[c.pattern] || c.pattern || '')}${c.pattern && c.pattern !== 'glatt' ? ` · ${esc(dez(c.depth))} mm` : ''}${esc(flow)}${c.rim && c.rim !== 'glatt' && RIM_LABELS[c.rim] ? ` · ${esc(RIM_LABELS[c.rim])}` : ''}<br>Höhe ${esc(c.height)} mm${c.width && c.width !== 1 ? ` · Breite ${Math.round(c.width * 100)} %` : ''}${c.pattern === 'skelett' ? '<br><small>Voronoi: Brücken und Stützen im Slicer prüfen</small>' : ''}</td>
+      <td>${muster}</td>
       <td><span class="sw" style="background:${esc(bodyHex)}"></span> ${esc(bodyName)}${finish ? `<br><small>${finish}</small>` : ''}</td>
       <td>${gravur}</td>
       <td class="file">${file}</td>
@@ -4438,7 +4470,7 @@ function druckzettelHTML(order) {
     <div><b>Kunde &amp; Lieferadresse</b>${esc(cu.name)}<br>${esc(cu.street)}<br>${esc(cu.zip)} ${esc(cu.city)}<br><span class="muted">${esc(cu.email)}</span></div>
     <div><b>Auftrag</b>${order.lines.length} Position(en) · ${pieces} Stück${cu.note ? `<br><b style="margin-top:6px">Kundenhinweis</b>${esc(cu.note)}` : ''}${order.adminNote ? `<br><b style="margin-top:6px">Interne Notiz</b>${esc(order.adminNote)}` : ''}</div>
   </div>
-  <table class="zettel"><tr><th>gedruckt</th><th>Menge</th><th>Produkt / Form</th><th>Muster · Höhe</th><th>Farbe</th><th>Gravur</th><th>Datei</th><th>Notiz</th></tr>${rows}</table>
+  <table class="zettel"><tr><th>gedruckt</th><th>Menge</th><th>Produkt / Form</th><th>Muster · Maße</th><th>Farbe</th><th>Gravur</th><th>Datei</th><th>Notiz</th></tr>${rows}</table>
   <div class="notes"><b>Notizen</b></div>
   <div class="zfoot">
     <span>Status: <b>${esc(STATUS_LABELS[order.status] || order.status)}</b></span>
@@ -4828,6 +4860,9 @@ function preiseAus(raw) {
       discounts: staffelAus(x.discounts, `Mengenrabatt ${label}`),
     };
   };
+  // Lampenschirme: Grundpreis, Preis je 100 g, Aufschläge, Mindestpreis (lampen-produkt.js)
+  const lampe = lampenPreisPruefen(p.lampe ?? {}, lampenPreisLaden(alt.lampe));
+  if (lampe.fehler) throw httpError(400, lampe.fehler);
   const ship = { ...plainObj(alt.shipping), ...objAus(p.shipping ?? {}, 'Versand') };
   const vol = { ...plainObj(alt.volumen), ...objAus(p.volumen ?? {}, 'Größenaufschlag') };
   const muster = objAus(p.muster ?? {}, 'Muster-Aufpreise');
@@ -4837,6 +4872,7 @@ function preiseAus(raw) {
     currency: 'EUR',
     vase: produkt('vase', 'Vase'),
     eierbecher: produkt('eierbecher', 'Eierbecher'),
+    lampe: lampe.werte,
     gravur: betragAus(p.gravur ?? 0, 'Gravur-Aufpreis', { max: 10000 }),
     farbschrift: betragAus(p.farbschrift ?? 0, 'Farbschrift-Aufpreis', { max: 10000 }),
     muster: sanitizeMuster(muster),
@@ -4987,6 +5023,7 @@ function preiseBeimLaden(pr) {
     if (k === 'eierbecher') cent(p[k], 'untersetzer', 'Untersetzer');
     if (!Array.isArray(p[k].discounts)) p[k].discounts = [];
   }
+  p.lampe = lampenPreisLaden(p.lampe);   // fehlt vor dem Verkaufsstart der Lampenschirme (31.12.2026) → Vorgabe
   if (!p.shipping || typeof p.shipping !== 'object') { p.shipping = { ...DEFAULT_SETTINGS.pricing.shipping }; warn('Versand fehlte – Standard eingesetzt'); }
   for (const k of ['flat', 'freeFrom']) cent(p.shipping, k, `Versand ${k}`);
   cent(p, 'gravur', 'Gravur-Aufpreis');
@@ -5340,6 +5377,7 @@ const ohneFormatzeichen = (v) => String(v ?? '').replace(/\p{Cf}+/gu, '');
  */
 const positionsText = (v) => ohneFormatzeichen(v).replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]+/g, ' ');
 function positionSauber(l) {
+  // Lampenschirm: Konfiguration hat pruefePositionen schon als normalisiert bestätigt — Zahlen und bekannte Kennungen, kein Freitext
   const config = l.config && typeof l.config.text === 'string' ? { ...l.config, text: gravurSichtbar(l.config.text) } : l.config;
   return { config, colorName: typeof l.colorName === 'string' ? positionsText(l.colorName).trim().slice(0, 80) : l.colorName };
 }
@@ -5391,13 +5429,17 @@ function pruefeKasse(data, { garantie = null, accountId = null, bremseIp = null 
   // Werte wie im Konfigurator, bekannte Farben (lib/eingaben.js) — bei PayPal schon vor der Zahlung geprüft (garantie = dieselben Positionen)
   const ungueltig = positionenFehler(items);
   if (ungueltig) return { status: 400, error: ungueltig, customer };
-  // Produktschalter (derzeit Eierbecher) und aus dem Shop genommene Farben vor der Preisberechnung abweisen
+  // Produktschalter (Eierbecher, Lampenschirme) und aus dem Shop genommene Farben vor der Preisberechnung abweisen
   const sperre = produktSperre(items) || farbSperre(items);
   if (sperre) return { status: 400, error: sperre, customer };
   // Ohne die gesonderte Vereinbarung gälten die objektiven Anforderungen (§ 434 Abs. 3 BGB) — Kassen-Tabs von vor der
   // Umstellung schicken das Feld nicht und müssen neu laden
-  if (data.beschaffenheit !== true) {
+  const noetig = beschaffenheitNoetig(items);
+  if (noetig.vase && data.beschaffenheit !== true) {
     return { status: 400, error: 'Bitte bestätige die Vereinbarung zu Wasser und Standfestigkeit (Häkchen in der Kasse) – fehlt das Häkchen, lade die Seite bitte neu.', customer };
+  }
+  if (noetig.lampe && data.beschaffenheitLampe !== true) {
+    return { status: 400, error: `Bitte bestätige den Hinweis zum Lampenschirm (nur LED bis ${LAMPEN_LED_WATT} Watt, Häkchen in der Kasse) – fehlt das Häkchen, lade die Seite bitte neu.`, customer };
   }
   const gebremst = !!bremseIp && empfFehlGebremst(bremseIp);
   const totals = computeTotals(items, data.couponCode, { email: customer.email, accountId, selbstMail: customer.email, codePruefung: !gebremst });
@@ -6264,14 +6306,14 @@ function robotsTxt() {
   return ['User-agent: *', 'Disallow: /admin', 'Disallow: /orders/', 'Disallow: /api/admin/', 'Disallow: /api/auth/', '',
     `Sitemap: ${oeffentlicheAdresse()}/sitemap.xml`, ''].join('\n');
 }
-/** sitemap.xml: Startseite, /vasen mit allen Produkt- und Set-Seiten, /faq (/uhren nicht — nicht verlinkt, noindex) und die Rechtsseiten aus LEGAL_ROUTES (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
+/** sitemap.xml: Startseite, /vasen mit allen Produkt- und Set-Seiten, /lampen (nur solange Lampenschirme bestellbar sind — sonst noindex), /faq (/uhren nicht — nicht verlinkt, noindex) und die Rechtsseiten aus LEGAL_ROUTES (ohne lastmod — die Rechtsseiten ändern sich mit den Einstellungen) */
 function sitemapXml() {
   const base = oeffentlicheAdresse();
   // Produktseiten in der Reihenfolge der Startseite (Adressen wie produktSeite; Kundenentwürfe nicht — /e/<id> ist noindex)
   let produkte = [];
   try { const adr = produktAdressen(); produkte = ['/vasen', ...kuratierteEintraege().filter((e) => adr.vasen.has(e.id)).map((e) => `/vasen/${adr.vasen.get(e.id)}`), ...[...adr.setVon.keys()].map((x) => `/sets/${x}`)]; } catch (err) { console.warn('Sitemap: Produktseiten –', err?.message || err); }
   // Nicht: /entwuerfe (liefert die Startseite mit Canonical / — eine zweite Adresse für dieselbe Seite), Teilen- und Ersteller-Seiten (noindex)
-  const urls = ['/', ...produkte, '/faq', ...LEGAL_ROUTES.map((r) => `/${r}`)].map((u) => `  <url><loc>${esc(base + u)}</loc></url>`);
+  const urls = ['/', ...produkte, ...(produktAktiv('lampe') ? ['/lampen'] : []), '/faq', ...LEGAL_ROUTES.map((r) => `/${r}`)].map((u) => `  <url><loc>${esc(base + u)}</loc></url>`);
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 /**
@@ -6298,6 +6340,7 @@ function llmsDaten() {
   const normal = preisRegel.abPreis('vase');
   const stand = preisRegelStand(laufende);
   const ab = laufende.length ? preisRegel.abPreis('vase') : null;
+  const lampeAb = lampenAb();
   const plus = (v) => `+${preisRegel.fmt(v)}`;
   const aufpreise = [
     ...Object.entries(pr.muster || {}).filter(([, v]) => euro(v) > 0).map(([k, v]) => `Oberfläche ${preisRegel.MUSTER_LABEL[k] || k} ${plus(euro(v))}`),
@@ -6327,7 +6370,14 @@ function llmsDaten() {
     mail: anfrageAntwortAdresse() || '',
     telefon: s.kontakt?.telefonZeigen && tel ? tel : '',
     produkte,
+    lampen: lampeAb === null ? null : { ab: preisRegel.fmt(lampeAb) },   // null: Lampenschirme nicht bestellbar → /lampen fehlt in der Liste
   };
+}
+/** Günstigster Lampenschirm in € (kleinste Größe je Form und Oberfläche, bestellbare Farbe mit dem niedrigsten Aufpreis) — null, wenn nicht bestellbar */
+function lampenAb() {
+  if (!produktAktiv('lampe')) return null;
+  const farben = oeffentlicheFarben().filter((c) => !c.aufAnfrage).map((c) => c.aufpreis);
+  return Math.round((Math.min(...lampenKleinste().map((c) => lampenPreis(c, settings.pricing.lampe))) + (farben.length ? Math.min(...farben) : 0)) * 100) / 100;
 }
 /**
  * Startseite (public/index.html) ohne HTML-Kommentare (lib/startseite.js ohneHtmlKommentare — die Doku bleibt im Quelltext), mit den
@@ -6564,9 +6614,9 @@ function sendBelegFehler(res, code) {
 // /#uhren-bescheid → Anfrageformular mit Anlass „uhren“), /faq = „So funktioniert es“ + häufige Fragen aus content.json mit FAQPage-JSON-LD.
 // Gleiche Platzhalter wie im Shop (Lieferzeit inkl. „einzelne Farben länger“, Liefergebiet, Kontaktadresse). Nur GET/HEAD (sonst 405),
 // /uhren/ und /faq/ → 301, gepackt und mit ETag wie die Rechtsseiten; Wartungstor davor wie bei der Startseite (nicht frei).
-// /lampen = „Lampenschirme aus dem 3D-Drucker“ (Vorschau, noch nicht bestellbar; lib/lampen-seite.js): Gerüst des Konfigurators samt
-// Formular „Diesen Schirm anfragen“ (POST /api/anfrage, Anlass „angebot“), Farben wie /api/colors (oeffentlicheFarben) und der Schalter
-// „STL laden“ (shop.stlDownload) stehen als JSON in der Seite; noindex und nicht in der Sitemap. Kurzadressen /lampenschirme,
+// /lampen = „Lampenschirme aus dem 3D-Drucker“ (lib/lampen-seite.js): Gerüst des Konfigurators mit Preis und „In den Warenkorb“
+// (lampenKauf) und dem Frageformular (POST /api/anfrage, Anlass „angebot“); Farben wie /api/colors (oeffentlicheFarben) und der Schalter
+// „STL laden“ (shop.stlDownload) stehen als JSON in der Seite. Kurzadressen /lampenschirme,
 // /lampenschirm, /lampe und /lampen/ → 301 /lampen (Query bleibt, z. B. ?s=<Schirm>); /lampen/<Datei> bleibt eine statische Datei
 // (public/lampen/: lampen.css, js/, img/).
 // ---------------------------------------------------------------------------
@@ -6594,7 +6644,7 @@ async function eigeneSeite(req, res, p, url) {
   if (m[1] === 'uhren') html = seitenLib.uhrenSeite({ base, zeichen, mitSets });
   else if (m[1] === 'lampen') {
     html = lampenSeite({ base, zeichen, mitSets, kontaktMail: anfrageAntwortAdresse(), farben: oeffentlicheFarben(), stl: settings.shop?.stlDownload !== false,
-      preis: await lampenPreisSeite(settings.lampen, lampenPreisHinweise()) });   // Lampen – Preisschätzung: null, solange sie aus ist
+      kauf: lampenKauf() });   // null → kein Preis, kein Warenkorb, nur „Schirm anfragen“
   } else {
     const c = contentJson();
     const werte = { lieferzeit: preisRegel.lieferzeitAllgemein(settings.colors, lieferzeitText(settings)), liefergebiet: String(settings.shop?.liefergebiet || '').trim() || 'Deutschland',
@@ -7235,9 +7285,10 @@ async function handleCheckout(req, res) {
     customer,
     lines: totals.lines.map((l, i) => ({
       // Gravur und Farbname ohne Steuer-/Formatzeichen (positionSauber); stlFile unten nach dem Text, wie ihn der Browser hatte
-      product: l.product, qty: l.qty, saucer: !!l.saucer, config: positionSauber(l).config,
-      // Design-Code der Zeile (Warenkorb schickt ihn mit) — für Druckzettel, Admin, Rechnung und Nachbestellung; nur in Normalform
-      code: typeof l.code === 'string' && /^[A-Z0-9]{4,20}$/.test(normalizeCode(l.code)) ? normalizeCode(l.code) : null,
+      product: l.product, qty: l.qty, saucer: l.product !== 'lampe' && !!l.saucer, config: positionSauber(l).config,
+      // Design-Code der Zeile (Warenkorb schickt ihn mit) — für Druckzettel, Admin, Rechnung und Nachbestellung; nur in Normalform. Lampenschirme haben
+      // keinen (ihre Kurzform steht im Link /lampen?s=…)
+      code: l.product !== 'lampe' && typeof l.code === 'string' && /^[A-Z0-9]{4,20}$/.test(normalizeCode(l.code)) ? normalizeCode(l.code) : null,
       color: l.color, colorName: positionSauber(l).colorName, unit: l.unit, off: l.off, line: l.line, parts: l.parts,
       // Anteil der Zeile an den Set-Rabatten (computeTotals) — Grundlage für Provision und Erstattung; fehlt ohne Set-Rabatt
       ...(l.setOff > 0 ? { setOff: l.setOff } : {}),
@@ -7264,7 +7315,8 @@ async function handleCheckout(req, res) {
     // Gesonderte Vereinbarung in der Kasse (Wasser/Standfestigkeit, § 476 Abs. 1 Satz 2 BGB): Zeitpunkt als Nachweis — Pflicht
     // (pruefeKasse); bei PayPal der Zeitpunkt vor der Zahlung (/api/paypal/create)
     beschaffenheitBestaetigt: garantie?.beschaffenheitAt || createdAt,
-    beschaffenheitFassung: BESCHAFFENHEIT_FASSUNG,   // Wortlaut des Häkchens: lib/produkthinweise.js BESCHAFFENHEIT_TEXTE[Fassung]
+    // Wortlaut der Häkchen: lib/produkthinweise.js BESCHAFFENHEIT_TEXTE[Fassung] bzw. BESCHAFFENHEIT_LAMPE_TEXTE[Fassung] — je nach Inhalt
+    ...((n) => ({ ...(n.vase ? { beschaffenheitFassung: BESCHAFFENHEIT_FASSUNG } : {}), ...(n.lampe ? { beschaffenheitLampe: BESCHAFFENHEIT_LAMPE_FASSUNG } : {}) }))(beschaffenheitNoetig(totals.lines)),
     aktionen: totals.aktionen,   // [{ id, name, prozent, ersparnis, produkte, muster }] je betroffener Aktion (nach Ersparnis absteigend)
     aktion: totals.aktion,       // aktionen[0] | null (Kompatibilität)
     invoiceNo: null, filesComplete: false,
@@ -7785,6 +7837,7 @@ async function anfrageBearbeiten(req, res) {
         products: {
           eierbecher: { single: pr.eierbecher.single, untersetzer: pr.eierbecher.untersetzer, discounts: pr.eierbecher.discounts },
           vase: { single: pr.vase.single, discounts: pr.vase.discounts },
+          lampe: { ...pr.lampe, discounts: [] },
         },
         shipping: pr.shipping,
         gravur: pr.gravur,
@@ -7793,7 +7846,7 @@ async function anfrageBearbeiten(req, res) {
         volumen: pr.volumen,
         normalHeight: NORMAL_HEIGHT,
         // Produktschalter: der Shop blendet Eierbecher-Elemente aus und nimmt keine Eierbecher-Designs/-Warenkorbzeilen an, solange false
-        produkte: { vase: true, eierbecher: produktAktiv('eierbecher') },
+        produkte: { vase: true, eierbecher: produktAktiv('eierbecher'), lampe: produktAktiv('lampe') },
         paypal: { enabled: settings.paypal.enabled && !!settings.paypal.clientId, clientId: settings.paypal.clientId, sandbox: settings.paypal.sandbox },
         // laufende Aktionen (nach Prozent absteigend; leer = keine), aktion = primäre (Kompatibilität)
         // + Serverzeit für den Countdown im Shop (Client rechnet den Zeitversatz heraus)
@@ -8553,8 +8606,6 @@ async function anfrageBearbeiten(req, res) {
       if (body.website !== undefined && String(body.website).trim()) return send(res, 200, { ok: true, antwortVon });
       const { anfrage, error, feld } = anfrageAus(body);
       if (error) return send(res, 400, { ok: false, error, ...(feld ? { feld } : {}) });
-      // Lampen – Preisschätzung aus dem Konfigurator (/lampen): nur bei „angebot“, nur wenn sie an ist und die Zahlen plausibel sind — sonst entfällt sie still
-      if (anfrage.anlass === 'angebot' && body.lampenSchaetzung !== undefined) { const ls = lampenAnfrageSchaetzung(settings.lampen, body.lampenSchaetzung); if (ls) anfrage.lampenSchaetzung = ls; }
       const ip = clientIp(req), ipKey = `anfrage-ip:${ip}`, n48 = netz48(ip), key48 = n48 ? `anfrage-48:${n48}` : null;
       if (rateLimitReached(ipKey, ANFRAGE_IP_MAX, STUNDE_MS) || (key48 && rateLimitReached(key48, ANFRAGE_48_MAX, STUNDE_MS))
         || rateLimitReached('anfrage-alle', ANFRAGE_ALLE_MAX, STUNDE_MS)) {
@@ -8834,7 +8885,7 @@ async function anfrageBearbeiten(req, res) {
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             intent: 'CAPTURE',
-            purchase_units: [{ amount: { currency_code: settings.pricing.currency, value: t.total.toFixed(2) }, description: 'formsam – individuell gestaltete Vasen, 3D-gedruckt' }],
+            purchase_units: [{ amount: { currency_code: settings.pricing.currency, value: t.total.toFixed(2) }, description: `formsam – individuell gestaltete ${warenWort(t.lines)}, 3D-gedruckt` }],
           }),
         });
         const j = await r.json();
@@ -9078,11 +9129,6 @@ async function anfrageBearbeiten(req, res) {
       return send(res, 200, { ok: true, einzeln: t.subtotal, setpreis: Math.round((t.subtotal - t.setRabatt) * 100) / 100, ersparnis: t.setRabatt, aktion: t.aktion ? t.aktion.name : null,
         ...(preisRegel.setFestGedeckelt(preis, t.subtotal) ? { gedeckelt: preisRegel.SET_PROZENT_MAX } : {}) });
     }
-    // Lampen – Preisschätzung: Gewichte der Ideen für die Live-Vorschau im Admin (Preise & Gutscheine) — einmal je Prozess gebaut
-    if (req.method === 'GET' && p === '/api/admin/lampen-gewichte') {
-      if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
-      return send(res, 200, { ok: true, ideen: await lampenIdeenGewichte() });
-    }
     if (req.method === 'POST' && p === '/api/admin/settings') {
       if (!isAdmin(req)) return send(res, 401, { ok: false, error: 'Nicht angemeldet' });
       const patch = await readJson(req);
@@ -9115,7 +9161,7 @@ async function anfrageBearbeiten(req, res) {
       }
       if (patch.coupons !== undefined && (!Array.isArray(patch.coupons) || patch.coupons.some((c) => !c || typeof c !== 'object' || Array.isArray(c)))) return send(res, 400, { ok: false, error: 'Gutscheine: Liste erwartet' });
       if (patch.couponsLoeschen !== undefined && !Array.isArray(patch.couponsLoeschen)) return send(res, 400, { ok: false, error: 'Gutscheine löschen: Liste erwartet' });
-      // Produktschalter: Objekt { eierbecher: true|false } (ein mitgeschicktes vase wird ignoriert — Vasen sind immer an)
+      // Produktschalter: Objekt { eierbecher, lampe: true|false } (ein mitgeschicktes vase wird ignoriert — Vasen sind immer an)
       if (patch.produkte !== undefined) {
         if (!patch.produkte || typeof patch.produkte !== 'object' || Array.isArray(patch.produkte)) return send(res, 400, { ok: false, error: 'Produkte: ungültiges Format' });
         for (const [k, v] of Object.entries(patch.produkte)) {
@@ -9127,7 +9173,6 @@ async function anfrageBearbeiten(req, res) {
       let company, shop, legal, invoicePrefix = { prefix: null }, creditPrefix = { prefix: null };
       // Preise, Farben, Gutscheine, Druckwerte, Mail, PayPal: geprüft (preiseAus, farbenAus … mailAus) — null = nicht im Patch
       let pricingNeu = null, colorsNeu = null, couponsNeu = null, printingNeu = null, mailNeu = null, paypalNeu = null, nextCreditNeu = null, startseiteNeu = null;
-      let lampenNeu = null;   // Lampen – Preisschätzung (settings.lampen), geprüft von lampenEinstellungenAus
       for (const k of ['company', 'shop', 'legal']) {
         if (patch[k] !== undefined && (!patch[k] || typeof patch[k] !== 'object' || Array.isArray(patch[k]))) {
           return send(res, 400, { ok: false, error: `${{ company: 'Firma', shop: 'Shop-Angaben', legal: 'Rechtsangaben' }[k]}: ungültiges Format` });
@@ -9151,7 +9196,6 @@ async function anfrageBearbeiten(req, res) {
         if (patch.pricing !== undefined) pricingNeu = preiseAus(patch.pricing);
         if (patch.colors !== undefined) colorsNeu = farbenAus(patch.colors);
         if (patch.printing !== undefined) printingNeu = druckAus(patch.printing);
-        if (patch.lampen !== undefined) lampenNeu = lampenEinstellungenAus(patch.lampen, settings.lampen);   // Lampen – Preisschätzung
         if (patch.coupons !== undefined) {
           couponsNeu = gutscheineAus(mergeCoupons(settings.coupons, patch.coupons, patch.couponsLoeschen));
           // Empfehlungsprogramm: ein NEUER Gutschein-Code darf kein (auch früherer) Empfehlungscode sein — Vergleich ohne Groß/Klein, -, _
@@ -9240,7 +9284,6 @@ async function anfrageBearbeiten(req, res) {
       if (shop) settings.shop = shop;
       if (legal) settings.legal = legal;
       if (startseiteNeu) settings.startseite = startseiteNeu;
-      if (lampenNeu) settings.lampen = lampenNeu;   // Lampen – Preisschätzung
       // Rechnungs-Nummernkreis: Präfix als Text (≤ 20 Zeichen) — der Jahreswechsel passiert automatisch beim nächsten Beleg;
       // der Zähler läuft weiter (nextBelegNr überspringt ohnehin jede schon vergebene Nummer)
       if (invoicePrefix.prefix) settings.invoicePrefix = invoicePrefix.prefix;
@@ -9377,7 +9420,7 @@ async function anfrageBearbeiten(req, res) {
         if (note !== undefined) print.note = String(note).slice(0, 300);
         else if (prev.note) print.note = prev.note;
         line.print = print;
-        const label = `Position ${i + 1} (${line.qty}× ${line.product === 'vase' ? 'Vase' : 'Eierbecher'})`;
+        const label = `Position ${i + 1} (${line.qty}× ${produktName(line)})`;
         addHistory(order, order.status, { offen: `${label}: Druck zurückgesetzt`, druckt: `${label}: Druck gestartet`, fertig: `${label}: gedruckt` }[status], 'admin');
         prevStatus = order.status;
         wasPrinted = order.status === 'gedruckt';   // Nachdruck: aus „gedruckt“ zurück nach „im Druck“
@@ -9656,7 +9699,7 @@ async function anfrageBearbeiten(req, res) {
           csvEsc((o.lines || []).map((l) => `${l.qty}x ${itemLabel(l, { mitAktion: true })}`).join(' | ')),
           csvEsc(o.coupon ? o.coupon.code : ''),
           // alle betroffenen Aktionen: „Name / −30 % auf Gehämmert / 7,47 | Name2 / −10 % auf alles / 2,49“ (ältere Bestellungen: ohne Geltungsbereich)
-          csvEsc(orderAktionen(o).map((a) => `${a.name} / −${a.prozent} %${a.produkte !== undefined || a.muster !== undefined ? ` ${aktionScopeLabel(a)}` : ''} / ${euro(a.ersparnis).toFixed(2).replace('.', ',')}`).join(' | ')),
+          csvEsc(orderAktionen(o).map((a) => `${a.name} / −${a.prozent} %${a.produkte !== undefined || a.muster !== undefined ? ` ${aktionScopeLabel(a, (o.lines || []).some((l) => l.product === 'lampe'))}` : ''} / ${euro(a.ersparnis).toFixed(2).replace('.', ',')}`).join(' | ')),
           csvEsc((o.total ?? 0).toFixed(2).replace('.', ',')), csvEsc(o.trackingNo || ''),
           csvEsc(CARRIER_LABELS[o.carrier] || ''),
           csvEsc(dtCsv(o.paidAt)),

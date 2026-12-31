@@ -219,9 +219,10 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
   check(/<a href="\/widerruf#widerrufen">Vertrag widerrufen<\/a>/.test(neu) && ['/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].every((u) => neu.includes(`href="${u}"`)), 'Fuß: alle Rechtsseiten und „Vertrag widerrufen“');
   check(/Nicht spülmaschinengeeignet, nicht über 50&nbsp;°C/.test(neu) && /Voronoi hält kein Wasser/.test(neu) && /keine Standfestigkeit/.test(neu) && /id="ss-hersteller"/.test(neu), 'Fuß: Produkthinweise und Hersteller (GPSR)');
   check(!/Coming soon/.test(html) && !/href="\/uhren"/.test(html), 'kein Menüpunkt „Uhren – Coming soon“ in Kopf und Fuß (Audit 12/2026; /uhren bleibt erreichbar, noindex)');
-  // Lampen (Vorschau /lampen, noindex) — beworben: „Lampen · Neu“ im Kopf (und damit im Menü-Blatt am Handy), Hinweis „Neu ·
-  // Lampenschirme aus dem 3D-Drucker“ im Hero, Abschnitt „Neu bei formsam“ gleich nach den Kategorie-Kacheln, „Lampenschirme · Neu“ im Fuß;
-  // die Suche findet die Seite. Ehrlich: Vorschau, noch nicht bestellbar, anfragbar — kein Preis, keine Lieferzeit auf der Startseite.
+  // Lampen (/lampen) — beworben: „Lampen · Neu“ im Kopf (und damit im Menü-Blatt am Handy), Hinweis „Neu · Lampenschirme aus dem
+  // 3D-Drucker“ im Hero, Abschnitt „Neu bei formsam“ gleich nach den Kategorie-Kacheln, „Lampenschirme · Neu“ im Fuß; die Suche findet die
+  // Seite. Der „ab“-Preis steht nur im Abschnitt, aus den Preisdaten und mit Versandhinweis; die festen Texte nennen keinen Preis und keine
+  // Lieferzeit und stimmen auch, wenn Lampenschirme gerade nicht bestellbar sind.
   // Die Prüfungen gelten mit und ohne den Eintrag „Uhren“ (auf Prod gibt es ihn nicht)
   {
     const suche = lies('public/js/ss-suche.js');   // eigener Block: liest die Suche selbst (auf Prod fehlt die Uhren-Prüfung davor)
@@ -243,9 +244,9 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
     check(stelle('id="ss-lampen"') > stelle('id="ss-kacheln"') && stelle('id="ss-lampen"') < stelle('id="ss-designs"') && stelle('id="ss-lampen"') > stelle('id="konfigurator"')
       && stelle('id="ss-lampen"') < stelle('id="sets"') && ohneKomm.split('id="ss-lampen"').length === 2,
     'Lampen: der Abschnitt steht gleich nach den Kategorie-Kacheln (nach Hero und Konfigurator, vor „Beliebte Designs“ und Sets)');
-    check(/<p class="ss-eyebrow">Neu bei <span class="nm">formsam<\/span><\/p>\s*<h2 class="ss-h2" id="ss-lampen-titel">Lampenschirme<\/h2>\s*<p class="ss-text">[^<]{60,220}<\/p>\s*<a class="ss-btn ss-btn-primaer" href="\/lampen">Schirm gestalten<\/a>/.test(teaser)
+    check(/<p class="ss-eyebrow">Neu bei <span class="nm">formsam<\/span><\/p>\s*<h2 class="ss-h2" id="ss-lampen-titel">Lampenschirme<\/h2>\s*<p class="ss-text">[^<]{60,220}<\/p>\s*<p class="ss-lampen-ab" data-lampen-ab hidden><\/p>\s*<a class="ss-btn ss-btn-primaer" href="\/lampen">Schirm gestalten<\/a>/.test(teaser)
       && (teaser.match(/<p class="ss-text">/g) || []).length === 1 && /aria-labelledby="ss-lampen-titel"/.test(teaser),
-    'Lampen: Zeile „Neu bei formsam“, Titel, EIN Absatz, Knopf „Schirm gestalten“ → /lampen');
+    'Lampen: Zeile „Neu bei formsam“, Titel, EIN Absatz, Preiszeile (leer und verborgen, bis die Preise da sind), Knopf „Schirm gestalten“ → /lampen');
     const bilder = [...teaser.matchAll(/<img [^>]*>/g)].map((m) => m[0]);
     check(bilder.length === 3 && bilder.every((b, i) => b.includes(`src="/lampen/img/teaser-${i + 1}-800.webp"`)
       && b.includes(`srcset="/lampen/img/teaser-${i + 1}-400.webp 400w, /lampen/img/teaser-${i + 1}-800.webp 800w"`) && / sizes="[^"]+"/.test(b)
@@ -255,16 +256,30 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
     'Lampen: drei Bilder mit srcset (400/800), festen Maßen, lazy und „3D-Darstellung“ im Alternativtext; Zeile „3D-Darstellungen, keine Fotos.“; Dateien da', bilder);
     const lampenText = (teaser + heroL.slice(heroL.indexOf('ss-hero-neu'), heroL.indexOf('</a>', heroL.indexOf('ss-hero-neu'))) + kopfL + fussL).replace(/<[^>]+>/g, ' ');
     check(!/€|Preis|Lieferzeit|Werktag|lieferbar|jetzt bestell|Bewertung|\d\s*(W|Watt)\b|genormt|jede Fassung|hitzebeständig|geprüft|sicher|\bCE\b|Foto(?!s\.)/i.test(lampenText.replace('3D-Darstellungen, keine Fotos.', ''))
-      && /Bestellen kannst du die Schirme noch nicht, anfragen schon\./.test(teaser) && /3D-Vorschau/.test(teaser),
-    'Lampen: kein Preis, keine Lieferzeit, keine Wattzahl, keine verbotenen Wörter — der Absatz sagt: noch nicht bestellbar, aber anfragbar', lampenText.replace(/\s+/g, ' ').slice(0, 300));
+      && !/noch nicht|bald|(?<!3D-)Vorschau/i.test(lampenText) && /ohne Fassung und Leuchtmittel/.test(teaser) && /3D-Vorschau/.test(teaser),
+    'Lampen: in den festen Texten kein Preis, keine Lieferzeit, keine Wattzahl, keine verbotenen Wörter, kein „noch nicht bestellbar“ — der Absatz sagt: ohne Fassung und Leuchtmittel', lampenText.replace(/\s+/g, ' ').slice(0, 300));
     const szenen = lies('public/css/startseite-szenen.css');
     check(/body\.ss \.ss-lampen-in \{ display: grid; grid-template-columns: minmax\(0, 5fr\) minmax\(0, 11fr\);/.test(szenen)
       && /body\.ss \.ss-lampen-reihe \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/.test(szenen)
       && /body\.ss \.ss-lampen-bild \{ display: block; aspect-ratio: 4 \/ 5;/.test(szenen)
       && /@media \(max-width: 1023px\) \{\n  body\.ss \.ss-lampen-in \{ grid-template-columns: minmax\(0, 1fr\);/.test(szenen),
     'Lampen (CSS): Text links, drei Bilder 4:5 rechts; bis 1023 px Text über den Bildern');
-    const lampenCss = ss.slice(ss.indexOf('/* ---------- Lampen (Vorschau /lampen)'));
-    check(ss.includes('/* ---------- Lampen (Vorschau /lampen)') && /body\.ss \{ --ss-neu: #a4532f; \}/.test(lampenCss)
+    // „ab“-Preis: kleinster bestellbarer Schirm aus den Preisdaten (lampen-ab.js), mit Versandhinweis; Produkt aus → „Derzeit nicht bestellbar …“
+    const { lampenAb } = await import(path.join(ROOT, 'public/js/lampen-ab.js'));
+    const sb = lies('public/js/ss-bilder.js'), abFn = sb.match(/\nfunction lampenPreisAb\(\) \{[\s\S]*?\n\}/)?.[0] || '';
+    const zeile = (preise, farben = []) => {
+      const el = { hidden: true, innerHTML: '' };
+      new Function('document', 'lampenAb', 'getPricing', 'getColors', 'fmt', 'versandHTML', `${abFn}\nlampenPreisAb();`)({ querySelectorAll: (x) => (x === '[data-lampen-ab]' ? [el] : []) }, lampenAb, () => preise, () => farben,
+        (v) => `${v.toFixed(2).replace('.', ',')} €`, (o) => (o?.preis >= 39 ? 'Versandkostenfrei' : o?.kurz ? 'zzgl. Versand' : 'lang'));
+      return el;
+    };
+    const { LAMPEN_PREIS_VORGABE } = await import(path.join(ROOT, 'public/js/lampen-produkt.js'));
+    const an = zeile({ produkte: { lampe: true }, products: { lampe: LAMPEN_PREIS_VORGABE } }), aus = zeile({ produkte: { lampe: false }, products: { lampe: LAMPEN_PREIS_VORGABE } });
+    check(an.hidden === false && an.innerHTML === 'ab <span class="ss-preis">44,90 €</span> <span class="ss-b-versand">Versandkostenfrei</span>' && zeile({}).hidden === true && zeile(null).hidden === true
+      && aus.hidden === false && aus.innerHTML === 'Derzeit nicht bestellbar – anfragen kannst du trotzdem.'
+      && (sb.match(/lampenPreisAb\(\)/g) || []).length >= 2, 'Lampen: Preiszeile „ab 44,90 € · Versandkostenfrei“ aus den Preisdaten; ohne Preisdaten verborgen, abgeschaltet „Derzeit nicht bestellbar“', [an, aus]);
+    const lampenCss = ss.slice(ss.indexOf('/* ---------- Lampen (/lampen)'));
+    check(ss.includes('/* ---------- Lampen (/lampen)') && /body\.ss \{ --ss-neu: #a4532f; \}/.test(lampenCss)
       && /body\.ss \.ss-neu \{ display: inline-block;[^}]*background: var\(--ss-neu\);[^}]*color: #fff;/.test(lampenCss) && /body\.ss \.ss-nav \.ss-neu \{ clip-path: inset\(-1px\); \}/.test(lampenCss)
       && /body\.ss #ss-menue-blatt \.ss-neu \{ margin-left: auto; \}/.test(lampenCss) && /body\.ss \.ss-hero-neu \{ display: inline-flex;/.test(lampenCss)
       && /@media \(min-width: 701px\) and \(max-width: 1023px\) \{[^@]*body\.ss \.ss-menue \{ left: auto; right: 0; transform: none; \}/.test(lampenCss)
@@ -275,9 +290,9 @@ console.log('\n— Gerüst (index.html, CSS, Schrift, Service Worker)');
     const L = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); };
     const kontrast = 1.05 / (L('#a4532f') + 0.05);
     check(kontrast >= 4.5, `Lampen: Schild „Neu“ — Weiß auf #a4532f ${kontrast.toFixed(2)}:1 (≥ 4,5:1)`);
-    check(suche.includes("    { titel: 'Lampenschirme', zusatz: 'Neu – gestalten und anfragen', worte: 'lampe lampen lampenschirm lampenschirme schirm schirme leuchte leuchten pendelleuchte haengelampe licht neu', tun: seite('/lampen') },")
+    check(suche.includes("    { titel: 'Lampenschirme', zusatz: 'Neu – Form, Oberfläche und Farbe selbst gestalten', worte: 'lampe lampen lampenschirm lampenschirme schirm schirme leuchte leuchten pendelleuchte haengelampe licht fassung e27 led neu', tun: seite('/lampen') },")
       && !/titel: 'Lampenschirme', zusatz: 'Coming soon'/.test(suche),
-      'Suche: Eintrag „Lampenschirme · Neu – gestalten und anfragen“ → /lampen');
+      'Suche: Eintrag „Lampenschirme · Neu – Form, Oberfläche und Farbe selbst gestalten“ → /lampen');
   }
   check(/<a href="#sets" data-ss-sets-link>Sets<\/a>/.test(html) && /<li data-ss-sets-link><a href="#sets">Sets<\/a><\/li>/.test(html)
     && /for \(const el of \$\$\('\[data-ss-sets-link\]'\)\) el\.hidden = !sets\.length;/.test(lies('public/js/ss-designs.js')), '„Sets“ in Kopf und Fuß nur, wenn es Sets gibt (sonst kein toter Link)');

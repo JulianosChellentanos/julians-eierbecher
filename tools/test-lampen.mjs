@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// formsam — Prüfung der Seite /lampen („Lampenschirme aus dem 3D-Drucker“, Vorschau): Gerüst aus lib/lampen-seite.js (Kennungen des
-// DOM-Vertrags, Daten als JSON, Ersatz ohne JavaScript, ehrliche Texte), Formular „Diesen Schirm anfragen“ (public/lampen/js/anfrage.js:
-// Prüfungen am Feld, kein doppeltes Absenden, schirmEintragen), Adressen (/lampen, Kurzadressen, Dateien unter /lampen/), Sitemap und
-// der Weg einer Anfrage bis zur Meldung an den Shop.
+// formsam — Prüfung der Seite /lampen (Lampenschirme aus dem 3D-Drucker: gestalten und kaufen): Gerüst aus lib/lampen-seite.js (Kennungen
+// des DOM-Vertrags, Daten als JSON, Ersatz ohne JavaScript, ehrliche Texte — mit kauf und, bei abgeschaltetem Produkt, ohne), Preis,
+// Menge und „In den Warenkorb“ (public/lampen/js/seite.js, public/js/korb-speicher.js, public/js/lampen-ab.js), Formular „Fragen zu
+// deinem Schirm?“ (public/lampen/js/anfrage.js: Prüfungen am Feld, kein doppeltes Absenden, schirmEintragen), Adressen (/lampen,
+// Kurzadressen, Dateien unter /lampen/), Sitemap und der Weg einer Anfrage bis zur Meldung an den Shop.
 //   node tools/test-lampen.mjs   → Exit 0/1
+// Rechnung und Tabellen des Produkts prüft tools/test-lampen-produkt.mjs, Warenkorb und Kasse der Startseite tools/test-kasse-ui.mjs.
 //
 // Teil 1 ohne Server: lib/lampen-seite.js. Teil 2 ohne Server: anfrage.js mit einem kleinen Ersatz-DOM (nur was das Formular anfasst).
 // Teil 3 mit eigener Shop-Instanz (DATA_DIR/ORDERS_DIR unter tmp-tests/test-lampen/, freier Port, TRUST_PROXY=1 für die Bremse je IP),
@@ -31,12 +33,16 @@ function check(ok, label, detail) {
 }
 
 const L = await import(path.join(ROOT, 'lib/lampen-seite.js'));
+const P = await import(path.join(ROOT, 'public/js/lampen-produkt.js'));
 const quelle = (f) => readFileSync(path.join(ROOT, f), 'utf8');
 
 // DOM-Vertrag (Spezifikation 4.3): Regler je mit Ausgabe „-wert“ und Zeile „-zeile“
 const REGLER = ['d', 'h', 'stufen', 'anzahl', 'tiefe', 'drall', 'dichte'];
 const KENNUNGEN = ['ls-konfigurator', 'ls-buehne', 'ls-licht', 'ls-modus', 'ls-formen', 'ls-oberflaechen', 'ls-farben', ...REGLER.flatMap((x) => [`ls-${x}`, `ls-${x}-wert`, `ls-${x}-zeile`]),
-  'ls-zusammen', 'ls-masse', 'ls-check', 'ls-teilen', 'ls-anfragen', 'ls-inspiration', 'ls-formular', 'ls-daten'];
+  'ls-zusammen', 'ls-masse', 'ls-check', 'ls-teilen', 'ls-anfragen', 'ls-meldung', 'ls-kauf-hinweis', 'ls-inspiration', 'ls-formular', 'ls-daten'];
+// … und was nur da ist, solange der Schirm zu kaufen ist (kauf)
+const KENNUNGEN_KAUF = ['ls-kauf', 'ls-preis-wert', 'ls-preis-summe', 'ls-preis-zusatz', 'ls-preis-klein', 'ls-lieferzeit', 'ls-mengenwahl', 'ls-weniger', 'ls-menge', 'ls-mehr', 'ls-kaufen', 'ls-kauf-grund',
+  'ls-frage', 'ls-korb', 'ls-korb-zahl', 'ls-ideen-preis'];
 const wieOft = (html, id) => html.split(`id="${id}"`).length - 1;
 const fehlendeKennungen = (html, ids = KENNUNGEN) => ids.filter((id) => wieOft(html, id) !== 1);
 const datenAus = (html) => { const m = html.match(/<script type="application\/json" id="ls-daten">([\s\S]*?)<\/script>/); return m ? { roh: m[1], wert: JSON.parse(m[1]) } : null; };
@@ -49,6 +55,10 @@ const FARBEN = [
   { id: 'kaputt"><b>', name: 'Kaputte Kennung', hex: '#000000' },
   { id: 'ohnehex', name: 'Ohne Farbwert', hex: 'rot' },
 ];
+/** kauf wie lampenKauf() im Server; die Preiswerte sind die Vorgabe */
+const KAUF = { werte: { ...P.LAMPEN_PREIS_VORGABE }, lieferzeit: '5–7 Werktage', ust: 'inkl. MwSt.', versandHtml: 'zzgl. <a href="/versand" target="_blank" rel="noopener">4,90 € Versand</a> · ab 39 € versandfrei',
+  hersteller: { name: 'Lampentest <GmbH>', owner: 'Test Inhaber', street: 'Teststraße 1', zip: '12345', city: 'Teststadt', land: 'Deutschland', email: 'hallo@formsam.example' } };
+/** Seite wie bei abgeschaltetem Produkt (kauf fehlt); mit { kauf: KAUF } die Kaufseite */
 const seite = (o = {}) => L.lampenSeite({ base: 'https://www.formsam.example', zeichen: 'M0 0h8v8z', jahr: 2026, mitSets: true, kontaktMail: 'hallo@formsam.example', farben: FARBEN, stl: true, ...o });
 
 // ---------------------------------------------------------------------------
@@ -59,7 +69,11 @@ console.log('\n— lib/lampen-seite.js: Kopf, Kennungen, Daten');
   const h = seite();
   const kopf = h.slice(0, h.indexOf('</head>'));
   check(kopf.includes('<meta name="robots" content="noindex, follow">') && kopf.includes('<link rel="canonical" href="https://www.formsam.example/lampen">')
-    && /<title>Lampenschirme aus dem 3D-Drucker[^<]*formsam<\/title>/.test(kopf), 'Kopf: noindex, follow · Canonical /lampen · Titel', kopf.slice(0, 600));
+    && /<title>Lampenschirme aus dem 3D-Drucker[^<]*formsam<\/title>/.test(kopf) && /<meta name="description" content="[^"]*Derzeit nicht bestellbar\."/.test(kopf), 'Kopf ohne kauf: noindex, follow · Canonical /lampen · Titel · „Derzeit nicht bestellbar“', kopf.slice(0, 600));
+  const kopfK = seite({ kauf: KAUF }).split('</head>')[0];
+  check(kopfK.includes('<meta name="robots" content="index, follow">') && kopfK.includes('<link rel="canonical" href="https://www.formsam.example/lampen">')
+    && /<title>Lampenschirm selbst gestalten[^<]*formsam<\/title>/.test(kopfK) && /<meta name="description" content="[^"]*bestellen[^"]*"/.test(kopfK) && !/nicht bestellbar|Vorschau|noindex/.test(kopfK)
+    && [...kopfK.matchAll(/<meta (?:property|name)="(?:og|twitter):[^"]*" content="([^"]*)"/g)].length > 2, 'Kopf mit kauf: index, follow · Canonical · Titel und Beschreibung ohne „Vorschau“ und „nicht bestellbar“', kopfK.slice(0, 600));
   check(kopf.includes('<link rel="stylesheet" href="/lampen/lampen.css">') && !/modulepreload|<script[^>]*\ssrc=/i.test(kopf), 'Kopf: lampen.css, three.js wird nicht vorab geladen');
   // Import-Map: genau eine, im Kopf (also vor jedem Modul), und 'three' zeigt auf dieselbe Datei, die die Bühne lädt — sonst lädt der Browser three.js doppelt
   const karten = h.match(/<script type="importmap">[\s\S]*?<\/script>/g) || [];
@@ -75,14 +89,14 @@ console.log('\n— lib/lampen-seite.js: Kopf, Kennungen, Daten');
   check(/<button type="button" class="ls-schalter" id="ls-licht" aria-pressed="false">/.test(h)
     && /id="ls-modus" role="group" aria-label="[^"]+">\s*<button type="button" data-modus="haengend" aria-pressed="true">Hängend<\/button>\s*<button type="button" data-modus="stehend" aria-pressed="false">Stehend<\/button>/.test(h),
   'Bühne: Schalter „Licht“ (aus) und Wahl „Hängend / Stehend“ als echte Knöpfe');
-  check(/<a class="btn btn-primaer" id="ls-anfragen" href="#ls-anfrage">/.test(h) && /<section[^>]* id="ls-anfrage"/.test(h) && /<button type="button"[^>]* id="ls-teilen">/.test(h)
-    && /<button type="button"[^>]* id="ls-stl">/.test(h), '„Diesen Schirm anfragen“ führt auch ohne Skript zum Formular; „Link teilen“ und „STL laden“ sind Knöpfe');
+  check(/<a class="btn btn-primaer" id="ls-anfragen" href="#ls-anfrage">Schirm anfragen<\/a>/.test(h) && /<section[^>]* id="ls-anfrage"/.test(h) && /<button type="button"[^>]* id="ls-teilen">/.test(h)
+    && /<button type="button"[^>]* id="ls-stl">/.test(h), 'ohne kauf: „Schirm anfragen“ führt auch ohne Skript zum Formular; „Link teilen“ und „STL laden“ sind Knöpfe');
   check(/<section[^>]* id="ls-konfigurator"[^>]* data-stl="1"/.test(h), 'mit STL: data-stl="1" am Konfigurator');
   check(h.trimEnd().includes('<script type="module" src="/lampen/js/seite.js"></script>') && (h.match(/<script\b[^>]*\bsrc="[^"]*"/g) || []).filter((x) => x.includes('/lampen/')).length === 1,
     'ein Modul-Skript /lampen/js/seite.js');
 
   const d = datenAus(h);
-  check(!!d && d.wert.stl === true && JSON.stringify(Object.keys(d.wert).sort()) === '["bilder","bilderAn","farben","stl"]', '#ls-daten: { farben, stl, bilder, bilderAn }', d?.wert);
+  check(!!d && d.wert.stl === true && JSON.stringify(Object.keys(d.wert).sort()) === '["bilder","bilderAn","farben","kauf","stl"]' && d.wert.kauf === null, '#ls-daten: { farben, stl, bilder, bilderAn, kauf }; ohne kauf null', d?.wert);
   check(Array.isArray(d?.wert.bilder) && d.wert.bilder.every((id) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(id) && existsSync(new URL(`../public/lampen/img/${id}-600.webp`, import.meta.url))
     && existsSync(new URL(`../public/lampen/img/${id}-1200.webp`, import.meta.url))), '#ls-daten.bilder: nur Ideen, deren Bilder (-600 und -1200) wirklich bereitliegen', d?.wert.bilder);
   check(Array.isArray(d?.wert.bilderAn) && d.wert.bilderAn.every((id) => d.wert.bilder.includes(id) && existsSync(new URL(`../public/lampen/img/${id}-an-600.webp`, import.meta.url))
@@ -90,7 +104,7 @@ console.log('\n— lib/lampen-seite.js: Kopf, Kennungen, Daten');
     '#ls-daten.bilderAn: nur Ideen aus „bilder“, deren „Licht an“-Bilder (-an-600 und -an-1200) bereitliegen; ein „Licht an“-Bild gilt nie als eigene Idee', d?.wert.bilderAn);
   check(JSON.stringify(d?.wert.farben.map((f) => f.id)) === '["salbei","gold","boese"]', 'Farben: nur mit brauchbarer Kennung und Farbwert', d?.wert.farben);
   check(JSON.stringify(d?.wert.farben[0]) === '{"id":"salbei","name":"Salbei","hex":"#9caf88","finish":"matt"}' && d?.wert.farben[1].hex === '#ccbbaa' && d?.wert.farben[1].finish === 'metall'
-    && d?.wert.farben[2].finish === 'glanz', 'Farben: nur id, name, hex (#rrggbb klein), finish — ohne Aufpreis, Lieferzeit, „auf Anfrage“', d?.wert.farben);
+    && d?.wert.farben[2].finish === 'glanz', 'Farben ohne kauf: nur id, name, hex (#rrggbb klein), finish — ohne Aufpreis, Lieferzeit, „auf Anfrage“', d?.wert.farben);
   check(d?.wert.farben[2].name === 'A</script><img src=x onerror=alert(1)>&\u2028' && !/[<>&\u2028\u2029]/.test(d.roh) && (h.match(/<\/script>/g) || []).length === (h.match(/<script\b/g) || []).length,
     'JSON im Skript maskiert (< > & U+2028): Name bleibt nach dem Lesen gleich, kein vorzeitiges </script>', d?.roh.slice(0, 300));
 
@@ -127,32 +141,44 @@ console.log('\n— lib/lampen-seite.js: ohne JavaScript, Formular, Texte');
   check(/<p class="ls-form-meldung" id="ls-form-meldung" role="alert" hidden><\/p>/.test(anf) && /<div class="ls-fertig" id="ls-fertig" tabindex="-1" hidden>/.test(anf) && /<p id="ls-fertig-text" role="status"><\/p>/.test(anf)
     && /<button type="submit" class="btn btn-primaer">Anfrage senden<\/button>/.test(anf), 'Meldung (role=alert) und Bestätigung (versteckt) stehen bereit');
 
-  const t = inhaltText(h);
-  check(t.includes('Vorschau · noch nicht bestellbar') && /<p class="eyebrow[^"]*">Vorschau · noch nicht bestellbar<\/p>/.test(h) && t.includes('Kaufen kannst du die Schirme noch nicht'),
-    'ehrlich: „Vorschau · noch nicht bestellbar“ als Eyebrow, „Kaufen kannst du … noch nicht“');
-  const tabu = [/€|\bEUR\b|\bEuro\b/, /\bPreis|\bkostet\b|\bgünstig/i, /Lieferzeit|Werktag|\bVersand/i, /\bCE\b|TÜV|\bVDE\b|\bGS\b|Prüfzeichen|zertifizier|geprüfte Sicherheit|\bNorm\b|genormt|normgerecht|\bDIN\b|\bEN \d/,
-    /Bewertung|Sterne\b|Kundenstimm/i, /brandsicher|feuerfest|hitzebeständig|unbedenklich|\bgarantier/i, /passt auf jede/i, /\bE14\b/];
-  check(tabu.every((re) => !re.test(t)), 'kein Preis, keine Lieferzeit, keine Prüfzeichen-/Norm-/Sicherheitsaussage, keine Bewertungen, kein E14', tabu.filter((re) => re.test(t)).map(String));
-  check(/\b(ich|mein|meine|meinen|mir|mich)\b/i.test(t.replace(/Mein Schirm/g, '')) === false && /\bwir\b/i.test(t) && /\b(du|dir|dein|deine|deiner)\b/i.test(t) && !/\b(Sie|Ihnen|Ihr|Ihre)\b/.test(t),
+  const hk = seite({ kauf: KAUF }), t = inhaltText(h), tk = inhaltText(hk);
+  check(/<p class="eyebrow ls-marke">Derzeit nicht bestellbar<\/p>/.test(h) && t.includes('Bestellen kannst du die Schirme gerade nicht.') && /<h2 id="ls-anfrage-titel">Schirm anfragen\.<\/h2>/.test(h),
+    'Produkt aus: „Derzeit nicht bestellbar“ als Eyebrow, „Bestellen kannst du … gerade nicht“, unten „Schirm anfragen.“');
+  check(/<p class="eyebrow">Lampenschirme aus dem 3D-Drucker<\/p>/.test(hk) && !/nicht bestellbar|gerade nicht|ls-marke/.test(hk) && /<h2 id="ls-anfrage-titel">Fragen zu deinem Schirm\?<\/h2>/.test(hk),
+    'bestellbar: Eyebrow „Lampenschirme aus dem 3D-Drucker“, kein „nicht bestellbar“, unten „Fragen zu deinem Schirm?“');
+  const tabu = [/\bCE\b|TÜV|\bVDE\b|\bGS\b|Prüfzeichen|zertifizier|geprüfte Sicherheit|\bNorm\b|genormt|normgerecht|\bDIN\b|\bEN \d/,
+    /Bewertung|Sterne\b|Kundenstimm/i, /brandsicher|feuerfest|hitzebeständig|unbedenklich|\bgarantier/i, /passt auf jede/i, /\bE14\b/, /\bLumen\b|\blm\b|\bgünstig/i];
+  check([t, tk].every((x) => tabu.every((re) => !re.test(x))), 'keine Prüfzeichen-/Norm-/Sicherheitsaussage, keine Bewertungen, keine Lichtmenge, kein E14 — mit und ohne kauf', tabu.filter((re) => re.test(t) || re.test(tk)).map(String));
+  const geld = [/€|\bEUR\b|\bEuro\b/, /\bPreis|\bkostet\b/i, /Lieferzeit|Werktag|\bVersand/i, /Warenkorb/i];
+  check(geld.every((re) => !re.test(t)), 'Produkt aus: kein Preis, keine Lieferzeit, kein Versand, kein Warenkorb', geld.filter((re) => re.test(t)).map(String));
+  check([t, tk].every((x) => /\b(ich|mein|meine|meinen|mir|mich)\b/i.test(x) === false && /\bwir\b/i.test(x) && /\b(du|dir|dein|deine|deiner)\b/i.test(x) && !/\b(Sie|Ihnen|Ihr|Ihre)\b/.test(x)),
     'Wir-Form und Du-Anrede');
-  check(t.includes('E27-Fassung mit Außengewinde') && t.includes('Schraubring') && /LED-Leuchtmittel/.test(t) && /prüfen wir noch an echten Fassungen/.test(t)
-    && /Maße haben wir von gängigen Fassungen abgeleitet/.test(t) && /Fassungen mit glattem Mantel passen nicht/.test(t),
-    'Fassung und Leuchtmittel: E27 mit Außengewinde und Schraubring, nur LED, Maße abgeleitet und noch an echten Fassungen zu prüfen');
+  check([t, tk].every((x) => x.includes('E27-Fassung mit Außengewinde') && x.includes('Schraubring') && /LED-Leuchtmittel/.test(x) && /Fassungen mit glattem Mantel passen nicht/.test(x)
+    && /Die Maße haben wir von gängigen E27-Fassungen abgeleitet, einzelne Fassungen können abweichen\. Miss vor der Bestellung am besten kurz nach\. Du bist unsicher\? Frag uns , am liebsten/.test(x)),
+    'Fassung und Leuchtmittel: E27 mit Außengewinde und Schraubring, nur LED, Maße abgeleitet — nachmessen oder fragen', tk.match(/Die Maße haben wir[^?]*\?[^,]*,/)?.[0]);
 
   // Verbotene Wörter (tmp-tests/lampen/recherche.md, „Nicht schreiben“) — im GANZEN HTML der Seite, also auch in Alternativtexten, Titeln,
   // der Skizze, Kopf und Fuß; nur Stile und Skripte (samt der Farbliste #ls-daten) bleiben außen vor. „geprüft“ und „sicher“ auch als
-  // Wortteil („ungeprüft“, „Sicherheit“, „sicherlich“); eine Wattzahl ist jede Zahl vor „W“ oder „Watt“.
-  const VERBOTEN = [['hitzebeständig', /hitzebest[aä]ndig|w[aä]rmebest[aä]ndig|hitzefest|feuerfest/i], ['geprüft', /gepr[uü]ft|getestet/i], ['sicher', /sicher/i], ['für alle LED geeignet', /f[uü]r alle LED|alle LED-/i],
-    ['Wattzahl', /\d\s*(W|Watt)\b/], ['CE', /\bCE\b/], ['Norm als erfüllt', /genormt|normgerecht|\bNorm\b|\bDIN\b|\bIEC\b|\bEN \d/], ['passt auf jede Fassung', /passt auf (jede|alle)|jede Fassung|alle Fassungen/i],
-    ['Markenname', /IKEA|HEMMA|Philips|Osram|Signify|Vossloh|Vimar|Orbitec|Bambu|Prusa|Ultimaker|Polymaker|HueForge/i], ['Geviertstrich', /—/], ['E14', /\bE14\b/]];
+  // Wortteil („ungeprüft“, „Sicherheit“, „sicherlich“) — nur „unsicher“ („Du bist unsicher? Frag uns“) und „nicht sicher, ob“ bleiben frei.
+  // Eine Wattzahl ist jede Zahl vor „W“ oder „Watt“ außer der Grenze des Produkts (LAMPEN_LED_WATT). „Vorschau“ gibt es nicht mehr: Der
+  // Schirm ist zu kaufen (oder „derzeit nicht bestellbar“); von Probedrucken steht nichts da, weil es keine gab.
+  const VERBOTEN = [['hitzebeständig', /hitzebest[aä]ndig|w[aä]rmebest[aä]ndig|hitzefest|feuerfest/i], ['geprüft', /gepr[uü]ft|getestet/i], ['sicher', /(?<!un)(?<!nicht )sicher|nicht sicher(?!, ob)/i], ['für alle LED geeignet', /f[uü]r alle LED|alle LED-/i],
+    ['Wattzahl', new RegExp(`\\b(?!${P.LAMPEN_LED_WATT}\\s*(?:W|Watt)\\b)\\d+(?:[.,]\\d+)?\\s*(?:W|Watt)\\b`)], ['CE', /\bCE\b/], ['Norm als erfüllt', /genormt|normgerecht|\bNorm\b|\bDIN\b|\bIEC\b|\bEN \d/], ['passt auf jede Fassung', /passt auf (jede|alle)|jede Fassung|alle Fassungen/i],
+    ['Markenname', /IKEA|HEMMA|Philips|Osram|Signify|Vossloh|Vimar|Orbitec|Bambu|Prusa|Ultimaker|Polymaker|HueForge/i], ['Geviertstrich', /—/], ['E14', /\bE14\b/],
+    ['Vorschau', /(?<!3D-)Vorschau/], ['noch nicht bestellbar', /noch nicht (?:bestellbar|kaufen)|noch nicht bestellen/i], ['Preis offen', /Preis (?:noch )?offen|Preisschätzung|unverbindliche Schätzung/i], ['Material offen', /Material (?:ist )?noch offen|PETG/i],
+    ['probegedruckt', /probegedruckt|Probedruck|Dauertest/i]];
   const sichtbar = (html) => html.replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<script[\s\S]*?<\/script>/g, ' ');
-  for (const [name, html] of [['mit Maßen und STL', h], ['ohne STL, ohne Kontaktadresse', seite({ stl: false, kontaktMail: '' })], ['ohne Kennwerte', seite({ masse: null })]]) {
+  for (const [name, html] of [['Kaufseite', hk], ['Kaufseite ohne STL und Kontaktadresse', seite({ kauf: KAUF, stl: false, kontaktMail: '' })], ['Kaufseite ohne Kennwerte', seite({ kauf: KAUF, masse: null })],
+    ['Produkt aus', h], ['Produkt aus, ohne STL und Kontaktadresse', seite({ stl: false, kontaktMail: '' })], ['Produkt aus, ohne Kennwerte', seite({ masse: null })]]) {
     const roh = sichtbar(html), treffer = VERBOTEN.filter(([, re]) => re.test(roh)).map(([wort, re]) => `${wort}: „…${roh.slice(Math.max(0, roh.search(re) - 40), roh.search(re) + 40).replace(/\s+/g, ' ')}…“`);
     check(roh.length > 5000 && treffer.length === 0, `keines der verbotenen Wörter im HTML (${name}): ${VERBOTEN.map(([wort]) => wort).join(', ')}`, treffer);
   }
   check(VERBOTEN.every(([wort, re]) => re.test({ hitzebeständig: 'hitzebeständiger Kunststoff', geprüft: 'von uns geprüft', sicher: 'Sicherheit', 'für alle LED geeignet': 'für alle LED geeignet', Wattzahl: 'bis 9 W', CE: 'mit CE-Zeichen',
-    'Norm als erfüllt': 'genormtes Maß', 'passt auf jede Fassung': 'passt auf jede Fassung', Markenname: 'wie bei IKEA', Geviertstrich: 'Licht — Schatten', E14: 'auch E14' }[wort])),
-  'Gegenprobe: jede Regel der Liste schlägt bei ihrem Beispiel an');
+    'Norm als erfüllt': 'genormtes Maß', 'passt auf jede Fassung': 'passt auf jede Fassung', Markenname: 'wie bei IKEA', Geviertstrich: 'Licht — Schatten', E14: 'auch E14', Vorschau: 'Vorschau · bald',
+    'noch nicht bestellbar': 'noch nicht bestellbar', 'Preis offen': 'Preis noch offen', 'Material offen': 'Material noch offen', probegedruckt: 'probegedruckt haben wir' }[wort]))
+    && ['du bist unsicher', 'nicht sicher, ob deine Fassung passt', `höchstens ${P.LAMPEN_LED_WATT} Watt`, 'in der 3D-Vorschau'].every((x) => VERBOTEN.every(([, re]) => !re.test(x)))
+    && ['sicher ist sicher', 'nicht sicher', '17 Watt', '7,5 W'].every((x) => VERBOTEN.some(([, re]) => re.test(x))),
+  'Gegenprobe: jede Regel der Liste schlägt bei ihrem Beispiel an, die erlaubten Wendungen bleiben frei');
 
   // Kennwerte: Die Zahlen im Text kommen zur Laufzeit aus KENNWERTE der Geometrie (kein zweiter Ort im Code) — ändert sich dort ein Maß,
   // ändert sich der Text. Ohne Kennwerte (Geometrie nicht ladbar) erscheint die Seite mit denselben Sätzen ohne Zahl.
@@ -183,41 +209,53 @@ console.log('\n— lib/lampen-seite.js: ohne JavaScript, Formular, Texte');
   `Fassung: Maße des Rings als Liste (Loch ${kw?.loch} mm, außen ${kw?.ringD} mm, ${kw?.ringDicke} mm dick) zwischen Einleitung und Schritten`, dl);
   check(kw && fass.includes(`Das Gewinde misst außen etwa ${kw.gewinde} mm, das Loch im Ring ${kw.loch} mm.`) && Number(kw.loch.replace(',', '.')) > Number(kw.gewinde) && /etwa \d+ mm/.test(fass),
     'Fassung: Gewinde „etwa“ und Lochmaß stehen nebeneinander — das Loch ist größer als das Gewinde');
-  check(kw && wiss.includes(`(${kw.lampeD} mm Durchmesser)`) && wiss.includes(`unter etwa ${kw.lampenEnde} mm Höhe`) && wiss.includes(`je nach Oberfläche etwa ${kw.wandVon} bis ${kw.wandBis} mm stark`)
-    && wiss.includes(`Keine Fläche und keine Kante hängt mehr als ${kw.ueberhang}° über.`) && wiss.includes(`höchstens ${kw.bauD} mm Durchmesser und ${kw.bauH} mm Höhe`),
-  `Gut zu wissen: Leuchtmittel (${kw?.lampeD} mm, ab ${kw?.lampenEnde} mm Schirmhöhe verdeckt), Wand ${kw?.wandVon}–${kw?.wandBis} mm, Überhang ${kw?.ueberhang}°, größte Maße ${kw?.bauD} × ${kw?.bauH} mm`, wiss);
+  check(kw && wiss.includes(`bis ${kw.lampeD} mm dick und ${kw.lampeL} mm lang`) && kw.lampeL === de(K.LEUCHTMITTEL.l) && wiss.includes(`unter etwa ${kw.lampenEnde} mm Höhe`) && wiss.includes(`je nach Oberfläche etwa ${kw.wandVon} bis ${kw.wandBis} mm stark`)
+    && wiss.includes(`Keine Fläche und keine Kante hängt mehr als ${kw.ueberhang}° über.`) && wiss.includes(`Mehr als ${kw.bauD} mm Durchmesser und ${kw.bauH} mm Höhe gehen nicht`),
+  `Gut zu wissen: Leuchtmittel (${kw?.lampeD} × ${kw?.lampeL} mm, ab ${kw?.lampenEnde} mm Schirmhöhe verdeckt), Wand ${kw?.wandVon}–${kw?.wandBis} mm, Überhang ${kw?.ueberhang}°, größte Maße ${kw?.bauD} × ${kw?.bauH} mm`, wiss);
   // andere Kennwerte → anderer Text (nichts ist fest eingetragen); unbrauchbare Kennwerte → keine halben Angaben
   const anders = L.kennwerte({ ...K, LOCH_D: 41.5, BAURAUM: { d: 200, h: 180 }, UEBERHANG_MAX: 40 }), hAnders = inhaltText(seite({ masse: anders }));
-  check(anders && anders.loch === '41,5' && hAnders.includes('<dd>') === false && hAnders.includes('Loch im Ring 41,5 mm') && hAnders.includes('höchstens 200 mm Durchmesser und 180 mm Höhe') && hAnders.includes('mehr als 40° über')
+  check(anders && anders.loch === '41,5' && hAnders.includes('<dd>') === false && hAnders.includes('Loch im Ring 41,5 mm') && hAnders.includes('Mehr als 200 mm Durchmesser und 180 mm Höhe gehen nicht') && hAnders.includes('mehr als 40° über')
     && !new RegExp(`\\b${kw.bauD} mm`).test(hAnders), 'geänderte Kennwerte erscheinen im Text (Probe: Loch 41,5 mm, Bauraum 200 × 180 mm, 40°)', anders);
   check(L.kennwerte(null) === null && L.kennwerte({}) === null && L.kennwerte({ ...K, LOCH_D: undefined }) === null && L.kennwerte({ ...K, LOCH_D: 39 }) === null && L.kennwerte({ ...K, BAURAUM: { d: 240 } }) === null,
     'kennwerte(): fehlt ein Wert oder passt er nicht (Loch nicht größer als das Gewinde) → null, also keine halben Angaben');
-  const hOhne = seite({ masse: null }), tOhne = inhaltText(hOhne);
+  // „50 °C“ ist eine Angabe zum Material (PLA), kein Maß des Schirms — sie bleibt auch ohne Kennwerte stehen
+  const hOhne = seite({ masse: null }), tOhne = inhaltText(hOhne).replace('etwa 50 °C', '');
   check(fehlendeKennungen(hOhne).length === 0 && !/\d\s*(mm|cm|°)/.test(tOhne.replace(/\b3D\b/g, '')) && !hOhne.includes('ls-ringmasse') && !/glattes Loch,/.test(hOhne)
     && tOhne.includes('In niedrigen Schirmen schaut es unten ein Stück heraus') && tOhne.includes('Nichts hängt zu weit über') && (hOhne.match(/<div class="ls-wissen-punkt">/g) || []).length === (h.match(/<div class="ls-wissen-punkt">/g) || []).length,
-  'ohne Kennwerte: dieselbe Seite ohne Maße (keine Zahl mit mm, cm oder °), keine leere Maßliste', tOhne.match(/\d\s*(mm|cm|°)/)?.[0]);
-  check((src.match(/KENNWERT/g) || []).length >= 3 && !/\b\d{2,3}(,\d+)?\s*(mm|°)/.test(src.slice(src.indexOf('export function lampenSeite'))) && /await import\('\.\.\/public\/lampen\/js\/lampen-geometrie\.js'\)/.test(src),
-    'Quelle: Stellen mit „KENNWERT“ markiert, im Text der Seite steht keine Zahl fest (alles aus der Geometrie, zur Laufzeit geladen)', src.slice(src.indexOf('export function lampenSeite')).match(/\b\d{2,3}(,\d+)?\s*(mm|°)/)?.[0]);
-  // Gut zu wissen: Inhalt nach der Recherche („Für die Texte“) — nur der Schirm, nur LED, keine Wattzahl, Material offen, nicht flammhemmend
-  const titel = [...h.matchAll(/<div class="ls-wissen-punkt"><h3>([^<]+)<\/h3><p>[^<]+<\/p><\/div>/g)].map((m) => m[1]);
-  check(titel.join(' · ') === 'Nur der Schirm · Nur mit LED, noch ohne Wattzahl · Material noch offen · Platz und Luft · Hell leuchtet, dunkel lenkt · Offene Muster · Schicht für Schicht · Ohne Stützen druckbar · Selbst drucken'
-    && [...seite({ stl: false }).matchAll(/<div class="ls-wissen-punkt"><h3>([^<]+)<\/h3>/g)].length === titel.length - 1,
-  'Gut zu wissen: neun Punkte (mit „Offene Muster“ – drei volle Zeilen, „Nur mit LED“ und „Noch ohne Wattzahl“ sind ein Punkt), ohne STL acht (keiner steht allein)', titel);
-  check(titel.length % 3 !== 1 && (titel.length - 1) % 3 !== 1, 'Gut zu wissen: bei drei Spalten steht mit und ohne STL kein Punkt allein in der letzten Zeile', titel.length);
-  check(['reine Schirme: Fassung, Kabel und Leuchtmittel gehören nicht dazu.', 'ausschließlich für LED-Leuchtmittel mit E27-Sockel', 'Glüh- und Halogenlampen werden für gedruckten Kunststoff zu heiß.',
-    'legen wir erst nach eigenen Dauertests mit Temperaturmessung fest. Bis dahin nennen wir keine Wattzahl.', 'Welches Material es wird (PLA oder PETG), entscheiden wir nach unseren Dauertests.',
-    'Der Kunststoff ist nicht flammhemmend.', 'Jeder Schirm bleibt unten offen, viele auch oben neben der Fassung.', 'ohne Stützen drucken lässt', 'schätzen wir bisher nur; gemessen ist es noch nicht.',
-    'Das ist berechnet – probegedruckt haben wir noch nicht.'].every((x) => wiss.includes(x))
-    && !/warme Luft|abziehen|wärmefest|hitzebeständig/i.test(wiss)
-    && !/Probedruck|probegedruckt|gedruckt und|ausprobiert/i.test(wiss.replaceAll('probegedruckt haben wir noch nicht', '')), 'Gut zu wissen: nur der Schirm, nur LED, keine Wattzahl vor den Dauertests, Material offen, nicht flammhemmend; „ohne Stützen“ als Rechnung – von Probedrucken nur, dass es noch keine gab',
-  ['reine Schirme', 'ausschließlich', 'Dauertests', 'nicht flammhemmend'].filter((x) => !wiss.includes(x)));
+  'ohne Kennwerte: dieselbe Seite ohne Maße (keine Zahl mit mm, cm oder Grad), keine leere Maßliste', tOhne.match(/\d\s*(mm|cm|°)/)?.[0]);
+  check((src.match(/KENNWERT/g) || []).length >= 3 && !/\b\d{2,3}(,\d+)?\s*(mm|°(?!C)|Watt)/.test(src.slice(src.indexOf('export function lampenSeite')).replace('etwa 50 °C', '')) && /await import\('\.\.\/public\/lampen\/js\/lampen-geometrie\.js'\)/.test(src),
+    'Quelle: Stellen mit „KENNWERT“ markiert, im Text der Seite steht keine Zahl fest (alles aus der Geometrie, zur Laufzeit geladen)', src.slice(src.indexOf('export function lampenSeite')).replace('etwa 50 °C', '').match(/\b\d{2,3}(,\d+)?\s*(mm|°(?!C)|Watt)/)?.[0]);
+  // Gut zu wissen: Inhalt nach der Recherche („Für die Texte“) — nur der Schirm, nur LED bis zur Grenze, PLA nur für drinnen, nicht flammhemmend
+  const titelVon = (html) => [...html.matchAll(/<div class="ls-wissen-punkt"><h3>([^<]+)<\/h3><p>/g)].map((m) => m[1]);
+  const wissK = inhaltText('<main' + hk.slice(hk.indexOf('id="ls-wissen"'), hk.indexOf('id="ls-anfrage"')) + '</main>');
+  const titel = titelVon(h), titelK = titelVon(hk);
+  check(titel.join(' · ') === `Nur der Schirm · Nur LED bis ${P.LAMPEN_LED_WATT} Watt · PLA, nur für drinnen · Platz und Luft · Hell leuchtet, dunkel lenkt · Offene Muster · Schicht für Schicht · Ohne Stützen druckbar · Selbst drucken`
+    && titelVon(seite({ stl: false })).length === titel.length - 1, 'Gut zu wissen, Produkt aus: neun Punkte, ohne STL acht', titel);
+  check(titelK.join(' · ') === titel.join(' · ').replace('Nur der Schirm · ', 'Nur der Schirm · Was er kostet · ').replace('Selbst drucken', 'Für dich gedruckt · Selbst drucken')
+    && titelVon(seite({ kauf: KAUF, stl: false })).length === titelK.length - 1, 'Gut zu wissen, bestellbar: dazu „Was er kostet“ und „Für dich gedruckt“', titelK);
+  // Bleibt in der letzten Zeile ein Punkt allein (3 bzw. 2 Spalten), nimmt er die ganze Breite ein — die Regeln dafür stehen in lampen.css
+  check(/@media \(min-width:1024px\)\{\.ls-wissen-punkt:last-child:nth-child\(3n\+1\)\{grid-column:1\/-1\}/.test(quelle('public/lampen/lampen.css'))
+    && /@media \(min-width:641px\) and \(max-width:1023px\)\{\.ls-wissen-punkt:last-child:nth-child\(odd\)\{grid-column:1\/-1\}/.test(quelle('public/lampen/lampen.css')),
+  'Gut zu wissen: ein einzelner letzter Punkt läuft über die ganze Breite (3 und 2 Spalten)');
+  const WISSEN = ['Du bekommst den Lampenschirm. Fassung, Kabel und Leuchtmittel gehören nicht dazu.', `ein LED-Leuchtmittel mit E27-Sockel und höchstens ${P.LAMPEN_LED_WATT} Watt`, 'Glüh- und Halogenlampen werden für gedruckten Kunststoff zu heiß.',
+    'Die Grenze haben wir bewusst niedrig angesetzt.', 'Das Leuchtmittel darf den Schirm nicht berühren.', 'Dein Schirm besteht aus PLA', 'Er ist nicht flammhemmend und kann sich ab etwa 50 °C verformen.', 'nur in trockenen Innenräumen',
+    'Jeder Schirm bleibt unten offen, viele auch oben neben der Fassung.', 'ohne Stützen drucken lässt', 'ist unsere Einschätzung, keine Messung.'];
+  check([wiss, wissK].every((x) => WISSEN.every((w) => x.includes(w)) && !/warme Luft|abziehen|wärmefest|hitzebeständig|ausprobiert|gemessen/i.test(x)),
+    'Gut zu wissen: nur der Schirm, LED-Grenze ohne Messbehauptung, PLA nur für drinnen, nicht flammhemmend, „ohne Stützen“ als Rechnung', WISSEN.filter((x) => !wissK.includes(x)));
+  {
+    // Kaufseite: was der Preis abbildet, Lieferzeit samt „einzelne Farben können abweichen“, Widerruf als Verweis auf die Belehrung
+    const fuerDich = hk.match(/<h3>Für dich gedruckt<\/h3><p>([\s\S]*?)<\/p>/)?.[1] || '';
+    check(/Der Preis richtet sich nach Form, Größe und Oberfläche/.test(wissK) && /Manche Farben kosten etwas mehr/.test(wissK) && fuerDich.includes('erst nach deiner Bestellung') && fuerDich.includes('Lieferzeit: 5–7 Werktage. Bei einzelnen Farben kann sie abweichen')
+      && /in der Regel vom Widerrufsrecht ausgenommen/.test(fuerDich) && fuerDich.includes('<a href="/widerruf">Widerrufsbelehrung</a>') && !/\d+,\d\d/.test(wissK),
+    'Kaufseite: „Was er kostet“ ohne Betrag, „Für dich gedruckt“ mit Lieferzeit und Verweis auf die Widerrufsbelehrung', fuerDich);
+  }
   // Dunkle Farben: Licht fällt „nur aus der Öffnung“ — gibt es durchbrochene Oberflächen (zur Laufzeit aus OBERFLAECHEN gelesen), auch durch die Lücken
   {
     const O = (await import(pathToFileURL(path.join(ROOT, 'public/lampen/js/lampen-geometrie.js')).href)).OBERFLAECHEN || [];
     const offen = O.some((o) => o?.familie === 'durchbrochen'), satz = (x) => inhaltText(x).match(/Dunkle Farben[^.]*\./)?.[0];
     check(satz(seite({ durchbrochen: false })) === 'Dunkle Farben lassen kaum Licht durch – es fällt dann nur aus der Öffnung.'
       && satz(seite({ durchbrochen: true })) === 'Dunkle Farben lassen kaum Licht durch – es fällt dann nur aus der Öffnung und bei durchbrochenen Mustern durch die Lücken.'
-      && satz(h) === satz(seite({ durchbrochen: offen })), `Gut zu wissen: Satz zu dunklen Farben folgt dem Katalog (durchbrochene Oberflächen: ${offen ? 'ja' : 'nein'})`, satz(h));
+      && satz(h) === satz(seite({ durchbrochen: offen })) && satz(hk) === satz(h), `Gut zu wissen: Satz zu dunklen Farben folgt dem Katalog (durchbrochene Oberflächen: ${offen ? 'ja' : 'nein'})`, satz(h));
   }
   const skizze = h.match(/<svg class="ls-skizze-bild"[\s\S]*?<\/svg>/)?.[0] || '';
   check(/role="img"/.test(skizze) && /aria-labelledby="ls-skizze-titel ls-skizze-text"/.test(skizze) && /<title id="ls-skizze-titel">/.test(skizze) && /<desc id="ls-skizze-text">/.test(skizze)
@@ -239,7 +277,7 @@ console.log('\n— lib/lampen-seite.js: ohne JavaScript, Formular, Texte');
 console.log('\n— public/lampen/lampen.css');
 {
   const css = quelle('public/lampen/lampen.css');
-  const h = seite();
+  const h = seite({ kauf: KAUF });
   const klassen = [...new Set((h.slice(h.indexOf('<main'), h.indexOf('</main>')).match(/class="[^"]*"/g) || []).flatMap((c) => c.slice(7, -1).split(/\s+/)).filter((c) => c.startsWith('ls-')))];
   // Klassen ohne eigene Regel sind erlaubt, wenn sie nur als Anker dienen
   const nurAnker = new Set(['ls-konf', 'ls-einstieg-text', 'ls-anfrage-text', 'ls-anfrage-form', 'ls-familien', 'ls-buehne-spalte', 'ls-bedienung', 'ls-nur-js', 'ls-formular', 'ls-fassung-text', 'ls-form-knopf']);
@@ -265,93 +303,203 @@ console.log('\n— public/lampen/lampen.css');
 }
 
 // ---------------------------------------------------------------------------
-// Lampen – Preisschätzung, Teil 1 ohne Server: Rechnung (public/lampen/js/lampen-preis.js), Einstellungen und Seite mit/ohne Schätzung
+// Kaufen, ohne Server: Kaufkasten der Seite (kauf), Preis je Reglerstufe, Ideen, Position im Warenkorb, Farbe auf Anfrage, Produkt aus
 // ---------------------------------------------------------------------------
-console.log('\n— Lampen – Preisschätzung: Rechnung, Prüfung, Einstellungen (lampen-preis.js, lib/lampen-seite.js)');
-const LP = await import(pathToFileURL(path.join(ROOT, 'public/lampen/js/lampen-preis.js')).href);
+console.log('\n— Kaufen: Kaufkasten, Steuer und Versand, Hersteller (lib/lampen-seite.js)');
 {
-  const V = LP.PREIS_VORGABE;
-  check(V.zeigen === false && JSON.stringify(V) === '{"zeigen":false,"grundpreis":20,"jeHundertGramm":15,"aufschlagRelief":5,"aufschlagDurchbrochen":8,"mindestpreis":35,"runden":5,"spanne":10}' && Object.isFrozen(V),
-    'Vorgabe: zeigen = false; 20 € + 15 €/100 g, Relief +5 €, Durchbrochen +8 €, mindestens 35 €, ±10 %, auf 5 € gerundet', V);
-  const quelleP = quelle('public/lampen/js/lampen-preis.js');
-  const codeP = quelleP.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  check(!/^\s*import\s/m.test(codeP) && !/document|window|globalThis|localStorage|fetch\(/.test(codeP), 'lampen-preis.js: ohne Importe und ohne DOM (läuft in Browser, Admin und Server)');
-  const w = (x = {}) => ({ ...V, zeigen: true, ...x });
-  // Rechnung: mitte = 20 + 15 × 128/100 = 39,2 → ±10 % = 35,28 … 43,12 → auf 5 € = 35 … 45
-  check(LP.schaetzungText(LP.schaetzung(w(), { gewichtG: 128, familie: 'gefaltet' })) === 'etwa 35–45 €', '128 g, Geformt: „etwa 35–45 €“ (20 + 19,20 = 39,20 € ± 10 %, auf 5 € gerundet)');
-  check(JSON.stringify(LP.schaetzung(w({ runden: 1, spanne: 0 }), { gewichtG: 128, familie: 'gefaltet' })) === '{"von":39,"bis":39}'
-    && LP.schaetzungText({ von: 39, bis: 39 }) === 'etwa 39 €', 'Spanne 0, runden 1: ein Wert „etwa 39 €“');
-  check(LP.schaetzung(w({ runden: 1, spanne: 0 }), { gewichtG: 128, familie: 'relief' }).von === 44 && LP.schaetzung(w({ runden: 1, spanne: 0 }), { gewichtG: 128, familie: 'durchbrochen' }).von === 47
-    && LP.schaetzung(w({ runden: 1, spanne: 0 }), { gewichtG: 128, familie: 'unbekannt' }).von === 39, 'Aufschlag je Familie: Relief +5, Durchbrochen +8, unbekannte Familie ohne');
-  check(JSON.stringify(LP.schaetzung(w({ runden: 1 }), { gewichtG: 20, familie: 'gefaltet' })) === '{"von":35,"bis":39}'
-    && JSON.stringify(LP.schaetzung(w({ runden: 5, mindestpreis: 33 }), { gewichtG: 20, familie: 'gefaltet' })) === '{"von":35,"bis":35}',
-  'Mindestpreis: die Mitte geht nie darunter, das untere Ende auch nicht (aufgerundet auf die Rundung)');
-  check(LP.schaetzungText({ von: 1050, bis: 1200 }) === 'etwa 1.050–1.200 €', 'Tausenderpunkt, Halbgeviertstrich, geschütztes Leerzeichen vor €');
-  check([0, -5, NaN, Infinity, LP.GEWICHT_MAX + 1, '128', null, undefined].every((g) => LP.schaetzung(w(), { gewichtG: g, familie: 'gefaltet' }) === null)
-    && LP.schaetzung(w({ grundpreis: 0, jeHundertGramm: 0, mindestpreis: 0 }), { gewichtG: 128 }) === null && LP.schaetzung(null, { gewichtG: 128 }) === null,
-  'keine Schätzung ohne brauchbares Gewicht (0, negativ, NaN, ∞, über 1000 g, Text) oder wenn alles 0 ist');
-  // strenge Prüfung (Admin-Speichern)
-  const gut = LP.preisWertePruefen(w({ grundpreis: 19.999, jeHundertGramm: 12.5 }));
-  check(gut.werte && gut.werte.grundpreis === 20 && gut.werte.jeHundertGramm === 12.5 && Object.keys(gut.werte).join() === Object.keys(LP.PREIS_VORGABE).join(),
-    'Prüfung: gültige Werte, auf den Cent gerundet, nur bekannte Felder', gut);
-  const boese = [[null, null], [[], null], ['x', null], [w({ zeigen: 'true' }), 'zeigen'], [w({ zeigen: 1 }), 'zeigen'], [w({ grundpreis: '20' }), 'grundpreis'], [w({ grundpreis: -1 }), 'grundpreis'],
-    [w({ grundpreis: 501 }), 'grundpreis'], [w({ grundpreis: NaN }), 'grundpreis'], [w({ grundpreis: Infinity }), 'grundpreis'], [w({ grundpreis: null }), 'grundpreis'], [w({ jeHundertGramm: 101 }), 'jeHundertGramm'],
-    [w({ aufschlagRelief: -0.01 }), 'aufschlagRelief'], [w({ aufschlagDurchbrochen: 1e9 }), 'aufschlagDurchbrochen'], [w({ mindestpreis: 1001 }), 'mindestpreis'], [w({ spanne: 2.5 }), 'spanne'],
-    [w({ spanne: 51 }), 'spanne'], [w({ spanne: -1 }), 'spanne'], [w({ runden: 2 }), 'runden'], [w({ runden: '5' }), 'runden'], [w({ grundpreis: 0, jeHundertGramm: 0, mindestpreis: 0 }), 'grundpreis'],
-    [{ ...w(), grundpreis: undefined }, 'grundpreis']];
-  const durch = boese.filter(([roh, feld]) => { const r = LP.preisWertePruefen(roh); return !r.fehler || r.werte || (feld && r.feld !== feld); });
-  check(durch.length === 0, `Prüfung: ${boese.length} böswillige oder kaputte Eingaben abgelehnt, jede am richtigen Feld (Texte, negative, zu große, NaN/∞, halbe Prozent, runden 2, alles 0)`, durch.map(([r]) => JSON.stringify(r)));
-  check(LP.preisWertePruefen(w({ zeigen: false, grundpreis: 0, jeHundertGramm: 0, mindestpreis: 0 })).werte?.zeigen === false, 'ausgeschaltet dürfen alle Werte 0 sein');
-  // nachsichtiges Laden (Serverstart)
-  const geladen = LP.preisWerteLaden({ zeigen: 'ja', grundpreis: -5, jeHundertGramm: 12.254, spanne: 7.5, runden: 3, mindestpreis: '40', fremd: '<script>' });
-  check(JSON.stringify(geladen) === '{"zeigen":false,"grundpreis":20,"jeHundertGramm":12.25,"aufschlagRelief":5,"aufschlagDurchbrochen":8,"mindestpreis":35,"runden":5,"spanne":10}'
-    && LP.preisWerteLaden(undefined).zeigen === false && LP.preisWerteLaden({ zeigen: true }).zeigen === true, 'Laden: Kaputtes → Vorgabe je Feld, zeigen nur mit echtem true, fremde Felder fallen weg', geladen);
-  // Plausibilität einer mitgeschickten Schätzung
-  const W = w();
-  const ok = LP.schaetzungPruefen(W, { von: 35, bis: 45 });
-  check(JSON.stringify(ok) === '{"von":35,"bis":45,"text":"etwa 35–45 €"}', 'mitgeschickt { von: 35, bis: 45 } → angenommen samt Text', ok);
-  const unplausibel = [null, 'etwa 35 €', [35, 45], { von: '35', bis: 45 }, { von: 35.5, bis: 45 }, { von: 45, bis: 35 }, { von: 0, bis: 0 }, { von: -5, bis: 45 }, { von: 36, bis: 45 }, { von: 30, bis: 45 },
-    { von: 35, bis: 1e6 }, { von: 35, bis: Infinity }, { von: 35 }, { von: NaN, bis: NaN }];
-  check(unplausibel.every((x) => LP.schaetzungPruefen(W, x) === null) && LP.schaetzungPruefen(w({ spanne: 0 }), { von: 35, bis: 45 }) === null && LP.schaetzungPruefen(w({ spanne: 0, runden: 1 }), { von: 40, bis: 40 })?.text === 'etwa 40 €',
-    'unplausibel → null: Text, Liste, halbe Euro, von > bis, 0/negativ, nicht auf 5 € gerundet, unter dem Mindestpreis, über der größten möglichen Schätzung; bei Spanne 0 nur ein Wert');
-}
-{
-  const S = L;
-  check(JSON.stringify(S.lampenEinstellungenLaden(undefined)) === JSON.stringify({ preis: { ...LP.PREIS_VORGABE } }) && S.lampenEinstellungenLaden({ preis: { zeigen: true } }).preis.zeigen === true,
-    'lampenEinstellungenLaden: fehlt → Vorgabe (aus)');
-  let fehler = null;
-  try { S.lampenEinstellungenAus({ preis: { ...LP.PREIS_VORGABE, zeigen: true, spanne: 99 } }, undefined); } catch (e) { fehler = e; }
-  check(fehler?.httpCode === 400 && /^Lampenschirme – Preisschätzung: Spanne: /.test(fehler.message), 'lampenEinstellungenAus: Fehler mit httpCode 400, Meldung beginnt mit „Lampenschirme – Preisschätzung:“', fehler?.message);
-  fehler = null; try { S.lampenEinstellungenAus([], undefined); } catch (e) { fehler = e; }
-  check(fehler?.httpCode === 400 && JSON.stringify(S.lampenEinstellungenAus({}, { preis: { zeigen: true } })) === JSON.stringify({ preis: { ...LP.PREIS_VORGABE, zeigen: true } }), 'ohne preis im Patch bleibt der alte Stand; Liste statt Objekt → 400');
-  const GG = await import(pathToFileURL(path.join(ROOT, 'public/lampen/js/lampen-geometrie.js')).href);
-  const gew = await S.ideenGewichte();
-  const direkt = GG.INSPIRATIONEN.map((i) => { const c = GG.normalisiere(i.cfg); return { id: i.id, familie: GG.OBERFLAECHEN.find((o) => o.id === c.oberflaeche).familie, gewichtG: GG.baueSchirm(c, { qualitaet: 'vorschau' }).info.gewichtG }; });
-  check(gew.length === GG.INSPIRATIONEN.length && gew.length >= 1 && gew.every((g, n) => g.id === direkt[n].id && g.familie === direkt[n].familie && g.gewichtG === direkt[n].gewichtG && g.gewichtG > 0) && (await S.ideenGewichte()) === gew,
-    `ideenGewichte: ${gew.length} Ideen, Gewicht wie baueSchirm(…, vorschau) — einmal gerechnet, danach dieselbe Liste`, gew);
-  check(await S.lampenPreisSeite(undefined) === null && await S.lampenPreisSeite({ preis: { ...LP.PREIS_VORGABE } }) === null, 'lampenPreisSeite: aus → null');
-  const ps = await S.lampenPreisSeite({ preis: { ...LP.PREIS_VORGABE, zeigen: true } }, { ust: 'Endpreis, keine USt. nach § 19 UStG', versandHtml: 'zzgl. <a href="/versand">4,90 € Versand</a>' });
-  check(ps && !('zeigen' in ps.werte) && ps.werte.grundpreis === 20 && Object.keys(ps.ideen).length === gew.length && ps.ideen[gew[0].id] === gew[0].gewichtG, 'lampenPreisSeite: an → Rechenwerte (ohne zeigen) und Gramm je Idee', ps);
-  check(S.lampenAnfrageSchaetzung({ preis: { ...LP.PREIS_VORGABE } }, { von: 35, bis: 45 }) === null && S.lampenAnfrageSchaetzung({ preis: { ...LP.PREIS_VORGABE, zeigen: true } }, { von: 35, bis: 45 })?.text === 'etwa 35–45 €',
-    'lampenAnfrageSchaetzung: nur bei eingeschalteter Schätzung');
+  const h = seite({ kauf: KAUF }), d = datenAus(h)?.wert, t = inhaltText(h);
+  check(fehlendeKennungen(h, [...KENNUNGEN, ...KENNUNGEN_KAUF, 'ls-stl']).length === 0 && KENNUNGEN_KAUF.every((id) => wieOft(seite(), id) === 0),
+    `Kaufseite: dazu ${KENNUNGEN_KAUF.length} Kennungen des DOM-Vertrags genau einmal — bei abgeschaltetem Produkt keine davon`, fehlendeKennungen(h, [...KENNUNGEN, ...KENNUNGEN_KAUF]));
+  check(JSON.stringify(d.kauf) === JSON.stringify({ werte: KAUF.werte, lieferzeit: KAUF.lieferzeit }) && !datenAus(h).roh.includes('Teststraße'), '#ls-daten.kauf = { werte, lieferzeit } — mehr geht nicht an den Browser', d.kauf);
+  check(JSON.stringify(d.farben[0]) === '{"id":"salbei","name":"Salbei","hex":"#9caf88","finish":"matt","aufpreis":2.5,"aufAnfrage":true,"lieferzeit":"3 Wochen"}'
+    && JSON.stringify(d.farben[1]) === '{"id":"gold","name":"Gold","hex":"#ccbbaa","finish":"metall","aufpreis":0,"aufAnfrage":false,"lieferzeit":""}' && d.farben[2].aufpreis === 0 && d.farben[2].aufAnfrage === false,
+  'Farben mit kauf: dazu aufpreis, aufAnfrage, lieferzeit', d.farben);
 
-  // Seite: ohne Schätzung kein Preis, auch nicht im HTML; mit Schätzung Behälter, Hinweise, Daten
-  const ohne = seite();
-  check(!/€|ls-preis|ls-anfrage-preis|ls-ideen-preis|Preis/i.test(ohne.replace(/<head>[\s\S]*<\/head>/, '')) && !('preis' in datenAus(ohne).wert), 'ohne Schätzung: kein €, kein „Preis“, keine Behälter, nichts in #ls-daten');
-  const mit = seite({ preis: { ...ps, ust: 'Endpreis, keine USt. nach § 19 UStG <b>', versandHtml: 'zzgl. <a href="/versand" target="_blank" rel="noopener">4,90 € Versand</a> · ab 39 € versandfrei' } });
-  const dm = datenAus(mit)?.wert;
-  check(fehlendeKennungen(mit, [...KENNUNGEN, 'ls-preis', 'ls-preis-wert', 'ls-anfrage-preis', 'ls-ideen-preis']).length === 0 && JSON.stringify(Object.keys(dm.preis)) === '["werte","ideen"]' && JSON.stringify(dm.preis.werte) === JSON.stringify(ps.werte),
-    'mit Schätzung: #ls-preis, #ls-preis-wert, #ls-anfrage-preis, #ls-ideen-preis je einmal; #ls-daten.preis = { werte, ideen }', fehlendeKennungen(mit, ['ls-preis', 'ls-preis-wert', 'ls-anfrage-preis', 'ls-ideen-preis']));
-  const kasten = mit.match(/<div class="ls-preis" id="ls-preis" hidden>[\s\S]*?<\/div>/)?.[0] || '';
-  check(kasten.includes('<p class="ls-preis-zeile">Preisschätzung: <strong id="ls-preis-wert"></strong></p>') && kasten.includes('Unverbindlich – bestellen kannst du die Schirme noch nicht.<br>Endpreis, keine USt. nach § 19 UStG &lt;b&gt; · zzgl. <a href="/versand" target="_blank" rel="noopener">4,90 € Versand</a> · ab 39 € versandfrei'),
-    'Kasten: „Preisschätzung:“ (Wert füllt das Skript), „Unverbindlich – bestellen kannst du die Schirme noch nicht.“, Steuer (maskiert) · Versand wie bei den Vasen', kasten);
-  const konf = mit.slice(mit.indexOf('id="ls-konfigurator"'), mit.indexOf('id="ls-ideen"'));
-  check(konf.indexOf('id="ls-check"') < konf.indexOf('id="ls-preis"') && konf.indexOf('id="ls-preis"') < konf.indexOf('id="ls-anfragen"'), 'Kasten steht im Schirm-Überblick zwischen Druck-Check und „Diesen Schirm anfragen“');
-  const tm = inhaltText(mit);
-  check(tm.includes('Preis noch offen') && /Preisschätzung im Konfigurator ist unverbindlich/.test(tm) && !/Lieferzeit|Werktag|garantier|Festpreis/i.test(tm), '„Gut zu wissen“: Punkt „Preis noch offen“; keine Lieferzeit, kein Festpreis', tm.match(/Preis noch offen[^.]*\.[^.]*\./)?.[0]);
-  check(/<p class="ls-hinweis ls-anfrage-preis" id="ls-anfrage-preis" hidden><\/p>\n<div class="ls-form-knopf">/.test(mit) && /id="ls-ideen-preis" hidden>Preise: unverbindliche Schätzungen wie im Konfigurator – bestellen kannst du die Schirme noch nicht\./.test(mit),
-    'Formular: leerer Satz über „Anfrage senden“; unter den Ideen der Hinweis zu den Preisen (beide versteckt, bis das Skript sie füllt)');
-  check(!/data-preis|€/.test(seite({ preis: null })) && !/ls-preis/.test(seite({ preis: { ideen: {} } })), 'preis null oder ohne werte: wie ohne Schätzung');
+  // „Ab“-Preis im Einstieg = günstigster bestellbarer Schirm (lampen-ab.js), mit Steuer und Versand
+  const { lampenAb } = await import(pathToFileURL(path.join(ROOT, 'public/js/lampen-ab.js')).href);
+  const p = { produkte: { lampe: true }, products: { lampe: KAUF.werte } }, preise = P.lampenKleinste().map((c) => P.lampenPreis(c, KAUF.werte));
+  check(lampenAb(p, FARBEN) === Math.min(...preise) && lampenAb(p) === Math.min(...preise) && Math.min(...preise) === 44.9, '„ab“: kleinster Preis über alle Formen und Oberflächen = 44,90 €', lampenAb(p, FARBEN));
+  check(lampenAb(p, [{ id: 'a', aufpreis: 3 }, { id: 'b', aufpreis: 1.5 }, { id: 'c', aufpreis: 0, aufAnfrage: true }, { id: 'd', aufpreis: 0, active: false }]) === 46.4,
+    '„ab“: mit dem kleinsten Aufpreis der Farben, die sich gleich bestellen lassen (auf Anfrage und inaktiv zählen nicht)');
+  check([[null], [{}], [{ ...p, produkte: { lampe: false } }], [{ ...p, produkte: {} }], [{ ...p, products: {} }], [{ ...p, products: { lampe: {} } }]].every(([x]) => lampenAb(x, FARBEN) === null), '„ab“: Produkt aus oder ohne Preiswerte → null');
+  const ab = h.match(/<p class="ls-ab">[\s\S]*?<\/p>/)?.[0] || '';
+  check(ab.replace(/\u00a0/g, ' ') === `<p class="ls-ab">Ab <strong>44,90 €</strong> <span class="ls-klein">inkl. MwSt. · ${KAUF.versandHtml}</span></p>`, 'Einstieg: „Ab 44,90 €“ mit Steuer und Versand daneben', ab);
+  const nurAnfrage = seite({ kauf: KAUF, farben: [FARBEN[0]] });
+  check(fehlendeKennungen(nurAnfrage, KENNUNGEN_KAUF).length === 0 && /class="ls-ab"/.test(nurAnfrage), 'gibt es nur Farben auf Anfrage, entsteht die Seite trotzdem');
+
+  // Kaufkasten: Reihenfolge, Hinweise, Menge, kein Live-Bereich am Preis
+  const fazit = h.slice(h.indexOf('<div class="ls-fazit"'), h.indexOf('</section>', h.indexOf('<div class="ls-fazit"')));
+  const folge = ['ls-check', 'ls-kauf', 'ls-preis-wert', 'ls-preis-summe', 'ls-preis-zusatz', 'ls-preis-klein', 'ls-lieferzeit', 'ls-mengenwahl', 'ls-kaufen', 'ls-anfragen', 'ls-kauf-grund', 'ls-kauf-hinweis', 'ls-meldung', 'ls-teilen', 'ls-frage'];
+  check(folge.every((id, n) => fazit.includes(`id="${id}"`) && (!n || fazit.indexOf(`id="${id}"`) > fazit.indexOf(`id="${folge[n - 1]}"`))), `Reihenfolge: ${folge.join(' → ')}`, folge.map((id) => fazit.indexOf(`id="${id}"`)));
+  check(fazit.includes(`<p class="ls-preis-klein" id="ls-preis-klein">inkl. MwSt. · ${KAUF.versandHtml}</p>`) && fazit.includes('Lieferzeit: <span id="ls-lieferzeit">5–7 Werktage</span>')
+    && h.includes(`<p class="ls-klein ls-nur-js" id="ls-ideen-preis">Preise je Schirm, inkl. MwSt. · ${KAUF.versandHtml}</p>`), 'Steuer und Versand im Wortlaut der Vasen am Preis und unter den Ideen, dazu die Lieferzeit');
+  check(!/<[^>]*(?:role="(?:status|alert)"|aria-live)[^>]*>(?:(?!<\/p>)[\s\S])*id="ls-preis/.test(fazit) && !/id="ls-(?:kauf|preis-[a-z]+|kauf-grund)"[^>]*(?:role="status"|aria-live)/.test(fazit),
+    'Preis und Grund sind keine Live-Bereiche (am Regler wäre jede Stufe eine Ansage)');
+  check(/<button type="button" class="btn btn-primaer" id="ls-kaufen" aria-disabled="true" aria-describedby="ls-kauf-grund ls-kauf-hinweis">In den Warenkorb<\/button>/.test(fazit)
+    && /<a class="btn btn-primaer" id="ls-anfragen" href="#ls-anfrage" hidden>Farbe anfragen<\/a>/.test(fazit), 'Knopf „In den Warenkorb“ startet gesperrt und nennt Grund und Pflichthinweis; „Farbe anfragen“ ist bis dahin versteckt');
+  check(/<input type="number" id="ls-menge" value="1" min="1" max="50" step="1" inputmode="numeric" autocomplete="off" aria-label="[^"]+">/.test(fazit) && /id="ls-weniger" aria-label="[^"]+"/.test(fazit) && /id="ls-mehr" aria-label="[^"]+"/.test(fazit), 'Menge 1–50 mit beschrifteten Knöpfen');
+  const hinweis = `<p class="ls-kauf-hinweis" id="ls-kauf-hinweis">${P.LAMPEN_HINWEIS.replace(/&/g, '&amp;')}</p>`;
+  check(h.includes(hinweis) && seite().includes(hinweis) && P.LAMPEN_HINWEIS.includes(`${P.LAMPEN_LED_WATT} Watt`), 'LAMPEN_HINWEIS (LED-Grenze) steht wörtlich am Knopf, auch bei abgeschaltetem Produkt', h.match(/id="ls-kauf-hinweis">[^<]*/)?.[0]);
+  check(/<a class="ls-korb ls-nur-js" id="ls-korb" href="\/#warenkorb" hidden>Warenkorb<span class="ls-korb-zahl" id="ls-korb-zahl"><\/span><\/a>/.test(h), 'Link zum Warenkorb: führt nach /#warenkorb, versteckt, bis etwas darin liegt');
+  check(!/<del\b|<s>|statt \d|UVP|Rabatt|Aktion\b/i.test(h.slice(h.indexOf('<main'), h.indexOf('</main>')).replace(/<script[\s\S]*?<\/script>/g, '')), 'kein Streichpreis und kein Rabatt (Lampenschirme nehmen an Aktionen nicht teil)');
+
+  // Werte von außen
+  check(/<h3>Hersteller<\/h3>\n<address>Lampentest &lt;GmbH&gt;<br>Test Inhaber<br>Teststraße 1<br>12345 Teststadt<br>Deutschland<br>E-Mail: hallo@formsam\.example<\/address>/.test(h) && t.includes('Hersteller'), 'Hersteller (Art. 19 GPSR): Name, Anschrift, E-Mail, maskiert', h.match(/<address>[\s\S]*?<\/address>/)?.[0]);
+  const fremd = seite({ kauf: { ...KAUF, ust: 'Endpreis <b>', lieferzeit: '1 Woche "<i>', hersteller: null } });
+  check(fremd.includes('Endpreis &lt;b&gt; · zzgl.') && fremd.includes('<span id="ls-lieferzeit">1 Woche &quot;&lt;i&gt;</span>') && !fremd.includes('ls-hersteller"') && !/<b>|<i>/.test(fremd.slice(fremd.indexOf('<main')).replace(/<script[\s\S]*?<\/script>/g, '')),
+    'Steuertext und Lieferzeit maskiert; ohne Herstellerdaten kein leerer Block');
+  check(wieOft(seite({ kauf: { ...KAUF, lieferzeit: '' } }), 'ls-lieferzeit') === 0 && !inhaltText(seite({ kauf: { ...KAUF, lieferzeit: '' } })).includes('Lieferzeit:'), 'ohne Lieferzeit keine leere Angabe');
+  const wieAus = seite();
+  check([null, undefined, false, {}, { werte: null }, { werte: 'x' }, 'ja'].every((k) => seite({ kauf: k }) === wieAus), 'kauf null, leer oder ohne Preiswerte → dieselbe Seite wie bei abgeschaltetem Produkt');
+}
+
+console.log('\n— Kaufen: Warenkorb-Speicher (public/js/korb-speicher.js)');
+const K = await import(pathToFileURL(path.join(ROOT, 'public/js/korb-speicher.js')).href);
+/** localStorage-Ersatz; voll = setItem wirft (Speicher voll), zu = jeder Zugriff wirft (Website-Daten gesperrt) */
+const speicher = ({ start = null, voll = false, zu = false } = {}) => {
+  const m = new Map(start === null ? [] : [[K.KORB_KEY, start]]);
+  const s = { voll, zu, getItem: (k) => { if (s.zu) throw new Error('SecurityError'); return m.has(k) ? m.get(k) : null; }, setItem: (k, v) => { if (s.zu || s.voll) throw new Error('QuotaExceededError'); m.set(k, String(v)); } };
+  return s;
+};
+{
+  check(K.KORB_KEY === 'ovju-cart-v1' && K.MAX_POSITIONEN === 20 && K.MAX_MENGE === 50 && new RegExp(`const MAX_POSITIONEN = ${K.MAX_POSITIONEN}\\b`).test(quelle('server.js') + quelle('lib/eingaben.js')),
+    'Schlüssel wie der Warenkorb der Startseite; Grenzen wie im Server (20 Positionen, 50 Stück)');
+  check(['public/js/cart.js', 'public/lampen/js/seite.js'].every((f) => /from '(?:\.\.\/\.\.\/js|\.)\/korb-speicher\.js'/.test(quelle(f)) && !quelle(f).includes("'ovju-cart-v1'")), 'cart.js und /lampen lesen und schreiben über dasselbe Modul (Schlüssel nur dort)');
+  const code = quelle('public/js/korb-speicher.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  check(!/^\s*import\s/m.test(code) && !/document|window/.test(code), 'ohne Importe und ohne DOM');
+  check([[0, 1], [-3, 1], [1.4, 1], ['7', 7], [51, 50], [1e9, 50], ['x', 1], [null, 1], [NaN, 1]].every(([a, b]) => K.menge(a) === b), 'Menge: ganze Zahl von 1 bis 50');
+  const s = speicher(), z = (name, qty = 1, extra = {}) => ({ sig: K.zeilenSig({ form: 'kegel', d: 200 }, name), product: 'lampe', config: { form: 'kegel', d: 200 }, colorName: name, thumb: '', qty, ...extra });
+  const korb = K.korbLesen(s);
+  const a = K.korbDazu(korb, z('Rot')), b = K.korbDazu(korb, z('Rot', 2)), c = K.korbDazu(korb, z('Blau'));
+  check(a.neu && !b.neu && c.neu && korb.length === 2 && korb[0].qty === 3 && K.korbStueck(korb) === 4 && K.korbSchreiben(korb, s) && JSON.stringify(K.korbLesen(s)) === JSON.stringify(korb), 'gleicher Schirm in gleicher Farbe → Menge dazu, andere Farbe → eigene Zeile; Lesen = Geschriebenes', korb);
+  K.korbDazu(korb, z('Rot', 50));
+  check(korb[0].qty === 50, 'Zusammenführen endet bei 50 Stück');
+  while (korb.length < K.MAX_POSITIONEN) K.korbDazu(korb, z(`F${korb.length}`));
+  check(K.korbDazu(korb, z('Zuviel')) === null && korb.length === 20 && K.korbDazu(korb, z('Blau'))?.zeile.qty === 2, 'voller Warenkorb (20 Positionen): nichts Neues, vorhandene Zeilen lassen sich erhöhen');
+  const kaputt = K.korbLesen(speicher({ start: JSON.stringify([null, 'x', {}, { config: 'nein' }, { config: { form: 'kegel' }, qty: 'abc', thumb: 5 }, { config: { product: 'eggcup' }, qty: 99, colorName: 'Rot', sig: 'eigene' }]) }));
+  check(kaputt.length === 2 && kaputt[0].product === 'vase' && kaputt[0].qty === 1 && kaputt[0].thumb === '' && kaputt[0].sig === K.zeilenSig({ form: 'kegel' }, '') && kaputt[1].product === 'eggcup' && kaputt[1].qty === 50 && kaputt[1].sig === 'eigene',
+    'beschädigte Einträge fallen weg oder bekommen brauchbare Felder', kaputt);
+  check(['{', '"text"', '{"a":1}', 'null'].every((start) => K.korbLesen(speicher({ start })).length === 0) && K.korbLesen(speicher({ zu: true })).length === 0, 'unlesbarer oder gesperrter Speicher → leerer Warenkorb statt Absturz');
+  check(K.korbSchreiben([z('Rot')], speicher({ voll: true })) === false && K.korbSchreiben([z('Rot')], speicher({ zu: true })) === false && /Website-Daten/.test(K.KORB_GESPERRT), 'Speicher voll oder gesperrt → false (die Seite sagt es)');
+}
+
+console.log('\n— Kaufen: Preis je Reglerstufe, Farbe auf Anfrage, „In den Warenkorb“ (seite.js)');
+{
+  const G = await import(pathToFileURL(path.join(ROOT, 'public/lampen/js/lampen-geometrie.js')).href);
+  const E = await import(path.join(ROOT, 'lib/eingaben.js'));
+  const js = quelle('public/lampen/js/seite.js');
+  const stueckCode = (von, bis) => js.slice(js.indexOf(von), js.indexOf(bis, js.indexOf(von)));
+  const kaufCode = stueckCode('/* ---------- Preis, Menge, Warenkorb', '/* ---------- Link teilen, Anfrage');
+  const meldeCode = stueckCode('let meldungZeit = 0', '/** Angaben zum Schirm') || '';
+  const fnMelde = js.match(/^let meldungZeit = 0[^\n]*\n[\s\S]*?^function melde\([\s\S]*?^\}/m)?.[0] || meldeCode;
+  const farbVon = js.match(/^const farbeVon = [^\n]+$/m)?.[0] || '', formKode = js.match(/^const formKode = [^\n]+$/m)?.[0] || '';
+  /** Element mit dem, was der Kaufkasten anfasst */
+  const teil = () => ({ textContent: '', hidden: false, disabled: false, value: '1', attr: {}, dataset: {}, href: '', dran: [], setAttribute(k, v) { this.attr[k] = String(v); }, removeAttribute(k) { delete this.attr[k]; }, addEventListener() {}, append(...x) { this.dran.push(...x); } });
+  /** Der echte Abschnitt aus seite.js mit gestellter Seite: Farben, Speicher und Druck-Check gibt der Test vor */
+  const kasse = ({ kauf = { werte: KAUF.werte, lieferzeit: KAUF.lieferzeit }, farben, ls = speicher(), bild = '' } = {}) => {
+    const el = new Map([...KENNUNGEN_KAUF, 'ls-meldung', 'ls-anfragen'].map((id) => [id, teil()]));
+    el.get('ls-lieferzeit').parentElement = teil();
+    const uhr = [];
+    const api = new Function('G', 'P', 'K', 'farben', 'localStorage', '$', 'document', 'setTimeout', 'clearTimeout', 'addEventListener', 'korbBildErsatz', `
+      const { lampenPreis } = P, { KORB_GESPERRT, KORB_KEY, KORB_VOLL, MAX_MENGE, korbDazu, korbStueck, menge, zeilenSig } = K;
+      const korbLesen = () => K.korbLesen(localStorage), korbSchreiben = (k) => K.korbSchreiben(k, localStorage);
+      let cfg = null, info = null, infoKode = '', fehlerKode = '', licht = false, modus = 'haengend', buehne = null, buehneZeigt = false;
+      const kannBauen = () => true;
+      ${farbVon}
+      ${formKode}
+      ${kaufCode.replace('async function korbBild() {', 'async function korbBild() { return korbBildErsatz(); }\nasync function korbBildEcht() {')}
+      ${fnMelde}
+      return { liesKauf, stueckpreis, preisAndereFarbe, preisAnsage, kaufSperre, setzeMenge, inDenWarenkorb, zeigeKorb,
+        setze(c, i = { druckbar: true }) { cfg = G.normalisiere(c); info = i; infoKode = i ? formKode(cfg) : ''; fehlerKode = ''; zeigeKauf(); return cfg; },
+        fehler() { info = null; infoKode = ''; fehlerKode = formKode(cfg); zeigeKauf(); } };`)(G, P, K, farben, ls, (id) => el.get(id) || null, { createElement: teil },
+      (fn, ms) => { uhr.push({ fn, ms }); return uhr.length; }, (n) => { if (uhr[n - 1]) uhr[n - 1].fn = null; }, () => {}, async () => bild);
+    api.liesKauf({ kauf });
+    return { ...api, ls, el: (id) => el.get(id), text: (id) => el.get(id).textContent.replace(/\u00a0/g, ' '), korb: () => K.korbLesen(ls), uhr, tick: () => { const l = uhr.splice(0); for (const u of l) u.fn?.(); } };
+  };
+  const SHOP = [{ id: 'elfenbein', name: 'Elfenbein', hex: '#efe9dc', finish: 'matt', aufpreis: 0, aufAnfrage: false, lieferzeit: '' }, { id: 'gold', name: 'Gold', hex: '#c9a24b', finish: 'metall', aufpreis: 2.5, aufAnfrage: false, lieferzeit: '3 Wochen' },
+    { id: 'mokka', name: 'Mokka', hex: '#5b4636', finish: 'matt', aufpreis: 1, aufAnfrage: true, lieferzeit: '' }];
+  const eur = (v) => `${v.toFixed(2).replace('.', ',')} €`;
+  try {
+    // Jede Stufe von Durchmesser und Höhe, jede Form und Oberfläche: Der Kasten zeigt sofort genau lampenPreis() — auch ohne fertiges Netz
+    const k = kasse({ farben: SHOP });
+    let stufen = 0; const falsch = [], preise = new Set();
+    for (const f of G.FORMEN) for (const o of G.OBERFLAECHEN) for (const [d, h] of [[f.d.min, f.h.min], [f.d.std ?? 220, f.h.std ?? 180], [f.d.max, f.h.max]]) {
+      const c = k.setze({ form: f.id, oberflaeche: o.id, d, h, farbe: 'elfenbein' }, null), soll = P.lampenPreis(c, KAUF.werte);
+      stufen++; preise.add(soll); if (soll === null || k.text('ls-preis-wert') !== eur(soll)) falsch.push([G.kodiere(c), k.text('ls-preis-wert'), soll]);
+    }
+    const f0 = G.FORMEN.find((f) => f.id === 'kuppel') || G.FORMEN[0];
+    for (let d = f0.d.min; d <= f0.d.max; d += 5) { const c = k.setze({ form: f0.id, d, h: f0.h.max, oberflaeche: 'glatt', farbe: 'elfenbein' }, null); stufen++; if (k.text('ls-preis-wert') !== eur(P.lampenPreis(c, KAUF.werte))) falsch.push([d, k.text('ls-preis-wert')]); }
+    check(falsch.length === 0 && preise.size > 5 && Math.min(...preise) >= 44.9 && Math.max(...preise) <= 99.9, `Preis je Reglerstufe: ${stufen} Einstellungen (alle Formen × Oberflächen), Anzeige = lampenPreis(), ${preise.size} verschiedene Preise von ${eur(Math.min(...preise))} bis ${eur(Math.max(...preise))}, auch solange noch gerechnet wird`, falsch.slice(0, 4));
+
+    // Die zwölf Ideen (Preise ohne Farbaufpreis) — Karte und Kasten zeigen dasselbe
+    const IDEEN = { faltenkegel: 54.9, wellenglocke: 49.9, windrad: 59.9, duenenkugel: 54.9, sanduhr: 54.9, kristall: 49.9, honigwabe: 64.9, zellenlaterne: 64.9, korbtrommel: 74.9, netzkuppel: 59.9, sternenhimmel: 74.9, lichtstreifen: 69.9 };
+    const alleFarben = [...new Set(G.INSPIRATIONEN.map((i) => i.cfg.farbe))].map((id) => ({ id, name: id, hex: '#888888', finish: 'matt', aufpreis: 0, aufAnfrage: false, lieferzeit: '' }));
+    const ki = kasse({ farben: alleFarben }), ist = Object.fromEntries(G.INSPIRATIONEN.map((i) => [i.id, ki.stueckpreis(G.normalisiere(i.cfg))]));
+    check(JSON.stringify(Object.entries(ist).sort()) === JSON.stringify(Object.entries(IDEEN).sort()), 'Ideen-Karten: feste Preise 49,90–74,90 €, wie vorgegeben', ist);
+    const karte = js.slice(js.indexOf('function baueIdeen('), js.indexOf('async function ladeGeometrie('));
+    check(/const p = stueckpreis\(i\.cfg\)/.test(karte) && karte.includes('Farbe auf Anfrage') && karte.includes('class="ls-idee-preis"') && !/schaetz/i.test(js), 'Ideen-Karten: Preis aus stueckpreis(), Farbe auf Anfrage steht dabei; nirgends mehr eine Schätzung');
+
+    // Farbaufpreis, eigene Lieferzeit, Menge
+    const c = { ...G.standard(), farbe: 'gold' }, grund = P.lampenPreis(G.normalisiere(c), KAUF.werte);
+    k.setze(c);
+    check(k.text('ls-preis-wert') === eur(grund + 2.5) && k.text('ls-preis-zusatz') === 'inklusive 2,50 € Aufpreis für Gold' && k.text('ls-lieferzeit') === '3 Wochen' && !k.el('ls-preis-klein').hidden && k.el('ls-anfragen').hidden && !k.el('ls-kaufen').hidden,
+      'Farbe mit Aufpreis: im Preis enthalten und benannt; eigene Lieferzeit der Farbe', [k.text('ls-preis-wert'), k.text('ls-preis-zusatz')]);
+    check(k.preisAnsage().replace(/\u00a0/g, ' ') === ` Preis ${eur(grund + 2.5)}.`, 'Sammelansage für Screenreader nennt den Preis');
+    k.setzeMenge(3);
+    check(k.text('ls-preis-wert') === eur(grund + 2.5) && k.text('ls-preis-summe') === `3 Stück: ${eur((grund + 2.5) * 3)}` && !k.el('ls-weniger').disabled, 'Menge 3: Stückpreis bleibt, Summe daneben (kein Mengenrabatt)', k.text('ls-preis-summe'));
+    k.setzeMenge(99); const oben = [k.el('ls-menge').value, k.el('ls-mehr').disabled]; k.setzeMenge('');
+    check(oben.join() === '50,true' && k.el('ls-menge').value === '1' && k.el('ls-weniger').disabled && k.text('ls-preis-summe') === '', 'Menge bleibt zwischen 1 und 50');
+
+    // Knopf: wartet auf den Druck-Check, gesperrt bei nicht druckbar oder Rechenfehler — mit Grund, auch wenn man trotzdem tippt
+    k.setze({ ...G.standard(), farbe: 'elfenbein' }, null);
+    const sofort = k.text('ls-kauf-grund'); k.tick();
+    check(k.el('ls-kaufen').attr['aria-disabled'] === 'true' && sofort === '' && /rechnen noch nach/.test(k.text('ls-kauf-grund')), 'solange gerechnet wird: Knopf wartet, den Grund nennt die Seite erst nach 0,7 s', k.text('ls-kauf-grund'));
+    k.inDenWarenkorb();
+    const gewartet = k.text('ls-meldung'); k.setze({ ...G.standard(), farbe: 'elfenbein' });
+    check(/rechnen noch nach/.test(gewartet) && k.korb().length === 0 && k.el('ls-kaufen').attr['aria-disabled'] === undefined && k.text('ls-meldung') === '' && k.text('ls-kauf-grund') === '', 'zu früh getippt: nichts im Warenkorb, die Meldung verschwindet, sobald der Schirm fertig gerechnet ist');
+    k.setze({ ...G.standard(), farbe: 'elfenbein' }, { druckbar: false }); k.inDenWarenkorb();
+    check(k.el('ls-kaufen').attr['aria-disabled'] === 'true' && /können wir den Schirm nicht drucken/.test(k.text('ls-kauf-grund')) && k.korb().length === 0, 'nicht druckbar: gesperrt mit Grund', k.text('ls-kauf-grund'));
+    k.fehler(); k.inDenWarenkorb();
+    check(/konnten wir nicht berechnen/.test(k.text('ls-kauf-grund')) && k.korb().length === 0, 'Netz ließ sich nicht bauen: gesperrt mit Grund');
+
+    // Farbe auf Anfrage: kein Preis, „Farbe anfragen“ statt des Kaufknopfs
+    k.setze({ ...G.standard(), farbe: 'mokka' }); k.inDenWarenkorb();
+    check(k.text('ls-preis-wert') === 'Preis auf Anfrage' && k.el('ls-kaufen').hidden && k.el('ls-mengenwahl').hidden && !k.el('ls-anfragen').hidden && k.el('ls-preis-klein').hidden && k.el('ls-lieferzeit').parentElement.hidden && k.preisAnsage() === ''
+      && /Mokka drucken wir gerade nur nach Absprache/.test(k.text('ls-preis-zusatz')) && k.korb().length === 0 && k.preisAndereFarbe(G.normalisiere({ ...G.standard(), farbe: 'mokka' })) === P.lampenPreis(G.normalisiere(G.standard()), KAUF.werte),
+    'Farbe auf Anfrage: „Preis auf Anfrage“ und „Farbe anfragen“, kein Weg in den Warenkorb; Vergleichspreis = günstigste bestellbare Farbe', k.text('ls-preis-zusatz'));
+
+    // Position im Warenkorb = Vertrag, und der Server nimmt sie an
+    const kb = kasse({ farben: SHOP, bild: 'data:image/jpeg;base64,AAAA' });
+    const wahl = kb.setze({ form: 'kuppel', d: 223, h: 158, oberflaeche: 'plissee', farbe: 'gold', product: 'vase', fremd: 1 });
+    kb.setzeMenge(2); kb.inDenWarenkorb();
+    const roh = kb.korb()[0];
+    check(kb.korb().length === 1 && roh.product === 'lampe' && JSON.stringify(roh.config) === JSON.stringify(G.normalisiere(wahl)) && !('product' in roh.config) && roh.color === 'gold' && roh.config.farbe === 'gold' && roh.colorName === 'Gold (metallic)' && roh.colorHex === '#c9a24b'
+      && roh.code === null && roh.saucer === false && roh.qty === 2 && Object.keys(roh).sort().join() === 'code,color,colorHex,colorName,config,product,qty,saucer,sig,thumb',
+    'Position: product „lampe“, config genau normalisiere(cfg) ohne product, color = config.farbe, code null, saucer false', roh);
+    const fehlerServer = E.pruefePositionen([roh], { farbe: (it) => SHOP.find((f) => f.id === it.color), schriftfarbe: () => null });
+    check(fehlerServer === null, 'dieselbe Position besteht die Prüfung des Servers (lib/eingaben.js pruefePositionen)', fehlerServer);
+    check(roh.thumb === '', 'die Position liegt sofort, noch ohne Bild (wer gleich weitergeht, verliert nichts)');
+    await sleep(0); await sleep(0);
+    check(kb.korb()[0].thumb === 'data:image/jpeg;base64,AAAA' && kb.korb()[0].qty === 2, '… das Bild kommt gleich danach dazu');
+    const link = kb.el('ls-meldung').dran.find((x) => x?.href);
+    check(kb.text('ls-meldung') === 'Im Warenkorb – 2 Stück von diesem Schirm.' && link?.href === '/#warenkorb' && link.textContent === 'Zum Warenkorb' && kb.el('ls-menge').value === '1' && !kb.el('ls-korb').hidden && kb.text('ls-korb-zahl') === '2'
+      && kb.el('ls-korb').attr['aria-label'] === 'Zum Warenkorb, 2 Stück', 'Bestätigung mit „Zum Warenkorb“, Menge wieder 1, Warenkorb-Link mit Zahl', [kb.text('ls-meldung'), link?.href]);
+    kb.inDenWarenkorb();
+    check(kb.korb().length === 1 && kb.korb()[0].qty === 3 && kb.text('ls-meldung') === 'Im Warenkorb – jetzt 3 Stück von diesem Schirm.', 'gleicher Schirm noch einmal: eine Zeile, Menge 3', kb.text('ls-meldung'));
+    kb.setze({ ...wahl, farbe: 'elfenbein' }); kb.inDenWarenkorb(); kb.setze({ ...wahl, farbe: 'elfenbein', d: 230 }); kb.inDenWarenkorb();
+    check(kb.korb().length === 3 && kb.korb()[1].colorName === 'Elfenbein', 'andere Farbe und andere Größe: eigene Zeilen');
+    kb.setze({ ...wahl, farbe: 'gold' }); kb.setzeMenge(50); kb.inDenWarenkorb();
+    check(kb.korb()[0].qty === 50 && /Mehr als 50 Stück von einem Schirm gehen nicht/.test(kb.text('ls-meldung')), 'über 50 Stück: 50 bleiben, die Seite sagt es', kb.text('ls-meldung'));
+    // voller Warenkorb, gesperrter Speicher
+    const voll = speicher(); K.korbSchreiben(Array.from({ length: 20 }, (_, n) => ({ sig: `s${n}`, product: 'vase', config: { n }, colorName: '', thumb: '', qty: 1 })), voll);
+    const kv = kasse({ farben: SHOP, ls: voll }); kv.setze({ ...G.standard(), farbe: 'elfenbein' }); kv.inDenWarenkorb();
+    check(kv.korb().length === 20 && kv.text('ls-meldung') === K.KORB_VOLL && kv.el('ls-meldung').dataset.art === 'fehler', 'voller Warenkorb: Meldung, nichts verändert', kv.text('ls-meldung'));
+    const kz = kasse({ farben: SHOP, ls: speicher({ voll: true }) }); kz.setze({ ...G.standard(), farbe: 'elfenbein' }); kz.inDenWarenkorb();
+    check(kz.text('ls-meldung') === K.KORB_GESPERRT && kz.el('ls-meldung').dataset.art === 'fehler', 'Browser lässt nichts speichern: Meldung statt falscher Bestätigung');
+    // Produkt aus
+    const ka = kasse({ kauf: null, farben: SHOP }); ka.setze({ ...G.standard(), farbe: 'gold' }); ka.inDenWarenkorb();
+    check(ka.korb().length === 0 && ka.text('ls-preis-wert') === '' && ka.preisAnsage() === '' && ka.stueckpreis(G.normalisiere(G.standard())) === null, 'Produkt aus (kauf null): kein Preis, nichts geht in den Warenkorb');
+  } catch (e) { check(false, 'der Kaufteil aus seite.js ließ sich nicht ausführen', String(e?.stack || e).slice(0, 600)); }
 }
 
 // ---------------------------------------------------------------------------
@@ -489,8 +637,7 @@ console.log('\n— anfrage.js: schirmEintragen');
 {
   const { dom, A } = await formular();
   const msg = dom.el('ls-nachricht');
-  check(typeof A.initAnfrage === 'function' && typeof A.schirmEintragen === 'function' && typeof A.schaetzungNachtragen === 'function' && Object.keys(A).sort().join() === 'initAnfrage,schaetzungNachtragen,schirmEintragen',
-    'Exporte: initAnfrage, schirmEintragen, schaetzungNachtragen (Lampen – Preisschätzung)');
+  check(typeof A.initAnfrage === 'function' && typeof A.schirmEintragen === 'function' && Object.keys(A).sort().join() === 'initAnfrage,schirmEintragen', 'Exporte: initAnfrage, schirmEintragen');
   // läuft auch ohne vorheriges initAnfrage()
   check(A.schirmEintragen({ zusammenfassung: 'Kuppel · Plissee · Salbei · Ø 220 × 160 mm', link: 'https://www.formsam.example/lampen?s=AbC-12_x' }) === true
     && msg.value === 'Mein Schirm: Kuppel · Plissee · Salbei · Ø 220 × 160 mm\nhttps://www.formsam.example/lampen?s=AbC-12_x\n\n', 'leeres Feld: Zeile „Mein Schirm: …“, Link, Leerzeile zum Weiterschreiben', msg.value);
@@ -613,46 +760,6 @@ console.log('\n— anfrage.js: Prüfungen am Feld, Absenden');
 // ---------------------------------------------------------------------------
 // Robustheit (Gegenprüfung „Sicherheit“): Farbkennungen, stummer Worker, Maskieren im Browser, Aufräumen der Bilder
 // ---------------------------------------------------------------------------
-console.log('\n— anfrage.js: Lampen – Preisschätzung zum eingetragenen Schirm');
-{
-  const gesendet = [];
-  globalThis.fetch = async (url, opts) => { gesendet.push(JSON.parse(opts.body)); return antwort(200, { ok: true, id: 'AF-261215-TEST', antwortVon: 'hallo@formsam.example' }); };
-  const { dom, A } = await formular();
-  const satz = dom.document.createElement(); satz.imBaum = true; satz.id = 'ls-anfrage-preis'; satz.hidden = true;   // wie lib/lampen-seite.js mit Schätzung
-  A.initAnfrage();
-  const S = { von: 35, bis: 45, text: 'etwa 35–45 €' };
-  fuelle(dom, { nachricht: '' });
-  A.schirmEintragen({ zusammenfassung: 'Kuppel · Plissee · Salbei · Ø 220 × 160 mm', link: 'https://www.formsam.example/lampen?s=AbC', schaetzung: S });
-  check(satz.hidden === false && satz.textContent === 'Preisschätzung für den Schirm in deiner Nachricht: etwa 35–45 € (unverbindlich). Sie geht mit deiner Anfrage an uns.', 'eingetragen mit Schätzung: Satz über dem Knopf nennt sie', satz.textContent);
-  dom.el('ls-nachricht').value += 'Passt der über den Esstisch?';
-  await sende(dom);
-  check(gesendet.length === 1 && JSON.stringify(gesendet[0].lampenSchaetzung) === '{"von":35,"bis":45}' && !('text' in gesendet[0].lampenSchaetzung), 'gesendet: lampenSchaetzung { von, bis } (den Text schreibt der Server selbst)', gesendet[0]);
-  check(satz.hidden === true && satz.textContent === '', 'nach dem Senden: Satz weg');
-  fuelle(dom, { nachricht: 'Noch eine Frage ohne Schirm.' });
-  await sende(dom);
-  check(gesendet.length === 2 && !('lampenSchaetzung' in gesendet[1]), 'nächste Anfrage ohne neuen Eintrag: ohne Schätzung', gesendet[1]);
-  // Schirm aus der Nachricht gelöscht → Schätzung bleibt weg
-  A.schirmEintragen({ zusammenfassung: 'Kegel · Glatt', link: '', schaetzung: S });
-  dom.el('ls-nachricht').value = 'Doch lieber etwas ganz anderes.';
-  await dom.el('ls-nachricht').feuere('input');
-  check(satz.hidden === true, 'Schirm aus der Nachricht gelöscht: Satz weg');
-  await sende(dom);
-  check(gesendet.length === 3 && !('lampenSchaetzung' in gesendet[2]), '… und die Anfrage geht ohne Schätzung', gesendet[2]);
-  // Nachreichen: erst eingetragen (Netz noch nicht fertig), dann kommt die Schätzung
-  A.schirmEintragen({ zusammenfassung: 'Tropfen · Waben', link: '' });
-  check(satz.hidden === true, 'ohne Schätzung eingetragen: kein Satz');
-  A.schaetzungNachtragen({ von: 45, bis: 55, text: 'etwa 45–55 €' });
-  check(satz.hidden === false && /etwa 45–55/.test(satz.textContent), 'schaetzungNachtragen: Satz erscheint');
-  for (const kaputt of [{ von: 45.5, bis: 55, text: 'x' }, { von: 55, bis: 45, text: 'x' }, { von: 45, bis: 55 }, { von: '45', bis: 55, text: 'x' }, null]) A.schaetzungNachtragen(kaputt);
-  check(satz.hidden === true, 'unbrauchbare Schätzung (halbe Euro, von > bis, ohne Text, Text statt Zahl, null): keine');
-  await sende(dom);
-  check(gesendet.length === 4 && !('lampenSchaetzung' in gesendet[3]), '… und es geht keine mit', gesendet[3]);
-  const zwei = await formular();
-  zwei.A.schaetzungNachtragen(S);
-  check(!zwei.dom.el('ls-anfrage-preis'), 'schaetzungNachtragen ohne Eintrag und ohne Behälter: tut nichts');
-  globalThis.fetch = echtesFetch;
-}
-
 console.log('\n— Robustheit: Farbkennungen, stummer Worker, Maskieren im Browser, Bilder aufräumen');
 {
   const G = await import(pathToFileURL(path.join(ROOT, 'public/lampen/js/lampen-geometrie.js')).href);
@@ -796,14 +903,14 @@ console.log('\n— Robustheit: Farbkennungen, stummer Worker, Maskieren im Brows
   };
   const FEST = "(?:§|'[^'<>]*')";                                    // verschachtelte Vorlage (wird selbst geprüft) oder fester Text ohne Tags
   const erlaubt = (a) => ganzerAufruf(a, 'esc') || ganzerAufruf(a, 'B.formBild') || ganzerAufruf(a, 'B.musterBild')
-    || ['kopf', 'tid', 'id', 'zeichnung', 'bild'].includes(a)       // in seite.js selbst gebaut: Vorlage mit esc, Zähler, encodeURIComponent, Zeichnung, <img> aus id
+    || ['kopf', 'tid', 'id', 'zeichnung', 'bild', 'px'].includes(a)       // in seite.js selbst gebaut: Vorlage mit esc, Zähler, encodeURIComponent, Zeichnung, <img> aus id, Bildgröße (Zahl)
     || new RegExp(`^[^?§'"]+ \\? ${FEST} : ${FEST}$`).test(a)        // Bedingung wählt zwischen festen Stücken
     || /^\w+\.map\(\((\w+)\) => §\)\.join\(''\)$/.test(a) || a === "liste.map(kachel).join('')";
   const offen = (src) => vorlagen(src).filter((v) => /<[a-z/!]|=\s*"/i.test(v.roh)).flatMap((v) => v.ausdruecke.filter((a) => !erlaubt(a)).map((a) => `Zeile ${v.zeile}: \${${a.slice(0, 80)}}`));
   const html = vorlagen(js).filter((v) => /<[a-z/!]|=\s*"/i.test(v.roh));
   const farbKnopf = html.find((v) => v.roh.includes('class="ls-farbe"'));
-  check(html.length >= 10 && JSON.stringify(farbKnopf?.ausdruecke) === '["esc(f.id)","esc(f.hex)","esc(f.finish)","esc(f.name)"]' && offen(js).length === 0
-    && /id = encodeURIComponent\(i\.id\)/.test(js) && /const zeichnung = B\.ersatzBild\(/.test(js) && /const kachel = \(o\) => `<button/.test(js),
+  check(html.length >= 10 && JSON.stringify(farbKnopf?.ausdruecke) === `["esc(f.id)","esc(f.hex)","esc(f.finish)","esc(f.name)","zusatz(f) ? § : ''"]` && offen(js).length === 0
+    && /id = encodeURIComponent\(i\.id\)/.test(js) && /const zeichnung = B\.ersatzBild\(/.test(js) && /const px = \d+,/.test(js) && /const kachel = \(o\) => `<button/.test(js),
     `seite.js: jede Einsetzung in HTML (${html.length} Vorlagen) ist maskiert (esc) oder ein selbst gebauter Baustein`, offen(js));
   const vergessen = [['${esc(f.name)}', '${f.name}'], ['<li>${esc(p)}</li>', '<li>${p}</li>'], ['${esc(i.name || \'\')}', '${i.name || \'\'}'], ['title="${esc(strich(o.satz))}"', 'title="${strich(o.satz)}"'], ['data-farbe="${esc(f.id)}"', 'data-farbe="${f.id}"']];
   check(vergessen.every(([alt, neu]) => js.includes(alt) && offen(js.replace(alt, neu)).length === 1), 'Gegenprobe: ein vergessenes esc() bei Farbname, Hinweis, Ideen-Name, Titel oder Kennung fällt auf',
@@ -871,9 +978,9 @@ console.log('\n— Texte und Bedienung: Druck-Check, STL-Hinweis, 3D-Darstellung
     check(glatt.punkte.includes('Ring mit ' + de(G.KENNWERTE.LOCH_D) + '-mm-Loch für E27-Fassungen mit Außengewinde und Schraubring') && !/E27-Fassungen mit Schraubring/.test(js),
       'Druck-Check: der Ring passt auf „E27-Fassungen mit Außengewinde und Schraubring“ (nie ohne das Außengewinde)', glatt.punkte);
     const nein = druckCheck('kuppel.220x160.plissee.a48.t4.d0.elfenbein', (i) => ({ ...i, druckbar: false }));
-    check(glatt.titel === 'Ohne Stützen druckbar' && glatt.punkte.includes('Berechnet – probegedruckt haben wir noch nicht')
-      && nein.titel === 'Diese Einstellung prüfen wir noch' && !nein.punkte.some((p) => /probegedruckt/.test(p)),
-    'Druck-Check: „Ohne Stützen druckbar“ steht als Rechnung da („Berechnet – probegedruckt haben wir noch nicht“)', [glatt.titel, glatt.punkte, nein.titel]);
+    check(glatt.titel === 'Ohne Stützen druckbar' && glatt.punkte.some((p) => /^Berechneter Überhang höchstens etwa \d+° \(Grenze \d+°\)$/.test(p))
+      && nein.titel === 'Diese Einstellung können wir nicht drucken' && ![glatt, nein].some((x) => [x.titel, ...x.punkte].some((p) => /geprüft|getestet|probegedruckt/.test(p))),
+    'Druck-Check: „Ohne Stützen druckbar“ steht neben dem berechneten Überhang, ohne Aussage über einen Probedruck; sonst „können wir nicht drucken“', [glatt.titel, glatt.punkte, nein.titel]);
     // Begrenzte Tiefe: EIN Satz dazu, nicht zwei mit verschiedenen Wörtern und Zahlen. Der Hinweis des Geometrie-Moduls ist hier gestellt
     // (Wortlaut vom 15.12.2026), damit die Prüfung nicht an dessen Zahlen hängt.
     const reliefSatz = 'Relief an den schrägen Stellen nur 0,33 statt 1,3 mm hoch – höher ließe es sich dort nicht ohne Stützen drucken.';
@@ -895,18 +1002,18 @@ console.log('\n— Texte und Bedienung: Druck-Check, STL-Hinweis, 3D-Darstellung
   const familien = js.match(/^const FAMILIEN = \[[\s\S]*?^\];/m)?.[0] || '';
   check((familien.match(/^\s+\['/gm) || []).length === 3 && !/Licht|leucht|Schatten|strahl|Raum/i.test(familien), 'Oberflächen: Zwischenüberschriften ohne Aussage zu Licht und Schatten im Raum', familien);
 
-  // „Gut zu wissen“ und STL: berechnet, nicht probegedruckt; nur LED. Die Karte verspricht nur, was der Konfigurator wirklich rechnet.
+  // „Gut zu wissen“ und STL: berechnet; nur LED. Die Karte verspricht nur, was der Konfigurator wirklich rechnet.
   const wissen = inhaltText('<main' + h.slice(h.indexOf('id="ls-wissen"'), h.indexOf('id="ls-anfrage"')) + '</main>');
   const imBrowser = ['seite.js', 'schirm-arbeiter.js', 'lampen-3d.js', 'schirm-bilder.js'].map((n) => quelle('public/lampen/js/' + n)).join('\n');
   check(wissen.includes('Ohne Stützen druckbar') && (/pruefeDruck\(/.test(imBrowser) || !wissen.includes('beginnt in der Luft')),
     'Gut zu wissen: „nichts beginnt in der Luft“ steht nur da, wenn der Konfigurator es auch nachrechnet (pruefeDruck läuft im Browser nicht)');
   const stlHin = h.match(/<p class="ls-klein" id="ls-stl-hinweis">([^<]+)<\/p>/)?.[1] || '';
-  check(/<button type="button" class="btn btn-umriss" aria-describedby="ls-stl-hinweis" id="ls-stl">STL laden<\/button>/.test(h) && stlHin.includes('Druckdatei') && stlHin.includes('probegedruckt haben wir noch nicht')
-    && stlHin.includes('Maße und Details können sich noch ändern') && stlHin.includes('Nur für LED-Leuchtmittel') && !ohne.includes('ls-stl-hinweis') && !/voller Qualität/.test(js),
-  'STL: dauerhafter Hinweis am Knopf (Druckdatei, berechnet, nicht probegedruckt, nur LED), ohne STL kein Hinweis; die Meldung verspricht keine „volle Qualität“', stlHin);
+  check(/<button type="button" class="btn btn-umriss" aria-describedby="ls-stl-hinweis" id="ls-stl">STL laden<\/button>/.test(h) && stlHin.includes('Druckdatei') && stlHin.includes('berechnet aus deinen Einstellungen')
+    && stlHin.includes('nur für LED-Leuchtmittel') && !ohne.includes('ls-stl-hinweis') && !/voller Qualität/.test(js),
+  'STL: dauerhafter Hinweis am Knopf (Druckdatei, berechnet, nur LED), ohne STL kein Hinweis; die Meldung verspricht keine „volle Qualität“', stlHin);
   const selbst = wissen.slice(wissen.lastIndexOf('Selbst drucken'));
-  check(selbst.includes('probegedruckt haben wir noch nicht') && selbst.includes('nur für LED-Leuchtmittel gedacht') && selbst.includes('Glüh- und Halogenlampen werden für gedruckten Kunststoff zu heiß.'),
-    'Gut zu wissen, „Selbst drucken“: Datei berechnet und nicht probegedruckt, auch der eigene Druck nur für LED', selbst);
+  check(selbst.includes('berechnet aus deinen Einstellungen') && selbst.includes('nur für LED-Leuchtmittel gedacht') && selbst.includes('Glüh- und Halogenlampen werden für gedruckten Kunststoff zu heiß.'),
+    'Gut zu wissen, „Selbst drucken“: Datei berechnet, auch der eigene Druck nur für LED', selbst);
 
   // Ideen: vorgerenderte Bilder heißen „3D-Darstellungen“ (wie Titelbild und Startseite) — nur, wenn es Bilder gibt
   const ideenTeil = h.slice(h.indexOf('id="ls-ideen"'), h.indexOf('id="ls-fassung"')), mitBildern = (datenAus(h)?.wert.bilder || []).length > 0;
@@ -999,7 +1106,8 @@ console.log('\n— Bedienung mit dem vollen Katalog: Regler je Oberfläche, Wech
     const teile = [...namen.map(zeile), block('EINHEIT'), ...funktionen.map(fn)];
     const fehlt = [...namen, 'EINHEIT', ...funktionen].filter((n, i) => !teile[i]);
     if (fehlt.length) throw new Error(`Bausteine in seite.js nicht gefunden: ${fehlt.join(', ')}`);
-    const api = new Function('G', '$', 'document', `let cfg = G.normalisiere(G.standard()), nachgezogen = [], groesseBeruehrt = false, drallBewegt = false, ansageZusatz = '';
+    const api = new Function('G', '$', 'document', `let cfg = G.normalisiere(G.standard()), nachgezogen = [], groesseBeruehrt = false, drallBewegt = false, ansageZusatz = '', korbMeldung = false;
+      const melde = () => {};
       const gemerkt = new Map(), gueltig = (c) => G.normalisiere(c), zeigeAlles = () => zeigeRegler(), schreibeAdresse = () => {}, planeNetz = () => {}, zeigeNetz = () => {}, sage = () => {};
       ${teile.join('\n')}
       zeigeRegler();
@@ -1250,7 +1358,7 @@ console.log('\n— Adresse „&l=an“, Rahmen der Idee, Familien');
     // Teilen: link() baut auf adresse(); Licht an → „&l=an“, wieder aus → Zusatz weg
     const c = G.dekodiere(K);
     check(lies('', { cfg: c, licht: true }).adresse === `/lampen?s=${K}&l=an` && lies('', { cfg: c, licht: false }).adresse === `/lampen?s=${K}` && lies('', { cfg: c, licht: true, modus: 'stehend' }).adresse === `/lampen?s=${K}&m=stehend&l=an`
-      && /^const link = \(\) => `\$\{location\.origin\}\$\{adresse\(\)\}`;$/m.test(js) && /^async function teile\(\) \{\n  const url = link\(\);/m.test(js) && /schirmEintragen\(\{ zusammenfassung: zusammenfassung\(\), link: link\(\)(, schaetzung: aktuelleSchaetzung\(\))? \}\)/.test(js),
+      && /^const link = \(\) => `\$\{location\.origin\}\$\{adresse\(\)\}`;$/m.test(js) && /^async function teile\(\) \{\n  const url = link\(\);/m.test(js) && /schirmEintragen\(\{ zusammenfassung: zusammenfassung\(\), link: link\(\) \}\)/.test(js),
     '„Link kopieren“/Teilen: der Link ist die Adresse — mit Licht an trägt er „&l=an“ (wie „&m=stehend“)');
     const sl = fn('setzeLicht');
     check(/^function setzeLicht\(an, \{ start = false \} = \{\}\) \{/.test(sl) && /if \(!start\) schreibeAdresse\(\);/.test(sl) && /^\s*setzeLicht\(lichtStart, \{ start: true \}\);$/m.test(js)
@@ -1400,7 +1508,7 @@ async function main() {
   port = await freePort();
   writeFileSync(path.join(DATA, 'settings.json'), JSON.stringify({
     adminKey: ADMIN, wartung: { aktiv: false }, company: FIRMA, shop: { lieferzeit: '5–8 Werktage', liefergebiet: 'Deutschland' },
-    lampen: { preis: { zeigen: 'ja', grundpreis: -5, runden: 3 } },   // Lampen – Preisschätzung: kaputt → Vorgabe beim Start
+    pricing: { lampe: { grund: -5, je100g: 'viel' } },   // unbrauchbare Lampenpreise → Vorgabe beim Start
     legal: { hoster: 'Probe-Hosting GmbH, Serverweg 1, 10115 Berlin', serverOrt: 'Berlin (Deutschland)', avVertrag: true, mailVersand: 'eigen' },
     mail: { enabled: true, host: '127.0.0.1', port: smtp.port, secure: 'none', user: 'shop', pass: 'pw', from: 'shop@formsam.example', fromName: 'formsam',
       replyTo: ANTWORT, adminTo: 'admin@formsam.example', adminCopy: false, autoStatusMails: false, publicUrl: 'https://www.formsam.example' },
@@ -1411,9 +1519,9 @@ async function main() {
   let r = await req('GET', '/lampen');
   const html = r.text;
   check(r.status === 200 && /^text\/html; charset=utf-8/.test(r.headers['content-type'] || '') && r.headers['cache-control'] === 'no-cache' && !!r.headers.etag, 'GET /lampen: 200, HTML, no-cache, ETag', [r.status, r.headers]);
-  check(html.includes('<meta name="robots" content="noindex, follow">') && html.includes('<link rel="canonical" href="https://www.formsam.example/lampen">'), 'noindex, follow · Canonical auf die öffentliche Adresse');
-  check(fehlendeKennungen(html).length === 0, 'Seite enthält alle Kennungen des DOM-Vertrags (4.3) genau einmal', fehlendeKennungen(html));
-  check(html.includes('Vorschau · noch nicht bestellbar') && html.includes(`<a href="mailto:${ANTWORT}">${ANTWORT}</a>`), 'Eyebrow „Vorschau · noch nicht bestellbar“, Kontaktadresse = Antwortadresse des Shops');
+  check(html.includes('<meta name="robots" content="index, follow">') && html.includes('<link rel="canonical" href="https://www.formsam.example/lampen">'), 'index, follow · Canonical auf die öffentliche Adresse');
+  check(fehlendeKennungen(html, [...KENNUNGEN, ...KENNUNGEN_KAUF]).length === 0, 'Seite enthält alle Kennungen des DOM-Vertrags genau einmal, auch die des Kaufkastens', fehlendeKennungen(html, [...KENNUNGEN, ...KENNUNGEN_KAUF]));
+  check(html.includes(`<a href="mailto:${ANTWORT}">${ANTWORT}</a>`), 'Kontaktadresse = Antwortadresse des Shops');
   const r304 = await req('GET', '/lampen', undefined, { 'if-none-match': r.headers.etag });
   check(r304.status === 304 && r304.text === '', 'If-None-Match → 304');
   const kopf = await req('HEAD', '/lampen');
@@ -1430,9 +1538,14 @@ async function main() {
   const farbenShop = Array.isArray(farbenApi) ? farbenApi : farbenApi?.colors;
   const d = datenAus(html);
   const norm = (hex) => { const x = String(hex).toLowerCase(); return /^#[0-9a-f]{3}$/.test(x) ? `#${x[1]}${x[1]}${x[2]}${x[2]}${x[3]}${x[3]}` : x; };
-  check(Array.isArray(farbenShop) && farbenShop.length > 0 && JSON.stringify(d?.wert.farben) === JSON.stringify(farbenShop.map((f) => ({ id: f.id, name: f.name, hex: norm(f.hex), finish: f.finish }))),
-    `#ls-daten.farben = die ${farbenShop?.length} Farben aus /api/colors (gleiche Reihenfolge; nur id, name, hex, finish)`, [d?.wert.farben?.length, farbenShop?.length]);
+  check(Array.isArray(farbenShop) && farbenShop.length > 0 && JSON.stringify(d?.wert.farben) === JSON.stringify(farbenShop.map((f) => ({ id: f.id, name: f.name, hex: norm(f.hex), finish: f.finish, aufpreis: f.aufpreis, aufAnfrage: f.aufAnfrage, lieferzeit: f.lieferzeit }))),
+    `#ls-daten.farben = die ${farbenShop?.length} Farben aus /api/colors (gleiche Reihenfolge; dazu Aufpreis, „auf Anfrage“ und Lieferzeit)`, [d?.wert.farben?.length, farbenShop?.length]);
   const preise = (await req('GET', '/api/pricing')).json;
+  check(JSON.stringify(d?.wert.kauf) === JSON.stringify({ werte: P.LAMPEN_PREIS_VORGABE, lieferzeit: '5–8 Werktage' }) && P.LAMPEN_PREIS_FELDER && Object.entries(P.LAMPEN_PREIS_VORGABE).every(([k, v]) => preise?.products?.lampe?.[k] === v),
+    '#ls-daten.kauf = dieselben Preiswerte wie /api/pricing (unbrauchbare in der settings.json → Vorgabe), Lieferzeit des Shops', d?.wert.kauf);
+  check(html.includes('id="ls-preis-klein">Endpreis, keine USt. nach § 19 UStG · <a href="/versand" target="_blank" rel="noopener">Versandkostenfrei</a></p>'),
+    'Steuer und Versand im Wortlaut des Vasen-Konfigurators (Kleinunternehmer); schon der günstigste Schirm ist versandkostenfrei', html.match(/id="ls-preis-klein">[\s\S]*?<\/p>/)?.[0]);
+  check(/<h3>Hersteller<\/h3>\n<address>formsam<br>Paula Probe<br>Probeweg 7<br>54321 Probstadt<br>/.test(html), 'Hersteller aus den Firmendaten', html.match(/<address>[\s\S]*?<\/address>/)?.[0]);
   check(preise?.stlDownload === true && d?.wert.stl === true && wieOft(html, 'ls-stl') === 1 && /id="ls-konfigurator"[^>]* data-stl="1"/.test(html), 'STL erlaubt (Standard): stl true, #ls-stl und data-stl="1"');
   let rev = (await admin('GET', '/api/admin/data')).json.settings.rev;
   r = await admin('POST', '/api/admin/settings', { baseRev: rev, shop: { stlDownload: false } });
@@ -1484,11 +1597,10 @@ async function main() {
     check((x.status === 404 || x.status === 400 || x.status === 301 || x.status === 403) && !x.text.includes('lampenSeite'), `${p} → ${x.status} (kein Inhalt von außerhalb, kein Serverfehler)`, x.status);
   }
 
-  console.log('\n— nicht in der Sitemap, nicht im Menü der Startseite');
-  const sm = (await req('GET', '/sitemap.xml')).text;
-  check(sm.includes('<loc>https://www.formsam.example/faq</loc>') && !/lampe/i.test(sm), '/sitemap.xml ohne /lampen');
-  const llms = await req('GET', '/llms.txt');
-  check(llms.status !== 200 || !/\/lampen\b/.test(llms.text), '/llms.txt nennt die Vorschau nicht');
+  console.log('\n— Sitemap und llms.txt');
+  const sm = (await req('GET', '/sitemap.xml')).text, llms = (await req('GET', '/llms.txt')).text;
+  check(sm.includes('<loc>https://www.formsam.example/faq</loc>') && (sm.match(/<loc>https:\/\/www\.formsam\.example\/lampen<\/loc>/g) || []).length === 1 && (sm.match(/lampe/g) || []).length === 1, '/sitemap.xml nennt /lampen einmal (ohne Kurzadressen)');
+  check(/\/lampen\b/.test(llms) && /Lampenschirme ab 44,90\s€/.test(llms), '/llms.txt nennt /lampen mit dem „ab“-Preis', llms.match(/.*[Ll]ampenschirm.*/g));
 
   console.log('\n— Einbau im Shop: Kopf, Hero, Abschnitt und Fuß der Startseite, Kopf und Fuß der Unterseiten');
   const startHtml = (await req('GET', '/')).text;
@@ -1580,69 +1692,43 @@ async function main() {
     check(x.status === 400 && x.json?.ok === false && x.json.feld === feld && typeof x.json.error === 'string', `Server lehnt ab (${feld}): 400 mit Feld — das Formular zeigt den Text am Feld`, x.json);
   }
 
-  console.log('\n— Lampen – Preisschätzung: Einstellung, Admin, Seite, Anfrage (Instanz)');
+  console.log('\n— Kaufen über die Instanz: Position von /lampen → Kasse; Farbe auf Anfrage; Produktschalter');
   {
-    const daten = (await admin('GET', '/api/admin/data')).json;
-    check(JSON.stringify(daten.settings.lampen) === JSON.stringify({ preis: { ...LP.PREIS_VORGABE } }), 'kaputte settings.lampen beim Start (zeigen „ja“, Grundpreis −5, runden 3) → Vorgabewerte, Schätzung aus', daten.settings.lampen);
-    const gespeichert = JSON.parse(readFileSync(path.join(DATA, 'settings.json'), 'utf8')).lampen;
-    check(JSON.stringify(gespeichert) === JSON.stringify(daten.settings.lampen), 'settings.json trägt danach die bereinigten Werte (loadSettings speichert)');
-    const aus = (await req('GET', '/lampen')).text;
-    check(!/ls-preis|ls-anfrage-preis|ls-ideen-preis|"preis"|€/.test(aus) && !/Preis/.test(inhaltText(aus)), 'aus: kein Preis auf /lampen — weder im Text noch im HTML noch in #ls-daten');
-    // Gewichte für die Admin-Vorschau
-    const ohneKey = await req('GET', '/api/admin/lampen-gewichte');
-    const gw = await admin('GET', '/api/admin/lampen-gewichte');
-    const erwartet = await L.ideenGewichte();
-    check(ohneKey.status === 401 && gw.status === 200 && JSON.stringify(gw.json?.ideen) === JSON.stringify(erwartet) && erwartet.length >= 1, `GET /api/admin/lampen-gewichte: ohne Anmeldung 401, sonst ${erwartet.length} Ideen wie ideenGewichte()`, [ohneKey.status, gw.status]);
-    // Speichern: böswillige Werte → 400, nichts übernommen
-    const rev0 = daten.settings.rev;
-    const an = { ...LP.PREIS_VORGABE, zeigen: true };
-    const boese = [{ preis: { ...an, grundpreis: -1 } }, { preis: { ...an, spanne: '10' } }, { preis: { ...an, runden: 2 } }, { preis: { ...an, zeigen: 'true' } }, { preis: { ...an, jeHundertGramm: 1e308 } },
-      { preis: { ...an, mindestpreis: null } }, { preis: [] }, [], 'an', { preis: { ...an, grundpreis: 0, jeHundertGramm: 0, mindestpreis: 0 } }];
-    const antworten = [];
-    for (const lampen of boese) antworten.push(await admin('POST', '/api/admin/settings', { baseRev: rev0, lampen }));
-    const nachher = (await admin('GET', '/api/admin/data')).json.settings;
-    check(antworten.every((x) => x.status === 400 && /^Lampenschirme – Preisschätzung: /.test(x.json?.error || '')) && nachher.rev === rev0 && JSON.stringify(nachher.lampen) === JSON.stringify(daten.settings.lampen),
-      `${boese.length} böswillige Patches → 400 „Lampenschirme – Preisschätzung: …“, Stand und Werte unverändert`, antworten.map((x) => [x.status, x.json?.error]));
-    const alt = await admin('POST', '/api/admin/settings', { baseRev: rev0 - 1, lampen: { preis: an } });
-    check(alt.status === 409, 'veralteter Tab (baseRev) → 409, wie bei allen Einstellungen', alt.status);
-    const gut = await admin('POST', '/api/admin/settings', { baseRev: rev0, lampen: { preis: { ...an, grundpreis: 19.999 } } });
-    check(gut.status === 200 && gut.json?.settings?.lampen?.preis?.zeigen === true && gut.json.settings.lampen.preis.grundpreis === 20 && gut.json.rev === rev0 + 1,
-      'gültig gespeichert: 200, geprüfter Stand zurück (19,999 → 20,00 €), rev + 1', gut.json?.settings?.lampen);
-    const mit = (await req('GET', '/lampen')).text;
-    const dm = datenAus(mit)?.wert;
-    check(fehlendeKennungen(mit, ['ls-preis', 'ls-preis-wert', 'ls-anfrage-preis', 'ls-ideen-preis']).length === 0 && JSON.stringify(dm?.preis?.werte) === JSON.stringify((({ zeigen, ...r }) => r)(gut.json.settings.lampen.preis))
-      && JSON.stringify(Object.fromEntries(erwartet.map((i) => [i.id, i.gewichtG]))) === JSON.stringify(dm?.preis?.ideen), 'an: Behälter da, #ls-daten.preis = Rechenwerte (ohne zeigen) und Gewichte der Ideen');
-    const kasten = mit.match(/<div class="ls-preis" id="ls-preis" hidden>[\s\S]*?<\/div>/)?.[0] || '';
-    check(kasten.includes('Unverbindlich – bestellen kannst du die Schirme noch nicht.<br>Endpreis, keine USt. nach § 19 UStG · zzgl. <a href="/versand" target="_blank" rel="noopener">4,90\u00a0€ Versand</a> · ab 39\u00a0€ versandfrei'),
-      'Hinweise im Wortlaut des Vasen-Konfigurators (Kleinunternehmer · Versand mit Link)', kasten);
-    const preis = (await req('GET', '/api/pricing')).json;
-    check(!JSON.stringify(preis).includes('jeHundertGramm') && !('lampen' in preis), '/api/pricing bleibt ohne Lampen-Werte');
-    // Anfrage mit plausibler Schätzung → gespeichert, in der Liste und in der Mail
-    const vorher = smtp.got.length;
-    let x = await req('POST', '/api/anfrage', { anlass: 'angebot', name: 'Lena Lampe', email: 'lena@example.invalid', nachricht: 'Mein Schirm: Kuppel · Plissee\nGefällt mir.', lampenSchaetzung: { von: 35, bis: 45 }, website: '' });
-    const e1 = liste().find((a) => a.email === 'lena@example.invalid');
-    check(x.status === 200 && JSON.stringify(e1?.lampenSchaetzung) === JSON.stringify({ von: 35, bis: 45, text: 'etwa 35–45 €' }), 'Anfrage mit { von: 35, bis: 45 } → gespeichert als lampenSchaetzung samt Text', e1?.lampenSchaetzung);
-    check(await warte(() => smtp.got.length > vorher), 'Meldung an den Shop kommt an');
-    const m1 = smtp.got.at(-1);
-    check(m1.text.includes('Preisschätzung im Konfigurator: etwa 35–45 €') && m1.html.includes('Preisschätzung im Konfigurator</td>') && m1.html.includes('etwa 35–45 €'), 'Mail: Zeile „Preisschätzung im Konfigurator: etwa 35–45 €“ (Text und HTML)', m1.text.slice(0, 400));
-    const al = (await admin('GET', '/api/admin/anfragen')).json?.anfragen || [];
-    check(al.find((a) => a.id === e1?.id)?.lampenSchaetzung?.text === 'etwa 35–45 €', 'Admin-Liste trägt die Schätzung');
-    // unplausibel oder falscher Anlass → still weg, die Anfrage selbst kommt an
-    const kaputt = [{ von: 30, bis: 45 }, { von: 35, bis: 999995 }, { von: 35.5, bis: 45 }, { von: '35', bis: '45' }, 'etwa 35 €', [35, 45], { von: 45, bis: 35 }, { von: 35, bis: 45, text: '<b>gratis</b>' }];
-    const ergebnisse = [];
-    for (const [n, s] of kaputt.entries()) {
-      const r2 = await req('POST', '/api/anfrage', { anlass: 'angebot', name: 'Bernd Boese', email: `boese${n}@example.invalid`, nachricht: 'Test', lampenSchaetzung: s, website: '' });
-      const e = liste().find((a) => a.email === `boese${n}@example.invalid`);
-      ergebnisse.push([r2.status, e ? e.lampenSchaetzung ?? null : 'fehlt']);
-    }
-    check(ergebnisse.slice(0, 7).every(([st, ls]) => st === 200 && ls === null) && ergebnisse[7][0] === 200 && ergebnisse[7][1]?.text === 'etwa 35–45 €',
-      'unplausible Schätzungen (unter dem Minimum, riesig, halbe Euro, Texte, Liste, von > bis) fallen still weg; ein mitgeschickter Text wird nie übernommen (der Server schreibt ihn)', ergebnisse);
-    // ausgeschaltet → auch eine plausible Schätzung wird nicht angenommen
-    const rev1 = (await admin('GET', '/api/admin/data')).json.settings.rev;
-    const ausR = await admin('POST', '/api/admin/settings', { baseRev: rev1, lampen: { preis: { ...LP.PREIS_VORGABE } } });
-    x = await req('POST', '/api/anfrage', { anlass: 'angebot', name: 'Otto Ohne', email: 'otto@example.invalid', nachricht: 'Test', lampenSchaetzung: { von: 35, bis: 45 }, website: '' });
-    check(ausR.status === 200 && x.status === 200 && liste().find((a) => a.email === 'otto@example.invalid')?.lampenSchaetzung === undefined, 'Schätzung ausgeschaltet: eine mitgeschickte wird nicht gespeichert');
-    check((await req('GET', '/lampen')).text === aus, 'wieder aus: /lampen genau wie vorher (ohne Preis)');
+    const wahl = GT.normalisiere(GT.INSPIRATIONEN.find((i) => i.id === 'faltenkegel').cfg);
+    const farbeOk = d.wert.farben.find((f) => !f.aufAnfrage), cfg = GT.normalisiere({ ...wahl, farbe: farbeOk.id });
+    const position = { product: 'lampe', config: cfg, color: cfg.farbe, colorName: farbeOk.name, colorHex: farbeOk.hex, thumb: '', code: null, saucer: false, qty: 2 };
+    const quote = () => req('POST', '/api/quote', { items: [position] });
+    let q = await quote();
+    const soll = P.lampenPreis(cfg, d.wert.kauf.werte) + farbeOk.aufpreis;
+    check(q.status === 200 && Math.abs(q.json.lines[0].unit - soll) < 0.005 && Math.abs(q.json.total - 2 * soll) < 0.005, `Position wie von der Seite: Die Kasse rechnet denselben Preis (${soll} € × 2, versandfrei)`, [q.status, q.json?.error, q.json?.lines?.[0]?.unit, q.json?.total]);
+    // Farbe auf Anfrage im Admin → /lampen verkauft sie nicht mehr
+    const stand = async () => (await admin('GET', '/api/admin/data')).json.settings;
+    let st = await stand();
+    r = await admin('POST', '/api/admin/settings', { baseRev: st.rev, colors: st.colors.map((c) => (c.id === farbeOk.id ? { ...c, aufAnfrage: true } : c)) });
+    const anfrageSeite = datenAus((await req('GET', '/lampen')).text)?.wert;
+    check(r.status === 200 && anfrageSeite?.farben.find((f) => f.id === farbeOk.id)?.aufAnfrage === true, 'Farbe im Admin „auf Anfrage“ → so steht sie auch auf /lampen', [r.status, r.json?.error]);
+    st = await stand();
+    await admin('POST', '/api/admin/settings', { baseRev: st.rev, colors: st.colors.map((c) => (c.id === farbeOk.id ? { ...c, aufAnfrage: false } : c)) });
+    // Aufpreis auf alle Farben: der „ab“-Preis nennt den kleinsten mit
+    st = await stand();
+    const farbenVorher = st.colors;
+    r = await admin('POST', '/api/admin/settings', { baseRev: st.rev, colors: st.colors.map((c) => ({ ...c, aufpreis: Math.max(3, c.aufpreis || 0) })) });
+    const teurer = await req('GET', '/lampen'), teurerLlms = (await req('GET', '/llms.txt')).text;
+    check(r.status === 200 && /class="ls-ab">Ab <strong>47,90\s€<\/strong>/.test(teurer.text) && /Lampenschirme ab 47,90\s€/.test(teurerLlms), 'alle Farben mit 3 € Aufpreis: „ab 47,90 €“ auf /lampen und in llms.txt', [r.status, r.json?.error, teurer.text.match(/class="ls-ab">.{0,60}/)?.[0]]);
+    st = await stand();
+    await admin('POST', '/api/admin/settings', { baseRev: st.rev, colors: farbenVorher });
+    // Produkt aus: Seite bleibt offen, ohne Preis und Warenkorb, noindex, nicht in Sitemap und llms.txt
+    st = await stand();
+    r = await admin('POST', '/api/admin/settings', { baseRev: st.rev, produkte: { eierbecher: false, lampe: false } });
+    const aus = await req('GET', '/lampen'), ausSm = (await req('GET', '/sitemap.xml')).text, ausLlms = (await req('GET', '/llms.txt')).text;
+    check(r.status === 200 && aus.status === 200 && aus.text.includes('<meta name="robots" content="noindex, follow">') && datenAus(aus.text)?.wert.kauf === null && KENNUNGEN_KAUF.every((id) => wieOft(aus.text, id) === 0)
+      && fehlendeKennungen(aus.text).length === 0 && !/€/.test(inhaltText(aus.text)) && /<a class="btn btn-primaer" id="ls-anfragen" href="#ls-anfrage">Schirm anfragen<\/a>/.test(aus.text), 'Produkt aus: /lampen ohne Preis und Warenkorb, „Schirm anfragen“ bleibt, noindex', [r.status, aus.status, aus.text.match(/<a[^>]*id="ls-anfragen"[^<]*/)?.[0]]);
+    check(!/lampe/i.test(ausSm) && !/\/lampen\b/.test(ausLlms) && !/Lampenschirm/.test(ausLlms), 'Produkt aus: nicht in Sitemap und llms.txt');
+    q = await quote();
+    check(q.status === 400 && /Lampenschirme/.test(q.json?.error || ''), 'Produkt aus: Die Kasse lehnt die Position ab', [q.status, q.json?.error]);
+    st = await stand();
+    r = await admin('POST', '/api/admin/settings', { baseRev: st.rev, produkte: { eierbecher: false, lampe: true } });
+    check(r.status === 200 && (await req('GET', '/lampen')).text === html, 'wieder an: Seite wie zuvor');
   }
 
   console.log('\n— Wartungsmodus');

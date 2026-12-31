@@ -10,7 +10,8 @@
 // gespeicherte aktionRef/ersparnisRef/prozentOk, auch nach einer früheren Aktion), ältere Bestellungen unverändert, Danke-Angaben aus
 // /complete (Betrag, Bankverbindung, Verwendungszweck; 0 €), Widerrufe im Konto, Texte/Attribute der Kasse in index.html, verlorene
 // Antworten (GET /api/order/<ID>/stand nach einem Abschluss ohne Antwort; PayPal-Checkout mit derselben Zahlung → dieselbe offene
-// Bestellung). PayPal wird dabei nie angesprochen: Client-ID ohne Secret, die Zahlungen stehen vorab im Capture-Speicher.
+// Bestellung), Warenkorb und Kasse mit Lampenschirmen (Hinweise und Häkchen je nach Inhalt, /#warenkorb, Änderungen aus einem anderen
+// Tab oder von /lampen — die Funktionen aus cart.js mit nachgestellter Seite). PayPal wird dabei nie angesprochen: Client-ID ohne Secret, die Zahlungen stehen vorab im Capture-Speicher.
 // Die Bedienung im Browser (Enter, PayPal-Auswahl, Meldungen statt alert) prüft ein Puppeteer-Lauf, siehe README „Kasse“.
 import { spawn } from 'node:child_process';
 import net from 'node:net';
@@ -19,6 +20,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as P from '../public/js/pricing.js';
 import { lineParts, aktionText, aktionSummary } from '../lib/mail-templates.js';
+import { BESCHAFFENHEIT_TEXTE, BESCHAFFENHEIT_FASSUNG, BESCHAFFENHEIT_LAMPE_TEXTE, BESCHAFFENHEIT_LAMPE_FASSUNG } from '../lib/produkthinweise.js';
+import { KORB_KEY } from '../public/js/korb-speicher.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = path.join(ROOT, 'tmp-tests', `test-kasse-ui-${process.pid}`);
@@ -289,6 +292,76 @@ try {
   check(mitPP1.length === 1, 'genau eine Bestellung zur Zahlung', mitPP1);
   const p5 = await pp(PP2);
   check(p5.status === 200 && p5.json?.orderId && p5.json.orderId !== p1.json.orderId, 'zweite Zahlung → eigene Bestellung', p5.json);
+
+  console.log('9) Lampenschirme in Warenkorb und Kasse');
+  const zeileText = (id) => (html.match(new RegExp(`<label[^>]*id="${id}-row"[^>]*>([\\s\\S]*?)</label>`))?.[1] || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, '\u00a0').replace(/\s*\n\s*/g, ' ').trim();
+  check(/hidden/.test(tag('co-lampe-row')) && !/required/.test(tag('co-lampe')) && !/hidden/.test(tag('co-beschaffenheit-row')) && /required/.test(tag('co-beschaffenheit')) && /hidden/.test(tag('checkout-note-lampe')),
+    'zwei Häkchen: das zum Lampenschirm samt Hinweis ist verborgen und nicht Pflicht, bis ein Schirm in der Bestellung ist');
+  check(zeileText('co-lampe') === BESCHAFFENHEIT_LAMPE_TEXTE[BESCHAFFENHEIT_LAMPE_FASSUNG] && zeileText('co-beschaffenheit') === BESCHAFFENHEIT_TEXTE[BESCHAFFENHEIT_FASSUNG],
+    'Wortlaut beider Häkchen wie in lib/produkthinweise.js (jüngste Fassung)', [zeileText('co-lampe'), zeileText('co-beschaffenheit')]);
+
+  // cart.js braucht die ganze Startseite — die einzelnen Funktionen laufen hier mit nachgestellten Elementen
+  const roh = readFileSync(path.join(ROOT, 'public', 'js', 'cart.js'), 'utf8');
+  const fn = (name) => roh.match(new RegExp(`\\nfunction ${name}\\([\\s\\S]*?\\n\\}\\n`))?.[0] || `throw new Error('cart.js: ${name} fehlt');`;
+  const istLampe = (it) => it?.product === 'lampe', schirm = { product: 'lampe', qty: 1 }, vase = { product: 'vase', qty: 1 };
+  const seite = (ids) => { const el = Object.fromEntries(ids.map((id) => [`#${id}`, { hidden: null, required: null, checked: true, open: false, value: '' }])); return { el, $: (sel) => el[sel] || null }; };
+  const H = ['co-beschaffenheit', 'co-beschaffenheit-row', 'co-lampe', 'co-lampe-row', 'checkout-note', 'checkout-note-lampe'];
+  const zeigen = (cart, ids = H) => { const s = seite(ids); new Function('$', 'cart', 'istLampe', `${fn('vereinbarungenZeigen')}\nvereinbarungenZeigen();`)(s.$, cart, istLampe); return s.el; };
+  const bild = (e) => [['co-beschaffenheit', 'checkout-note'], ['co-lampe', 'checkout-note-lampe']].map(([h, n]) => {
+    const [box, zeile, hinweis] = [e[`#${h}`], e[`#${h}-row`], e[`#${n}`]];
+    if (!zeile.hidden && !hinweis.hidden && box.required && box.checked) return 'an';
+    return zeile.hidden && hinweis.hidden && !box.required && !box.checked ? 'aus' : 'gemischt';
+  }).join(' ');
+  check(bild(zeigen([vase])) === 'an aus' && bild(zeigen([{ product: 'eierbecher', qty: 6 }])) === 'an aus', 'nur Vasen oder Eierbecher: Häkchen und Hinweis zur Vase, keins zum Lampenschirm');
+  check(bild(zeigen([schirm])) === 'aus an', 'nur Lampenschirm: Häkchen und Hinweis zum Schirm; das zur Vase ist weg, nicht Pflicht und nicht angehakt');
+  check(bild(zeigen([vase, schirm])) === 'an an', 'beides im Warenkorb: beide Häkchen und beide Hinweise, gesetzte Häkchen bleiben');
+  check(zeigen([vase], ['co-beschaffenheit', 'co-beschaffenheit-row', 'checkout-note'])['#co-beschaffenheit'].required === true, 'index.html von vor den Lampenschirmen (noch im Cache): läuft ohne Fehler');
+
+  const daten = (an) => {
+    const s = seite(['co-name', 'co-email', 'co-street', 'co-zip', 'co-city', 'co-note', 'co-beschaffenheit', 'co-lampe']);
+    for (const [k, v] of Object.entries(an)) s.el[k].checked = v;
+    return new Function('$', 'cart', 'cartPayload', 'gueltigerCoupon', 'checkoutTotals', 'warenkorbLieferzeit', 'empfehlungFuerKasse', 'empfehlungQuelleFuerKasse', `${fn('kassenDaten')}\nreturn kassenDaten('vorkasse');`)(
+      s.$, [schirm], () => [schirm], () => null, () => ({ total: 50 }), () => ({ text: '' }), () => null, () => null);
+  };
+  const [d1, d2] = [daten({ '#co-beschaffenheit': false, '#co-lampe': true }), daten({ '#co-beschaffenheit': true, '#co-lampe': false })];
+  check(d1.beschaffenheit === false && d1.beschaffenheitLampe === true && d2.beschaffenheit === true && d2.beschaffenheitLampe === false, 'die Kasse schickt beide Häkchen getrennt (beschaffenheit, beschaffenheitLampe)');
+  check(/for \(const id of \['#co-beschaffenheit', '#co-lampe'\]\) if \(\$\(id\)\) \$\(id\)\.checked = false;/.test(cartJs), 'nach der Bestellung sind beide Häkchen wieder leer');
+
+  // /#warenkorb: der Block aus initCart samt Ereignissen
+  const block = roh.match(/\n  const perAdresse = \(\) => \{[\s\S]*?\n  perAdresse\(\);\n/)?.[0] || '';
+  const adresse = (hash, { offen = '' } = {}) => {
+    const s = seite(['cart-modal', 'checkout-modal']), ruf = { auf: 0, neu: 0, ersetzt: [] }, hoerer = {};
+    if (offen) s.el[offen].open = true;
+    const location = { hash, pathname: '/', search: '?ref=x' };
+    new Function('$', 'location', 'history', 'window', 'openCart', 'korbNeuLesen', 'KORB_KEY', block)(s.$, location,
+      { state: null, replaceState: (_s, _t, url) => { ruf.ersetzt.push(url); location.hash = ''; } }, { addEventListener: (typ, f) => { hoerer[typ] = f; } }, () => { ruf.auf++; }, () => { ruf.neu++; }, KORB_KEY);
+    return { ruf, hoerer, location };
+  };
+  const a1 = adresse('#warenkorb'), a2 = adresse(''), a3 = adresse('#warenkorb', { offen: '#checkout-modal' });
+  check(block && a1.ruf.auf === 1 && a1.ruf.ersetzt.join() === '/?ref=x' && a2.ruf.auf === 0 && a2.ruf.ersetzt.length === 0, '/#warenkorb öffnet beim Laden den Warenkorb, danach ist die Adresse sauber (Suchteil bleibt); ohne die Marke passiert nichts', [a1.ruf, a2.ruf]);
+  a2.location.hash = '#warenkorb'; a2.hoerer.hashchange();
+  check(a2.ruf.auf === 1 && a3.ruf.auf === 0, 'Link innerhalb der Startseite (hashchange) öffnet ihn auch; eine offene Kasse bleibt vorn', [a2.ruf, a3.ruf]);
+  a1.hoerer.storage({ key: 'anderes' }); a1.hoerer.pageshow({ persisted: false });
+  const still = a1.ruf.neu;
+  a1.hoerer.storage({ key: KORB_KEY }); a1.hoerer.storage({ key: null }); a1.hoerer.pageshow({ persisted: true });
+  check(still === 0 && a1.ruf.neu === 3, 'Warenkorb in anderem Tab oder auf /lampen geändert, geleerter Speicher, „Zurück“ aus dem Seitenspeicher → neu einlesen; fremde Schlüssel nicht', a1.ruf);
+
+  // korbNeuLesen: der neue Stand gilt, offene Dialoge ziehen nach
+  const lesen = (vorher, nachher, { laeuft = false, offen = '', kaputt = false } = {}) => {
+    const s = seite(['cart-modal', 'checkout-modal', 'co-coupon']), ruf = [];
+    if (offen) s.el[offen].open = true;
+    s.el['#checkout-modal'].close = () => { s.el['#checkout-modal'].open = false; ruf.push('zu'); };
+    const merke = (n) => () => { ruf.push(n); };
+    const cart = new Function('$', 'start', 'nachher', 'kasseLaeuft', 'lampeUngueltig', 'openCart', 'renderBadge', 'renderCart', 'vereinbarungenZeigen', 'applyCoupon', 'renderCheckoutSummary',
+      `let cart = start; const cartSig = () => JSON.stringify(cart); const loadCart = () => { cart = nachher; };\n${fn('korbNeuLesen')}\nkorbNeuLesen(); return cart;`)(
+      s.$, vorher, nachher, laeuft, () => kaputt, merke('korb'), merke('zahl'), merke('zeilen'), merke('haekchen'), async () => { ruf.push('gutschein'); }, merke('summe'));
+    return { cart, ruf: ruf.join() };
+  };
+  const l1 = lesen([vase], [vase, schirm]), l2 = lesen([vase], [vase, schirm], { offen: '#cart-modal' }), l3 = lesen([vase], [vase, schirm], { offen: '#checkout-modal' });
+  check(l1.cart.length === 2 && l1.ruf === 'zahl' && l2.ruf === 'zahl,zeilen' && l3.ruf === 'zahl,haekchen,summe', 'neu einlesen: Schirm von /lampen dazu — Zahl, offener Warenkorb, in der offenen Kasse Häkchen und Summe', [l1, l2, l3]);
+  check(lesen([vase], [], { offen: '#checkout-modal' }).ruf === 'zahl,zu,korb' && lesen([vase], [schirm], { offen: '#checkout-modal', kaputt: true }).ruf === 'zahl,zu,korb', 'Kasse offen, Warenkorb inzwischen leer oder nicht bestellbar → zurück zum Warenkorb');
+  const l4 = lesen([vase], [], { laeuft: true, offen: '#checkout-modal' });
+  check(l4.cart.length === 1 && l4.ruf === '', 'während eine Bestellung läuft, bleibt der gesendete Stand');
 } catch (err) {
   fail++;
   console.log('  ✗ Abbruch:', err?.stack || err);

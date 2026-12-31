@@ -4,7 +4,8 @@
 // und räumt danach auf. Geprüft: Widerrufsbelehrung nach Muster (Gestaltungshinweis 3, Ausschluss getrennt), Datenschutz je
 // Einstellung (Hoster/AV-Vertrag, Mailversand, Zugangs-Cookie, Sicherungen), Migration älterer Einstellungen (auch vom früheren
 // stillen IONOS-Standard, mit Neustart), absolute Links im Mail-Anhang, Canonical/og-Adressen der Startseite,
-// robots.txt/sitemap.xml, Produkthinweise aus einer Quelle (Kasse, Häkchen, Rechnung, order.json) und das Wartungstor
+// robots.txt/sitemap.xml, Produkthinweise aus einer Quelle (Kasse, Häkchen, Rechnung, order.json), Absätze zu Lampenschirmen
+// (nur solange sie bestellbar sind) und das Wartungstor
 // (freie Rechtsseiten/Belege/Widerruf, ..%2f, Weiterleitungsziel auch mit Punktsegmenten, Cookie mit Ablauf, wachsende
 // Bremse, Secure hinter dem Proxy, API-503 ohne Retry-After, robots.txt nur kurz gültig).
 // Die Instanz läuft mit WARTUNG_BREMSE_S=1 (Grundpause der Bremse 1 s statt 30 s), damit die wachsende Pause prüfbar ist.
@@ -15,7 +16,9 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { renderLegalPage } from '../lib/legal.js';
-import { HINWEIS, BESCHAFFENHEIT_TEXTE, BESCHAFFENHEIT_FASSUNG, produktHinweise } from '../lib/produkthinweise.js';
+import { HINWEIS, BESCHAFFENHEIT_TEXTE, BESCHAFFENHEIT_FASSUNG, BESCHAFFENHEIT_LAMPE_TEXTE, BESCHAFFENHEIT_LAMPE_FASSUNG, produktHinweise } from '../lib/produkthinweise.js';
+import { LAMPEN_LED_WATT } from '../public/js/lampen-produkt.js';
+import { KENNWERTE } from '../public/lampen/js/lampen-geometrie.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = path.join(ROOT, 'tmp-tests', `test-recht-${process.pid}`);
@@ -74,10 +77,10 @@ function miniStl() {
 const VASE = { product: 'vase', preset: 'flasche', height: 150, width: 1, pattern: 'rippen', ribs: 48, depth: 0.9, twist: 0, flow: 'spirale', flowWaves: 3,
   text: '', textSize: 7, textPos: 0.55, textStyle: 'gepraegt', font: 'helvetiker', customPoints: null, saucer: false, colorFinish: 'matt', color: 'elfenbein' };
 async function bestellung(configs) {
-  const items = configs.map((c) => ({ product: 'vase', qty: 1, saucer: false, config: { ...VASE, ...c }, color: 'elfenbein', colorName: 'Elfenbein', code: null }));
+  const items = configs.map((c) => (c.product === 'lampe' ? c : { product: 'vase', qty: 1, saucer: false, config: { ...VASE, ...c }, color: 'elfenbein', colorName: 'Elfenbein', code: null }));
   const quote = await req('POST', '/api/quote', { items });
   const co = await req('POST', '/api/checkout', { customer: { name: 'Erika Test', email: 'erika@example.test', street: 'Teststraße 1', zip: '12345', city: 'Teststadt', note: '' },
-    items, payment: 'vorkasse', paypalOrderId: null, couponCode: null, beschaffenheit: true, mitSchluessel: true, expectedTotal: quote.json?.total });
+    items, payment: 'vorkasse', paypalOrderId: null, couponCode: null, beschaffenheit: items.some((x) => x.product !== 'lampe'), beschaffenheitLampe: items.some((x) => x.product === 'lampe'), mitSchluessel: true, expectedTotal: quote.json?.total });
   if (!co.json?.ok) return { fehler: co.json?.error || co.status };
   const { orderId, accessKey, itemCount } = co.json;
   for (let i = 0; i < itemCount; i++) await req('PUT', `/api/order/${orderId}/stl/${i}`, miniStl(), { 'x-order-key': accessKey });
@@ -136,8 +139,8 @@ r = await req('GET', '/sitemap.xml');
 const locs = [...r.text.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
 // Produkt- und Set-Seiten (/vasen/<slug>, /sets/<slug>) prüft tools/test-produktseiten.mjs im Einzelnen — hier nur, dass sie nach /vasen stehen
 const produktLocs = locs.filter((l) => /^https:\/\/shop\.example\.test\/(vasen|sets)\/[a-z0-9-]+$/.test(l));
-check(r.status === 200 && /^application\/xml/.test(r.headers['content-type']) && locs.filter((l) => !produktLocs.includes(l)).join() === ['/', '/vasen', '/faq', '/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].map((p) => 'https://shop.example.test' + p).join()
-  && produktLocs.length > 0 && locs.indexOf(produktLocs[0]) === locs.indexOf('https://shop.example.test/vasen') + 1, 'sitemap.xml mit Startseite, /vasen samt Produkt- und Set-Seiten, /faq (/uhren nicht; /entwuerfe nicht — Canonical /) und sechs Rechtsseiten (mit /mitmachen)', locs);
+check(r.status === 200 && /^application\/xml/.test(r.headers['content-type']) && locs.filter((l) => !produktLocs.includes(l)).join() === ['/', '/vasen', '/lampen', '/faq', '/impressum', '/datenschutz', '/agb', '/widerruf', '/versand', '/mitmachen'].map((p) => 'https://shop.example.test' + p).join()
+  && produktLocs.length > 0 && locs.indexOf(produktLocs[0]) === locs.indexOf('https://shop.example.test/vasen') + 1, 'sitemap.xml mit Startseite, /vasen samt Produkt- und Set-Seiten, /lampen, /faq (/uhren nicht; /entwuerfe nicht — Canonical /) und sechs Rechtsseiten (mit /mitmachen)', locs);
 const stlKopf = (readFileSync(path.join(ROOT, 'public/js/exporter.js'), 'utf8').match(/const header = '([^']*)'/) || [])[1] || '';
 check(stlKopf.includes('https://www.formsam.com') && Buffer.byteLength(stlKopf, 'ascii') <= 80 && /^[\x20-\x7e]+$/.test(stlKopf), 'STL-Kopf nennt www.formsam.com (ASCII, ≤ 80 Byte)', stlKopf);
 
@@ -185,12 +188,26 @@ check(/Neu-Hoster AG verarbeitet diese Daten nur in meinem Auftrag/.test(ds.text
 
 console.log('Versandfreigrenze, Mengenrabatt, Gutscheine (AGB § 6/§ 14, Versandseite — wie computeTotals)');
 const agbT = norm(text((await req('GET', '/agb')).text)), versT = norm(text((await req('GET', '/versand')).text));
-const FREI = 'Maßgeblich ist der Preis deiner Vasen nach Aktions- und Mengenrabatten, vor Abzug von Set-Rabatten, Gutscheinen und Guthaben.';
+const FREI = 'Maßgeblich ist der Preis der bestellten Stücke nach Aktions- und Mengenrabatten, vor Abzug von Set-Rabatten, Gutscheinen und Guthaben.';
 const MENGE = 'Mengenrabatte gelten je Design, also für mehrere Stück derselben Gestaltung in einer Bestellung.';
 check(agbT.includes(FREI) && versT.includes(FREI) && !/nach allen Rabatten und Gutscheinen/.test(agbT + versT), 'AGB § 6 und Versandseite: Freigrenze am Warenwert vor Gutschein und Guthaben');
 check(agbT.includes(MENGE) && versT.includes(MENGE) && agbT.includes('zahlst du nie mehr als ohne Aktion'), 'AGB § 6 und Versandseite: Mengenrabatt je Design, Aktion nie teurer');
 check(agbT.includes('ein Ablaufdatum oder eine begrenzte Zahl an Einlösungen') && agbT.includes('oder die Aktion deine Bestellung nicht günstiger macht') && agbT.includes('Es deckt auch die Versandkosten und lässt die Versandkostenfreiheit unberührt'), 'AGB § 14: Bedingungen, Kombination mit Aktion, Guthaben als Zahlungsmittel');
 check(/innerhalb von 14 Tagen nach Vertragsschluss/.test(agbT) && /innerhalb von 14 Tagen nach Vertragsschluss/.test(versT), 'Zahlungsfrist 14 Tage nach Vertragsschluss (lib/lieferfrist.js) in AGB § 8 und Versandseite');
+console.log('Lampenschirme in den Rechtstexten (nur, solange sie bestellbar sind)');
+{
+  const lampeAn = (slug, lampe) => norm(text(renderLegalPage(slug, { settings: { ...settingsJetzt, produkte: { ...settingsJetzt.produkte, lampe } }, baseUrl: 'https://shop.example.test' })));
+  const p13 = agbT.slice(agbT.indexOf('§ 13 Material', agbT.indexOf('§ 12 Mängel und Haftung Es gilt')), agbT.lastIndexOf('§ 14 Gutscheine'));
+  check(agbT.includes('Der Preis eines Lampenschirms richtet sich nach Form, Größe, Oberfläche und Farbe.') && agbT.includes('Mengenrabatte, Set-Preise und Aktionen gelten für Lampenschirme nicht.') && agbT.includes('Lampenschirme sind von Aktionen ausgenommen.'), 'AGB § 6/§ 14: Preis, keine Staffel, keine Aktion');
+  check(p13.includes('Du bekommst nur den Schirm. Fassung, Kabel und Leuchtmittel gehören nicht dazu.') && p13.includes('E27-Fassungen mit Außengewinde und Schraubring') && p13.includes(`nur LED-Leuchtmittel bis ${LAMPEN_LED_WATT} Watt`)
+    && p13.includes('nicht flammhemmend und kann sich ab etwa 50 °C verformen') && p13.includes('nur in trockenen Innenräumen') && p13.includes('Deine gesetzlichen Rechte bei Mängeln bleiben davon unberührt.'), 'AGB § 13: Lieferumfang, Fassung, Leuchtmittel, Material, Innenräume — gesetzliche Rechte unberührt', p13.slice(-1600));
+  check(p13.includes(`nur für LED-Leuchtmittel bis ${LAMPEN_LED_WATT} Watt gedacht ist`) && /ausdrücklich und gesondert\. Ohne diese Zustimmung nimmt die Kasse keine Bestellung mit einem Lampenschirm an\./.test(p13) && p13.includes('keine Bestellung mit einer Vase an.')
+    && agbT.includes('für Lampenschirme zu Leuchtmittel und Material (§ 13)'), 'AGB § 3/§ 13: eigene Vereinbarung je Produkt');
+  check(norm(text(ds.text)).includes('oder deines Lampenschirms (Form, Maße, Oberfläche und Farbe)') && /Vasen und Lampenschirme zu, die du im Konfigurator gestaltest/.test(agbT) && lampeAn('widerruf', true).includes('Für Lampenschirme, deren Form, Größe, Oberfläche und Farbe du festlegst, gilt das ebenso.'), 'Datenschutz, AGB § 10 und Widerruf nennen Lampenschirme');
+  check(!/geprüft|getestet|feuerfest|CE-|passt auf jede|Vorschau, noch|noch nicht bestellbar/i.test(p13), 'AGB § 13: keine Zusagen, die niemand gemessen hat');
+  const reste = ['impressum', 'datenschutz', 'agb', 'widerruf', 'versand'].filter((slug) => /lampe|(?<!bild)schirm/i.test(lampeAn(slug, false)));
+  check(!reste.length && /lampenschirm/i.test(lampeAn('agb', undefined)), 'abgeschaltet: kein Wort zu Lampenschirmen; fehlt der Schalter, gelten sie als bestellbar', reste);
+}
 console.log('Gravur und Galerie (AGB § 5, /mitmachen § 7), Set-Preise (AGB § 6), Provisionssätze (/mitmachen § 4), Versandseite');
 check(agbT.includes('Ich sehe mir jede Gravur vor dem Druck an.') && agbT.includes('Gravuren mit rechtswidrigem, beleidigendem, diskriminierendem, pornografischem oder gewaltverherrlichendem Inhalt oder mit Kennzeichen verfassungswidriger Organisationen drucke ich nicht.')
   && agbT.includes('kann vom Vertrag zurücktreten. Was du schon bezahlt hast, erstatte ich dir unverzüglich und vollständig.') && !/jede(s|n)? (Bestellung|Design) ablehnen/.test(agbT),
@@ -198,7 +215,7 @@ check(agbT.includes('Ich sehe mir jede Gravur vor dem Druck an.') && agbT.includ
 check(/Mit deiner Bestellung wird dein Design nicht öffentlich\. In die Galerie kommt es nur, wenn du es einreichst und ich es freigebe – ohne Anspruch darauf \( ?Teilnahmebedingungen ?\)\./.test(agbT)
   && agbSeite.includes('<a href="/mitmachen#galerie">Teilnahmebedingungen</a>'), 'AGB § 5: Bestellen ≠ Veröffentlichen, kein Anspruch, Link auf /mitmachen § 7');
 check(agbT.includes('Mengenrabatte, Set-Preise und laufende Aktionen rechnet der Shop automatisch ein.'), 'AGB § 6: Set-Preise genannt');
-check(!/erst, wenn du bestellst/.test(versT) && versT.includes('Einzeln auf Bestellung gedruckt.') && versT.includes('Ich drucke jede Vase auf Bestellung – einzeln für dich, Schicht für Schicht.'),
+check(!/erst, wenn du bestellst/.test(versT) && versT.includes('Einzeln auf Bestellung gedruckt.') && versT.includes('Ich drucke jede Vase und jeden Lampenschirm auf Bestellung – einzeln für dich, Schicht für Schicht.'),
   'Versandseite: positiv („Einzeln auf Bestellung gedruckt“) statt „Gedruckt wird erst, wenn du bestellst“');
 const mitT = norm(text((await req('GET', '/mitmachen')).text));
 check(mitT.includes('Gravur in der Galerie: Eine Gravur wird mit dem Entwurf öffentlich gezeigt, und wer ihn bestellt, bekommt sie mit. Sie muss deshalb ein allgemeiner Text sein')
@@ -219,7 +236,7 @@ check(/function meldenHTML\(e\)/.test(gj) && /\$\{meldenHTML\(e\)\}/.test(gj) &&
   && /Mein Name:\\nMeine E-Mail-Adresse:/.test(gj) && /\$\{location\.origin\}\/e\/\$\{e\.id\}/.test(gj), 'Galerie-Detail: „Inhalt melden“ mit Adresse des Entwurfs, Begründung, Name, E-Mail, Erklärung in gutem Glauben (Art. 16 Abs. 2 DSA)');
 // Teilerstattung: Bezug nach Set-Rabatt und Gutschein (wie lib/empfehlung.js warenwertVon); Mindestbestellwert vor Set-Rabatten (AGB § 14)
 check(mitT.includes('mindert sich die Provision im Verhältnis des erstatteten Betrags zum Preis der Vasen (nach Set-Rabatt und Gutschein, ohne Versand).'), '/mitmachen § 4: Teilerstattung im Verhältnis zum Preis nach Set-Rabatt und Gutschein');
-check(agbT.includes('Ein Mindestbestellwert bezieht sich wie die Versandkostenfreiheit auf den Preis deiner Vasen vor Abzug von Set-Rabatten.'), 'AGB § 14: Mindestbestellwert vor Set-Rabatten (wie computeTotals)');
+check(agbT.includes('Ein Mindestbestellwert bezieht sich wie die Versandkostenfreiheit auf den Preis der bestellten Stücke vor Abzug von Set-Rabatten.'), 'AGB § 14: Mindestbestellwert vor Set-Rabatten (wie computeTotals)');
 const empfSet = (prozent, prozentGalerie) => norm(text(renderLegalPage('mitmachen', { settings: { ...settingsJetzt, empfehlung: { ...settingsJetzt.empfehlung, aktiv: true, prozent, prozentGalerie } }, baseUrl: 'https://shop.example.test' })));
 const m10 = empfSet(10, 10), m8 = empfSet(8, 12.5);
 check(mitT.includes('Derzeit sind es 10 % – für Bestellungen deiner Galerie-Entwürfe ebenso wie für Bestellungen über deinen persönlichen Link oder Code. Einen eigenen Satz kann ich mit dir vereinbaren; er gilt dann für beides.')
@@ -231,10 +248,16 @@ check(dsT.includes('spätestens nach 90 Tagen') && !dsT.includes('nach 48 Stunde
 
 console.log('Produkthinweise aus einer Quelle, Bestellung');
 const content = JSON.parse(readFileSync(path.join(ROOT, 'public/content.json'), 'utf8'));
-check(Object.values(HINWEIS).every((s) => norm(content.hinweise.checkout).includes(norm(s))), 'Kassenhinweis (content.json) enthält alle Produkthinweise wörtlich');
+check(Object.entries(HINWEIS).filter(([k]) => !k.startsWith('lampe')).every(([, s]) => norm(content.hinweise.checkout).includes(norm(s))), 'Kassenhinweis (content.json) enthält alle Produkthinweise der Vasen wörtlich');
 const idx = readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
 const haekchen = norm(((idx.match(/<input type="checkbox" id="co-beschaffenheit"[^>]*>([\s\S]*?)<\/label>/) || [])[1] || '').replace(/<[^>]+>/g, ''));
 check(haekchen === norm(BESCHAFFENHEIT_TEXTE[BESCHAFFENHEIT_FASSUNG]), `Häkchen in der Kasse = Fassung ${BESCHAFFENHEIT_FASSUNG} (sonst neue Fassung in lib/produkthinweise.js anlegen)`, haekchen);
+// Kassenhinweis zum Lampenschirm = HINWEIS.lampe…, Größe des Leuchtmittels = Geometrie (KENNWERTE)
+const kasseLampe = norm(((idx.match(/id="checkout-note-lampe"[^>]*>([\s\S]*?)<\/div>/) || [])[1] || '').replace(/&nbsp;/g, ' '));
+check(kasseLampe === norm([HINWEIS.lampeUmfang, HINWEIS.lampeLicht, HINWEIS.lampeMaterial].join(' ').replace(/ Lampenschirm: /g, ' ')), 'Kassenhinweis zum Lampenschirm (index.html) = Hinweise in lib/produkthinweise.js', kasseLampe);
+check(norm(HINWEIS.lampeLicht).includes(`höchstens ${KENNWERTE.LEUCHTMITTEL.d} mm dick und ${KENNWERTE.LEUCHTMITTEL.l} mm lang`), 'größtes Leuchtmittel im Hinweis = Maß in lampen-geometrie.js', KENNWERTE.LEUCHTMITTEL);
+const haekchenLampe = norm(((idx.match(/<input type="checkbox" id="co-lampe"[^>]*>([\s\S]*?)<\/label>/) || [])[1] || '').replace(/<[^>]+>/g, ''));
+check(haekchenLampe === norm(BESCHAFFENHEIT_LAMPE_TEXTE[BESCHAFFENHEIT_LAMPE_FASSUNG]), `Häkchen für Lampenschirme in der Kasse = Fassung ${BESCHAFFENHEIT_LAMPE_FASSUNG} (sonst neue Fassung in lib/produkthinweise.js anlegen)`, haekchenLampe);
 check(!produktHinweise([{ config: { pattern: 'rippen', preset: 'flasche' } }]).join(' ').includes('Voronoi'), 'ohne offenes Muster kein Voronoi-Satz');
 const b = await bestellung([{ pattern: 'skelett' }, { preset: 'eigene', customPoints: [[0, 0.6], [0.3, 0.8], [0.7, 0.7], [1, 0.5]] }, {}]);
 check(b.fertig === 200, 'Vorkasse-Bestellung abgeschlossen', b);
@@ -244,6 +267,14 @@ if (b.orderId) {
   const re = norm(readFileSync(path.join(ORDERS, b.orderId, 'rechnung.html'), 'utf8'));
   check(re.includes('Offene Muster (Voronoi, Pos. 1) halten kein Wasser') && re.includes('Für frei gestaltete Formen (Pos. 2) sagen wir keine Standfestigkeit zu') && re.includes(norm(HINWEIS.wasser)), 'Rechnung: Produkthinweise je Position', (re.match(/Produkthinweise:[^<]*/) || [])[0]);
   check(re.includes('Danke für deine Bestellung! <span class="akzent">Wir drucken jedes Stück einzeln für dich</span> – Schicht für Schicht.') && !/erst, wenn du bestellst/.test(re), 'Rechnung: Dank positiv („Wir drucken jedes Stück einzeln für dich“)');
+}
+const bl = await bestellung([{ product: 'lampe', qty: 1, color: 'elfenbein', config: { form: 'kegel', d: 220, h: 160, oberflaeche: 'glatt', farbe: 'elfenbein' } }]);
+check(bl.fertig === 200, 'Bestellung nur mit Lampenschirm abgeschlossen (nur dessen Häkchen)', bl);
+if (bl.orderId) {
+  const o = JSON.parse(readFileSync(path.join(ORDERS, bl.orderId, 'order.json'), 'utf8'));
+  check(o.beschaffenheitLampe === BESCHAFFENHEIT_LAMPE_FASSUNG && !!o.beschaffenheitBestaetigt && !o.beschaffenheitFassung, 'order.json: Fassung der Vereinbarung zum Lampenschirm, keine zu Vasen', { l: o.beschaffenheitLampe, v: o.beschaffenheitFassung });
+  const re = norm(readFileSync(path.join(ORDERS, bl.orderId, 'rechnung.html'), 'utf8'));
+  check([HINWEIS.lampeUmfang, HINWEIS.lampeLicht, HINWEIS.lampeMaterial].every((s) => re.includes(norm(s))) && !re.includes(norm(HINWEIS.wasser)) && !/Vase|Trockenblumen|Standfestigkeit/.test(re), 'Rechnung nur mit Lampenschirm: dessen Produkthinweise, nichts zu Vasen', (re.match(/Produkthinweise:[^<]*/) || [])[0]);
 }
 // Werbesatz positiv statt „Gedruckt wird erst, wenn du bestellst“ (Startseite, FAQ, Kasse, Fuß); AGB § 7 behält ihn als Begründung der Lieferzeit
 check(!/erst,? wenn du bestellst/i.test(idx + JSON.stringify(content)) && norm(idx).includes('Wir drucken deine Vase einzeln für dich – genau nach deinem Design.') && !/jedes Stück ein\s*Unikat|damit jedes Stück/i.test(norm(idx))

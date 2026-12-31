@@ -483,7 +483,8 @@ footer p { color: var(--ink-soft); font-size: 0.86rem; margin: 0 0 8px; }
   display: flex; gap: 14px; align-items: center; padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
-.cart-item img { width: 74px; height: 74px; border-radius: 12px; object-fit: cover; background: var(--bg-soft); }
+.cart-item img, .ci-ohne-bild { width: 74px; height: 74px; border-radius: 12px; object-fit: cover; background: var(--bg-soft); }
+.ci-ohne-bild { flex: none; background: var(--sw, var(--bg-soft)); }   /* kein Vorschaubild (Browser ohne 3D): Fläche in der Farbe */
 .ci-main { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .ci-main small { color: var(--ink-soft); font-size: 0.78rem; }
 .ci-qty { display: flex; align-items: center; gap: 8px; margin-top: 5px; flex-wrap: wrap; }
@@ -812,6 +813,7 @@ section[id] { scroll-margin-top: 72px; }
   letter-spacing: 0.06em; color: var(--accent-dark); background: color-mix(in srgb, var(--accent) 12%, transparent);
   border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; padding: 3px 8px; cursor: pointer;
 }
+.ci-anpassen { align-self: flex-start; font-size: 0.78rem; }   /* Lampenschirm: zurück zu genau diesem Schirm auf /lampen */
 .dc { gap: 16px; text-align: left; }
 .dc .co-head { display: flex; align-items: center; justify-content: space-between; text-align: left; }
 .dc .co-head h2 { margin: 0; text-align: left; }
@@ -1049,7 +1051,7 @@ section[id] { scroll-margin-top: 72px; }
   .modal-btns .btn { width: 100%; padding: 14px; }
   .auth-wrap form .btn { width: 100%; }
   .cart-item { gap: 10px; }
-  .cart-item img { width: 64px; height: 64px; }
+  .cart-item img, .ci-ohne-bild { width: 64px; height: 64px; }
   .ci-qty { gap: 8px; }
   .ci-step { border: 1.5px solid var(--line); border-radius: 999px; padding: 2px; gap: 4px; }
   .ci-qty button { width: 40px; height: 40px; border: none; border-radius: 999px; font-size: 1.1rem; }

@@ -168,6 +168,9 @@ body.ss #ss-lampen { scroll-margin-top: var(--ss-kopf-oben); }
 body.ss .ss-lampen-in { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 11fr); gap: var(--ss-spalten); align-items: center; }
 body.ss .ss-lampen-text .ss-h2 { margin-bottom: 20px; }
 body.ss .ss-lampen-text .ss-text { max-width: 400px; margin-bottom: 28px; }
+body.ss .ss-lampen-text .ss-text:has(+ .ss-lampen-ab:not([hidden])) { margin-bottom: 14px; }
+body.ss .ss-lampen-ab { margin: 0 0 24px; font: 400 14px/1.5 var(--ss-inter); color: var(--ss-gedaempft); }   /* „ab … zzgl. Versand“, wie die Preiszeile im Hero */
+body.ss .ss-lampen-ab .ss-preis { font-family: var(--ss-inter); font-weight: 500; color: var(--ss-tinte); }
 body.ss .ss-lampen-reihe { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ss-kacheln); margin: 0; padding: 0; list-style: none; }
 body.ss .ss-lampen-bild { display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--ss-radius); background: #ddd8d0; }
 body.ss .ss-lampen-bild img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }

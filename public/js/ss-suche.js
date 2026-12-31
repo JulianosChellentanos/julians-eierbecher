@@ -41,7 +41,7 @@ function seiten() {
     { titel: 'Beliebte Designs', zusatz: 'Aus der Galerie', worte: 'designs galerie beliebt entwuerfe vorlagen', tun: () => hin('#ss-designs') || $('#ss-kopf a[data-ss-alle-designs], a[data-ss-alle-designs]')?.click() },
     { titel: 'Alle Entwürfe', zusatz: 'Zum Nachbestellen', worte: 'community entwuerfe galerie alle nachbestellen', tun: () => { const a = $('a[data-ss-alle-designs]'); if (a) a.click(); else location.href = '/entwuerfe'; } },
     { titel: 'Sets', zusatz: 'Mehrere Vasen zusammen bestellen', worte: 'set sets trio duo kombiniert zusammen', sichtbar: () => !$('#sets')?.hidden, tun: () => hin('#sets') },
-    { titel: 'Lampenschirme', zusatz: 'Neu – gestalten und anfragen', worte: 'lampe lampen lampenschirm lampenschirme schirm schirme leuchte leuchten pendelleuchte haengelampe licht neu', tun: seite('/lampen') },   // Lampen (Vorschau)
+    { titel: 'Lampenschirme', zusatz: 'Neu – Form, Oberfläche und Farbe selbst gestalten', worte: 'lampe lampen lampenschirm lampenschirme schirm schirme leuchte leuchten pendelleuchte haengelampe licht fassung e27 led neu', tun: seite('/lampen') },   // Lampen
     { titel: 'Häufige Fragen', zusatz: 'FAQ', worte: 'faq fragen hilfe antworten', tun: seite('/faq') },
     { titel: 'So funktioniert es', zusatz: 'Gestalten, bestellen, gedruckt geliefert', worte: 'so funktioniert es ablauf schritte wie geht', tun: seite('/faq#so-gehts') },
     { titel: 'Über formsam', zusatz: 'Schicht für Schicht', worte: 'ueber formsam julian gruender story geschichte', tun: () => hin('#ss-story') },

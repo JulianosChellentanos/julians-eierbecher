@@ -83,6 +83,7 @@ function finLaden(leise = false) {
 /** Stand vergessen (abgemeldet, anderer Benutzer): Umsätze und Kostensätze des Inhabers bleiben nicht im Tab (auch nicht im verborgenen Bereich) */
 function finVergessen() {
   FIN = null; FIN_ERR = ''; FIN_FUER = ''; FIN_GEN++; FIN_KOSTEN_ENTWURF = null; FIN_Q = '';
+  if (typeof lampenSaetzeVergessen === 'function') lampenSaetzeVergessen();   // Karte „Lampenschirme – Verkaufspreise“ (admin.js)
   for (const id of ['fin-hinweis', 'fin-kpis', 'fin-pnl-karte', 'fin-zeilen-karte', 'fin-offen-karte', 'fin-aus-karte', 'fin-kosten-karte']) { const el = document.getElementById(id); if (el) el.innerHTML = ''; }
 }
 document.addEventListener('DOMContentLoaded', () => {
@@ -158,14 +159,14 @@ function finFilter() {
 const FIN_PNL = [
   { l: 'Bestellungen', t: 'Bezahlte, nicht stornierte Bestellungen mit Bestelldatum im Zeitraum', w: (p) => String(p.bestellungen) },
   { l: 'Stück', t: 'Verkaufte Stück (Summe der Mengen)', w: (p) => String(p.stueck) },
-  { l: 'Listenumsatz', t: 'Normalpreis × Menge – was die Vasen ohne jeden Rabatt gekostet hätten', w: (p) => money(p.listenumsatz), cls: 'zw' },
+  { l: 'Listenumsatz', t: 'Normalpreis × Menge – was die Ware ohne jeden Rabatt gekostet hätte', w: (p) => money(p.listenumsatz), cls: 'zw' },
   { l: 'Aktion', t: 'Preisnachlass laufender Aktionen (Normalpreis − Aktionspreis)', w: (p) => finMinus(p.rabatte.aktion), cls: 'sub' },
   { l: 'Mengenrabatt', t: 'Rabatt ab mehreren Stück einer Position', w: (p) => finMinus(p.rabatte.menge), cls: 'sub' },
   { l: 'Set-Rabatt', t: 'Preisvorteil der Sets von der Startseite', w: (p) => finMinus(p.rabatte.set), cls: 'sub' },
   { l: 'Gutscheine', t: 'Rabatt-Gutscheine (ein Guthaben aus einer Gutschrift ist eine Zahlung, kein Rabatt)', w: (p) => finMinus(p.rabatte.gutschein), cls: 'sub' },
   { l: 'Empfehlungscodes', t: 'Rabatt über einen Partner-/Empfehlungscode', w: (p) => finMinus(p.rabatte.empfehlung), cls: 'sub' },
   { l: 'Rabatte gesamt', t: 'Summe aller Rabatte darüber', w: (p) => finMinus(p.rabatte.summe) },
-  { l: 'Warenumsatz', t: 'Listenumsatz − Rabatte: die Verkaufspreise der Vasen', w: (p) => money(p.warenumsatz), cls: 'zw' },
+  { l: 'Warenumsatz', t: 'Listenumsatz − Rabatte: die Verkaufspreise der Ware', w: (p) => money(p.warenumsatz), cls: 'zw' },
   { l: 'Versanderlöse', t: 'Was die Kundschaft für den Versand gezahlt hat', w: (p) => finPlus(p.versanderloese), cls: 'sub' },
   { l: 'Gesamtumsatz', t: 'Warenumsatz + Versanderlöse = Summe der Rechnungen (bei Umsatzsteuer netto)', w: (p) => money(p.gesamtumsatz), cls: 'zw' },
   { l: 'Erstattungen', t: 'Erledigte Gutschriften/Erstattungen (Reklamation, kein Nachdruck) – zählen zum Bestelldatum', w: (p) => finMinus(p.erstattungen), cls: 'sub' },
@@ -470,7 +471,7 @@ function finKosten() {
       <button class="ghost" data-fin-k-verwerfen id="fin-k-verwerfen"${offen ? '' : ' hidden'}>Eingaben verwerfen</button><span class="muted" id="fin-k-offen"${offen ? '' : ' hidden'}>● ungespeichert</span>
     </div>
     <ul class="fin-notiz">
-      <li>Gramm und Druckzeit je Vase kommen aus ⚙️ System → Druck-Schätzwerte (Vase ${esc(pr.gramsVase)} g / ${esc(fmtDur(pr.minutesVase || 0))} bei ${esc(h0)} mm Höhe), skaliert mit Höhe und Breite – dieselbe Schätzung wie die Druckwarteschlange.</li>
+      <li>Gramm und Druckzeit je Vase kommen aus ⚙️ System → Druck-Schätzwerte (Vase ${esc(pr.gramsVase)} g / ${esc(fmtDur(pr.minutesVase || 0))} bei ${esc(h0)} mm Höhe), skaliert mit Höhe und Breite – dieselbe Schätzung wie die Druckwarteschlange. Lampenschirme rechnen mit einer eigenen Näherung aus Form, Größe und Oberfläche.</li>
       <li>Versandkosten und Verpackung gelten je Bestellung (ein Satz für Deutschland); die Versanderlöse (was die Kundschaft für den Versand zahlt) stehen in der P&amp;L als Umsatz.</li>
       <li>PayPal-Gebühr: Prozent vom per PayPal gezahlten Betrag plus fester Betrag je Zahlung. Standard 2,99 % + 0,39 € (Preisliste von PayPal Deutschland für Zahlungen mit PayPal) – deine echte Gebühr steht in PayPal unter Aktivitäten → Zahlung öffnen → „Gebühr“; bitte damit abgleichen. Überweisung: fester Betrag je Zahlung (meist 0).</li>
       <li>Nicht als Kosten erfasst: Nachdrucke aus Reklamationen, Fehldrucke, Rücksendekosten, Steuern. Fixkosten (Server, Software …) zieht die P&amp;L auf Monats-, Jahres- und YTD-Ebene ab.</li>

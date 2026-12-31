@@ -121,7 +121,7 @@
       <a href="#gestalten">Vasen gestalten</a>
       <a href="#ss-designs">Beliebte Designs</a>
       <a href="#sets" data-ss-sets-link>Sets</a>
-      <!-- Lampen: „Lampen · Neu“ → /lampen (Vorschau, noch nicht bestellbar; Schild .ss-neu in css/startseite.css, Abschnitt „Lampen“).
+      <!-- Lampen: „Lampen · Neu“ → /lampen (Lampenschirme gestalten und bestellen; Schild .ss-neu in css/startseite.css, Abschnitt „Lampen“).
            Am Handy steht der Eintrag mit der ganzen Navigation im Menü-Blatt -->
       <a href="/lampen">Lampen <span class="ss-neu">Neu</span></a>
       <div class="ss-entdecken">
@@ -188,8 +188,8 @@
     <div class="ss-hero-szene ss-b-foto" id="ss-hero-szene"><picture><source media="(max-width: 860px)" srcset="/img/startseite/foto-hero-schmal-480.webp 480w, /img/startseite/foto-hero-schmal-780.webp 780w, /img/startseite/foto-hero-schmal-1170.webp 1170w, /img/startseite/foto-hero-schmal-1560.webp 1560w" sizes="100vw" width="1170" height="878"><img class="ss-b-foto-bild" src="/img/startseite/foto-hero-1440.webp" srcset="/img/startseite/foto-hero-960.webp 960w, /img/startseite/foto-hero-1440.webp 1440w, /img/startseite/foto-hero-1920.webp 1920w, /img/startseite/foto-hero-2880.webp 2880w" sizes="(min-width: 1441px) 1351px, (min-width: 1024px) 100vw, 1000px" width="1440" height="810" alt="Drei Vasen von formsam – Twist, Fjordwelle und Voronoi – auf einem Sideboard (KI-Inszenierung)" fetchpriority="high" decoding="async"></picture><mark class="ki-tag ss-b-ki" aria-hidden="true">KI-Inszenierung</mark></div>
     <div class="ss-raster ss-hero-in">
       <div class="ss-hero-text">
-        <!-- Lampen: Hinweis auf die neuen Lampenschirme schon im ersten Bildschirm (der Hero bleibt Vase) — ein Link zur Vorschau /lampen,
-             kein Preis; Gestaltung .ss-hero-neu in css/startseite.css, Abschnitt „Lampen“ -->
+        <!-- Lampen: Hinweis auf die neuen Lampenschirme schon im ersten Bildschirm (der Hero bleibt Vase) — ein Link zu /lampen;
+             der Preis steht mit Versand im Abschnitt „Lampenschirme“; Gestaltung .ss-hero-neu in css/startseite.css, Abschnitt „Lampen“ -->
         <a class="ss-hero-neu" href="/lampen"><span class="ss-neu">Neu</span><span class="ss-hero-neu-text">Lampenschirme aus dem 3D-Drucker</span><svg class="ss-i" aria-hidden="true" focusable="false"><use href="#ss-i-pfeil"/></svg></a>
         <p class="ss-eyebrow">3D-gedruckt in Deutschland</p>
         <h1 class="ss-h1" id="ss-hero-titel">Deine Idee.<br>Deine Form.</h1>
@@ -454,18 +454,19 @@
     </div>
   </section>
   <!-- Lampen — Abschnitt „Neu bei formsam: Lampenschirme“ (weißes Band gleich nach den Kategorie-Kacheln, vor „Beliebte Designs“: früh sichtbar,
-       die Vasen bleiben vorn — Hero, Konfigurator und Kacheln kommen zuerst). Zeile, Titel, ein Absatz (Vorschau: noch nicht bestellbar, aber
-       anfragbar), Knopf „Schirm gestalten“ zur Vorschau-Seite /lampen (lib/lampen-seite.js, noindex — nicht in Sitemap und llms.txt), drei
-       3D-Darstellungen aus dem Konfigurator der Seite (tools/lampen-bilder.mjs → TEASER; keine Fotos, so benannt im Alternativtext und in der
-       Zeile darunter). Jedes Bild öffnet genau diesen Schirm im Konfigurator (?s=<Kurzform>, public/lampen/js/lampen-geometrie.js kodiere;
-       leuchtet er im Bild, mit „&l=an“ — dann geht dort das Licht an; tools/test-lampen.mjs prüft, dass die drei Links aus TEASER folgen und
-       die Kurzformen gültig sind). Kein Preis, keine Lieferzeit auf der Startseite. Statisch, ohne Skript -->
+       die Vasen bleiben vorn — Hero, Konfigurator und Kacheln kommen zuerst). Zeile, Titel, ein Absatz, Preiszeile „ab … zzgl. Versand“
+       ([data-lampen-ab], js/ss-bilder.js lampenPreisAb aus den Preisdaten; verborgen, solange Lampenschirme nicht bestellbar sind — der Absatz
+       stimmt in beiden Fällen), Knopf „Schirm gestalten“ zur Lampen-Seite /lampen (lib/lampen-seite.js), drei 3D-Darstellungen aus dem
+       Konfigurator der Seite (tools/lampen-bilder.mjs → TEASER; keine Fotos, so benannt im Alternativtext und in der Zeile darunter). Jedes
+       Bild öffnet genau diesen Schirm im Konfigurator (?s=<Kurzform>, public/lampen/js/lampen-geometrie.js kodiere; leuchtet er im Bild, mit
+       „&l=an“ — dann geht dort das Licht an; tools/test-lampen.mjs prüft, dass die drei Links aus TEASER folgen und die Kurzformen gültig sind) -->
   <section class="ss-abschnitt ss-weiss ss-lampen nur-desktop" id="ss-lampen" aria-labelledby="ss-lampen-titel">
     <div class="ss-raster ss-lampen-in">
       <div class="ss-lampen-text">
         <p class="ss-eyebrow">Neu bei <span class="nm">formsam</span></p>
         <h2 class="ss-h2" id="ss-lampen-titel">Lampenschirme</h2>
-        <p class="ss-text">Form, Oberfläche und Farbe bestimmst du selbst&nbsp;– die 3D-Vorschau zeigt jede Änderung sofort. Bestellen kannst du die Schirme noch nicht, anfragen schon.</p>
+        <p class="ss-text">Form, Oberfläche und Farbe bestimmst du selbst&nbsp;– die 3D-Vorschau zeigt jede Änderung sofort. Wir drucken jeden Schirm einzeln, für E27-Fassungen, ohne Fassung und Leuchtmittel.</p>
+        <p class="ss-lampen-ab" data-lampen-ab hidden></p>
         <a class="ss-btn ss-btn-primaer" href="/lampen">Schirm gestalten</a>
       </div>
       <div class="ss-lampen-bilder">
@@ -724,12 +725,19 @@
       <label class="pay-row" id="pay-paypal-row" hidden><input type="radio" name="pay" id="pay-paypal">
         <span><b>PayPal</b><br><small>Sofort bezahlen, Druck startet direkt.</small></span></label>
     </div>
+    <!-- Hinweise zu den Produkten in der Bestellung: Vasen (Text aus content.json hinweise.checkout) und Lampenschirme (Wortlaut wie HINWEIS.lampe…
+         in lib/produkthinweise.js) — zu sehen sind nur die passenden (cart.js vereinbarungenZeigen), ebenso die beiden Häkchen darunter -->
     <div class="note-box" id="checkout-note"></div>
+    <div class="note-box" id="checkout-note-lampe" hidden>Lampenschirm: Geliefert wird nur der Schirm, ohne Fassung, Kabel und Leuchtmittel. Er ist für E27-Fassungen mit Außengewinde und Schraubring gedacht, einzelne Fassungen können abweichen. Nur LED-Leuchtmittel bis 7&nbsp;Watt verwenden, höchstens 60&nbsp;mm dick und 110&nbsp;mm lang – keine Glüh- oder Halogenlampen. Das Leuchtmittel darf den Schirm nicht berühren. Er besteht aus PLA, einem Kunststoff auf Pflanzenbasis. Er ist nicht flammhemmend und kann sich ab etwa 50&nbsp;°C verformen. Nur in trockenen Innenräumen verwenden, bei ausgeschalteter Lampe trocken abstauben.</div>
     <!-- Gesonderte Vereinbarung der Beschaffenheit (§ 476 Abs. 1 Satz 2 Nr. 2 BGB: ausdrücklich und gesondert): Wasser und
-         Standfestigkeit wie in AGB § 13 — ohne das Häkchen nimmt der Server keine Bestellung an -->
+         Standfestigkeit wie in AGB § 13 — ohne das Häkchen nimmt der Server keine Bestellung mit Vasen an -->
     <label class="co-check" id="co-beschaffenheit-row"><input type="checkbox" id="co-beschaffenheit" required>
       <span>Ich bin ausdrücklich einverstanden: Meine Vase ist für Trockenblumen gedacht, ihre Wasserdichtigkeit ist nicht vereinbart, und offene Muster (Voronoi) halten kein Wasser. Bei einer frei gestalteten Form ist die Standfestigkeit nicht vereinbart (<a href="/agb#beschaffenheit" target="_blank" rel="noopener">AGB § 13</a>).</span></label>
-    <p class="co-legal" id="co-legal">Es gelten unsere <a href="/agb" target="_blank" rel="noopener">AGB</a>. Nach deinem Design gefertigte Vasen sind in der Regel vom Widerrufsrecht ausgenommen – Details in der <a href="/widerruf" target="_blank" rel="noopener">Widerrufsbelehrung</a>. Hinweise zum Datenschutz: <a href="/datenschutz" target="_blank" rel="noopener">Datenschutzerklärung</a>.</p>
+    <!-- Dasselbe für Lampenschirme (nur LED, Kunststoff, Lieferumfang): eigenes Häkchen, nur mit einem Lampenschirm in der Bestellung — Wortlaut
+         wie BESCHAFFENHEIT_LAMPE_TEXTE in lib/produkthinweise.js -->
+    <label class="co-check" id="co-lampe-row" hidden><input type="checkbox" id="co-lampe">
+      <span>Ich bin ausdrücklich einverstanden: Mein Lampenschirm ist nur für LED-Leuchtmittel bis 7 Watt gedacht. Er besteht aus Kunststoff (PLA), der nicht flammhemmend ist und sich ab etwa 50 °C verformen kann. Fassung und Leuchtmittel gehören nicht dazu (<a href="/agb#beschaffenheit" target="_blank" rel="noopener">AGB § 13</a>).</span></label>
+    <p class="co-legal" id="co-legal">Es gelten unsere <a href="/agb" target="_blank" rel="noopener">AGB</a>. Nach deinem Design gefertigte Vasen und Lampenschirme sind in der Regel vom Widerrufsrecht ausgenommen – Details in der <a href="/widerruf" target="_blank" rel="noopener">Widerrufsbelehrung</a>. Hinweise zum Datenschutz: <a href="/datenschutz" target="_blank" rel="noopener">Datenschutzerklärung</a>.</p>
     <p class="co-legal" data-hersteller hidden></p>
     <!-- Unmittelbar vor dem Bestellknopf (§ 312j Abs. 2 BGB): Positionen mit allen gewählten Merkmalen, Versand, Gesamt -->
     <h3 class="co-sum-head">Deine Bestellung</h3>

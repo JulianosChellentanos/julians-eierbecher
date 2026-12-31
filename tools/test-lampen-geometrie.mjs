@@ -601,6 +601,10 @@ for (const [fi, f] of FORMEN.entries()) {
 const INFO_FELDER = ['d', 'h', 'r0', 'oeffnungD', 'wand', 'lochAnteil', 'tiefe', 'tiefeBegrenzt', 'dreiecke', 'volumenMm3', 'gewichtG', 'ueberhangGrad', 'druckbar', 'leuchtmittelSchautHeraus', 'speichen', 'flansch', 'hinweise'];
 const vorschau = new Map();   // kode → { info, volumen } für den Vergleich mit der Druckqualität
 const FAMILIE = new Map(OBERFLAECHEN.map((o) => [o.id, o.familie]));
+// Dreiecke höchstens: das Relief hat ein eigenes, feineres Raster (Julian, 16.12.2026: „die textur muss feiner sein“) – Vorschau ≈ 1,3 mm,
+// Druck höchstens 0,54 mm, große Schirme also mit mehr Punkten (240 × 240 ≈ 2,6 Mio. Dreiecke); Vorschau 80 000 Punkte, mit Fuß, Rand und
+// Fassung bis ≈ 321 000 Dreiecke (Waben a40, weil die Spalten ein Vielfaches der Waben sind); alle anderen Familien wie bisher
+const DREIECKE_MAX = (oberflaeche, qualitaet) => (FAMILIE.get(oberflaeche) === 'relief' ? (qualitaet === 'druck' ? 2700000 : 330000) : (qualitaet === 'druck' ? 700000 : 150000));
 // Durchbrochen: Urteil über eine Abwicklungsmessung (null = in Ordnung, sonst die Messwerte)
 const gitterUrteil = (a, info) => (a.fussMm >= K.FUSS_GLATT - 0.3 && a.randMm >= 4 && a.loecher >= 6 && a.lochZuKlein === 0 && a.stegRest === 0 && a.ohneAuflage === 0 && a.dachFlach === 0
   && Math.abs(a.lochAnteil - info.lochAnteil) <= 0.02 && info.lochAnteil >= 0.05 && info.lochAnteil <= 0.8 ? null : { ...a, info: info.lochAnteil });
@@ -643,7 +647,7 @@ const gitterUrteil = (a, info) => (a.fussMm >= K.FUSS_GLATT - 0.3 && a.randMm >=
       && Math.abs(info.d - c.d) <= 0.05 && info.h === c.h && info.oeffnungD >= K.OEFFNUNG_MIN_D)) masse.push([kode, 2 * m.rMax, m.zMax, m.zMin, info.oeffnungD]);
     if (!(Math.abs(m.rMin - K.LOCH_D / 2) < 1e-4 && m.lochPunkte >= K.LOCH_SEGMENTE)) loch.push([kode, 2 * m.rMin, m.lochPunkte]);
     if (!(Math.abs(p.ueberhangGrad - m.ueberhang) < 0.02 && Math.abs(m.volumen - info.volumenMm3) < 0.035 * m.volumen && info.volumenMm3 <= m.volumen + 1)) einig.push([kode, p.ueberhangGrad, info.ueberhangGrad, m.ueberhang, info.volumenMm3, m.volumen]);
-    if (info.dreiecke > 150000) budget.push([kode, info.dreiecke]);
+    if (info.dreiecke > DREIECKE_MAX(c.oberflaeche, 'vorschau')) budget.push([kode, info.dreiecke]);
     const hatHinweis = info.hinweise.some((h) => /^(Tiefe|Relief) /.test(h));
     if (info.tiefeBegrenzt === null ? hatHinweis : !(info.tiefeBegrenzt >= 0 && info.tiefeBegrenzt < info.tiefe && hatHinweis)) begrenzt.push([kode, info.tiefe, info.tiefeBegrenzt, info.hinweise]);
     if (info.tiefeBegrenzt !== null) anzahlBegrenzt++;
@@ -653,6 +657,13 @@ const gitterUrteil = (a, info) => (a.fussMm >= K.FUSS_GLATT - 0.3 && a.randMm >=
   const mittel = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length), ms = (x) => `${Math.round(x)} ms`;
   check(wurf.length === 0 && ecken.length >= 300, `baueSchirm wirft nie: ${ecken.length} Ecken (13 Formen × ${OBERFLAECHEN.length} Oberflächen; Größen- und Reglerecken) in Vorschauqualität`, wurf.slice(0, 3));
   check(aufbau.length === 0, 'Rückgabe: pos/idx/dicke/teil mit den vereinbarten Typen, dicke = 99 an Ring und Speichen, info vollständig, druckbar', aufbau.slice(0, 5));
+  {   // Darstellung: die Relief-Wand bringt einen eigenen Knickwinkel mit (lampen-3d zeichnet ihre Stegflanken weich), sonst niemand
+    const kw = (kode) => baueSchirm(dekodiere(kode)).koerper.map((k) => k.knick ?? null);
+    const rel = ['stapel.180x210.s3.zellen.t1k3.q3.elfenbein', 'tropfen.180x220.waben.a16.t1k3.senf', 'trommel.200x160.flechtwerk.a14.t1k3.d45.mokka'].map(kw);
+    const sonst = ['kuppel.220x160.plissee.a48.t4.d0.elfenbein', 'kuppel.220x160.netz.a24.q3.elfenbein', 'tulpe.180x200.facetten.a10.q4.salbei', 'kuppel.220x160.glatt.elfenbein'].map(kw);
+    check(rel.every((l) => l[0] === 60 && l.slice(1).every((x) => x === null)) && sonst.every((l) => l.every((x) => x === null)),
+      'Darstellung: nur die Relief-Wand hat koerper[0].knick = 60 (Fassung und alle anderen Familien ohne)', { rel, sonst });
+  }
   check(pruefung.length === 0, `pruefeDruck: alle Ecken ok — dicht, ein Teil, im Bauraum, Wand ≥ ${K.WAND_MIN} mm (dünnste Stelle ${duennste.toFixed(3)} mm)`, pruefung.slice(0, 4));
   check(eigene.length === 0, `eigene Messung am Netz: jede Kante hat genau eine Gegenkante, nichts entartet, kein Punkt in der Luft, Überhang ≤ ${K.UEBERHANG_MAX}° (steilste Stelle ${(90 - flachste).toFixed(2)}°)`, eigene.slice(0, 4));
   check(masse.length === 0, 'Maße am Netz: größter Durchmesser = d (± 0,02 mm), Höhe = h, steht auf z = 0, im Bauraum, Lichtöffnung ≥ OEFFNUNG_MIN_D', masse.slice(0, 4));
@@ -661,7 +672,7 @@ const gitterUrteil = (a, info) => (a.fussMm >= K.FUSS_GLATT - 0.3 && a.randMm >=
   check(kantenUneins.length === 0 && kanteOffen > 40, `Kanten: pruefeDruck.kantenGrad = eigenes Kantenmaß (± 0,05°), höchstens ${K.UEBERHANG_MAX}° – durchbrochen steilste Ecke ${kanteOffen.toFixed(2)}°, geschlossen ${kanteZu.toFixed(2)}°; info.ueberhangGrad = Maximum aus Flächen und Kanten`, kantenUneins.slice(0, 4));
   check(flansch.length === 0 && mitFlansch > 300 && mitFlansch < ecken.length - 100, `Fußflansch an allen ${mitFlansch} Ecken mit Speichen (ohne: ${ecken.length - mitFlansch} Vollscheiben): ${K.RING_DICKE} + ${K.FLANSCH_FASE} mm hoch, ≥ ${K.FLANSCH_BREITE} mm breit, sitzt ≥ ${flanschSitz.toFixed(2)} mm in der Wand, außen bleiben ≥ ${flanschHaut.toFixed(2)} mm Haut, ≥ ${flanschFrei.toFixed(1)} mm außerhalb des Freiraums`, flansch.slice(0, 3));
   check(begrenzt.length === 0 && anzahlBegrenzt > 20, `Tiefenbegrenzung: tiefeBegrenzt < tiefe immer mit Hinweis, sonst null (${anzahlBegrenzt} Ecken begrenzt)`, begrenzt.slice(0, 3));
-  check(budget.length === 0, `Vorschau höchstens 150 000 Dreiecke (meiste: ${meiste})`, budget.slice(0, 3));
+  check(budget.length === 0, `Vorschau höchstens 150 000 Dreiecke, Relief 330 000 (meiste: ${meiste})`, budget.slice(0, 3));
   check(gitter.length === 0 && gitterAnteil.length >= 150, `Durchbrochen (Netz, Sterne, Schlitze), ${gitterAnteil.length} Ecken in der Abwicklung gemessen: Fußband ≥ ${K.FUSS_GLATT} mm und Randreif ≥ 4 mm geschlossen, jeder Steg ≥ ${K.STEG_MIN} mm, jedes Loch ≥ ${K.DURCHBRUCH_MIN} mm, Auflage Zeile für Zeile, Lochdächer ≥ 45°, mindestens ${wenigsteLoecher} Löcher, Lochanteil ${Math.min(...gitterAnteil)} … ${Math.max(...gitterAnteil)} wie gemessen (± 0,02); kein Schirm musste Durchbrüche kürzen (Messung im Mittel ${ms(mittel(zeitenGitter))})`, gitter.slice(0, 4));
   check(mittel(zeiten) < 60 && Math.max(...zeiten) < 300, `Laufzeit Vorschau: im Mittel ${ms(mittel(zeiten))}, längstens ${ms(Math.max(...zeiten))} (Ziel: deutlich unter 150 ms); pruefeDruck im Mittel ${ms(mittel(zeitenPruef))}, längstens ${ms(Math.max(...zeitenPruef))}`);
 }
@@ -779,7 +790,7 @@ const gitterUrteil = (a, info) => (a.fussMm >= K.FUSS_GLATT - 0.3 && a.randMm >=
     const kode = kodiere(c), t0 = performance.now(), n = baueSchirm(c, { qualitaet: 'druck' }), dauer = performance.now() - t0;
     const p = pruefeDruck(n), m = netzMessung(n.pos, n.idx), mk = kantenMessung(n.pos, n.idx), v = vorschau.get(kode) || (() => { const w = baueSchirm(c); return { info: w.info, volumen: netzMessung(w.pos, w.idx).volumen }; })();
     zeiten.push(dauer); meiste = Math.max(meiste, n.info.dreiecke); duennste = Math.min(duennste, p.minWand); steilste = Math.max(steilste, m.ueberhang); steilKante = Math.max(steilKante, mk.grad);
-    if (!(p.ok && kantenEinig(p, mk) && mk.grad <= (FAMILIE.get(c.oberflaeche) === 'durchbrochen' ? K.KANTEN_ZIEL + 0.5 : K.UEBERHANG_MAX) && p.minWand >= K.WAND_MIN && !m.kanten && !m.entartet && !m.lose && !m.inDerLuft && m.ueberhang <= K.UEBERHANG_MAX + 0.01 && n.info.dreiecke <= 700000 && n.info.qualitaet === 'druck'
+    if (!(p.ok && kantenEinig(p, mk) && mk.grad <= (FAMILIE.get(c.oberflaeche) === 'durchbrochen' ? K.KANTEN_ZIEL + 0.5 : K.UEBERHANG_MAX) && p.minWand >= K.WAND_MIN && !m.kanten && !m.entartet && !m.lose && !m.inDerLuft && m.ueberhang <= K.UEBERHANG_MAX + 0.01 && n.info.dreiecke <= DREIECKE_MAX(c.oberflaeche, 'druck') && n.info.qualitaet === 'druck'
       && Math.abs(2 * m.rMax - c.d) <= 0.02 && Math.abs(m.zMax - c.h) < 1e-3 && m.zMin === 0 && Math.abs(m.rMin - K.LOCH_D / 2) < 1e-4 && m.lochPunkte >= K.LOCH_SEGMENTE)) schlecht.push([kode, p.fehler, p.minWand, m]);
     if (!(n.info.tiefeBegrenzt === v.info.tiefeBegrenzt && n.info.d === v.info.d && n.info.speichen === v.info.speichen && Math.abs(n.info.oeffnungD - v.info.oeffnungD) <= 0.2
       && Math.abs(m.volumen - v.volumen) < 0.03 * m.volumen)) ungleich.push([kode, n.info.tiefeBegrenzt, v.info.tiefeBegrenzt, n.info.oeffnungD, v.info.oeffnungD, m.volumen, v.volumen]);
@@ -787,7 +798,7 @@ const gitterUrteil = (a, info) => (a.fussMm >= K.FUSS_GLATT - 0.3 && a.randMm >=
     if (ohne) schichten.push([kode, ohne]);
     if (FAMILIE.get(c.oberflaeche) === 'durchbrochen') { offene++; const urteil = gitterUrteil(gitterMessung(n, c.h), n.info); if (urteil || Math.abs(n.info.lochAnteil - v.info.lochAnteil) > 0.01) gitter.push([kode, urteil, n.info.lochAnteil, v.info.lochAnteil]); }
   }
-  check(schlecht.length === 0 && proben.length >= 16 && proben.every(Boolean), `Druckqualität: ${proben.length} Stichproben bestehen pruefeDruck und die eigene Messung (dünnste Wand ${duennste.toFixed(3)} mm, steilste Fläche ${steilste.toFixed(2)}°, steilste Kante ${steilKante.toFixed(2)}°, meiste Dreiecke ${meiste} ≤ 700 000)`, schlecht.slice(0, 3));
+  check(schlecht.length === 0 && proben.length >= 16 && proben.every(Boolean), `Druckqualität: ${proben.length} Stichproben bestehen pruefeDruck und die eigene Messung (dünnste Wand ${duennste.toFixed(3)} mm, steilste Fläche ${steilste.toFixed(2)}°, steilste Kante ${steilKante.toFixed(2)}°, meiste Dreiecke ${meiste} ≤ 700 000, Relief 2 700 000)`, schlecht.slice(0, 3));
   check(ungleich.length === 0, 'Vorschau und Druck: gleiche wirksame Tiefe, gleiche Maße und Fassung, Volumen höchstens 3 % auseinander', ungleich.slice(0, 3));
   check(schichten.length === 0, 'Schichtprobe (Schnitt alle 1 mm): jede Schicht liegt auf der darunter auf — nichts beginnt in der Luft', schichten.slice(0, 5));
   check(gitter.length === 0 && offene >= 6, `Durchbrochen in Druckqualität: ${offene} Stichproben bestehen die Abwicklungsmessung, Lochanteil wie in der Vorschau (± 0,01)`, gitter.slice(0, 3));
@@ -974,7 +985,7 @@ if (process.argv.includes('--alles')) {
     // Kantenregel: durchbrochen mit Reserve (KANTEN_ZIEL + 0,5°), sonst höchstens UEBERHANG_MAX; pruefeDruck misst wie die eigene Messung
     if (!(kantenEinig(p, mk) && mk.grad <= (offen ? K.KANTEN_ZIEL + 0.5 : K.UEBERHANG_MAX)
       && Math.abs(info.ueberhangGrad - Math.max(m.ueberhang, offen ? mk.grad : 0)) <= (offen ? 0.15 : 0.06))) maengel.push(`Kante: pruefeDruck ${p.kantenGrad}°, eigene Messung ${mk.grad.toFixed(2)}°, info ${info.ueberhangGrad}°`);
-    if (info.dreiecke > (qualitaet === 'druck' ? 700000 : 150000)) maengel.push(`${info.dreiecke} Dreiecke`);
+    if (info.dreiecke > DREIECKE_MAX(c.oberflaeche, qualitaet)) maengel.push(`${info.dreiecke} Dreiecke`);
     if (info.speichen) {
       const f = flanschMessung(n);
       if (!(f.fremd === 0 && f.imFreiraum === 0 && Math.abs(f.hoehe - K.RING_DICKE - K.FLANSCH_FASE) < 1e-4 && f.breite >= K.FLANSCH_BREITE - 1e-3 && f.breite <= K.FLANSCH_BREITE + 4.2 && f.eindringen >= K.DURCHDRINGUNG && f.haut >= 0.15)) maengel.push(`Flansch: ${JSON.stringify(f)}`);
@@ -1032,9 +1043,9 @@ if (process.argv.includes('--alles')) {
   for (const [id, L] of leistung) {
     const z = (q) => `${String(L[q].n).padStart(4)} Netze  ${String(Math.round(L[q].dreiecke / L[q].n)).padStart(7)} / ${String(L[q].dreieckeMax).padStart(7)} Dreiecke  ${String(Math.round(L[q].ms / L[q].n)).padStart(4)} / ${String(Math.round(L[q].msMax)).padStart(4)} ms`;
     console.log(`    ${id.padEnd(11)} Vorschau ${z('vorschau')}   |   Druck ${z('druck')}`);
-    if (!(L.vorschau.dreieckeMax <= 150000 && L.vorschau.ms / L.vorschau.n < 150 && L.druck.dreieckeMax <= 700000)) budget.push(id);
+    if (!(L.vorschau.dreieckeMax <= DREIECKE_MAX(id, 'vorschau') && L.vorschau.ms / L.vorschau.n < 150 && L.druck.dreieckeMax <= DREIECKE_MAX(id, 'druck'))) budget.push(id);
   }
-  check(budget.length === 0, 'Leistung: je Oberfläche Vorschau ≤ 150 000 Dreiecke und im Mittel < 150 ms, Druck ≤ 700 000 Dreiecke', budget);
+  check(budget.length === 0, 'Leistung: je Oberfläche Vorschau ≤ 150 000 Dreiecke (Relief 330 000) und im Mittel < 150 ms, Druck ≤ 700 000 Dreiecke (Relief 2 700 000)', budget);
   if (protokollPfad) { mkdirSync(dirname(protokollPfad), { recursive: true }); writeFileSync(protokollPfad, `${protokoll.join('\n')}\n`); console.log(`    Protokoll: ${protokollPfad} (${protokoll.length} Zeilen)`); }
 }
 

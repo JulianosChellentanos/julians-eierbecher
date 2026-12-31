@@ -41,7 +41,7 @@ body.ss dialog .warn-msg { color: #8f2f16 !important; }
 /* Ecken: alles eckig bis 2 px (Entwurf: „Alle Ecken eckig bis 2 px Radius. Bilder und Szenen haben keinen Radius“) — rund bleiben nur
    Radio und Häkchen sowie Farbpunkte (.dot, der Punkt am Listen-Vorschaubild ist ::after) */
 body.ss dialog *:not(input[type="radio"], input[type="checkbox"], .dot) { border-radius: var(--ss-radius); }
-body.ss dialog :is(img, .ls-thumb, .ew-m-bild, .cart-item img) { border-radius: 0; }
+body.ss dialog :is(img, .ls-thumb, .ew-m-bild, .cart-item img, .ci-ohne-bild) { border-radius: 0; }
 body.ss dialog #acc-verify { border-radius: var(--ss-radius) !important; }   /* auth.js setzt den Kasten „Bitte bestätige …“ mit Inline-Stil */
 body.ss dialog :is(button, input, select, textarea) { font-family: var(--ss-inter); }   /* sonst Schrift des Browsers (− und + im Warenkorb: Arial) */
 /* Links in Tinte, unterstrichen; Knöpfe, die Links sind (Rechnung ansehen, Als PDF), ohne Unterstrich */
@@ -181,8 +181,8 @@ body.ss #toast { border-radius: var(--ss-radius); box-shadow: none; background: 
   /* Warenkorb: Mengen-Stepper und Löschen 44 px, Design-Code-Pille mit Trefferfläche */
   body.ss dialog .ci-qty button, body.ss dialog .ls-item-row .ci-step button { width: 44px; height: 44px; }
   body.ss dialog .ci-del { width: 44px; height: 44px; display: grid; place-items: center; }
-  body.ss dialog .ci-code { position: relative; }
-  body.ss dialog .ci-code::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
+  body.ss dialog :is(.ci-code, .ci-anpassen) { position: relative; }
+  body.ss dialog :is(.ci-code, .ci-anpassen)::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
   /* Listen: Anlass-Chips 44 px */
   body.ss dialog .ls-occ .occ-chip { min-height: 44px; }
   /* Konto: Abschnitt „Passwort & Konto“ und „Empfehlen & verdienen“ aufklappbar mit 44-px-Zeile */

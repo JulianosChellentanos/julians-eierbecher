@@ -13,7 +13,7 @@
 import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, statSync, unlinkSync } from 'node:fs';
 
@@ -136,13 +136,13 @@ const datei = (id, f) => path.join(ORDERS, id, f);
 const warte = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(100); } return false; };
 const mailsZu = (id) => smtp.got.filter((m) => m.subject.includes(id));
 async function bestellung({ name = 'Erika Beispiel', email = 'kunde@formsam.example', items = [{}], auth = '' } = {}) {
-  const its = items.map((it) => ({ product: 'vase', qty: it.qty || 1, saucer: false, config: { ...VASE, ...(it.config || {}) }, color: 'elfenbein', colorName: it.colorName || 'Elfenbein', code: null }));
+  const its = items.map((it) => it.product === 'lampe' ? { product: 'lampe', qty: it.qty || 1, saucer: false, config: it.config, color: it.config.farbe, colorName: 'Elfenbein', code: null } : ({ product: 'vase', qty: it.qty || 1, saucer: false, config: { ...VASE, ...(it.config || {}) }, color: 'elfenbein', colorName: it.colorName || 'Elfenbein', code: null }));
   const quote = await req('POST', '/api/quote', { items: its, couponCode: null });
   const co = await req('POST', '/api/checkout', { customer: { name, email, street: 'Beispielweg 3', zip: '12345', city: 'Beispielstadt', note: '' }, items: its, payment: 'vorkasse',
-    paypalOrderId: null, couponCode: null, beschaffenheit: true, mitSchluessel: true, expectedTotal: quote.json?.total }, auth ? { 'x-auth': auth } : {});
+    paypalOrderId: null, couponCode: null, beschaffenheit: true, beschaffenheitLampe: true, mitSchluessel: true, expectedTotal: quote.json?.total }, auth ? { 'x-auth': auth } : {});
   if (!co.json?.ok) throw new Error(`Kasse: ${co.status} ${co.text.slice(0, 200)}`);
   const { orderId, accessKey, itemCount } = co.json;
-  for (let i = 0; i < itemCount; i++) await req('PUT', `/api/order/${orderId}/stl/${i}`, miniStl(), { 'x-order-key': accessKey });
+  for (let i = 0; i < itemCount; i++) if (its[i].product !== 'lampe') await req('PUT', `/api/order/${orderId}/stl/${i}`, miniStl(), { 'x-order-key': accessKey });
   const complete = await req('POST', `/api/order/${orderId}/complete`, {}, { 'x-order-key': accessKey });
   return { orderId, accessKey, complete };
 }
@@ -295,6 +295,24 @@ async function main() {
   const bAgain = smtp.got.slice(v6).find((m) => m.subject.includes(b.orderId));
   check(rb.status === 302 && rsB.json?.ok && bAgain && JSON.stringify(bAgain.names) === JSON.stringify(['formsam-AGB.pdf', 'formsam-Widerrufsbelehrung.pdf']) && !existsSync(datei(b.orderId, 'rechnung.pdf')),
     'abgeschnittene rechnung.html: Route 302, „Erneut“ ohne Rechnungs-PDF', { status: rb.status, names: bAgain?.names });
+
+  console.log('\n— Lampenschirm: Rechnung, Storno- und Gutschriftbeleg');
+  const SCHIRM = { form: 'kegel', d: 220, h: 160, oberflaeche: 'plissee', anzahl: 48, tiefe: 4, drall: 0, farbe: 'elfenbein' };
+  const text = (f) => { try { return execFileSync('pdftotext', ['-layout', f, '-'], { encoding: 'utf8' }).replace(/\u00a0/g, ' '); } catch { return null; } };   // poppler fehlt: nur Dateirahmen prüfen
+  const nurL = await bestellung({ items: [{ product: 'lampe', config: SCHIRM }] }), gem = await bestellung({ items: [{ product: 'lampe', qty: 2, config: SCHIRM }, {}] });
+  await warte(() => mailsZu(nurL.orderId).length >= 2 && mailsZu(gem.orderId).length >= 2);
+  const mL = mailsZu(nurL.orderId).find((m) => m.rcpts[0] === 'kunde@formsam.example'), mG = mailsZu(gem.orderId).find((m) => m.rcpts[0] === 'kunde@formsam.example');
+  check([mL, mG].every((m) => m?.names.length === 3 && istPdf(m.atts[0].content)) && pdfLog().every((l) => !l.includes(nurL.orderId) && !l.includes(gem.orderId)), 'Bestätigung mit Rechnung, AGB und Widerrufsbelehrung als PDF, kein Rückfall', [mL?.names, mG?.names]);
+  const pL = text(datei(nurL.orderId, 'rechnung.pdf')), pG = text(datei(gem.orderId, 'rechnung.pdf')), hL = readFileSync(datei(nurL.orderId, 'rechnung.html'), 'utf8').replace(/&nbsp;|\u00a0/g, ' ');
+  check(/Lampenschirm/.test(hL) && /Ø 220 × 160 mm/.test(hL) && /nur Schirm/.test(hL) && !/Vase/.test(hL) && /Nur LED-Leuchtmittel bis 7 Watt/.test(hL), 'Rechnung (HTML) nur mit Lampenschirm: Form, Maße, Hinweise, kein „Vase“', hL.match(/[^>]*Vase[^<]*/)?.[0]);
+  if (pL !== null) check(/Lampenschirm/.test(pL) && /220 × 160 mm/.test(pL) && /54,90 €/.test(pL) && !/Vase/.test(pL) && /Lampenschirm/.test(pG) && /109,80 €/.test(pG) && /Vase/.test(pG), 'Rechnung (PDF): dieselben Angaben, gemischt mit Vase', pL.slice(0, 900));
+  await admin('POST', '/api/admin/order-update', { orderId: nurL.orderId, status: 'storniert' });
+  await admin('POST', '/api/admin/order-update', { orderId: gem.orderId, paymentStatus: 'bezahlt', status: 'bezahlt' });
+  await admin('POST', '/api/admin/reklamation', { orderId: gem.orderId, action: 'anlegen', art: 'gutschein', betrag: 5, grund: 'Riss im Schirm' });
+  await admin('POST', '/api/admin/reklamation', { orderId: gem.orderId, action: 'erledigen' });
+  const sto = datei(nurL.orderId, 'storno.pdf'), gut = datei(gem.orderId, 'gutschrift.pdf');
+  await warte(() => existsSync(sto) && existsSync(gut));
+  check([sto, gut].every((f) => existsSync(f) && istPdf(readFileSync(f))) && !/Vase/.test(readFileSync(datei(nurL.orderId, 'storno.html'), 'utf8')), 'Stornorechnung und Gutschrift zu Lampenschirmen als PDF');
 
   console.log('\n— Bereinigte Kundendaten');
   const U = (...cp) => String.fromCodePoint(...cp);   // unsichtbare Zeichen ausdrücklich: LRM, RLO, NEL (C1), ZWSP, PU1 (C1)

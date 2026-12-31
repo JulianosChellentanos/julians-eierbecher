@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createMailer, buildMessage, smtpSend, DEFAULT_RETRY_DELAYS, asciiDomain, keepStoredPass, sameSmtpAccount } from '../lib/mailer.js';
 import * as T from '../lib/mail-templates.js';
+import { BESCHAFFENHEIT_FASSUNG, BESCHAFFENHEIT_LAMPE_TEXTE, BESCHAFFENHEIT_LAMPE_FASSUNG } from '../lib/produkthinweise.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = path.join(ROOT, 'tmp-tests', 'test-mail');
@@ -253,6 +254,34 @@ function vorlagen() {
   check(/über deinen Teilen-Link auch für alles andere/.test(ge(true)) && !/Teilen-Link auch für alles andere/.test(ge(false)) && /bekommst du für Bestellungen deines Entwurfs eine Provision\./.test(ge(false)),
     'Galerie-Freigabe: „auch für alles andere“ nur mit persönlichem Link, sonst nur die Provision für den Entwurf');
   check(fg.subject === 'Deine Empfehlungsangaben bei formsam haben sich geändert' && /wir haben deine Angaben für „Empfehlen & verdienen“ geändert/.test(fg.text) && fg.text.includes('Dein Code: MIA20'), 'geändert: eigener Betreff und Einleitung', fg.subject);
+  // Lampenschirme: allein und zusammen mit Vasen — Positionen, Produktionshinweis, Produkthinweise, vereinbarter Wortlaut
+  const SCHIRM = (qty = 1, extra = {}) => ({ product: 'lampe', qty, unit: 54.9, off: 0, line: 54.9 * qty, color: 'salbei', colorName: 'Salbei', code: null, parts: { form: 49.9, muster: 5 },
+    config: { form: 'kegel', d: 220, h: 160, oberflaeche: 'plissee', anzahl: 48, tiefe: 4, drall: 0, farbe: 'salbei' }, ...extra });
+  const VASE = (qty = 1) => ({ product: 'vase', qty, unit: 24.9, off: 0, line: 24.9 * qty, colorName: 'Salbei', config: { preset: 'flasche', pattern: 'rippen', height: 150 } });
+  const OL = (lines, o = {}) => { const s = Math.round(lines.reduce((x, l) => x + l.line, 0) * 100) / 100;
+    return ORDER({ lines, subtotal: s, total: s, beschaffenheitBestaetigt: '2026-12-31T09:00:00Z', beschaffenheitFassung: lines.some((l) => l.product !== 'lampe') ? BESCHAFFENHEIT_FASSUNG : null,
+      ...(lines.some((l) => l.product === 'lampe') ? { beschaffenheitLampe: BESCHAFFENHEIT_LAMPE_FASSUNG } : {}), ...o }); };
+  const best = (lines, o) => T.orderConfirmation({ order: OL(lines, o), settings: SET, baseUrl: BASE });
+  const l1 = best([SCHIRM()]), t1l = nb(l1.text), l2 = best([SCHIRM(), VASE(2)]), t2l = nb(l2.text);
+  check(/• Lampenschirm Kegel[^\n]*Ø 220 × 160 mm[^\n]*Salbei/.test(t1l) && /1 × 54,90 € = 54,90 €/.test(t1l) && t1l.includes('nur Schirm') && !/Vase|Eierbecher|Design-Code|undefined|NaN|\[object/.test(t1l.split('Gut zu wissen')[0]),
+    'Bestätigung nur mit Lampenschirm: Form, Maße, Farbe, „nur Schirm …“, kein „Vase“', t1l.slice(0, 900));
+  check(t1l.includes('Wir drucken deinen Lampenschirm einzeln für dich') && nb(best([SCHIRM(3)]).text).includes('Wir drucken deine Lampenschirme einzeln') && t2l.includes('Wir drucken deine Vasen und deinen Lampenschirm einzeln für dich')
+    && nb(best([VASE()]).text).includes('Wir drucken deine Vase einzeln'), 'Produktionshinweis: Lampenschirm(e), Vase(n) oder beides');
+  check(/ohne Fassung, Kabel und Leuchtmittel/.test(t1l) && /Nur LED-Leuchtmittel bis 7 Watt/.test(t1l) && /nicht flammhemmend/.test(t1l) && !/Jede Vase besteht|Trockenblumen/.test(t1l) && /Jede Vase besteht aus PLA/.test(t2l) && /Nur LED-Leuchtmittel/.test(t2l),
+    'Gut zu wissen: Sätze zu Lampenschirmen, die Vasen-Sätze nur mit einer Vase in der Bestellung');
+  const LT = nb(BESCHAFFENHEIT_LAMPE_TEXTE[BESCHAFFENHEIT_LAMPE_FASSUNG]);
+  check(t1l.includes(LT) && !/Meine Vase ist für Trockenblumen/.test(t1l) && t2l.includes(LT) && /Meine Vase ist für Trockenblumen/.test(t2l) && nb(l2.html.replace(/&nbsp;/g, ' ')).includes('Mein Lampenschirm ist nur für LED-Leuchtmittel'),
+    'vereinbarter Wortlaut: nur das Lampen-Häkchen bzw. beide', t1l.slice(t1l.indexOf('zugestimmt') - 40, t1l.indexOf('zugestimmt') + 200));
+  const stL = Object.keys(T.STATUS_MAIL).map((status) => T.orderStatus({ order: OL([SCHIRM()], { status, trackingNo: '00340434161094000000', carrier: 'dhl' }), status, settings: SET, baseUrl: BASE }));
+  check(stL.every((m) => /1 × Lampenschirm [^\n]*Ø 220 × 160 mm/.test(nb(m.text)) && !/Vase|undefined/.test(m.text + m.html)) && stL.some((m) => /00340434161094000000/.test(m.text)), 'alle Status-Mails (auch Versand): Inhalt „Lampenschirm …“, kein „Vase“', stL.map((m) => m.text.match(/Inhalt:[^]{0,120}/)?.[0]));
+  const aL = T.adminNewOrder({ order: OL([SCHIRM(), VASE(2)]), settings: SET, baseUrl: BASE });
+  check(/• Lampenschirm Kegel · Plissee[^\n]*48 Falten · Tiefe 4 mm/.test(nb(aL.text)) && /• Vase „Flasche“/.test(aL.text) && !/undefined|NaN/.test(aL.text + aL.html), 'interne Bestellmeldung: Lampenschirm mit Einstellungen neben der Vase', aL.text.slice(0, 700));
+  const zL = T.zahlungserinnerung({ order: OL([SCHIRM()]), settings: SET, baseUrl: BASE, heute: new Date('2026-12-20T09:00:00Z') });
+  const rL = ['angelegt', 'eingegangen', 'erledigt', 'abgelehnt'].map((phase) => T.reklamationMail({ order: OL([SCHIRM()], { reklamation: { art: 'nachdruck', grund: 'Riss', status: phase } }), phase, settings: SET, baseUrl: BASE }));
+  check([zL, ...rL].every((m) => !/Vase|undefined/.test(m.subject + m.text + m.html)), 'Zahlungserinnerung und Reklamations-Mails ohne „Vase“', [zL, ...rL].map((m) => m.text.match(/[^\n]*Vase[^\n]*/)?.[0]).filter(Boolean));
+  const mitAktion = T.aktionSummary(OL([SCHIRM(), { ...VASE(), uvp: 24.9, unit: 22.41, line: 22.41, aktionProzent: 10, aktionId: 'ak-1' }], { aktion: { id: 'ak-1', name: 'Adventsaktion', prozent: 10, produkte: 'alle', muster: [] } }), SET);
+  check(!mitAktion || !/auf alles(?! außer Lampenschirmen)/.test(JSON.stringify(mitAktion)), 'Aktion in einer Bestellung mit Lampenschirm: „auf alles außer Lampenschirmen“', mitAktion);
+  check(T.aktionScopeLabel({ produkte: 'alle', muster: [] }, true) === 'auf alles außer Lampenschirmen' && T.aktionScopeLabel({ produkte: 'alle', muster: [] }) === 'auf alles', 'Geltungsbereich einer Aktion mit und ohne Lampenschirme');
 }
 
 // ---------------------------------------------------------------------------

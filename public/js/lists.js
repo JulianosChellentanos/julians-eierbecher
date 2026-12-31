@@ -315,15 +315,17 @@ export async function addCurrentToListFlow() {
  *  beim Zurücklegen in den Warenkorb verloren; der Server behält sie nur für einen freigegebenen Entwurf mit diesem Code */
 const listenPosten = (it) => ({ code: it.code, qty: it.qty || 1, ...(it.galerieId ? { galerieId: it.galerieId } : {}) });
 
-/** Warenkorb als Liste speichern */
+/** Warenkorb als Liste speichern — Listen bestehen aus Design-Codes; Lampenschirme haben keinen (ihre Einstellung steht im Link /lampen?s=…) */
 export async function createListFromCart(cartItems) {
-  const items = cartItems.filter((it) => it.code).map(listenPosten);
+  const vasen = cartItems.filter((it) => it.product !== 'lampe'), ohneLampen = vasen.length < cartItems.length;
+  if (cartItems.length && !vasen.length) throw new Error('Lampenschirme lassen sich nicht in einer Liste speichern – teile sie über „Link teilen“ auf der Lampen-Seite.');
+  const items = vasen.filter((it) => it.code).map(listenPosten);
   if (!items.length) throw new Error('Die Warenkorb-Designs haben noch keinen Code – bitte kurz warten.');
   const name = `Meine Auswahl ${new Date().toLocaleDateString('de-DE')}`;
   const l = await createList({ name, occasion: 'sonstiges', items });
   $('#cart-modal').close();
   await openList(l.code);
-  showToast('📋 Warenkorb als Liste gespeichert');
+  showToast(ohneLampen ? '📋 Vasen als Liste gespeichert – Lampenschirme sind darin nicht enthalten' : '📋 Warenkorb als Liste gespeichert', ohneLampen ? 5000 : undefined);
 }
 
 /** ?l=CODE bzw. #l=CODE: Liste öffnen; unbekannter Code → Meldung und Code raus aus der Adresse (wie bei Design-Codes), vorübergehende

@@ -21,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as F from '../lib/finanzen.js';
 import { druckSchaetzung, DRUCK_STANDARD } from '../public/js/druck-schaetzung.js';
+import { lampenGewicht, lampenDruckMinuten } from '../public/js/lampen-produkt.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = path.join(ROOT, 'tmp-tests', `test-finanzen-${process.pid}`);
@@ -33,6 +34,7 @@ const check = (cond, label, extra) => {
 const lies = (f) => readFileSync(path.join(ROOT, f), 'utf8');
 const ct = (v) => Math.round((Number(v) || 0) * 100);
 const r2 = (v) => Math.round(v * 100) / 100;
+const SCHIRM = { form: 'kegel', d: 220, h: 160, oberflaeche: 'glatt', farbe: 'elfenbein' };
 
 // ---------------------------------------------------------------------------
 console.log('1) Druck-Schätzung: eine Rechnung für Druckwarteschlange und Finanzen');
@@ -53,6 +55,10 @@ console.log('1) Druck-Schätzung: eine Rechnung für Druckwarteschlange und Fina
     { product: 'eierbecher', qty: 4, saucer: true, config: { height: 70, width: 0.9 } }, { product: 'eierbecher', qty: 1, config: { height: 58 } }, { product: 'vase', config: { height: 95, width: 0.8 } }];
   check(faelle.every((l) => JSON.stringify(druckSchaetzung(l, PR, NH)) === JSON.stringify(alt(l, PR, NH)) && JSON.stringify(druckSchaetzung(l, { ...DRUCK_STANDARD }, NH)) === JSON.stringify(alt(l, null, NH))),
     'gleiche Minuten und Gramm wie die bisherige Schätzung der Druckwarteschlange (Größe, Breite, Untersetzer, Menge)');
+  // Lampenschirme: Gewicht und Druckzeit aus der Schirm-Konfiguration (lampen-produkt.js), nicht aus den Vasen-Schätzwerten
+  const SL = { product: 'lampe', qty: 3, config: SCHIRM }, dL = druckSchaetzung(SL, PR, NH);
+  check(dL.grams === lampenGewicht(SCHIRM) * 3 && dL.minutes === lampenDruckMinuten(SCHIRM) * 3 && dL.grams > 0 && JSON.stringify(dL) === JSON.stringify(druckSchaetzung(SL, { ...PR, gramsVase: 999, minutesVase: 999 }, NH)),
+    'Lampenschirm: Gramm und Minuten aus der Konfiguration, unabhängig von den Schätzwerten für Vasen und Eierbecher', dL);
   const aj = lies('public/js/admin/admin.js'), ah = lies('public/admin.html');
   check(/const estimate = \(l\) => window\.druckSchaetzung\(l, DATA\.settings\.printing, DATA\.normalHeight\);/.test(aj) && !/Math\.pow\(h \/ h0, 1\.5\)/.test(aj),
     'admin.js: estimate() ruft die gemeinsame Schätzung (keine eigene Formel mehr)');
@@ -427,10 +433,10 @@ const VCFG = { product: 'vase', preset: 'flasche', height: 150, width: 1, patter
 const V = (qty = 1, cfg = {}) => ({ product: 'vase', qty, saucer: false, color: cfg.color || 'elfenbein', colorName: 'Elfenbein', code: null, config: { ...VCFG, ...cfg } });
 async function bestelle(items, couponCode = null) {
   const q = await quote(items, couponCode);
-  const co = await req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'vorkasse', couponCode, beschaffenheit: true, mitSchluessel: true, kasseStand: 3, expectedTotal: q.total });
+  const co = await req('POST', '/api/checkout', { customer: KUNDE, items, payment: 'vorkasse', couponCode, beschaffenheit: true, beschaffenheitLampe: true, mitSchluessel: true, kasseStand: 3, expectedTotal: q.total });
   if (!co.json?.ok) throw new Error(`Kasse: ${co.text}`);
   const { orderId, accessKey } = co.json;
-  for (let i = 0; i < items.length; i++) await req('PUT', `/api/order/${orderId}/stl/${i}`, stl(), { 'x-order-key': accessKey });
+  for (let i = 0; i < items.length; i++) if (items[i].product !== 'lampe') await req('PUT', `/api/order/${orderId}/stl/${i}`, stl(), { 'x-order-key': accessKey });
   const c = await req('POST', `/api/order/${orderId}/complete`, {}, { 'x-order-key': accessKey });
   if (!c.json?.ok) throw new Error(`Abschluss: ${c.text}`);
   return orderId;
@@ -531,6 +537,21 @@ try {
   check(!zeilenVon(idOffen).length && a.offen.some((x) => x.orderId === idOffen) && !zeilenVon(idStorno).length && a.nichtGezaehlt.storniert === 1 && zeilenVon(idTest).length === 1,
     'offen eigene Liste, Storno nicht gezählt, Testbestellung (noch) gezählt');
   check(abgleich(a) && a.kpi.heute.bestellungen === 5 && ct(a.kpi.heute.gewinn) === ct(a.summe.gewinn), 'Abgleich Positionen = P&L = Σ Tag/Woche/Monat/Jahr; KPI „Heute“ = alles (alle Bestellungen von heute)');
+
+  // Lampenschirm neben einer Vase: Gutschein zählt für beide, Gewicht/Druckzeit aus der Konfiguration, Bezeichnung in Tabelle und CSV
+  const vorL = ct(a.summe.gewinn);
+  const idLampe = await bestelle([{ product: 'lampe', qty: 2, saucer: false, color: SCHIRM.farbe, colorName: 'Elfenbein', code: null, config: SCHIRM }, V(1)], 'P10');
+  await bezahlt(idLampe);
+  a = await fin();
+  const zl = zeilenVon(idLampe), oL = liesOrder(idLampe), kF = a.einstellungen;
+  check(zl.length === 2 && zl[0].rabatte.menge === 0 && zl[0].rabatte.aktion === 0 && zl[0].rabatte.gutschein > 0 && ct(zl[0].rabatte.gutschein) + ct(zl[1].rabatte.gutschein) === Math.round(ct(oL.coupon.off) / 1.19)
+    && Math.abs(zl[0].gramm - lampenGewicht(SCHIRM) * 2) <= 1 && Math.abs(zl[0].minuten - lampenDruckMinuten(SCHIRM) * 2) <= 1 && Math.abs(zl[0].material - zl[0].gramm / 1000 * kF.filamentKg) < 0.02,
+  'Lampenschirm in der Auswertung: kein Mengenrabatt, Gutschein anteilig (netto), Material aus dem eigenen Gewicht', zl[0]);
+  check(abgleich(a) && ct(a.summe.gewinn) !== vorL && /Lampenschirm/.test(JSON.stringify(zl[0])) && !/Vase/.test(JSON.stringify(zl[0])), 'Abgleich stimmt auch mit Lampenschirm; Bezeichnung „Lampenschirm …“', zl[0]);
+  const csvL = (await admin('GET', '/api/admin/finanzen.csv?zeitraum=gesamt')).text.split('\n').filter((z) => z.includes(idLampe));
+  check(csvL.length === 2 && /Lampenschirm/.test(csvL.find((z) => /Lampenschirm/.test(z)) || '') && csvL.filter((z) => /Lampenschirm/.test(z)).length === 1, 'CSV: Lampenschirm und Vase je eine Zeile', csvL);
+  await admin('POST', '/api/admin/finanzen/auswertung', { orderId: idLampe, aus: true });
+  a = await fin();
 
   console.log('\n11) Schalter „nicht in der Auswertung“');
   check((await admin('POST', '/api/admin/finanzen/auswertung', { orderId: idTest, aus: 'ja' })).status === 400 && (await admin('POST', '/api/admin/finanzen/auswertung', { orderId: 'FS-000000-ABCDEF', aus: true })).status === 404,

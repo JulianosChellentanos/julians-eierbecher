@@ -35,10 +35,11 @@ laeuft() {
   return 1
 }
 # Syntax aller Server-Module prüfen, bevor der laufende Dienst angehalten wird (pricing.js lädt der Server mit — gemeinsame Preislogik;
-# galerie-regel.js und studio-designs.js für die Entwürfe-Galerie: Vergleichsregel bzw. Startbestand; druck-schaetzung.js für die Finanzen)
+# galerie-regel.js und studio-designs.js für die Entwürfe-Galerie: Vergleichsregel bzw. Startbestand; druck-schaetzung.js für die Finanzen; lampen-*.js für Preis und
+# Prüfung der Lampenschirme)
 syntax_ok() {
   local f
-  for f in server.js lib/*.js public/js/pricing.js public/js/galerie-regel.js public/js/studio-designs.js public/js/druck-schaetzung.js; do
+  for f in server.js lib/*.js public/js/pricing.js public/js/galerie-regel.js public/js/studio-designs.js public/js/druck-schaetzung.js public/js/lampen-produkt.js public/js/lampen-ab.js public/lampen/js/lampen-geometrie.js; do
     [ -f "$f" ] || continue
     als_formsam node --check "$f" || { echo "   ↳ $f"; return 1; }
   done

@@ -106,6 +106,9 @@ export function durchlass(hex, finish = 'matt') {
 // ist. Nach Dreiecken verglichen bliebe die Diagonale als Kante stehen (ein Karomuster am Rand, „perlig“). Deshalb zählen zwei
 // aufeinanderfolgende Dreiecke mit gemeinsamer Kante als EINE Fläche: verglichen wird die Normale des Vierecks (VIERECK_GRAD
 // begrenzt das — ein echter Falz zwischen zwei Dreiecken bleibt scharf).
+//
+// Ein Körper kann einen eigenen Knickwinkel mitbringen (netz.koerper[i].knick, z. B. das Relief: seine Stegflanken knicken auf
+// dem feinen Raster stärker als 28° und sind doch weich gemeint — sonst zeichnet sich das Raster als Treppe ab).
 // ---------------------------------------------------------------------------
 const VIERECK_GRAD = 80;
 function erzeugePuffer() {
@@ -154,16 +157,19 @@ function erzeugePuffer() {
     vFuell.set(vStart.subarray(1, nV + 1), 0);
     for (let t = 0; t < nT; t++) for (let k = 0; k < 3; k++) vListe[vFuell[idx[3 * t + k]]++] = t;
     // 2. Ecken schreiben (Drucklage x, y, z → Szene x, z, −y: z wird zur Hochachse, ohne zu spiegeln)
+    const eigene = (netz.koerper || []).filter((k) => k.knick > 0).map((k) => ({ von: k.von, bis: k.bis, cos: Math.cos(k.knick * GRAD) }));
     let r2 = 0, yMax = 0;
     for (let t = 0; t < nT; t++) {
       const fx = gn[3 * t], fy = gn[3 * t + 1], fz = gn[3 * t + 2], fl = Math.hypot(fx, fy, fz) || 1;
+      let cosT = cosKnick;
+      for (const k of eigene) if (t >= k.von && t < k.bis) { cosT = k.cos; break; }
       for (let k = 0; k < 3; k++) {
         const v = idx[3 * t + k], o = (3 * t + k) * 3;
         let nx = 0, ny = 0, nz = 0;
         for (let i = vStart[v + 1], e = vStart[v + 2]; i < e; i++) {
           const g = vListe[i] * 3, gx = gn[g], gy = gn[g + 1], gz = gn[g + 2];
           const gl = Math.hypot(gx, gy, gz);
-          if (gl > 0 && (fx * gx + fy * gy + fz * gz) >= cosKnick * fl * gl) { nx += fn[g]; ny += fn[g + 1]; nz += fn[g + 2]; }
+          if (gl > 0 && (fx * gx + fy * gy + fz * gz) >= cosT * fl * gl) { nx += fn[g]; ny += fn[g + 1]; nz += fn[g + 2]; }
         }
         let nl = Math.hypot(nx, ny, nz);
         if (!(nl > 0)) { nx = fn[3 * t]; ny = fn[3 * t + 1]; nz = fn[3 * t + 2]; nl = Math.hypot(nx, ny, nz) || 1; }

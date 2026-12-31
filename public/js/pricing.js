@@ -14,6 +14,10 @@
 // Aktionsbeginn) und die Prozentangabe bezogen darauf; aktionProzentGueltig(a) sagt, ob die Prozentzahl der Aktion für
 // ihren ganzen Geltungsbereich stimmt (nur dann nennen Banner und Badges sie). Mengenrabatte und Gutscheine zählen nicht.
 
+// Lampenschirme (Produkt 'lampe'): Preis aus der Schirm-Konfiguration (lampen-produkt.js), kein Mengenrabatt, keine Aktionen.
+
+import { lampenPreis } from './lampen-produkt.js';
+
 let pricing = null; // Antwort von /api/pricing
 let colors = [];    // Antwort von /api/colors (id, name, hex, finish, aufpreis)
 let timeOffset = 0; // serverNow − Date.now() beim Laden (ms)
@@ -88,11 +92,12 @@ const VERSAND_LINK = (txt) => `<a href="/versand" target="_blank" rel="noopener"
 /**
  * Versandhinweis als HTML mit Link zur Versandseite: lang „zzgl. <a>4,90 € Versand</a> · ab 39 € versandfrei“,
  * kurz (enge Stellen: Handy-Leiste, Karten, Hero) „zzgl. <a>Versand</a>“ — der Betrag steht auf der verlinkten Seite.
+ * preis (Stückpreis, Lampenschirme): erreicht er allein schon die Freigrenze, steht „Versandkostenfrei“ — wie im Warenkorb.
  */
-export function versandHTML({ kurz = false } = {}, p = pricing) {
+export function versandHTML({ kurz = false, preis = null } = {}, p = pricing) {
   const sh = p?.shipping;
   if (!sh) return '';
-  if (versandFrei(sh)) return VERSAND_LINK('Versandkostenfrei');
+  if (versandFrei(sh) || (preis !== null && preis >= eu(sh.freeFrom))) return VERSAND_LINK('Versandkostenfrei');
   if (kurz) return `zzgl. ${VERSAND_LINK('Versand')}`;
   return `zzgl. ${VERSAND_LINK(`${euroKurz(sh.flat)} Versand`)} · ab ${euroKurz(sh.freeFrom)} versandfrei`;
 }
@@ -276,13 +281,14 @@ export function musterListLabel(keys, conj = 'und') {
 }
 /**
  * Geltungsbereich einer Aktion in Worten (gleiche Wortwahl wie auf dem Server):
- * „auf alles“ | „auf Vasen“ | „auf Eierbecher“ | „auf Gehämmert“ | „auf Rippen, Wellen und Lamellen“ |
+ * „auf alles“ („auf alles außer Lampenschirmen“, solange die bestellbar sind) | „auf Vasen“ | „auf Eierbecher“ | „auf Gehämmert“ | „auf Rippen, Wellen und Lamellen“ |
  * „auf 4 Oberflächen“ | „auf Vasen mit Gehämmert“ | „auf Eierbecher mit Rippen oder Wellen“
  */
 export function aktionScopeLabel(a) {
   const prod = a?.produkte && PRODUKT_MIT[a.produkte] ? a.produkte : 'alle';
   const m = aktionMuster(a);
-  if (!m.length) return PRODUKT_LABEL[prod];
+  // „auf alles“ stimmt nicht mehr, sobald es Lampenschirme zu kaufen gibt — sie sind von Aktionen ausgenommen
+  if (!m.length) return prod === 'alle' && pricing?.produkte?.lampe === true ? 'auf alles außer Lampenschirmen' : PRODUKT_LABEL[prod];
   return prod === 'alle' ? `auf ${musterListLabel(m, 'und')}` : `auf ${PRODUKT_MIT[prod]} mit ${musterListLabel(m, 'oder')}`;
 }
 
@@ -296,8 +302,9 @@ function aktionValid(a, now) {
 }
 /** Geltungsbreite = Zahl der (Produkt, Muster)-Kombinationen — kleiner = enger (Sortierung bei gleichem Prozentsatz) */
 function scopeSize(a) { return ((a?.produkte || 'alle') === 'alle' ? 2 : 1) * (aktionMuster(a).length || MUSTER_KEYS.length); }
-/** Passt die Aktion zu Produkt + Muster? (fehlendes Muster zählt als „glatt“) */
+/** Passt die Aktion zu Produkt + Muster? (fehlendes Muster zählt als „glatt“) — Lampenschirme nehmen an Aktionen nicht teil (wie aktionFuer im Server) */
 export function aktionMatches(a, product, pattern) {
+  if (product === 'lampe') return false;
   const scope = a?.produkte || 'alle';
   if (scope !== 'alle' && scope !== product) return false;
   const m = aktionMuster(a);
@@ -569,6 +576,11 @@ function partsWith(item, pr, farbe) {
   const p = pr?.products?.[item?.product];
   if (!p) return null;
   const c = item.config || {};
+  // Lampenschirm: Preis aus Form, Größe und Oberfläche, dazu nur der Farbaufpreis
+  if (item.product === 'lampe') {
+    const grund = lampenPreis(c, p);
+    return grund === null ? null : { grund, untersetzer: 0, gravur: 0, farbschrift: 0, muster: 0, farbe: eu(farbe), groesse: 0 };
+  }
   // Gravur zählt nur mit sichtbaren Zeichen (gravurText, wie gravurSichtbar() im Server)
   const hasText = !!gravurText(c.text).trim() && gravurAllowed(c, item?.product);
   // jeder Bestandteil auf Cent wie im Server (euro()) — sonst rechneten Browser und Server bei Preisen mit 3 Nachkommastellen verschieden

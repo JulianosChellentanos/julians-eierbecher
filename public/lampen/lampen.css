@@ -1,5 +1,5 @@
 /*
- * formsam — Lampenschirme (Vorschau), Seite /lampen
+ * formsam — Lampenschirme, Seite /lampen
  *
  * Ergänzt die Grundstile aus rahmen() in lib/seiten.js (Kopf, Fuß, .raster, .eyebrow, h1–h3, .btn, .btn-primaer, .btn-umriss,
  * .knopfreihe, .weiss; Farben --grund #f6f3ee, --tinte #1c1b19, --linie #e3ddd2, --rahmen, --band, --sek, --gedaempft; Schriften
@@ -30,6 +30,7 @@
  *   <button type="button" class="ls-farbe" aria-pressed="false" style="--sw:#9caf88" data-finish="matt">
  *     <span class="ls-farbe-feld" aria-hidden="true"></span><span class="ls-farbe-name">Salbei</span>
  *   </button>
+ *   Darunter freiwillig <small class="ls-farbe-zusatz">+4,00 €</small> (Aufpreis) oder „auf Anfrage“.
  *   Raster: .ls-farben (#ls-farben ist schon eines). data-finish="metall" | "glanz" gibt dem Feld Schimmer bzw. Glanzpunkt.
  *   Gewählt (aria-pressed="true"): Ring und Häkchen. Eckig statt rund: Klasse ls-farbe--eckig am Knopf.
  *   #ls-farbe-hinweis              Satz zur gewählten Farbe („Leuchtet stark …“); leer = unsichtbar.
@@ -45,8 +46,16 @@
  *   #ls-check[data-zustand="gut" | "hinweis"]   Druck-Check; Inhalt z. B.
  *     <strong class="ls-check-titel">Ohne Stützen druckbar</strong><ul><li>Größter Überhang 43°</li><li>Passt auf E27</li></ul>
  *     (auch reiner Text oder <p> geht). Ohne data-zustand = neutral, leer = unsichtbar.
- *   #ls-meldung                    Rückmeldung zu „Link teilen“ / „STL laden“ (role="status"); data-art="fehler" färbt sie rot.
+ *   #ls-meldung                    Rückmeldung zu Warenkorb, „Link teilen“ und „STL laden“ (role="status"), darf einen Link enthalten;
+ *                                  data-art="fehler" färbt sie rot.
  *   Knöpfe: .btn[disabled] und .btn[aria-busy="true"] sind gestaltet (blass bzw. Wartezeiger).
+ *
+ * Kaufen (nur, wenn der Shop Lampenschirme verkauft; das Gerüst steht im HTML)
+ *   .ls-kauf                       Preis, Hinweise, Menge und Knopf in der Zusammenfassung. #ls-preis-wert, #ls-preis-summe (ab zwei Stück),
+ *                                  #ls-preis-zusatz (Farbaufpreis), #ls-lieferzeit, #ls-kauf-grund (warum der Knopf gesperrt ist) — leer = unsichtbar.
+ *   #ls-kaufen[aria-disabled="true"]  blass, aber anklickbar: Das Skript nennt dann den Grund.
+ *   .ls-mengenwahl                 − Zahlenfeld +
+ *   .ls-korb                       Link zum Warenkorb unten rechts, .ls-korb-zahl die Stückzahl; hidden, solange er leer ist.
  *
  * Ideen (Inspiration)
  *   <button type="button" class="ls-idee">            (auch <a class="ls-idee" href="/lampen?s=…">)
@@ -323,7 +332,7 @@ main .btn[aria-busy="true"]{opacity:.7;cursor:progress}
 @media (max-width:1100px){.ls-ideen{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:700px){.ls-ideen{grid-template-columns:repeat(2,minmax(0,1fr))}.ls-idee-name{margin-top:10px;font-size:18px}.ls-idee-satz{font-size:13px}}
 
-/* ---------- Eine Fassung für alle ---------- */
+/* ---------- Ein Ring für jede Form (Fassung) ---------- */
 .ls-fassung-in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(32px,5.5vw,96px);align-items:center}
 .ls-skizze{display:grid;place-items:center;padding:clamp(20px,3.2vw,48px);background:var(--grund);border-radius:2px}
 .ls-skizze-bild{display:block;width:100%;max-width:460px;height:auto}
@@ -456,14 +465,50 @@ main .btn[aria-busy="true"]{opacity:.7;cursor:progress}
 /* Solange die Zeichnung zu sehen ist, steht der Ladehinweis klein oben links statt mitten auf dem Schirm */
 .ls-buehne-status{place-items:start;padding:18px 20px;text-align:left}
 
-/* ---------- Lampen – Preisschätzung (nur, wenn der Shop sie zeigt: #ls-preis, #ls-anfrage-preis, .ls-idee-preis, #ls-ideen-preis) ---------- */
-.ls-preis{margin:0 0 20px;padding:14px 16px;background:#fff;border:1px solid var(--linie);border-radius:2px;transition:opacity .2s}
-.ls-preis[data-alt]{opacity:.55}   /* der neue Schirm wird noch gebaut — die alte Zahl verblasst, bis die neue da ist */
-.ls-preis-zeile{margin:0;font-size:15px;line-height:1.4;color:var(--sek)}
-.ls-preis-zeile strong{font:400 22px/1.25 var(--jost);color:var(--tinte);font-variant-numeric:tabular-nums;white-space:nowrap}
-.ls-preis-klein{margin:6px 0 0;font-size:12.5px;line-height:1.55;color:var(--gedaempft)}
-.ls-preis-klein a,.ls-ideen + .ls-klein a,#ls-ideen-preis a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+/* ---------- Kaufen: Preis, Menge, Warenkorb ---------- */
+.ls-ab{margin:20px 0 0;font-size:15px;line-height:1.5;color:var(--sek)}
+.ls-ab strong{font:400 22px/1.25 var(--jost);color:var(--tinte);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ls-ab .ls-klein{margin:0 0 0 4px}
+.ls-kauf{padding-top:18px;border-top:1px solid var(--linie)}
+.ls-preis{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:14px;margin:0;line-height:1.2}
+#ls-preis-summe{font-size:14px;font-variant-numeric:tabular-nums;color:var(--sek)}
+.ls-preis strong{font:400 30px/1.2 var(--jost);color:var(--tinte);font-variant-numeric:tabular-nums}
+.ls-preis-klein{margin:4px 0 0;font-size:13px;line-height:1.55;color:var(--gedaempft)}
+.ls-preis-klein:empty,.ls-kauf-grund:empty{display:none}
+#ls-preis-zusatz{color:var(--sek)}
+.ls-preis-klein a,.ls-ab a,#ls-ideen-preis a,.ls-meldung a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.ls-kaufzeile{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.ls-kaufzeile .btn{flex:1 1 190px;width:auto;padding-inline:20px}
+/* Gesperrt heißt hier: blass, aber anklickbar — ein Klick nennt den Grund. Blass wird der Knopf erst nach einem Moment, sonst flackert er
+   bei jeder Reglerstufe (der Druck-Check läuft da jedes Mal kurz) */
+main #ls-kaufen{transition:opacity .15s,background .15s}
+main #ls-kaufen[aria-disabled="true"]{pointer-events:auto;transition:opacity .25s .7s}
+.ls-mengenwahl{display:flex;flex:none;min-height:52px;background:#fff;border:1px solid var(--rahmen);border-radius:2px}
+.ls-mengenwahl button{appearance:none;width:44px;padding:0;background:none;border:0;border-radius:2px;color:var(--tinte);font:400 20px/1 var(--jost);cursor:pointer}
+.ls-mengenwahl button:hover{background:var(--grund)}
+.ls-mengenwahl button:disabled{color:var(--rahmen);background:none;cursor:default}
+.ls-mengenwahl input{appearance:textfield;-moz-appearance:textfield;width:44px;padding:0;background:none;border:0;border-radius:0;color:var(--tinte);font:500 16px/1 var(--inter);font-variant-numeric:tabular-nums;text-align:center}
+.ls-mengenwahl input::-webkit-inner-spin-button,.ls-mengenwahl input::-webkit-outer-spin-button{appearance:none;margin:0}
+.ls-mengenwahl :focus-visible{outline-offset:-3px}
+.ls-kauf-grund{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--sek)}
+.ls-kauf-hinweis{margin:14px 0 0;font-size:13px;line-height:1.55;color:var(--sek)}
+.ls-meldung a{color:var(--tinte);font-weight:600;white-space:nowrap}
+.ls-kauf .ls-meldung{margin-top:8px}
+.ls-kauf + .ls-knoepfe-neben{margin-top:10px}
+.ls-farbe-zusatz{display:block;margin-top:-5px;font-size:11px;line-height:1.3;font-weight:400;font-variant-numeric:tabular-nums;color:var(--gedaempft)}
 .ls-idee-preis{display:block;margin-top:6px;font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--tinte)}
 #ls-ideen-preis{margin-top:clamp(24px,3vw,36px)}
-.ls-anfrage-preis{margin:0 0 14px}
-@media (prefers-reduced-motion:reduce){.ls-preis{transition:none}}
+/* Link zum Warenkorb: klein unten rechts, solange etwas darin liegt */
+.ls-korb{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:4;display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 10px 0 18px;
+  background:var(--tinte);border-radius:22px;box-shadow:0 2px 14px rgba(28,27,25,.18);color:#fff;font:500 12px/1 var(--jost);letter-spacing:.12em;text-transform:uppercase;text-decoration:none}
+.ls-korb:hover{background:var(--sek)}
+.ls-korb:focus-visible{outline-offset:3px}
+.ls-korb-zahl{display:grid;place-items:center;min-width:24px;height:24px;padding:0 6px;background:#fff;border-radius:12px;color:var(--tinte);font:600 12px/1 var(--inter);font-variant-numeric:tabular-nums;letter-spacing:0}
+@media print{.ls-korb{display:none}}
+body:has(#ls-anfrage :is(input,textarea):focus) .ls-korb{visibility:hidden}   /* beim Ausfüllen der Anfrage nicht über den Feldern */
+@media (prefers-reduced-motion:reduce){main #ls-kaufen,main #ls-kaufen[aria-disabled="true"]{transition:none}}
+/* Hersteller unter „Gut zu wissen“ */
+.ls-hersteller{margin-top:clamp(28px,3vw,40px);font-size:14px;line-height:1.6;color:var(--sek)}
+.ls-hersteller h3{margin:0 0 6px;font-size:18px}
+.ls-hersteller address{font-style:normal}
+.ls-hersteller p{margin:6px 0 0}

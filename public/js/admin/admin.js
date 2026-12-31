@@ -389,6 +389,7 @@ function show(pane) {
   if (pane === 'galerie') loadGalerieAdmin();   // Galerie-Entwürfe frisch vom Server (Einreichungen kommen jederzeit)
   if (pane === 'finanzen' && typeof finLaden === 'function') finLaden();   // Auswertung frisch vom Server (js/admin/finanzen.js)
   if (pane === 'colors') renderColors();
+  if (pane === 'pricing') lampenVorschauLaden();   // Ideen und Kostensätze für die Karte „Lampenschirme – Verkaufspreise“
   if (pane === 'aktionen') aktionen.forEach((_, i) => akRefresh(i));   // Status-Chips/Countdown sofort frisch (Ticker läuft sonst nur sekündlich)
   if (pane === 'mail') loadMailLog();
   if (pane === 'zugang') ichLaden();
@@ -435,19 +436,23 @@ function colorOf(id, name) {
   const plain = String(name || '').replace(/\s*\(.*\)$/, '').trim();   // „Gold (Metallic)“ → „Gold“
   return (id && cols.find((c) => c.id === id)) || (plain && cols.find((c) => c.name === plain)) || null;
 }
-const lineColor = (l) => { const c = colorOf(l.config?.color, l.colorName) || { id: l.config?.color || l.colorName || '?', name: l.colorName || '?', hex: l.config?.colorHex }; return { ...c, hex: cssHex(c.hex) }; };
+const lineColor = (l) => { const id = l.product === 'lampe' ? l.config?.farbe : l.config?.color, c = colorOf(id, l.colorName) || { id: id || l.colorName || '?', name: l.colorName || '?', hex: l.config?.colorHex }; return { ...c, hex: cssHex(c.hex) }; };
 const textColorOf = (l) => { if (l.config?.textStyle !== 'farbe') return null; const c = colorOf(l.config.textColor, l.textColorName) || { name: l.textColorName || l.config.textColor || '?', hex: '#222222' }; return { ...c, hex: cssHex(c.hex) }; };
-const prodLabel = (l) => (l.product === 'vase' ? 'Vase' : 'Eierbecher');   // Bestellhistorie: alte Eierbecher-Bestellungen heißen weiterhin so
-// Produktschalter (settings.produkte, Vertrag „Nur Vasen“): Vasen sind immer an, Eierbecher nur mit dem Schalter unter System.
+const prodLabel = (l) => ({ vase: 'Vase', lampe: 'Lampenschirm' }[l.product] || 'Eierbecher');   // Bestellhistorie: alte Eierbecher-Bestellungen heißen weiterhin so
+// Produktschalter (settings.produkte, Vertrag „Nur Vasen“): Vasen sind immer an, Eierbecher und Lampenschirme nach ihrem Schalter unter
+// System (Lampenschirme: fehlt → an).
 // Eierbecher sind vorerst deaktiviert — Produktcode, Bestellungen und Designs bleiben erhalten, damit das Produkt später
 // wieder aktiviert werden kann. Die Eierbecher-Felder (Preise, Staffeln, Druck-Schätzwerte) bleiben im Formular und werden
 // nur per Klasse ausgeblendet (applyProduktSchalter) — ihre Werte gehen beim Speichern unverändert mit.
-const produktAn = (p) => p === 'vase' || DATA?.settings?.produkte?.[p] === true;
+const produktAn = (p) => p === 'vase' || (p === 'lampe' ? DATA?.settings?.produkte?.lampe !== false : DATA?.settings?.produkte?.[p] === true);
 /** Stand des Schalters in der Oberfläche (auch ungespeichert); ohne Formular = gespeicherter Stand */
 const eierbecherAn = () => { const cb = $('#s-prod-eierbecher'); return cb ? !!cb.checked : produktAn('eierbecher'); };
-const lineTitle = (l) => `${prodLabel(l)} „${PRESETS[l.config?.preset] || l.config?.preset || ''}“`;
+const lampeAn = () => { const cb = $('#s-prod-lampe'); return cb ? !!cb.checked : produktAn('lampe'); };
+// Lampenschirme: Beschriftung, Preis und Gewicht aus public/js/lampen-produkt.js (admin.html: window.lampenProdukt, vor DOMContentLoaded geladen)
+const lineTitle = (l) => (l.product === 'lampe' ? window.lampenProdukt?.lampenTitel(l.config) || prodLabel(l) : `${prodLabel(l)} „${PRESETS[l.config?.preset] || l.config?.preset || ''}“`);
 function lineMeta(l) {
   const c = l.config || {};
+  if (l.product === 'lampe') return window.lampenProdukt ? [window.lampenProdukt.lampenMasse(c), ...window.lampenProdukt.lampenDetails(c)].filter(Boolean).join(' · ') : '';
   const patt = PATTERNS[c.pattern] || c.pattern || '';
   const rim = c.rim && c.rim !== 'glatt' && RIM_LABELS[c.rim] ? ` · ${RIM_LABELS[c.rim]}` : '';   // Vertrag „Oberer Rand“: nur ≠ glatt
   return `${patt}${c.pattern && c.pattern !== 'glatt' && c.depth != null ? ` ${String(c.depth).replace('.', ',')} mm` : ''}${rim} · ${c.height} mm${c.width && c.width !== 1 ? ` · Breite ${Math.round(c.width * 100)} %` : ''}${l.saucer ? ' · 🍽️ Untersetzer' : ''}`;
@@ -481,8 +486,9 @@ function orderAktionen(o) {
   if (Array.isArray(o?.aktionen) && o.aktionen.length) return o.aktionen.filter((a) => a && typeof a === 'object');
   return o?.aktion && typeof o.aktion === 'object' ? [o.aktion] : [];
 }
-/** Geltungsbereich einer Bestell-Aktion als Zusatz „ auf Gehämmert“ — nur wenn die Bestellung ihn kennt (neuere Bestellungen speichern produkte/muster mit) */
-const orderAktionScope = (a) => (a.produkte !== undefined || a.muster !== undefined ? ` ${aktionScopeLabel(a)}` : '');
+/** Geltungsbereich einer Bestell-Aktion als Zusatz „ auf Gehämmert“ — nur wenn die Bestellung ihn kennt (neuere Bestellungen speichern produkte/muster mit);
+ *  „außer Lampenschirmen“ steht nur bei Bestellungen mit einem Schirm (wie Rechnung und CSV) */
+const orderAktionScope = (a, o) => (a.produkte !== undefined || a.muster !== undefined ? ` ${aktionScopeLabel(a, (o?.lines || []).some((l) => l.product === 'lampe'))}` : '');
 /** Widerrufe einer Bestellung [{ ref, at }] — order.widerrufe bekommt nur Erklärungen, deren E-Mail zur Bestellung passte (Server) */
 const orderWiderrufe = (o) => (Array.isArray(o?.widerrufe) ? o.widerrufe.filter((w) => w && typeof w === 'object' && w.ref) : []);
 /** Druckzeit/Filament einer Position { minutes, grams } — eine Rechnung mit den Finanzen: public/js/druck-schaetzung.js (admin.html lädt sie als
@@ -521,6 +527,7 @@ const docUrl = (o, file) => `/orders/${encodeURIComponent(o.orderId)}/${encodeUR
 // Gestaltung der Position (l.config, vom Server geprüft; derselbe Code wie Konfigurator und frühere Kasse: model-builder.js exportModel).
 // So kommt keine Datei aus fremder Hand auf den Druck-Rechner. Nur Positionen ohne Gestaltung (Altbestand) laden die damals hochgeladene
 // Datei — mit dem Admin-Kopf (adminDatei); download="<Dateiname>": der Name kommt so nicht aus der Adresse mit ?k=
+// Lampenschirme rechnet das Modul von /lampen (lampeStl) — die Datei ist groß (bis etwa 125 MB), die Berechnung dauert einen Moment.
 const fileLink = (o, l, i) => {
   const art = /\.3mf$/i.test(l.stlFile || '') ? '3MF (2 Filamente)' : 'STL';
   if (l.config && typeof l.config === 'object') return `<button type="button" class="mini ghost" onclick="druckdateiErzeugen(this, '${esc(o.orderId)}', ${Number(i)})" title="Druckdatei aus der Gestaltung dieser Position erzeugen (in deinem Browser)">⬇ ${art} erzeugen</button>`;
@@ -528,16 +535,20 @@ const fileLink = (o, l, i) => {
     ? `<a href="${esc(docUrl(o, l.stlFile))}" download="${esc(l.stlFile)}" onclick="return adminDatei(event, this)">⬇ ${art}</a>`
     : '<span class="muted">keine Datei</span>';
 };
-/** Druckdatei einer Position im Browser erzeugen und speichern: „<Bestellnummer>-modell-<n>-<produkt>.stl“ bzw. „.3mf“ */
+/** Druckdatei einer Position im Browser erzeugen und speichern: „<Bestellnummer>-modell-<n>-<produkt>.stl“ bzw. „.3mf“, bei Lampenschirmen mit der
+ *  Kurzform dahinter („…-modell-1-lampe_kuppel_220x160_zellen_t1k3_q3_elfenbein.stl“) */
 async function druckdateiErzeugen(btn, orderId, i) {
   const o = DATA.orders.find((x) => x.orderId === orderId), l = o?.lines?.[i];
   if (!l?.config) { toast('❌ Zu dieser Position fehlt die Gestaltung.', 'err'); return; }
   const vorher = btn.textContent;
   btn.disabled = true; btn.textContent = '⏳ wird berechnet …';
   try {
-    const { exportModel } = await import('/js/model-builder.js');
-    const ex = await exportModel(l.config);
-    const basis = String(l.stlFile || `modell-${i + 1}-${l.product || 'vase'}`).replace(/\.(stl|3mf)$/i, '');
+    let basis = String(l.stlFile || `modell-${i + 1}-${l.product || 'vase'}`).replace(/\.(stl|3mf)$/i, ''), ex;
+    if (l.product === 'lampe') {
+      const kode = String(window.lampenProdukt?.lampenKode(l.config) || '').replace(/[^a-z0-9-]+/gi, '_');
+      if (kode) basis += `_${kode}`;
+      ex = { buffer: await lampeStl(l.config, basis), mime: 'model/stl', ext: 'stl' };
+    } else ex = await (await import('/js/model-builder.js')).exportModel(l.config);
     const url = URL.createObjectURL(new Blob([ex.buffer], { type: ex.mime || 'application/octet-stream' }));
     const dl = Object.assign(document.createElement('a'), { href: url, download: `${orderId}-${basis}.${ex.ext || 'stl'}` });
     document.body.appendChild(dl); dl.click(); dl.remove();
@@ -546,6 +557,30 @@ async function druckdateiErzeugen(btn, orderId, i) {
     console.error('Druckdatei', err);
     toast('❌ Die Druckdatei ließ sich nicht erzeugen – bitte die Seite neu laden und noch einmal versuchen.', 'err');
   } finally { btn.disabled = false; btn.textContent = vorher; }
+}
+/**
+ * STL eines Lampenschirms in Druck-Qualität → ArrayBuffer: im Worker von /lampen (schirm-arbeiter.js), damit der Admin solange bedienbar
+ * bleibt; geht das nicht (kein Modul-Worker, meldet sich nicht), rechnet die Seite selbst
+ */
+function lampeStl(cfg, name) {
+  const selbst = async () => {
+    const G = await import('/lampen/js/lampen-geometrie.js');
+    const b = G.stlBinaer(G.baueSchirm(cfg, { qualitaet: 'druck' }), name);
+    return b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer;
+  };
+  return new Promise((gut, schlecht) => {
+    let w;
+    try { w = new Worker('/lampen/js/schirm-arbeiter.js', { type: 'module' }); } catch { selbst().then(gut, schlecht); return; }
+    const ende = (fn) => { clearTimeout(start); clearTimeout(zeit); w.onmessage = w.onerror = null; w.terminate(); fn(); };
+    const start = setTimeout(() => ende(() => selbst().then(gut, schlecht)), 5000);
+    const zeit = setTimeout(() => ende(() => schlecht(new Error('Zeit abgelaufen'))), 120e3);
+    w.onmessage = (e) => {
+      const m = e.data || {};
+      if (m.bereit) { clearTimeout(start); w.postMessage({ nr: 1, art: 'stl', cfg, name }); return; }
+      ende(() => (m.ok && m.stl ? gut(m.stl) : schlecht(new Error(m.fehler || 'unbekannt'))));
+    };
+    w.onerror = (e) => { e.preventDefault?.(); ende(() => selbst().then(gut, schlecht)); };
+  });
 }
 /** Druckdatei mit Admin-Passwort im Kopf laden und als Download speichern (Passwort nie in der Adresse) */
 async function adminDatei(e, a) {
@@ -793,7 +828,7 @@ function orderMatches(o) {
       o.reklamation?.gutscheinCode, o.reklamation?.gutschriftNo, o.reklamation?.refundId,   // Gutscheincode / Gutschriftnummer / PayPal-Erstattung
       ...orderAktionen(o).map((a) => a.name),   // Bestellungen aus einer Aktion („Sommer“) — auch mehrere je Bestellung
       ...orderWiderrufe(o).map((w) => w.ref), orderWiderrufe(o).length ? 'widerruf' : '',   // Widerruf-Referenz „WR-…“ bzw. Stichwort „Widerruf“
-      ...(o.lines || []).map((l) => `${l.colorName} ${l.config?.text || ''} ${PRESETS[l.config?.preset] || ''} ${PATTERNS[l.config?.pattern] || ''}`)].join(' ').toLowerCase();
+      ...(o.lines || []).map((l) => (l.product === 'lampe' ? `${l.colorName} ${lineTitle(l)}` : `${l.colorName} ${l.config?.text || ''} ${PRESETS[l.config?.preset] || ''} ${PATTERNS[l.config?.pattern] || ''}`))].join(' ').toLowerCase();
     if (!hay.includes(F.q)) return false;
   }
   return true;
@@ -952,7 +987,7 @@ function renderDrawer() {
       <div><h3>Zahlung</h3>${payBlock}</div>
     </div></div>
     <div class="sect"><h3>Positionen <span class="right">${pieces(o)} Stück · ${o.total != null ? money(o.total) : '—'}${o.shipping != null ? ` (Versand ${o.shipping ? money(o.shipping) : 'frei'})` : ''}</span></h3>
-      ${orderAktionen(o).map((a) => `<div class="row" style="margin-bottom:10px"><span class="badge ak">🔥 ${esc(a.name)} −${esc(a.prozent)} %${esc(orderAktionScope(a))}</span><small class="muted">Ersparnis ${money(a.ersparnis)} — Summen bereits aus den reduzierten Preisen</small></div>`).join('')}${lines}${summenHTML(o)}</div>
+      ${orderAktionen(o).map((a) => `<div class="row" style="margin-bottom:10px"><span class="badge ak">🔥 ${esc(a.name)} −${esc(a.prozent)} %${esc(orderAktionScope(a, o))}</span><small class="muted">Ersparnis ${money(a.ersparnis)} — Summen bereits aus den reduzierten Preisen</small></div>`).join('')}${lines}${summenHTML(o)}</div>
     <div class="sect"><h3>Versand</h3>
       <div class="row">
         <select id="d-carrier">${['', ...Object.keys(CARRIERS)].map((k) => `<option value="${k}" ${(o.carrier || '') === k ? 'selected' : ''}>${k ? CARRIERS[k] : 'Versender wählen'}</option>`).join('')}</select>
@@ -2077,6 +2112,7 @@ function couponUebernehmen(c, rest) {
 // Zeit: akNow() = Rechnerzeit + Versatz zur Serverzeit (DATA.serverNow beim Laden) — der Server entscheidet, was im Shop gilt.
 // datetime-local ↔ ISO-UTC: toLocalInput() zeigt Ortszeit, fromLocalInput() speichert new Date(local).toISOString().
 // ---------------------------------------------------------------------------
+// Lampenschirme nehmen an Aktionen nie teil (Server: aktionFuer, Shop: pricing.js aktionMatches) — sie stehen deshalb nicht zur Wahl
 const AK_PRODUKTE = { alle: 'Alle Produkte', eierbecher: 'Nur Eierbecher', vase: 'Nur Vasen' };
 const AK_PRODUKT_LABEL = { vase: 'Vasen', eierbecher: 'Eierbecher' };   // Geltungsbereich „auf Vasen“ (wie AKTION_PRODUKT_LABEL in lib/mail-templates.js)
 const AK_MUSTER = PATTERNS;   // Oberflächen-Chips: Muster-Key → Label (gleiche Tabelle wie die Aufpreise)
@@ -2093,8 +2129,9 @@ function akMusterNorm(v) {
  * Geltungsbereich als Text — identisch mit aktionScopeLabel() in lib/mail-templates.js (Server: Rechnung, CSV, Mail; Client: pricing.js):
  * „auf alles“ · „auf Vasen“ · „auf Gehämmert“ · „auf Vasen mit Gehämmert“ · „auf Rippen, Wellen und Lamellen“
  * (bis 3 Oberflächen ausgeschrieben, ab 4: „auf 4 Oberflächen“; mit Produkt: „auf Eierbecher mit Rippen oder Wellen“).
+ * ohneLampen: „auf alles außer Lampenschirmen“ (Standard: solange Lampenschirme bestellbar sind).
  */
-function aktionScopeLabel(a) {
+function aktionScopeLabel(a, ohneLampen = produktAn('lampe')) {
   const prod = AK_PRODUKT_LABEL[a?.produkte] || '';
   const names = akMusterNorm(a?.muster).map((k) => AK_MUSTER[k]);
   let flaechen = '';
@@ -2104,7 +2141,7 @@ function aktionScopeLabel(a) {
   if (prod && flaechen) return `auf ${prod} mit ${flaechen}`;
   if (prod) return `auf ${prod}`;
   if (flaechen) return `auf ${flaechen}`;
-  return 'auf alles';
+  return ohneLampen ? 'auf alles außer Lampenschirmen' : 'auf alles';
 }
 const AK_STATUS_LABEL = { laeuft: 'läuft', geplant: 'geplant', beendet: 'beendet', pausiert: 'pausiert' };
 const AK_QUICK = { '24h': '24 h', '3d': '3 Tage', '1w': '1 Woche', we: 'Wochenende (bis So 23:59)' };
@@ -2200,7 +2237,7 @@ const AK_PANGV_TEXT = 'Innerhalb von 30 Tagen nach einer Aktion zeigt der Shop a
  */
 const AK_IRREFUEHREND = [
   [/neu\s*-?\s*kund|erst\s*-?\s*bestell|erste[nr]? bestellung|nur f(?:ü|ue)r neue/i, 'Die Aktion gilt für alle – der Shop prüft nicht, ob jemand zum ersten Mal bestellt. „Neukunden“ bzw. „Erstbestellung“ im Namen oder Hinweis wäre irreführend.'],
-  [/vorrat|solange\b.*\breich|restposten|limitiert|nur noch \d+|wenige st(?:ü|ue)ck/i, 'Jede Vase wird erst nach der Bestellung gedruckt, es gibt keinen Vorrat – ein Hinweis auf knappe Ware trifft nicht zu.'],
+  [/vorrat|solange\b.*\breich|restposten|limitiert|nur noch \d+|wenige st(?:ü|ue)ck/i, 'Jedes Stück wird erst nach der Bestellung gedruckt, es gibt keinen Vorrat – ein Hinweis auf knappe Ware trifft nicht zu.'],
   [/nur (?:noch )?heute|heute letzter tag/i, '„Nur heute“ stimmt nur, wenn die Aktion heute endet – das Ende dieser Aktion liegt an einem anderen Tag.', (a, now) => !akEndetHeute(a, now)],
 ];
 /** Endet die Aktion am heutigen Kalendertag (Ortszeit) und noch nicht vorbei? */
@@ -2775,6 +2812,7 @@ async function reloadCompany() {
 function fillSettings() {
   const s = DATA.settings;
   $('#s-prod-eierbecher').checked = s.produkte?.eierbecher === true;   // Produktschalter (fehlt → aus), vor renderAktionen (Option „Nur Eierbecher“)
+  if ($('#s-prod-lampe')) $('#s-prod-lampe').checked = s.produkte?.lampe !== false;   // Lampenschirme bestellbar (fehlt → an)
   if ($('#s-stl-download')) $('#s-stl-download').checked = s.shop?.stlDownload !== false;   // Druckdatei-Download (fehlt → an)
   $('#s-egg-single').value = s.pricing.eierbecher.single;
   $('#s-egg-saucer').value = s.pricing.eierbecher.untersetzer;
@@ -2812,11 +2850,11 @@ function fillSettings() {
     ? 'Besucher sehen eine Wartungsseite — Rechtsseiten, „Vertrag widerrufen“ und Rechnungslinks bleiben erreichbar; mit dem Kennwort sieht man den Shop 30 Tage lang normal. Ein neues Kennwort sperrt alle bisherigen Freigaben.'
     : 'Noch kein Zugangskennwort gesetzt — zum Einschalten bitte eines eintragen.';
   const info = DATA.info || {};
-  $('#sys-info').innerHTML = `<dt>Node</dt><dd>${esc(info.node || '—')}</dd><dt>Läuft seit</dt><dd>${info.startedAt ? fmtDT(info.startedAt) : '—'} (${info.uptime != null ? fmtDur(info.uptime / 60) : '—'})</dd><dt>Bestellungen</dt><dd>${DATA.orders.length}</dd><dt>Kundenkonten</dt><dd>${USERS.length}</dd><dt>Nächste Rechnung</dt><dd>${esc(naechsteBelegNr(s.invoicePrefix || 'RE-2026-', s.nextInvoice))}</dd><dt>Nächste Gutschrift</dt><dd>${esc(naechsteBelegNr(s.creditPrefix || 'GS-2026-', s.nextCredit))}</dd><dt>Produkte im Shop</dt><dd>${produktAn('eierbecher') ? 'Vasen, Eierbecher' : 'Vasen'}</dd>`;
+  $('#sys-info').innerHTML = `<dt>Node</dt><dd>${esc(info.node || '—')}</dd><dt>Läuft seit</dt><dd>${info.startedAt ? fmtDT(info.startedAt) : '—'} (${info.uptime != null ? fmtDur(info.uptime / 60) : '—'})</dd><dt>Bestellungen</dt><dd>${DATA.orders.length}</dd><dt>Kundenkonten</dt><dd>${USERS.length}</dd><dt>Nächste Rechnung</dt><dd>${esc(naechsteBelegNr(s.invoicePrefix || 'RE-2026-', s.nextInvoice))}</dd><dt>Nächste Gutschrift</dt><dd>${esc(naechsteBelegNr(s.creditPrefix || 'GS-2026-', s.nextCredit))}</dd><dt>Produkte im Shop</dt><dd>${['Vasen', produktAn('eierbecher') && 'Eierbecher', produktAn('lampe') && 'Lampenschirme'].filter(Boolean).join(', ')}</dd>`;
   $('#side-foot').textContent = `Node ${info.node || ''} · seit ${info.startedAt ? fmtDT(info.startedAt) : '—'}`;
   applyProduktSchalter();
   if (typeof startseiteFuellen === 'function') startseiteFuellen();   // Bereich „Startseite“ (js/admin/startseite.js)
-  lampenPreisFuellen();   // Lampen – Preisschätzung (Preise & Gutscheine)
+  lampenPreisFuellen();   // Lampenschirme – Verkaufspreise (Preise & Gutscheine)
   setDirty(false);
   if ($('#reload-btn')) $('#reload-btn').hidden = true;
 }
@@ -2825,6 +2863,7 @@ function fillSettings() {
  * data-produkt="eierbecher" aus — Grundpreis, Untersetzer, Eierbecher-Staffeln, Druck-Schätzwerte, Bilder-Kategorie,
  * Aktions-Option. Die Felder bleiben im Formular, ihre Werte werden beim Speichern unverändert mitgeschickt.
  * Ohne Argument gilt der Schalter im System-Bereich: Umschalten wirkt sofort in der Oberfläche, im Shop erst nach dem Speichern.
+ * Der Schalter „Lampenschirme bestellbar“ blendet nichts aus — er ändert hier nur seinen Hinweistext.
  */
 function applyProduktSchalter(on = eierbecherAn()) {
   on = !!on;
@@ -2833,6 +2872,10 @@ function applyProduktSchalter(on = eierbecherAn()) {
   if (hint) hint.textContent = on
     ? 'Aktiv: Eierbecher und Untersetzer sind im Shop bestellbar; Preise, Staffeln und Druck-Schätzwerte sind wieder sichtbar. Wirkt nach dem Speichern.'
     : 'Derzeit deaktiviert. Bestehende Bestellungen und Design-Codes bleiben erhalten; das Produkt kann jederzeit wieder eingeschaltet werden.';
+  const lampeHint = $('#s-prod-lampe-hint');
+  if (lampeHint) lampeHint.textContent = lampeAn()
+    ? 'An: Lampenschirme lassen sich auf /lampen gestalten und bestellen; die Preise stehen unter „Preise & Gutscheine“. Wirkt nach dem Speichern.'
+    : 'Aus: /lampen bleibt erreichbar, zeigt aber keinen Preis und nimmt nur Anfragen an (nicht in Suchmaschinen). Bestehende Bestellungen bleiben. Wirkt nach dem Speichern.';
   // Bilder-Kategorie: steht der Upload noch auf „Eierbecher“, auf Galerie zurück, bevor die Option verschwindet
   const cat = $('#img-cat');
   if (cat && !on && cat.value === 'eierbecher') cat.value = 'galerie';
@@ -2887,12 +2930,12 @@ async function saveSettings() {
     $(`#${leer[0]}`).focus();
     return toast(`Preise: „${leer[1]}“ ist leer – bitte eine Zahl eintragen${leer[2] ? ` (${leer[2]})` : ''}. Gespeichert wurde nichts.`, 'err', 7000);
   }
-  // Lampen – Preisschätzung: dieselbe Prüfung wie im Server (lampen-preis.js) — Fehler am Feld, nichts wird gesendet
+  // Lampenschirme – Verkaufspreise: dieselbe Prüfung wie im Server (lampen-produkt.js) — Fehler am Feld, nichts wird gesendet
   const lpFehler = lampenPreisFehler();
   if (lpFehler) {
     show('pricing');
-    $(`#lp-${lpFehler.feld || 'grundpreis'}`)?.focus();
-    return toast(`Lampenschirme – Preisschätzung: ${lpFehler.fehler}. Gespeichert wurde nichts.`, 'err', 7000);
+    $(`#lp-${lpFehler.feld || 'grund'}`)?.focus();
+    return toast(`${lpFehler.fehler}. Gespeichert wurde nichts.`, 'err', 7000);
   }
   // Farbaufpreis je Farbe immer als Zahl ≥ 0 mitschicken (ältere Farben ohne Feld → 0)
   for (const c of colors) c.aufpreis = euro(c.aufpreis);
@@ -2903,6 +2946,7 @@ async function saveSettings() {
       currency: 'EUR',
       eierbecher: { single: +$('#s-egg-single').value, untersetzer: +$('#s-egg-saucer').value, discounts: tiers.egg },
       vase: { single: +$('#s-vase-single').value, discounts: tiers.vase },
+      ...($('#lp-karte') ? { lampe: lampenPreisForm() } : {}),   // Lampenschirme — fehlt das Feld (Tab von früher), behält der Server seine Werte
       gravur: +$('#s-gravur').value,
       // Aufpreise: pricing wird serverseitig als Ganzes ersetzt → alle Muster-Keys explizit (0 = kein Aufpreis)
       farbschrift: euro($('#s-farbschrift').value),
@@ -2921,16 +2965,16 @@ async function saveSettings() {
     // neuen Jahres selbst um — ein vorher geladener Tab trüge sonst beim nächsten Speichern das alte Jahr zurück (doppelte Nummern)
     ...($('#c-prefix').value.trim() !== String(DATA.settings.invoicePrefix || '') ? { invoicePrefix: $('#c-prefix').value } : {}),
     ...($('#c-credit-prefix').value.trim() !== String(DATA.settings.creditPrefix || '') ? { creditPrefix: $('#c-credit-prefix').value } : {}),
-    // Produktschalter (Vasen sind immer an, der Server kennt nur eierbecher): Eierbecher-Preise oben gehen auch bei „aus“ unverändert mit
-    produkte: { eierbecher: $('#s-prod-eierbecher').checked },
+    // Produktschalter (Vasen sind immer an): Eierbecher- und Lampenpreise oben gehen auch bei „aus“ unverändert mit
+    produkte: { eierbecher: $('#s-prod-eierbecher').checked, ...($('#s-prod-lampe') ? { lampe: $('#s-prod-lampe').checked } : {}) },
     colors, coupons, aktionen,
     // Desktop-Startseite (js/admin/startseite.js): nur die Teile, deren Formular geladen ist — fehlt der Bereich, bleibt settings.startseite unverändert
     ...(typeof startseitePatch === 'function' && startseitePatch() ? { startseite: startseitePatch() } : {}),
-    ...lampenPreisPatch(),   // Lampen – Preisschätzung (settings.lampen) — fehlt die Karte, bleibt die Einstellung unverändert
     // Guthaben-Codes löscht der Server nur, wenn sie hier stehen (fehlen sie bloß in coupons, bleiben sie — z. B. aus einem älteren Tab)
     ...(couponsLoeschen.length ? { couponsLoeschen: [...couponsLoeschen] } : {}),
   };
   const produktWechsel = patch.produkte.eierbecher !== produktAn('eierbecher');
+  const lampeWechsel = patch.produkte.lampe !== undefined && patch.produkte.lampe !== produktAn('lampe');
   // Das eigene Passwort ändert jeder unter „Mein Zugang“ (mit aktuellem Passwort oder Passkey) — nicht mehr über die Einstellungen
   // Stand, auf dem die Eingaben beruhen — der Server lehnt mit 409 ab, wenn inzwischen anderswo gespeichert wurde
   if (Number.isInteger(DATA.settings.rev)) patch.baseRev = DATA.settings.rev;
@@ -2976,6 +3020,7 @@ async function saveSettings() {
       : run.length ? `Einstellungen gespeichert — Aktion „${run[0].name}“ (−${run[0].prozent} % ${aktionScopeLabel(run[0])}) läuft jetzt im Shop` : 'Einstellungen gespeichert — wirken sofort im Shop', 'ok');
     if (r.hinweis) toast(r.hinweis, 'info', 7000);   // z. B. Präfix aus einem Tab von vor dem Jahreswechsel nicht übernommen
     if (produktWechsel) toast(patch.produkte.eierbecher ? 'Eierbecher sind jetzt im Shop bestellbar.' : 'Eierbecher sind im Shop ausgeblendet — Bestellungen und Designs bleiben erhalten.', 'info', 5000);
+    if (lampeWechsel) toast(patch.produkte.lampe ? 'Lampenschirme sind jetzt bestellbar.' : 'Lampenschirme sind nicht mehr bestellbar — auf /lampen geht nur noch eine Anfrage.', 'info', 5000);
     applyProduktSchalter();
     renderDashAktion();
     if (PANE === 'colors') renderColors();
@@ -2984,7 +3029,7 @@ async function saveSettings() {
   } catch (e) {
     if (e.message === 'auth') return;
     toast(e.message, 'err', 6000);
-    if (/^Lampenschirme – Preisschätzung/.test(e.message) && PANE !== 'pricing') show('pricing');   // Lampen – Preisschätzung
+    if (/^Lampenschirme – /.test(e.message) && PANE !== 'pricing') show('pricing');
     // Meldungen zu Firma, Shop-Angaben oder Rechtsangaben (z. B. „Firma: Steuernummer ungültig …“) → dorthin wechseln
     if (/^(Firma|Shop-Angaben|Rechtsangaben)\b/.test(e.message) && PANE !== 'company') show('company');
     else if (typeof startseiteFehler === 'function' && startseiteFehler(e.message) && PANE !== 'startseite') show('startseite');
@@ -3542,82 +3587,95 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Lampen – Preisschätzung (Preise & Gutscheine → „Lampenschirme (Vorschau) – Preisschätzung“, settings.lampen.preis)
-//   Felder #lp-zeigen, #lp-grundpreis, #lp-jeHundertGramm, #lp-aufschlagRelief, #lp-aufschlagDurchbrochen, #lp-mindestpreis, #lp-spanne,
-//   #lp-runden; Live-Vorschau #lp-vorschau mit den Ideen von /lampen (Gewichte: GET /api/admin/lampen-gewichte → { ok, ideen: [{ id,
-//   name, familie, gewichtG }] }, einmal geladen). Rechnung und Prüfung: window.lampenPreis = public/lampen/js/lampen-preis.js (Modul aus
-//   admin.html, dieselbe Datei wie auf /lampen und im Server). Gespeichert wird mit den übrigen Einstellungen (patch.lampen.preis).
-//   Anfragen von /lampen tragen die Schätzung als lampenSchaetzung { von, bis, text } — afItemMitLampen zeigt sie in der Liste.
+// Lampenschirme – Verkaufspreise (Preise & Gutscheine, settings.pricing.lampe)
+//   Felder #lp-<Schlüssel> je Eintrag in LAMPEN_PREIS_FELDER (grund, je100g, relief, durchbrochen, mindest). Rechnung und Prüfung:
+//   window.lampenProdukt = public/js/lampen-produkt.js (dieselbe Datei wie Shop und Server). Tabelle #lp-vorschau mit den Ideen von /lampen
+//   (INSPIRATIONEN aus lampen-geometrie.js, erst beim Öffnen des Bereichs geladen); für den Inhaber dazu, was nach den Kostensätzen aus
+//   📈 Financial Deep Dive etwa übrig bleibt (#lp-beispiel zerlegt einen Schirm). Gespeichert wird mit den übrigen Preisen (patch.pricing.lampe).
 // ---------------------------------------------------------------------------
-const LP_FELDER = ['grundpreis', 'jeHundertGramm', 'aufschlagRelief', 'aufschlagDurchbrochen', 'mindestpreis', 'spanne'];
-const LP_FAMILIE = { gefaltet: 'Geformt', relief: 'Relief', durchbrochen: 'Durchbrochen' };
 let LP_IDEEN = null, LP_LAEDT = false, LP_FEHLER = '', LP_VERDRAHTET = false;
+let LP_SAETZE = null;   // { wer, saetze } Kostensätze (nur Inhaber) — ist der Deep Dive offen, gelten die dort geladenen
+const lampenFelder = () => Object.keys(window.lampenProdukt?.LAMPEN_PREIS_FELDER || {});
 function lampenPreisFuellen() {
   if (!$('#lp-karte')) return;
-  const p = DATA?.settings?.lampen?.preis || {};
-  $('#lp-zeigen').checked = p.zeigen === true;
-  for (const k of LP_FELDER) $(`#lp-${k}`).value = Number.isFinite(p[k]) ? String(p[k]) : '';
-  $('#lp-runden').value = p.runden === 5 ? '5' : '1';
-  if (!LP_VERDRAHTET) {
-    LP_VERDRAHTET = true;
-    $('#lp-karte').addEventListener('input', lampenPreisVorschau);
-    $('#lp-karte').addEventListener('change', lampenPreisVorschau);
-  }
+  const p = DATA?.settings?.pricing?.lampe || {};
+  for (const k of lampenFelder()) $(`#lp-${k}`).value = Number.isFinite(p[k]) ? String(p[k]) : '';
+  if (!LP_VERDRAHTET) { LP_VERDRAHTET = true; $('#lp-karte').addEventListener('input', lampenPreisVorschau); }
   lampenPreisVorschau();
-  if (!LP_IDEEN && !LP_LAEDT) lampenGewichteLaden();
+  if (PANE === 'pricing') lampenVorschauLaden();
 }
 /** Werte aus dem Formular — ein leeres Feld wird NaN (die Prüfung meldet es, statt still 0 zu nehmen) */
 function lampenPreisForm() {
-  const zahl = (id) => { const v = String($(`#lp-${id}`).value ?? '').trim().replace(',', '.'); return v === '' ? NaN : Number(v); };
-  return { zeigen: $('#lp-zeigen').checked, ...Object.fromEntries(LP_FELDER.map((k) => [k, zahl(k)])), runden: Number($('#lp-runden').value) };
+  const zahl = (k) => { const v = String($(`#lp-${k}`).value ?? '').trim().replace(',', '.'); return v === '' ? NaN : Number(v); };
+  return Object.fromEntries(lampenFelder().map((k) => [k, zahl(k)]));
 }
-/** → { fehler, feld } oder null; ohne geladenes Modul prüft nur der Server */
+/** → { fehler, feld } oder null */
 function lampenPreisFehler() {
-  if (!$('#lp-karte') || !window.lampenPreis?.preisWertePruefen) return null;
-  const r = window.lampenPreis.preisWertePruefen(lampenPreisForm());
-  return r.fehler ? { fehler: r.fehler, feld: r.feld } : null;
+  if (!$('#lp-karte') || !window.lampenProdukt) return null;   // ohne Modul geht {} mit — der Server behält dann seine Werte
+  const r = window.lampenProdukt.lampenPreisPruefen(lampenPreisForm());
+  return r.fehler ? r : null;
 }
-function lampenPreisPatch() {
-  return $('#lp-karte') ? { lampen: { preis: lampenPreisForm() } } : {};
-}
-async function lampenGewichteLaden() {
+/** Ideen und (nur Inhaber) Kostensätze einmal nachladen, dann neu zeichnen */
+async function lampenVorschauLaden() {
+  if (!$('#lp-karte')) return;
+  const wer = typeof finWer === 'function' && istInhaber() ? finWer() : '';
+  if (LP_LAEDT) return;
   LP_LAEDT = true;
   try {
-    const r = await api('/api/admin/lampen-gewichte');
-    if (r.ok && Array.isArray(r.ideen)) { LP_IDEEN = r.ideen.filter((i) => i && typeof i.id === 'string' && Number.isFinite(i.gewichtG)); LP_FEHLER = ''; }
-    else LP_FEHLER = r.error || 'Gewichte der Ideen nicht geladen';
-  } catch (e) { if (e?.message !== 'auth') LP_FEHLER = 'Gewichte der Ideen nicht geladen'; }
-  LP_LAEDT = false;
+    if (!LP_IDEEN) {
+      try { LP_IDEEN = (await import('/lampen/js/lampen-geometrie.js')).INSPIRATIONEN; LP_FEHLER = ''; } catch { LP_FEHLER = 'Ideen nicht geladen – bitte die Seite neu laden.'; }
+    }
+    if (wer && !lampenSaetze()) {
+      const r = await api('/api/admin/finanzen?zeitraum=heute').catch(() => null);   // ohne Kostensätze bleibt die Preistabelle
+      if (r?.ok && r.einstellungen && wer === finWer()) LP_SAETZE = { wer, saetze: r.einstellungen };
+    }
+  } finally { LP_LAEDT = false; }
   lampenPreisVorschau();
 }
-/** Tabelle „So sähe es aus“ — rechnet mit den Feldern, wie sie gerade dastehen (auch ungespeichert) */
-function lampenPreisVorschau() {
-  const tb = $('#lp-vorschau tbody'), hinweis = $('#lp-hinweis');
-  if (!tb) return;
-  const L = window.lampenPreis;
-  const zeile = (text) => `<tr><td colspan="4" class="muted">${esc(text)}</td></tr>`;
-  if (!L?.schaetzung) { tb.innerHTML = zeile('Vorschau lädt …'); return; }
-  if (LP_FEHLER) { tb.innerHTML = zeile(LP_FEHLER); return; }
-  if (!LP_IDEEN) { tb.innerHTML = zeile('Lade die Ideen …'); return; }
-  if (!LP_IDEEN.length) { tb.innerHTML = zeile('Keine Ideen gefunden.'); return; }
-  const form = lampenPreisForm(), geprueft = L.preisWertePruefen({ ...form, zeigen: false });
-  const werte = geprueft.werte || null;
-  const schaetzungen = LP_IDEEN.map((i) => (werte ? L.schaetzung(werte, { gewichtG: i.gewichtG, familie: i.familie }) : null));
-  tb.innerHTML = LP_IDEEN.map((i, n) => {
-    const s = schaetzungen[n];
-    return `<tr><td>${esc(i.name)}</td><td>${esc(LP_FAMILIE[i.familie] || i.familie || '–')}</td><td style="text-align:right;white-space:nowrap">ca. ${esc(i.gewichtG)} g</td><td style="white-space:nowrap"><b>${s ? esc(L.schaetzungText(s)) : '–'}</b></td></tr>`;
-  }).join('');
-  if (!hinweis) return;
-  const da = schaetzungen.filter(Boolean);
-  const von = da.length ? Math.min(...da.map((s) => s.von)) : 0, bis = da.length ? Math.max(...da.map((s) => s.bis)) : 0;
-  const stand = DATA?.settings?.lampen?.preis?.zeigen === true;
-  hinweis.textContent = [
-    geprueft.fehler ? `Eingabe prüfen: ${geprueft.fehler}.` : da.length ? `Über alle Ideen: ${L.schaetzungText({ von, bis })}.` : '',
-    `Gespeichert ist die Schätzung derzeit ${stand ? 'an – Besucher sehen sie auf /lampen' : 'aus – auf /lampen steht kein Preis'}.`,
-    form.zeigen !== stand ? 'Der Schalter wirkt nach dem Speichern.' : '',
-  ].filter(Boolean).join(' ');
+function lampenSaetze() {
+  if (typeof finWer !== 'function' || !istInhaber()) return null;
+  if (typeof FIN !== 'undefined' && FIN?.einstellungen && FIN_FUER === finWer()) return FIN.einstellungen;
+  return LP_SAETZE?.wer === finWer() ? LP_SAETZE.saetze : null;
 }
-/** Anfragen-Liste: Eintrag wie afItemHTML, bei Anfragen von /lampen mit der mitgeschickten Schätzung über den Knöpfen */
+/** Kostensätze des Inhabers vergessen (finanzen.js finVergessen: abgemeldet, anderer Benutzer im selben Tab) */
+function lampenSaetzeVergessen() { LP_SAETZE = null; if (DATA && $('#lp-karte')) lampenPreisVorschau(); }
+/**
+ * Was von einem einzeln bestellten Schirm nach den Kostensätzen etwa bleibt (Zahlung mit PayPal) — dieselben Posten wie die P&L
+ * (lib/finanzen.js bestellungZeilen), ohne Fixkosten, Provision und Rabatte: { umsatz, posten: [[Name, €]], bleibt }
+ */
+function lampenRechnung(cfg, preis, k) {
+  const e = window.druckSchaetzung({ product: 'lampe', config: cfg, qty: 1 }), s = DATA.settings;
+  const sh = s.pricing.shipping || {}, versandErloes = preis >= Number(sh.freeFrom) ? 0 : euro(sh.flat);
+  const brutto = preis + versandErloes, ku = s.company?.kleinunternehmer !== false;
+  const umsatz = ku ? brutto : brutto / 1.19;
+  const posten = [['Filament', (e.grams * k.filamentKg) / 1000], ['Druck (Strom + Verschleiß)', (e.minutes * k.druckStunde) / 60], ['Arbeit', k.arbeitStueck],
+    ['Verpackung', k.verpackung], ['Versand', k.versand], ['PayPal-Gebühr', (brutto * k.paypalProzent) / 100 + k.paypalFix]].map(([n, v]) => [n, Number(v) || 0]);
+  return { umsatz, ku, versandErloes, minuten: e.minutes, gramm: e.grams, posten, bleibt: umsatz - posten.reduce((a, [, v]) => a + v, 0) };
+}
+/** Preistabelle der Ideen — rechnet mit den Feldern, wie sie gerade dastehen (auch ungespeichert) */
+function lampenPreisVorschau() {
+  const tb = $('#lp-vorschau tbody'), hinweis = $('#lp-hinweis'), beispiel = $('#lp-beispiel');
+  if (!tb) return;
+  const L = window.lampenProdukt, k = lampenSaetze();
+  $('#lp-vorschau').classList.toggle('ohne-kosten', !k);
+  beispiel.hidden = true;
+  if (!L || !LP_IDEEN) { tb.innerHTML = `<tr><td colspan="5" class="muted">${esc(LP_FEHLER || 'Lade die Ideen …')}</td></tr>`; hinweis.textContent = ''; return; }
+  const geprueft = L.lampenPreisPruefen(lampenPreisForm()), werte = geprueft.werte || null;
+  const farbe = (c) => euro(colorOf(c.farbe)?.aufpreis);
+  const zeilen = LP_IDEEN.map((i) => { const preis = werte ? L.lampenPreis(i.cfg, werte) : null; return { i, preis, r: preis !== null && k ? lampenRechnung(i.cfg, preis, k) : null }; });
+  tb.innerHTML = zeilen.map(({ i, preis, r }) => `<tr><td>${esc(i.name)}<br><small class="muted">${esc(L.lampenMasse(i.cfg))}${farbe(i.cfg) > 0 ? ` · Farbe + ${money(farbe(i.cfg))}` : ''}</small></td>
+    <td>${esc(L.LAMPEN_OBERFLAECHEN[i.cfg.oberflaeche]?.name || '–')}</td><td class="num">≈ ${Math.round(L.lampenGewicht(i.cfg))} g</td><td class="num"><b>${preis === null ? '–' : money(preis)}</b></td><td class="num lp-kosten">${r ? `≈ ${money(r.bleibt)}` : '–'}</td></tr>`).join('');
+  const klein = werte ? Math.min(...L.lampenKleinste().map((c) => L.lampenPreis(c, werte))) : 0;
+  hinweis.textContent = geprueft.fehler ? `Eingabe prüfen: ${geprueft.fehler}.` : `Günstigster Schirm: ${money(klein)}. Preise ohne Farbaufpreis.`;
+  const b = zeilen[0];
+  if (!b?.r) return;
+  beispiel.hidden = false;
+  beispiel.innerHTML = `<b>Rechenbeispiel „${esc(b.i.name)}“ (Schätzung):</b> einzeln bestellt, mit PayPal bezahlt. ${money(b.preis)}${b.r.versandErloes ? ` + ${money(b.r.versandErloes)} Versand` : ' (versandfrei)'}${b.r.ku ? '' : ` = ${money(b.r.umsatz)} netto`}`
+    + b.r.posten.filter(([, v]) => v > 0).map(([n, v]) => ` − ${money(v)} ${esc(n)}`).join('')
+    + ` ≈ <b>${money(b.r.bleibt)}</b> vor Fixkosten und Steuern. Gerechnet mit ≈ ${Math.round(b.r.gramm)} g und ≈ ${fmtDur(b.r.minuten)} Druckzeit (Näherung, kein Slicer-Wert) und deinen Kostensätzen aus <button type="button" class="link" onclick="show('finanzen')">📈 Financial Deep Dive</button>${k.gespeichertAt ? '' : ' – dort stehen noch Standardwerte'}.`;
+}
+/** Anfragen-Liste: Eintrag wie afItemHTML; ältere Anfragen von /lampen (bis Ende 2026) tragen die damalige unverbindliche Preisschätzung
+ *  (lampenSchaetzung { von, bis, text }) — sie steht über den Knöpfen */
 function afItemMitLampen(a) {
   const html = afItemHTML(a), t = String(a?.lampenSchaetzung?.text || '').trim();
   if (!t) return html;

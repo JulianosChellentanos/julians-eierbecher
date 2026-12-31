@@ -1,15 +1,10 @@
-// formsam — Lampenschirme: Formular „Diesen Schirm anfragen“ auf /lampen (Abschnitt #ls-anfrage, Gerüst aus lib/lampen-seite.js)
+// formsam — Lampenschirme: Formular „Fragen zu deinem Schirm?“ auf /lampen (Abschnitt #ls-anfrage, Gerüst aus lib/lampen-seite.js)
 //   initAnfrage()                                   — verdrahtet #ls-formular (einmal; weitere Aufrufe tun nichts)
 //   schirmEintragen({ zusammenfassung, link })      — schreibt den aktuellen Schirm oben in die Nachricht:
 //                                                       Mein Schirm: Kuppel · Plissee · Salbei · Ø 220 × 160 mm
 //                                                       https://…/lampen?s=…
 //                                                     Ein früherer Eintrag wird ersetzt, von Hand Getipptes bleibt stehen. → true, wenn
 //                                                     etwas eingetragen wurde. Läuft auch ohne vorheriges initAnfrage().
-//                                                     Lampen – Preisschätzung: schaetzung { von, bis, text } (freiwillig) gehört
-//                                                     zu genau diesem Eintrag — sie geht als lampenSchaetzung { von, bis } mit,
-//                                                     solange der Eintrag in der Nachricht steht, und #ls-anfrage-preis nennt sie.
-//   schaetzungNachtragen(schaetzung)                — Schätzung zum zuletzt eingetragenen Schirm nachreichen (das Netz war beim
-//                                                     Eintragen noch nicht fertig); ohne Eintrag tut es nichts.
 // Gesendet wird an die Anfrage-Schnittstelle des Shops, wie beim Dialog „Individuelles Angebot“ der Startseite (public/js/anfrage.js):
 // POST /api/anfrage { anlass: 'angebot', name, email, nachricht, website } → Meldung an den Shop; die Antwort kommt von Hand von der
 // Antwortadresse (keine automatische Mail an die angegebene Adresse). Das unsichtbare Fallen-Feld „website“ geht unverändert mit — der
@@ -33,29 +28,6 @@ const $ = (id) => document.getElementById(id);
 let verdrahtet = false;
 let sendet = false;
 let eingetragen = '';            // der zuletzt von schirmEintragen geschriebene Block (zum Wiederfinden, auch wenn er mitten im Text steht)
-// Lampen – Preisschätzung zum eingetragenen Block (null = keine; der Server prüft sie selbst und lässt Unplausibles weg)
-let eingetragenSchaetzung = null;
-const schaetzungGueltig = (s) => (s && Number.isInteger(s.von) && Number.isInteger(s.bis) && s.von > 0 && s.von <= s.bis && typeof s.text === 'string' && s.text.trim()
-  ? { von: s.von, bis: s.bis, text: s.text.trim() } : null);
-/** Steht der eingetragene Schirm noch in der Nachricht? (Nur dann gehört die Schätzung zur Anfrage) */
-function schirmInNachricht() {
-  const f = $('ls-nachricht');
-  return !!(eingetragen && f && String(f.value).replace(/\r\n?/g, '\n').includes(eingetragen));
-}
-/** Satz über dem Knopf: welche Schätzung mitgeht — oder versteckt */
-function zeigeAnfragePreis() {
-  const el = $('ls-anfrage-preis');
-  if (!el) return;
-  const s = schirmInNachricht() ? eingetragenSchaetzung : null;
-  const t = s ? `Preisschätzung für den Schirm in deiner Nachricht: ${s.text} (unverbindlich). Sie geht mit deiner Anfrage an uns.` : '';
-  if (el.textContent !== t) el.textContent = t;
-  el.hidden = !t;
-}
-export function schaetzungNachtragen(schaetzung) {
-  if (!eingetragen) return;
-  eingetragenSchaetzung = schaetzungGueltig(schaetzung);
-  zeigeAnfragePreis();
-}
 
 const zeichen = (text) => [...text].length;
 const eineZeile = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -123,8 +95,6 @@ async function senden(form) {
     email: $('ls-email').value.trim(),
     nachricht: $('ls-nachricht').value.trim(),
   };
-  // Lampen – Preisschätzung: nur zum Schirm, der in der Nachricht steht
-  const mitSchaetzung = eingetragenSchaetzung && schirmInNachricht() ? { lampenSchaetzung: { von: eingetragenSchaetzung.von, bis: eingetragenSchaetzung.bis } } : {};
   const f = pruefe(werte);
   if (f) return fehler(f.text, f.feld);
   const knopf = form.querySelector('button[type="submit"]');
@@ -137,7 +107,7 @@ async function senden(form) {
       res = await fetch('/api/anfrage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ anlass: 'angebot', ...werte, ...mitSchaetzung, website: form.elements.website?.value || '' }),
+        body: JSON.stringify({ anlass: 'angebot', ...werte, website: form.elements.website?.value || '' }),
       });
     } catch {
       return fehler('Keine Verbindung zum Shop – bitte prüf deine Internetverbindung und versuch es noch einmal.');
@@ -160,7 +130,6 @@ function fertig(von) {
   const kasten = $('ls-fertig');
   $('ls-nachricht').value = '';
   eingetragen = '';
-  eingetragenSchaetzung = null; zeigeAnfragePreis();   // Lampen – Preisschätzung
   const text = $('ls-fertig-text');
   if (text) text.textContent = `Danke! Wir melden uns per E-Mail bei dir${von ? ` (von ${von})` : ''}.`;
   if (!kasten) return meldung(text ? text.textContent : 'Danke! Wir melden uns per E-Mail bei dir.');
@@ -178,10 +147,9 @@ export function initAnfrage() {
   form.addEventListener('submit', (ev) => { ev.preventDefault(); senden(form); });
   // Wer ein bemängeltes Feld anfasst, wird den Fehler los (geprüft wird beim nächsten Absenden neu)
   for (const f of FELDER) $(`ls-${f}`)?.addEventListener('input', () => { feldFehler(f, ''); meldung(''); });
-  $('ls-nachricht')?.addEventListener('input', zeigeAnfragePreis);   // Lampen – Preisschätzung: Schirm aus der Nachricht gelöscht → Satz weg
 }
 
-export function schirmEintragen({ zusammenfassung = '', link = '', schaetzung = null } = {}) {
+export function schirmEintragen({ zusammenfassung = '', link = '' } = {}) {
   const feld = $('ls-nachricht');
   const z = gekuerzt(eineZeile(zusammenfassung), ZUSAMMEN_MAX);
   if (!feld || !z) return false;
@@ -194,7 +162,6 @@ export function schirmEintragen({ zusammenfassung = '', link = '', schaetzung = 
   else neu = alt.trim() ? `${block}\n\n${alt.replace(/^\n+/, '')}` : `${block}\n\n`;
   feld.value = neu;
   eingetragen = block;
-  eingetragenSchaetzung = schaetzungGueltig(schaetzung); zeigeAnfragePreis();   // Lampen – Preisschätzung
   feldFehler('nachricht', '');
   meldung('');
   // Nach einer gesendeten Anfrage steht die Bestätigung da — für den nächsten Schirm kommt das Formular zurück
